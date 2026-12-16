@@ -7,6 +7,7 @@ import { esc } from './ui.js';
 import { fmtMoney } from './money.js';
 
 const egp = (cents, ar) => fmtMoney(cents, ar ? 'ar' : 'en');
+const METHOD_AR = { cash: 'نقدي', card: 'بطاقة', wallet: 'محفظة', bank: 'تحويل بنكي' };
 
 export function posBody({ lang, items, branches, partners, taxCodes, today, lastSale }) {
   const ar = lang !== 'en';
@@ -125,7 +126,7 @@ export function receiptBody({ lang, company, doc, lines, payment }) {
   </tbody></table>
   <div class="r-tot"><span>${esc(ar ? 'الإجمالي' : 'Total')}</span><b class="mono">${esc(fmtMoney(doc.total_cents, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-tot"><span>${esc(ar ? 'المدفوع' : 'Paid')}</span><b class="mono">${esc(fmtMoney(payment ? payment.amount_cents : 0, ar ? 'ar' : 'en'))}</b></div>
-  <div class="r-small">${esc(payment ? (ar ? 'طريقة الدفع: ' + payment.method : 'Paid by ' + payment.method) : '')}</div>
+  <div class="r-small">${esc(payment ? (ar ? 'طريقة الدفع: ' + METHOD_AR[payment.method] || payment.method : 'Paid by ' + payment.method) : '')}</div>
   <div class="r-foot">${esc(ar ? 'شكرًا لتعاملكم معنا' : 'Thank you')}</div>
   <button class="btn r-print" onclick="window.print()">${esc(ar ? 'اطبع' : 'Print')}</button>
 </div>`;
