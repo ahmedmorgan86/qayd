@@ -260,6 +260,12 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
   font-size:var(--fs-sm);direction:ltr;unicode-bidi:isolate}
 [data-theme="dark"] .mono{color:#cfd8e3}
 
+/* The platform's own two rules: a grid of companies, and the head of each card. */
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--gap)}
+.co-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
+.co-card form{margin-top:var(--s2)}
+.co-card .btn{width:100%}
+
 /* ---------- tables ---------- */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:var(--s1) var(--s1);border-bottom:1px solid var(--line);text-align:start;font-size:var(--body);vertical-align:middle;overflow-wrap:anywhere}
@@ -1067,63 +1073,6 @@ ${other}
 
 // The platform: every company on this installation, in one place. Only the platform
 // owner sees it; a company owner is refused at the door, before this page is built.
-export function platformPage({ lang, companies, ok, err }) {
-  const d = dir(lang);
-  const ar = lang === 'ar';
-  const rows = companies.map((c) => `<div class="card co-card">
-      <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
-        <span class="rin">RIN ${esc(c.rin)}</span></div>
-      <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
-      <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
-        <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
-    </div>`).join('');
-  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="clean"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-${HEAD_ICONS}
-<title>${esc(ar ? 'المنصّة' : 'Platform')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
-<style>${CSS}
-.pf{max-width:1000px;margin:0 auto;padding:var(--s4) var(--s3)}
-.pf-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
-.pf-brand{display:flex;align-items:center;gap:var(--s1)}
-.pf-brand img{display:block;width:32px;height:32px}
-.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s2)}
-.co-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
-.co-card form{margin-top:var(--s2)}
-.co-card .btn{width:100%}
-</style></head>
-<body><main class="pf">
-<div class="pf-head">
-  <div class="pf-brand"><img src="/static/qayd-mark-tile.svg" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
-  <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <form class="inline-form" method="post" action="/signout"><button class="linkbtn" type="submit">${esc(ar ? 'خروج' : 'Sign out')}</button></form></div>
-</div>
-<p class="muted small">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
-${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
-${err ? `<div class="msg err">${esc(err)}</div>` : ''}
-<div class="pf-grid">${rows}</div>
-<div class="card" style="margin-top:var(--s3)">
-  <h2>${esc(ar ? 'شركة جديدة' : 'New company')}</h2>
-  <form method="post" action="/platform/new">
-    <div class="row2">
-      <div class="field"><label>${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input name="name_ar" required></div>
-      <div class="field"><label>${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input name="name_en"></div>
-    </div>
-    <div class="row2">
-      <div class="field"><label>${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input name="rin" maxlength="9" required></div>
-      <div class="field"><label>${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input name="activity_code" placeholder="6201"></div>
-    </div>
-    <div class="row2">
-      <div class="field"><label>${esc(ar ? 'بريد مالك الشركة' : "The company owner's email")}</label><input name="owner_email" type="email" dir="ltr"></div>
-      <div class="field"><label>${esc(ar ? 'اسمه' : 'Their name')}</label><input name="owner_name"></div>
-    </div>
-    <div class="field"><label>${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input name="owner_password" type="password" dir="ltr">
-      <span class="small muted">${esc(ar ? 'تُستخدم فقط إن لم يكن لهذا البريد حساب. إن كان له حساب، يبقى بكلمة مروره.' : 'Used only if that email has no account yet. If it has one, they keep their own password.')}</span></div>
-    <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
-  </form>
-</div>
-</main></body></html>`;
-}
-
 // The honest refusal: says what happened, and where the person can go instead.
 export function refusalPage({ lang, title, body, href, cta }) {
   const d = dir(lang);
@@ -1146,6 +1095,52 @@ ${HEAD_ICONS}
   <a class="btn" href="${esc(href)}">${esc(cta)}</a>
 </div>
 </main></body></html>`;
+}
+
+// A GET to /signout ends nothing. It shows the button, so an old link, a bookmark or a
+
+// The refusal as a body inside the app shell: a card that says what happened and where to go.
+export function refusalBody({ lang, title, body, href, cta }) {
+  return `<div class="card" style="max-width:640px">
+  <h2>${esc(title)}</h2>
+  <p class="muted">${esc(body)}</p>
+  <a class="btn" href="${esc(href)}">${esc(cta)}</a>
+</div>`;
+}
+
+export function platformBody({ lang, companies, ok, err }) {
+  const ar = lang === 'ar';
+  const rows = companies.map((c) => `<div class="card co-card">
+      <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
+        <span class="rin">RIN ${esc(c.rin)}</span></div>
+      <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
+      <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
+        <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
+    </div>`).join('');
+  return `<p class="muted">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
+${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
+${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+<div class="pf-grid">${rows}</div>
+<div class="card" style="margin-top:var(--s3)">
+  <h2>${esc(ar ? 'شركة جديدة' : 'New company')}</h2>
+  <form method="post" action="/platform/new">
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input name="name_ar" required placeholder="${esc(ar ? 'اكتب اسم الشركة بالعربية' : 'Company name in Arabic')}"></div>
+      <div class="field"><label>${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input name="name_en" placeholder="${esc(ar ? 'اكتب اسم الشركة بالإنجليزية' : 'Company name in English')}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input name="rin" maxlength="9" required placeholder="${esc(ar ? 'تسعة أرقام' : 'Nine digits')}"></div>
+      <div class="field"><label>${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input name="activity_code" placeholder="6201"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'بريد مالك الشركة' : "The company owner's email")}</label><input name="owner_email" type="email" dir="ltr" placeholder="example@company.com"></div>
+      <div class="field"><label>${esc(ar ? 'اسمه' : 'Their name')}</label><input name="owner_name" placeholder="${esc(ar ? 'اسم المالك' : 'The owner name')}"></div>
+    </div>
+    <div class="field"><label>${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input name="owner_password" type="password" dir="ltr">
+      <span class="small muted">${esc(ar ? 'تُستخدم فقط إن لم يكن لهذا البريد حساب. إن كان له حساب، يبقى بكلمة مروره.' : 'Used only if that email has no account yet. If it has one, they keep their own password.')}</span></div>
+    <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
+  </form>
+</div>`;
 }
 
 // A GET to /signout ends nothing. It shows the button, so an old link, a bookmark or a

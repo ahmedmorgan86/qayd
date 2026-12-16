@@ -11,7 +11,7 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformPage, refusalPage, signOutPage, money, THEMES } from './ui.js';
+import { layout, esc, authPage, peopleBody, platformBody, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -460,13 +460,26 @@ async function handle(req, res) {
   // refused whether they type the address, follow a link, or post a form to it.
   if (url.pathname === '/platform' || url.pathname.startsWith('/platform/')) {
     if (!platformOwner) {
-      send(res, 403, refusalPage({
-        lang,
+      // The refusal wears the app's own shell too: the person is still inside Qayd, and the
+      // page says what happened without pretending they left.
+      const rctx = {
+        lang, theme, company: null, companies, path: url.pathname,
+        platform: false, me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null,
+        notif: 0,
+      };
+      send(res, 403, layout({
+        lang, theme, company: null, companies, active: '', platform: false,
         title: t(lang, 'هذه الصفحة لمالك المنصّة وحده', 'This page belongs to the platform owner alone'),
-        body: t(lang,
-          'حسابك يدير شركتك وحدها. لا يرى الشركات الأخرى، ولا يفتح هذه الصفحة.',
-          'Your account runs your own company. It does not see the other companies, and it does not open this page.'),
-        href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
+        subtitle: null,
+        me: rctx.me, notif: 0,
+        body: refusalBody({
+          lang,
+          title: t(lang, 'هذه الصفحة لمالك المنصّة وحده', 'This page belongs to the platform owner alone'),
+          body: t(lang,
+            'حسابك يدير شركتك وحدها. لا يرى الشركات الأخرى، ولا يفتح هذه الصفحة.',
+            'Your account runs your own company. It does not see the other companies, and it does not open this page.'),
+          href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
+        }),
       }));
       return;
     }
@@ -475,12 +488,21 @@ async function handle(req, res) {
       const counts = await withConnection(db, () =>
         db.prepare('SELECT company_id, count(*) AS n FROM memberships GROUP BY company_id').all());
       const byId = new Map(counts.map((r) => [Number(r.company_id), Number(r.n)]));
-      send(res, 200, platformPage({
-        lang,
-        companies: all.map((c) => ({ ...c, members: byId.get(Number(c.id)) || 0 })),
-        ok: url.searchParams.get('ok'),
-        err: url.searchParams.get('err'),
-      }));
+      // The platform page wears the same shell as the rest of the app: same sidebar, same
+      // header, same type ramp. Only what is inside it is different.
+      const pctx = {
+        lang, theme, company: null, companies: all, path: '/platform',
+        platform: platformOwner, me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null,
+        notif: 0,
+      };
+      page(res, pctx, t(lang, 'المنصّة', 'Platform'),
+        t(lang, 'كل الشركات على هذه النسخة', 'Every company on this installation'),
+        platformBody({
+          lang,
+          companies: all.map((c) => ({ ...c, members: byId.get(Number(c.id)) || 0 })),
+          ok: url.searchParams.get('ok'),
+          err: url.searchParams.get('err'),
+        }));
       return;
     }
     if (url.pathname === '/platform/enter' && req.method === 'POST') {
