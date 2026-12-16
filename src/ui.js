@@ -432,6 +432,17 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .topbar .co-lbl,.side .who-lbl{color:var(--muted);font-size:var(--fs-xs)}
 .topbar .co-switch{display:inline-flex;align-items:center;gap:var(--s1);margin-inline-start:var(--s1);padding-inline-start:var(--s1);border-inline-start:1px solid var(--line)}
 .topbar .co .rin{font-family:var(--mono);font-size:var(--fs-xs)}
+.menu-btn{display:none;flex-direction:column;justify-content:center;gap:4px;width:36px;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
+.menu-btn span{display:block;height:2px;border-radius:2px;background:var(--ink)}
+.menu-sheet{display:none;position:fixed;inset:0;z-index:60;background:var(--card,#fff);padding:var(--s2);overflow:auto}
+body[data-menu="open"] .menu-sheet{display:block}
+.menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s1)}
+.menu-x{font-size:var(--fs-lg);line-height:1;border:0;background:transparent;cursor:pointer;color:var(--ink);padding:var(--s1)}
+.menu-nav{display:grid;grid-template-columns:1fr;gap:2px}
+.menu-nav a{display:flex;align-items:center;gap:var(--s1);padding:12px var(--s1);border-radius:10px;color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
+.menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
+.menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
+@media (max-width:900px){ .words .menu-btn{display:inline-flex} }
 .side .who-other{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1)}
 .topbar .tb-right{display:flex;align-items:center;gap:var(--s1);font-size:var(--fs-xs)}
 .topbar .tb-right a{color:var(--muted)}
@@ -869,6 +880,16 @@ export function layout({ lang, company, companies, active, title, subtitle, body
         `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</div>` : ''}
     </div>` : '';
   const otherLang = lang === 'en' ? 'ar' : 'en';
+  // On a phone the words come back as a sheet over the page, opened from the top bar. One
+  // control, one list, so the three directions behave the same way there.
+  const menuButton = words ? `<button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false"
+      aria-label="${esc(L(lang, 'القائمة', 'Menu'))}"><span></span><span></span><span></span></button>` : '';
+  const menuSheet = words ? `<div class="menu-sheet" id="menu" role="dialog" aria-modal="true" aria-label="${esc(L(lang, 'القائمة', 'Menu'))}">
+    <div class="menu-head"><b>${esc(L(lang, 'القائمة', 'Menu'))}</b>
+      <button class="menu-x" type="button" aria-label="${esc(L(lang, 'إغلاق', 'Close'))}">×</button></div>
+    <nav class="menu-nav">${nav.map(([href, label]) =>
+      `<a href="${href}" class="${active === href ? 'on' : ''}">${icon(href)}<span>${esc(label)}</span></a>`).join('')}</nav>
+  </div>` : '';
   return `<!doctype html>
 <html lang="${lang}" dir="${d}" data-theme="${themeAttr}"${words ? ' class="words"' : ''}>
 <head>
@@ -895,7 +916,7 @@ ${HEAD_ICONS}
         <b>${esc(company ? (lang === 'en' ? company.name_en : company.name_ar) : '')}</b>
         <span class="rin">RIN ${esc(company ? company.rin : '')}</span>
         ${others.length ? `<span class="co-switch"><span class="co-lbl">${esc(L(lang, 'تبديل الشركة:', 'Switch company:'))}</span>${others.map((c) => `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</span>` : ''}</div>
-      <div class="tb-right"><a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a><a href="/settings">${esc(L(lang, 'الإعدادات', 'Settings'))}</a></div>
+      <div class="tb-right">${menuButton}<a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a><a href="/settings">${esc(L(lang, 'الإعدادات', 'Settings'))}</a></div>
     </div>
     ${navSkeleton()}
     <div class="top">
@@ -906,11 +927,26 @@ ${HEAD_ICONS}
     ${info ? `<div class="msg info">${esc(info)}</div>` : ''}
     ${body}
   </main>
+  ${menuSheet}
 </div>
 <script>
 // Server-rendered pages: the only wait is a navigation, so the content area is covered
 // with its own shape the moment a link or a form is used, and uncovered on the way back.
 (function(){
+  var mb=document.querySelector('.menu-btn'), sheet=document.getElementById('menu');
+  if(mb&&sheet){
+    function setMenu(open){
+      document.body.setAttribute('data-menu', open?'open':'closed');
+      mb.setAttribute('aria-expanded', open?'true':'false');
+      if(open){var f=sheet.querySelector('a,button'); if(f) f.focus();}
+    }
+    mb.addEventListener('click',function(){ setMenu(document.body.getAttribute('data-menu')!=='open'); });
+    sheet.addEventListener('click',function(e){
+      if(e.target===sheet||e.target.closest('.menu-x')) setMenu(false);
+    });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape') setMenu(false); });
+    if(location.hash==='#menu') setMenu(true);
+  }
   var b=document.body;
   function busy(){b.setAttribute('data-loading','1')}
   document.addEventListener('click',function(e){
