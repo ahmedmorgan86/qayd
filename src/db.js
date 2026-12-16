@@ -386,7 +386,10 @@ function openSqlite(file) {
 
 // ---------- PostgreSQL driver ----------
 const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items',
-  'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log']);
+  'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
+  // accounts slice: a new user needs its id back on Postgres too, or the row it just
+  // wrote cannot be read back and the sign-up fails with a misleading error.
+  'users']);
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.
