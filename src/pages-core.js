@@ -468,3 +468,35 @@ export function searchBody({ lang, q, docs, partners, entries }) {
       `<th>${esc(L(lang, 'رقم القيد', 'Entry'))}</th><th>${esc(L(lang, 'البيان', 'Memo'))}</th><th>${esc(L(lang, 'التاريخ', 'Date'))}</th>`, entryRows)}
   </div>`;
 }
+
+// The bell's records, one per row: what happened, when, and whether it has been read.
+// Marking one read posts the id; marking all posts to the one route that clears the rest.
+export function notificationsBody({ lang, rows }) {
+  const unread = rows.filter((r) => !r.read_at).length;
+  const when = (iso) => {
+    const d = new Date(iso);
+    return d.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+  const list = rows.length
+    ? `<div class="card"><table><thead><tr>
+        <th>${esc(L(lang, 'الحدث', 'Event'))}</th>
+        <th>${esc(L(lang, 'التفصيل', 'Detail'))}</th>
+        <th>${esc(L(lang, 'الوقت', 'When'))}</th>
+        <th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr${r.read_at ? ' class="read"' : ''}>
+        <td>${r.href ? `<a href="${esc(r.href)}">${esc(L(lang, r.title_ar, r.title_en))}</a>` : esc(L(lang, r.title_ar, r.title_en))}</td>
+        <td class="muted">${esc(L(lang, r.body_ar, r.body_en))}</td>
+        <td class="muted mono">${esc(when(r.created_at))}</td>
+        <td>${r.read_at
+          ? `<span class="pill ok">${esc(L(lang, 'مقروء', 'Read'))}</span>`
+          : `<form method="post" action="/notifications/read"><input type="hidden" name="id" value="${esc(r.id)}"><button class="linkbtn" type="submit">${esc(L(lang, 'تحديد كمقروء', 'Mark read'))}</button></form>`}</td>
+      </tr>`).join('')}
+      </tbody></table></div>`
+    : emptyState({ icon: 'bell', title: L(lang, 'لا تنبيهات بعد', 'No notifications yet'),
+        body: L(lang, 'كل حدث حقيقي في شركتك يظهر هنا: فاتورة، عميل أو مورد، وعضو جديد.',
+          'Every real event in your company shows up here: an invoice, a customer or supplier, a new member.') });
+  return `${rows.length ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--gap)">
+      <span class="muted">${esc(L(lang, `${unread} غير مقروء`, `${unread} unread`))}</span>
+      ${unread ? `<form method="post" action="/notifications/read-all"><button class="btn" type="submit">${esc(L(lang, 'تحديد الكل كمقروء', 'Mark all read'))}</button></form>` : ''}
+    </div>` : ''}${list}`;
+}

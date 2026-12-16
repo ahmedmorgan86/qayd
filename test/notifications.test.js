@@ -1,0 +1,129 @@
+// Notifications are records. This holds them to that: a real event writes one, the count
+// the bell shows is a count of unread rows, opening the list shows the records themselves,
+// marking one read clears exactly that one, and one person never sees another's.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+const dbFile = path.join(os.tmpdir(), `qayd-notif-${Date.now()}.db`);
+process.env.QAYD_DB = dbFile;
+process.env.PORT = '0';
+process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
+
+const mod = await import('../src/server.js');
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
+
+const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
+const form = (fields, cookie) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) body.append(k, v);
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  if (cookie) headers.cookie = cookie;
+  return { method: 'POST', headers, body: body.toString(), redirect: 'manual' };
+};
+
+const owner = await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password' }));
+const ownerCookie = cookieOf(owner);
+assert.equal(owner.status, 302);
+
+const rowsFor = async (cookie) => (await (await fetch(base + '/notifications', { headers: { cookie } })).text());
+
+test('a new invoice writes a notification record for the other people in the company', async () => {
+  // a second person in the company, so there is somebody to notify
+  const mate = await fetch(base + '/signup', form({ name: 'سارة', company: 'شركة دلتا', email: 'mate@nile.example', password: 'a-long-password' }));
+  assert.equal(mate.status, 302);
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  await mod.db.prepare("INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, (SELECT id FROM companies WHERE name_ar = 'شركة النيل'), 'accountant', ?)")
+    .run(mateId, new Date().toISOString());
+
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const partner = await fetch(base + '/partners', form({ kind: 'customer', name_ar: 'شركة الأمل' }, ownerCookie));
+  assert.equal(partner.status, 302);
+
+  const newest = await mod.db.prepare('SELECT id FROM partners WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(company.id);
+  // a company created by a sign-up has the default accounts but no tax code yet
+  let tax = await mod.db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(company.id);
+  if (!tax) {
+    await mod.db.prepare(`INSERT INTO tax_codes (company_id, code, eta_type, name_ar, name_en, rate_bp, effective_from)
+        VALUES (?, 'VAT14', 'T1', 'ض.ق.م 14%', 'VAT 14%', 1400, '2026-01-01')`).run(company.id);
+    tax = await mod.db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(company.id);
+  }
+  const doc = await fetch(base + '/invoices', form({
+    partner_id: String(newest.id), item_id: '', tax_code_id: String(tax.id),
+    issue_date: '2026-12-16', description: 'خدمة', qty: '1', price: '100',
+  }, ownerCookie));
+  assert.ok([302, 200].includes(doc.status));
+  assert.doesNotMatch(String(doc.headers.get('location') || ''), /err=/, `the invoice was saved: ${decodeURIComponent(String(doc.headers.get('location') || ''))}`);
+
+  const all = await mod.db.prepare('SELECT kind, ref, read_at FROM notifications WHERE company_id = ?').all(company.id);
+  const kinds = all.map((r) => r.kind).sort();
+  assert.ok(kinds.includes('partner'), 'the new customer wrote a record');
+  assert.ok(kinds.includes('invoice'), 'the new invoice wrote a record');
+  assert.equal(all.filter((r) => !r.read_at).length, all.length, 'every new record starts unread');
+  // the actor is never notified of their own action
+  const mine = await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = ?)').get('owner@nile.example');
+  assert.equal(Number(mine.n), 0, 'the person who did it is not notified of it');
+});
+
+test('a new member joining is a notification, and one event never notifies twice', async () => {
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const before = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND kind = ?').get(company.id, 'member')).n);
+  const join = await fetch(base + '/people/add', form({ email: 'mate@nile.example', role: 'accountant' }, ownerCookie));
+  assert.equal(join.status, 302);
+  const after = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND kind = ?').get(company.id, 'member')).n);
+  assert.equal(after, before + 1, 'joining wrote one record');
+  const again = await fetch(base + '/people/add', form({ email: 'mate@nile.example', role: 'accountant' }, ownerCookie));
+  assert.equal(again.status, 302);
+  const twice = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND kind = ?').get(company.id, 'member')).n);
+  assert.equal(twice, after, 'the same event does not notify again');
+});
+
+test('the bell counts unread records, and the list shows the records', async () => {
+  const home = await (await fetch(base + '/', { headers: { cookie: ownerCookie } })).text();
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  const unread = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL').get(company.id, mateId)).n);
+  assert.ok(unread > 0, 'there is something unread for that person');
+  // the bell's number in the page for that person is that count
+  const mateSignin = await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' }));
+  const mateCookie = cookieOf(mateSignin);
+  const mateHome = await (await fetch(base + '/', { headers: { cookie: mateCookie } })).text();
+  assert.match(mateHome, new RegExp(`class="tb-badge">${unread}<`), 'the badge is the unread count');
+  const list = await (await fetch(base + '/notifications', { headers: { cookie: mateCookie } })).text();
+  assert.match(list, /فاتورة بيع جديدة|عميل جديد|عضو جديد في الشركة/, 'the list shows what happened');
+  assert.match(mateHome, /href="\/notifications"/, 'the bell opens the list');
+});
+
+test('marking read clears exactly that record, and mark-all clears the rest', async () => {
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  const mateCookie = cookieOf(await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' })));
+  const one = await mod.db.prepare('SELECT id FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL ORDER BY id LIMIT 1').get(company.id, mateId);
+  const read = await fetch(base + '/notifications/read', form({ id: String(one.id) }, mateCookie));
+  assert.equal(read.status, 302);
+  const row = await mod.db.prepare('SELECT read_at FROM notifications WHERE id = ?').get(one.id);
+  assert.ok(row.read_at, 'that record is read');
+  const left = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL').get(company.id, mateId)).n);
+  assert.ok(left > 0, 'the other records are untouched');
+  const all = await fetch(base + '/notifications/read-all', form({}, mateCookie));
+  assert.equal(all.status, 302);
+  const none = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL').get(company.id, mateId)).n);
+  assert.equal(none, 0, 'mark all clears the count');
+  const home = await (await fetch(base + '/', { headers: { cookie: mateCookie } })).text();
+  assert.doesNotMatch(home, /class="tb-badge"/, 'no badge when nothing is unread');
+});
+
+test('one person cannot mark another person\'s notification read', async () => {
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  await mod.db.prepare("UPDATE notifications SET read_at = NULL WHERE company_id = ? AND user_id = ?").run(company.id, mateId);
+  const target = await mod.db.prepare('SELECT id FROM notifications WHERE company_id = ? AND user_id = ? LIMIT 1').get(company.id, mateId);
+  // the owner posts the mate's notification id
+  const out = await fetch(base + '/notifications/read', form({ id: String(target.id) }, ownerCookie));
+  assert.equal(out.status, 302);
+  const row = await mod.db.prepare('SELECT read_at FROM notifications WHERE id = ?').get(target.id);
+  assert.equal(row.read_at, null, 'it stayed unread for its owner');
+});
