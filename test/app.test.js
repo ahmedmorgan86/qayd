@@ -544,6 +544,44 @@ test('the QR appears only once ETA has given the document an identifier', async 
   await db.prepare("UPDATE documents SET eta_uuid = NULL, eta_state = 'not_submitted' WHERE id = ?").run(doc.id);
 });
 
+test('the ETA callbacks answer the ping and store a notification once', async () => {
+  const token = await L.etaCallbackToken(db, COMPANY);
+  assert.match(token, /^[a-f0-9]{32}$/);
+  assert.equal(await L.companyByCallbackToken(db, token), COMPANY);
+  assert.equal(await L.companyByCallbackToken(db, 'x'.repeat(32)), null);
+
+  // The ping is what ETA calls during registration, and it needs no session.
+  const ping = await fetch(`${base}/eta/callback/${token}/ping`, { redirect: 'manual' });
+  assert.equal(ping.status, 200);
+  assert.match(await ping.text(), /"ok"/);
+
+  const post = (body) => fetch(`${base}/eta/callback/${token}/notifications`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual',
+  });
+  const payload = { type: 'accepted', correlationId: 'corr-1', documentUuid: 'uuid-notify-1', status: 'Valid' };
+  const first = await post(payload);
+  assert.equal(first.status, 200);
+  assert.match(await first.text(), /"stored":true/);
+  // The same delivery again writes nothing, and still answers 200.
+  const again = await post(payload);
+  assert.equal(again.status, 200);
+  assert.match(await again.text(), /"stored":false/);
+  const rows = await L.listEtaNotifications(db, COMPANY);
+  assert.equal(rows.filter((r) => r.correlation_id === 'corr-1').length, 1, 'the notification was stored twice');
+
+  // A notification about a document we hold updates that document.
+  await setTenant(db, COMPANY);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'issued' AND doc_type = 'invoice' LIMIT 1").get();
+  await db.prepare("UPDATE documents SET eta_uuid = 'uuid-notify-1', eta_state = 'not_submitted' WHERE id = ?").run(doc.id);
+  await post({ type: 'accepted', correlationId: 'corr-2', documentUuid: 'uuid-notify-1' });
+  const after = await db.prepare('SELECT eta_state FROM v_documents WHERE id = ?').get(doc.id);
+  assert.equal(after.eta_state, 'valid', 'the notification did not move the document to valid');
+
+  // A wrong token is a 404, never another company's data.
+  const bad = await fetch(`${base}/eta/callback/${'f'.repeat(32)}/ping`, { redirect: 'manual' });
+  assert.equal(bad.status, 404);
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');

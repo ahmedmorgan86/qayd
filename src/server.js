@@ -82,8 +82,27 @@ function readBody(req) {
   });
 }
 
+// ETA posts JSON, not a form. Parsed separately so a callback body is read the way the
+// sender wrote it, and a body that is not JSON comes back as null instead of as an empty form.
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 2e6) req.destroy(); });
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : null); } catch { resolve(null); }
+    });
+  });
+}
+
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const currentPeriod = () => todayIso().slice(0, 7);
+
+// A small JSON answer for the callback routes, which never render a page.
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
@@ -305,6 +324,34 @@ async function handle(req, res) {
   // Static fonts come before the gate: the gate page itself is set in them, and a font
   // file is not data.
   if (serveFont(url, res)) return;
+
+  // ETA's callbacks come before the gate. The authority has no session with us, so the
+  // token in the path is what names the company; a wrong or missing token is a 404 and
+  // never another company's data.
+  const cb = url.pathname.match(/^\/eta\/callback\/([A-Za-z0-9]+)\/(ping|notifications)$/);
+  if (cb) {
+    const cbCompany = await L.companyByCallbackToken(db, cb[1]);
+    if (!cbCompany) { sendJson(res, 404, { error: 'unknown_callback_token' }); return; }
+    if (cb[2] === 'ping') {
+      // ETA pings this during registration to prove the endpoint is reachable.
+      sendJson(res, 200, { status: 'ok' });
+      return;
+    }
+    if (req.method !== 'POST') { sendJson(res, 405, { error: 'post_required' }); return; }
+    const body = await readJsonBody(req);
+    const items = Array.isArray(body) ? body : (body && Array.isArray(body.notifications) ? body.notifications : (body ? [body] : []));
+    const stored = [];
+    for (const n of items) {
+      const correlationId = String(n.correlationId || n.correlation_id || n.uuid || '') || null;
+      if (!correlationId) continue;
+      const kind = String(n.type || n.status || n.kind || 'notification').toLowerCase();
+      const documentUuid = n.documentUuid || n.document_uuid || (n.document && n.document.uuid) || null;
+      const r = await L.recordEtaNotification(db, cbCompany, { kind, correlationId, documentUuid, payload: n });
+      stored.push({ correlationId, stored: r.stored });
+    }
+    sendJson(res, 200, { received: stored.length, stored });
+    return;
+  }
 
   const gate = await gateHash();
   if (gate && !gateCookieOk(cookies, gate)) {

@@ -171,6 +171,55 @@ export async function docNoFor(docType, year, seq) {
   return `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
 }
 
+// ---------- ETA callbacks ----------
+
+// One token per company, created the first time it is asked for. ETA cannot send a session
+// cookie, so this is what identifies the company on a callback, and it is the only thing
+// that does: a wrong token is a 404, not a different company's data.
+export async function etaCallbackToken(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT token FROM eta_callbacks WHERE company_id = ?').get(companyId);
+  if (row) return row.token;
+  const token = randomUUID().replace(/-/g, '');
+  await db.prepare('INSERT INTO eta_callbacks (token, company_id, created_at) VALUES (?, ?, ?)')
+    .run(token, companyId, await nowIso());
+  return token;
+}
+
+export async function companyByCallbackToken(db, token) {
+  if (!token || !/^[a-f0-9]{32}$/.test(String(token))) return null;
+  const row = await db.prepare('SELECT company_id FROM eta_callbacks WHERE token = ?').get(String(token));
+  return row ? Number(row.company_id) : null;
+}
+
+// Idempotent by construction: the unique key is the notification's own correlation id, so a
+// repeated delivery from ETA writes nothing the second time and still answers 200.
+export async function recordEtaNotification(db, companyId, { kind, correlationId, documentUuid, payload }) {
+  await setTenant(db, companyId);
+  const existing = await db.prepare('SELECT id FROM v_eta_notifications WHERE kind = ? AND correlation_id = ?')
+    .get(kind, correlationId);
+  if (existing) return { stored: false, id: Number(existing.id) };
+  const info = await db.prepare(`INSERT INTO eta_notifications (company_id, kind, correlation_id, document_uuid, payload, received_at)
+      VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(companyId, kind, correlationId, documentUuid || null, JSON.stringify(payload || null), await nowIso());
+  // A notification about a document we know updates that document's state; anything else is
+  // kept as it arrived, because losing it would be worse than an unexplained row.
+  if (documentUuid) {
+    const doc = await db.prepare('SELECT id FROM v_documents WHERE eta_uuid = ?').get(documentUuid);
+    if (doc) {
+      const state = kind === 'accepted' || kind === 'valid' ? 'valid' : kind === 'rejected' ? 'invalid' : kind === 'cancelled' ? 'cancelled' : null;
+      if (state) await markEtaState(db, companyId, doc.id, state, {});
+    }
+  }
+  await audit(db, companyId, 'eta_notification', correlationId, kind, 'eta', { documentUuid: documentUuid || null });
+  return { stored: true, id: Number(info.lastInsertRowid) };
+}
+
+export async function listEtaNotifications(db, companyId, limit = 20) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_eta_notifications ORDER BY id DESC LIMIT ?').all(limit);
+}
+
 // ---------- cost centres ----------
 
 export async function listCostCenters(db, companyId, { activeOnly = false } = {}) {
