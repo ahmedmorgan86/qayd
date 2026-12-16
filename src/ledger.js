@@ -207,7 +207,11 @@ export async function closePeriod(db, companyId, period, actor) {
                                   WHERE status = 'issued' AND doc_type IN ('invoice','credit_note')
                                     AND eta_state = 'not_submitted' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
 
-  const already = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
+  // A closing entry that has already been reversed does not close anything any more, so a
+  // period can be closed again after a reopen; only a close that still stands blocks it.
+  const already = await db.prepare(`SELECT e.id, e.entry_no FROM journal_entries e
+     WHERE e.company_id = ? AND e.period = ? AND e.source = 'closing'
+       AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of = e.id AND r.source = 'reopen')`)
     .get(companyId, period);
   if (already) {
     throw new DomainError('already_closed',
@@ -297,6 +301,15 @@ export async function reopenPeriod(db, companyId, period, actor) {
 
   let reversal = null;
   if (closing) {
+    // Reopening twice would post a second reversal and leave the period reversed twice, so
+    // a close that already has a reversal is refused rather than reversed again.
+    const done = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND source = 'reopen' AND reversal_of = ?")
+      .get(companyId, closing.id);
+    if (done) {
+      throw new DomainError('already_reopened',
+        `الفترة ${period} مُرتَّبة: قيد الإقفال رقم ${closing.entry_no} عُكس بالقيد رقم ${done.entry_no}`,
+        `Period ${period} is already reopened: closing entry ${closing.entry_no} was reversed by entry ${done.entry_no}`, 409);
+    }
     const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents, description FROM v_journal_lines WHERE entry_id = ? ORDER BY line_no')
       .all(closing.id);
     // The reversal is dated the reopening day. If that day is still inside the closed

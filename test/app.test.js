@@ -354,6 +354,13 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   assert.ok(rev.entry_date > '2026-12-31', 'the reversal was dated inside the period it reopens');
   const afterReopen = await L.incomeStatement(db, COMPANY, range.from, range.to);
   assert.equal(afterReopen.net, before.net, 'the reversal changed the period income statement');
+
+  // Reopening twice would reverse the close twice, so a second reopen is refused; the
+  // period can be closed again, and that close is a new entry of its own.
+  await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2026-12', 'test'), /already_reopened/);
+  const again = await L.closePeriod(db, COMPANY, '2026-12', 'test');
+  assert.ok(again.entry && again.entry.id !== closing.id, 'closing again did not post a new closing entry');
+  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
 });
 
 test('a company that has books cannot be deleted', async () => {
