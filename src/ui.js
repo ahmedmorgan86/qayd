@@ -18,7 +18,7 @@ export function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger'];
+export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
 export const THEME_CHOICES = ['clean', 'glassy'];
@@ -410,12 +410,12 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .words .who{display:block;margin-top:auto;padding:var(--s1);border-top:1px solid var(--line)}
 /* On a phone the words stay, laid out as a panel of named rows rather than a strip of
    icons: eleven Arabic words are the whole point of this direction. */
+/* On a phone the sidebar is not on the page at all: the words are behind the menu button,
+   which is the whole point of the sheet. Showing both took a third of the screen and said
+   everything twice. */
 @media (max-width:900px){
-  .words .side,.words .side .nav{width:100%;flex:none}
-  .words .side{padding:var(--s1)}
-  .words .side .nav{display:grid;grid-template-columns:1fr 1fr;gap:2px;overflow:visible}
-  .words .nav a{padding:10px var(--s1)}
-  .words .nav a .nl{display:inline;font-size:var(--fs-sm)}
+  .words .side{display:none}
+  .words .main{width:100%}
 }
 [data-theme="clean"] .nav a .ic,[data-theme="glassy"] .nav a .ic{width:20px;height:20px;flex:0 0 20px}
 [data-theme="clean"] .side .who,[data-theme="glassy"] .side .who{display:none}
@@ -443,6 +443,30 @@ body[data-menu="open"] .menu-sheet{display:block}
 .menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
 .menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
+/* Direction C: control room. One dark surface, the four figures as a single strip divided by
+   hairlines instead of four floating cards, a dense table, and the company pinned at the top
+   of the sidebar so it is the first thing read. */
+.console .kpis{gap:0;background:var(--card,#151827);border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden}
+.console .kpis>.card{border:0;border-radius:0;background:transparent;box-shadow:none;border-inline-start:1px solid rgba(255,255,255,.08)}
+.console .kpis>.card:first-child{border-inline-start:0}
+.console .card{background:var(--card,#151827);border:1px solid rgba(255,255,255,.08);box-shadow:none}
+.console table{font-variant-numeric:tabular-nums}
+.console td,.console th{padding-top:10px;padding-bottom:10px;font-size:var(--fs-sm)}
+.console tbody tr{border-bottom:1px solid rgba(255,255,255,.06)}
+.console .side{background:#0f1220;border-inline-end:1px solid rgba(255,255,255,.08)}
+.console .nav a{border-radius:8px}
+.console .nav a.on{background:rgba(99,91,255,.18);color:#c7c3ff}
+.console .who-cur b{color:#fff}
+.console .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1);padding:var(--s1) 0;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:var(--s1)}
+.console .topbar .co{flex-wrap:wrap;row-gap:2px;min-width:0}
+.console .main{min-width:0}
+.console .topbar .co{color:#a9aec2}
+.console .topbar .co b{color:#fff}
+.console .topbar a{color:#c7c3ff}
+/* the company is the first thing read in this direction: it goes to the top of the panel */
+.console .side{display:flex;flex-direction:column}
+.console .side .who{order:-1;margin-top:0;margin-bottom:var(--s2);padding-bottom:var(--s2);border-top:0;border-bottom:1px solid rgba(255,255,255,.10)}
+@media (max-width:900px){ .console .side{display:none} .console .main{width:100%} }
 /* Direction B: ledger. Warm paper, near-black ink, ruled lines, the table as the centrepiece.
    Cairo at a heavy weight carries the headings; no second typeface is borrowed. */
 .ledger{--bg:#f6f2ea;--card:#fffdf8;--ink:#191510;--muted:#6b6154;--line:#e0d7c7;--side-bg:#efe9dd;--side-ink:#191510;--brand:#3730a3}
@@ -661,12 +685,6 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   body{background:#fff}
 }
 
-/* Direction A keeps its words on a phone too: this sits last so it beats the rail rule. */
-@media (max-width:600px){
-  .words .side .nav a .nl{display:inline;font-size:var(--fs-sm)}
-  .words .side .nav{display:grid;grid-template-columns:1fr 1fr}
-  .words .side{width:100%;flex:none}
-}
 `;
 
 
@@ -866,9 +884,10 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
-  const themeAttr = (th === 'words' || th === 'ledger') ? 'clean' : th;
-  const words = th === 'words' || th === 'ledger';
+  const themeAttr = th === 'console' ? 'dark' : ((th === 'words' || th === 'ledger') ? 'clean' : th);
+  const words = th === 'words' || th === 'ledger' || th === 'console';
   const ledger = th === 'ledger';
+  const console_ = th === 'console';
   const nav = [
     ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
@@ -913,7 +932,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
       `<a href="${href}" class="${active === href ? 'on' : ''}">${icon(href)}<span>${esc(label)}</span></a>`).join('')}</nav>
   </div>` : '';
   return `<!doctype html>
-<html lang="${lang}" dir="${d}" data-theme="${themeAttr}" class="${words ? 'words' : ''}${ledger ? ' ledger' : ''}">
+<html lang="${lang}" dir="${d}" data-theme="${themeAttr}" class="${words ? 'words' : ''}${ledger ? ' ledger' : ''}${console_ ? ' console' : ''}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
