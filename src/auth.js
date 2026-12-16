@@ -9,11 +9,13 @@
 import crypto from 'node:crypto';
 import { passwordProblem } from './password-rule.js';
 
-export const ROLES = ['owner', 'accountant', 'viewer'];
+export const ROLES = ['owner', 'manager', 'accountant', 'cashier', 'storekeeper', 'viewer'];
 
 // Roles ranked from most to least allowed. A viewer reads, an accountant keeps the books,
 // an owner also decides who is in the company.
-export const ROLE_RANK = { viewer: 1, accountant: 2, owner: 3 };
+// The rank only answers "is this person staff or a reader". What each person may do inside
+// an area is decided by src/permissions.js, one switch at a time.
+export const ROLE_RANK = { viewer: 1, cashier: 2, storekeeper: 2, accountant: 2, manager: 2, owner: 3 };
 
 const SESSION_DAYS = 30;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };

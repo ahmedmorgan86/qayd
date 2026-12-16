@@ -19,8 +19,11 @@ import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
 import { inventoryBody, itemsBody } from './pages-inventory.js';
+import { payrollBody } from './pages-payroll.js';
 import { posBody, receiptBody } from './pages-pos.js';
 import * as Inv from './inventory.js';
+import * as Pay from './payroll.js';
+import * as Perm from './permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -485,14 +488,36 @@ async function handle(req, res) {
     return;
   }
 
-  // A viewer reads. An accountant keeps the books. Only an owner changes the company,
-  // closes or reopens a period, or decides who is in it.
+  // Permissions, decided here before any route runs, so a switch the owner turned off is
+  // refused whether it was clicked in the browser or called straight at the API. The owner
+  // always passes: a company cannot lock itself out of its own books.
   if (session) {
     const OWNER_ONLY = ['/settings/company', '/people', '/periods/close', '/periods/reopen'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
-    if (writing && !Auth.atLeast(role, 'accountant')) { send(res, 403, 'forbidden'); return; }
+    if (writing && !Auth.atLeast(role, 'accountant')) {
+      send(res, 403, 'forbidden');
+      return;
+    }
     if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && !Auth.atLeast(role, 'owner')) {
       send(res, 403, 'forbidden');
+      return;
+    }
+    const mine = await Perm.permsFor(db, session.user.id, companyId);
+    const verdict = Perm.check(mine ? mine.perms : null, url.pathname, req.method);
+    if (!verdict.allowed) {
+      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(layout({
+        lang, company: null, headerCompany: null, companies, active: url.pathname,
+        title: t(lang, 'لا صلاحية', 'Not allowed'),
+        subtitle: '',
+        body: `<div class="card"><h2>${esc(t(lang, 'لا تملك صلاحية لهذا', 'You do not have permission for this'))}</h2>
+          <p class="muted">${esc(t(lang,
+            'صاحب الشركة هو من يمنح الصلاحيات. اطلب منه فتحها لك من صفحة الأشخاص.',
+            'The company owner grants permissions. Ask them to turn this on for you from the People screen.'))}</p>
+          <p class="small muted mono">${esc(verdict.area || '')} · ${esc(verdict.action || '')}</p></div>`,
+        theme, people: false, platform: false,
+        me: { name: session.user.name || '', email: session.user.email || '' }, notif: 0,
+      }));
       return;
     }
   }
@@ -1065,6 +1090,63 @@ document.getElementById('f').addEventListener('load', function () {
       body: receiptBody({ lang, company, doc, lines, payment }),
       hideTop: true, people: false, platform: false, me: null, notif: 0,
     }));
+    return;
+  }
+
+  // ---- payroll
+  if (url.pathname === '/payroll' && req.method === 'GET') {
+    const employees = await Pay.listEmployees(db, companyId);
+    const runs = await Pay.listRuns(db, companyId);
+    const latest = runs[0];
+    const lines = latest ? await Pay.runLines(db, companyId, latest.id) : [];
+    const month = new Date().toISOString().slice(0, 7);
+    page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
+      t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
+      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, period: month, today: new Date().toISOString().slice(0, 10) }), flash);
+    return;
+  }
+  if (url.pathname === '/payroll/employee' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await Pay.addEmployee(db, companyId, {
+        code: body.code,
+        name_ar: body.name_ar,
+        name_en: body.name_en,
+        hired_on: body.hired_on || null,
+        gross_cents: Math.round(Number(String(body.gross || '0').replace(/,/g, '')) * 100),
+        insured: body.insured ? true : false,
+      }, 'owner');
+      redirect(res, '/payroll?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الموظف', 'Employee added')));
+    } catch (err) {
+      const msgs = {
+        employee_code_required: ['كود الموظف مطلوب', 'The employee code is required'],
+        employee_name_required: ['اسم الموظف مطلوب', 'The employee name is required'],
+        employee_gross_required: ['الراتب لازم يكون أكبر من صفر', 'The gross must be more than zero'],
+        employee_code_taken: ['الكود مستخدم لموظف آخر', 'That code is already used by another employee'],
+      };
+      const pair = msgs[err && err.message];
+      const msg = pair ? t(lang, pair[0], pair[1]) : t(lang, 'تعذر إضافة الموظف', 'That employee was not added');
+      redirect(res, '/payroll?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/payroll/run' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const out = await Pay.runPayroll(db, companyId, body.period, 'owner');
+      redirect(res, '/payroll?ok=' + encodeURIComponent(t(lang,
+        `تم ترحيل مرتب ${body.period}: قيد رقم ${out.entry_no}`, `Payroll ${body.period} posted: entry ${out.entry_no}`)) + '&entry=' + out.entry_id);
+    } catch (err) {
+      const msgs = {
+        payroll_rates_unverified: ['أسعار الضريبة والتأمينات لم تُعتمد بعد', 'The tax and insurance rates are not confirmed yet'],
+        payroll_no_employees: ['أضف موظفًا أولًا', 'Add an employee first'],
+        payroll_already_posted: ['مرتب هذا الشهر مرحَّل بالفعل', 'This month is already posted'],
+        bad_period: ['الشهر غير صحيح', 'Invalid month'],
+      };
+      const pair = msgs[err && err.message];
+      const msg = pair ? t(lang, pair[0], pair[1]) : t(lang, 'تعذر ترحيل المرتب', 'That run did not post');
+      redirect(res, '/payroll?err=' + encodeURIComponent(msg));
+    }
     return;
   }
 

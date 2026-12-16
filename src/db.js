@@ -25,6 +25,7 @@ export const TENANT_TABLES = [
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
+  'employees', 'payroll_runs', 'payroll_lines',
 ];
 
 const SCHEMA = `
@@ -60,7 +61,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS memberships (
   user_id INTEGER NOT NULL REFERENCES users(id),
   company_id INTEGER NOT NULL REFERENCES companies(id),
-  role TEXT NOT NULL CHECK (role IN ('owner','accountant','viewer')),
+  role TEXT NOT NULL CHECK (role IN ('owner','manager','accountant','cashier','storekeeper','viewer')),
+  perms TEXT,
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, company_id)
 );
@@ -216,6 +218,48 @@ CREATE TABLE IF NOT EXISTS payments (
   journal_entry_id INTEGER,
   note             TEXT,
   created_at       TEXT NOT NULL
+);
+
+-- Employees, and the payroll runs that pay them. A run is a record of one month: the
+-- figures it computed, the entry it posted, and nothing that can be edited afterwards.
+CREATE TABLE IF NOT EXISTS employees (
+  id            INTEGER PRIMARY KEY,
+  company_id    INTEGER NOT NULL,
+  code          TEXT NOT NULL,
+  name_ar       TEXT NOT NULL,
+  name_en       TEXT NOT NULL,
+  hired_on      TEXT,
+  gross_cents   INTEGER NOT NULL DEFAULT 0,
+  insured       INTEGER NOT NULL DEFAULT 1,
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS payroll_runs (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  period           TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted')),
+  gross_cents      INTEGER NOT NULL DEFAULT 0,
+  insurance_cents  INTEGER NOT NULL DEFAULT 0,
+  tax_cents        INTEGER NOT NULL DEFAULT 0,
+  net_cents        INTEGER NOT NULL DEFAULT 0,
+  journal_entry_id INTEGER,
+  created_at       TEXT NOT NULL,
+  UNIQUE (company_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS payroll_lines (
+  id              INTEGER PRIMARY KEY,
+  company_id      INTEGER NOT NULL,
+  run_id          INTEGER NOT NULL,
+  employee_id     INTEGER NOT NULL,
+  gross_cents     INTEGER NOT NULL,
+  insurance_cents INTEGER NOT NULL DEFAULT 0,
+  tax_cents       INTEGER NOT NULL DEFAULT 0,
+  net_cents       INTEGER NOT NULL,
+  note            TEXT
 );
 
 CREATE TABLE IF NOT EXISTS number_sequences (
@@ -472,6 +516,7 @@ function addMissingColumns(raw) {
     ['items', 'unit_cost_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
     ['documents', 'branch_id', 'INTEGER'],
+    ['memberships', 'perms', 'TEXT'],
   ];
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
