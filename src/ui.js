@@ -992,6 +992,7 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .r-lines td{padding:var(--s1) 0;border-bottom:1px dashed var(--line)}
 .r-tot{display:flex;justify-content:space-between;padding:var(--s1) 0}
 .r-foot{text-align:center;margin-top:var(--s2);color:var(--muted)}
+.r-eta{margin-top:var(--s2);padding-top:var(--s1);border-top:1px dashed var(--line);line-height:var(--lh-2);text-align:center}
 .r-print{margin-top:var(--s2);width:100%}
 @media print{.r-print{display:none}}
 `;

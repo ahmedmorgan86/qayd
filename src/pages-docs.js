@@ -142,7 +142,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   </script>`;
 }
 
-export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner }) {
+export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
   const statePill = doc.status === 'draft'
@@ -169,7 +169,9 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
           : esc(L(lang, 'لا QR ولا معرّف قبل قبول المصلحة', 'No QR and no identifier until ETA accepts it'))}</div>
       </div>
       ${qr ? `<div class="qrbox">${qr.svg}</div>` : ''}
-      <div class="actions">${statePill}
+      <div class="actions"><span class="chip" title="${esc(L(lang, 'حالة الربط الإلكتروني لهذه الشركة', 'This company\'s electronic submission switch'))}">${esc(etaOn
+        ? L(lang, 'الربط مفعّل', 'Submission on')
+        : L(lang, 'الربط غير مفعّل: ورقي', 'Submission off: paper'))}</span>${statePill}
         <a class="btn ghost sm" href="/invoices/${doc.id}/print" target="_blank" rel="noopener">${esc(L(lang, 'طباعة أو PDF', 'Print or PDF'))}</a>
         ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
       </div>
@@ -511,6 +513,7 @@ export function accountBody({ lang, mv, periods }) {
 }
 
 export function settingsBody({ lang, company, etaCfg, periods, callback, missing, theme = 'console-light' }) {
+  const on = !!etaCfg.enabled;
   return `${themeCard({ lang, theme })}<div class="two">
   <div class="card">
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
@@ -539,7 +542,25 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
   </div>
   <div>
     <div class="card">
-      <h2>${esc(L(lang, 'التكامل مع المصلحة', 'ETA integration'))}</h2>
+      <h2>${esc(L(lang, 'الربط الإلكتروني', 'Electronic submission'))}</h2>
+      <p class="small" style="margin:0 0 var(--s1)">
+        <b>${esc(on ? L(lang, 'مفعّل', 'On') : L(lang, 'غير مفعّل', 'Off'))}</b> ·
+        ${esc(on
+          ? L(lang, 'المستندات تُرسل إلى مصلحة الضرائب عند الإصدار، وتظهر حالتها ومعرّفها على الشاشة والورق.',
+              'Documents are submitted to the ETA when issued, and their state and identifier show on screen and on paper.')
+          : L(lang, 'كل شيء يعمل بلا إرسال: بيع، مخزون، قيود، تقارير، وطباعة. المستند المطبوع يقول إنه غير مُرسل.',
+              'Everything works without submission: sales, stock, entries, reports and printing. The printed document says it was not submitted.'))}
+      </p>
+      <form method="post" action="/settings/eta-switch">
+        <input type="hidden" name="eta_enabled" value="${on ? '0' : '1'}">
+        <button class="btn ${on ? 'ghost' : ''}">${esc(on ? L(lang, 'إيقاف الربط', 'Switch submission off') : L(lang, 'تشغيل الربط', 'Switch submission on'))}</button>
+      </form>
+      <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+        'المفتاح لكل شركة على حدة. لا توجد شاشة أو خطوة تتوقف على الربط: بيانات الاعتماد الناقصة حالة تُقال بصراحة، لا خطأ يمنع البيع.',
+        'The switch is per company. Nothing in the product waits on the connection: missing credentials are a state the app states plainly, never an error that stops a sale.'))}</p>
+    </div>
+    <div class="card">
+      <h2>${esc(L(lang, 'بيانات الاعتماد', 'Credentials'))}</h2>
       <form method="post" action="/settings/eta">
         <div class="field"><label>${esc(L(lang, 'البيئة', 'Environment'))}</label>
           <select name="eta_env">
@@ -702,10 +723,36 @@ export function balanceSheetBody({ lang, bs }) {
 // The printed invoice: one A4 page, its own stylesheet, nothing from the app shell. The
 // browser's own print-to-PDF turns this into the PDF a customer receives, so the paper and
 // the screen cannot disagree about a number.
-export function printDocumentPage({ lang, detail, company }) {
+// The line every printed document carries, whichever state it is in. It never claims a
+// submission that did not happen, and it says plainly when the company is not connected.
+export function etaNotice(doc, etaEnabled) {
+  const valid = doc.eta_state === 'valid' && doc.eta_uuid;
+  if (valid) {
+    return {
+      ar: `مُرسلة إلكترونيًا إلى مصلحة الضرائب المصرية · معرّف ${doc.eta_uuid}`,
+      en: `Submitted electronically to the Egyptian Tax Authority · identifier ${doc.eta_uuid}`,
+      tone: 'ok',
+    };
+  }
+  if (!etaEnabled) {
+    return {
+      ar: 'نسخة ورقية: الربط الإلكتروني غير مفعّل لهذه الشركة، ولم تُرسل هذه الفاتورة إلى مصلحة الضرائب.',
+      en: 'Paper copy: electronic submission is switched off for this company, and this invoice has not been sent to the Egyptian Tax Authority.',
+      tone: 'off',
+    };
+  }
+  return {
+    ar: 'لم تُرسل بعد إلى مصلحة الضرائب: الربط مفعّل، والمستند في انتظار الإرسال.',
+    en: 'Not yet submitted to the Egyptian Tax Authority: the connection is on and this document is awaiting submission.',
+    tone: 'wait',
+  };
+}
+
+export function printDocumentPage({ lang, detail, company, etaEnabled = false }) {
   const ar = lang === 'ar';
   const { doc, lines } = detail;
   const qr = documentQr(doc, { size: 96 });
+  const notice = etaNotice(doc, etaEnabled);
   const byRate = new Map();
   for (const l of lines) byRate.set(l.tax_rate_bp, (byRate.get(l.tax_rate_bp) || 0) + l.tax_cents);
   const rateRows = [...byRate.entries()].map(([bp, cents]) => `<tr>
@@ -749,6 +796,11 @@ td.n,th.n{text-align:end;white-space:nowrap}
 .qr svg{width:112px;height:112px}
 .foot{margin-top:32px;padding-top:16px;border-top:1px solid #e7eaf0;font-size:8.5pt;color:#667085;display:flex;justify-content:space-between;gap:16px}
 .draft{margin-top:16px;padding:16px;border:1px solid #b54708;background:#fffaeb;color:#b54708;font-size:10pt;border-radius:8px}
+.eta{margin-top:20px;padding:12px 14px;border-radius:8px;font-size:9pt;line-height:1.5}
+.eta.off{border:1px solid #98a2b3;background:#f9fafb;color:#344054}
+.eta.wait{border:1px solid #b54708;background:#fffaeb;color:#93370d}
+.eta.ok{border:1px solid #027a48;background:#ecfdf3;color:#05603a}
+.eta .l{direction:ltr;unicode-bidi:isolate;display:block;margin-top:4px}
 @media screen{body{background:#eef0f5;padding:32px}.sheet{background:#fff;padding:48px;box-shadow:0 2px 12px rgba(16,24,40,.12)}}
 </style>
 </head>
@@ -763,6 +815,7 @@ td.n,th.n{text-align:end;white-space:nowrap}
       <span class="mono">${esc(doc.doc_no || (ar ? 'مسودة بدون رقم' : 'Draft, not numbered'))}</span></div>
   </div>
   ${doc.status === 'draft' ? `<div class="draft">${esc(ar ? 'مسودة: لم تُصدر بعد، ولا رقم ضريبي لها ولا QR.' : 'Draft: not issued yet, with no tax number and no QR.')}</div>` : ''}
+  <div class="eta ${notice.tone}"><span>${esc(notice.ar)}</span><span class="l">${esc(notice.en)}</span></div>
   <div class="meta">
     <div><h3>${esc(ar ? 'إلى' : 'To')}</h3>
       <p>${esc(ar ? doc.partner_name_ar : doc.partner_name_en)}</p>

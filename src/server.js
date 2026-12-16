@@ -7,7 +7,7 @@ import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
-import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
+import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
@@ -841,7 +841,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (m && req.method === 'GET') {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
     if (!detail) { send(res, 404, 'not found'); return; }
-    send(res, 200, D.printDocumentPage({ lang, detail, company }));
+    send(res, 200, D.printDocumentPage({ lang, detail, company, etaEnabled: await etaEnabled(db, companyId) }));
     return;
   }
 
@@ -968,7 +968,7 @@ document.getElementById('f').addEventListener('load', function () {
         : t(lang, 'فاتورة بيع', 'Sales invoice');
     page(res, ctx, typeLabel,
       `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${detail.doc.issue_datetime.slice(0, 10)}`,
-      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner }), flash);
+      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner, etaOn: await etaEnabled(db, companyId) }), flash);
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
@@ -1147,7 +1147,7 @@ document.getElementById('f').addEventListener('load', function () {
     send(res, 200, layout({
       lang, company, headerCompany: company, companies: [], active: '/pos',
       title: t(lang, 'إيصال', 'Receipt'), subtitle: '', theme,
-      body: receiptBody({ lang, company, doc, lines, payment }),
+      body: receiptBody({ lang, company, doc, lines, payment, etaEnabled: await etaEnabled(db, companyId) }),
       hideTop: true, people: false, platform: false, me: null, notif: 0,
     }));
     return;
@@ -1455,7 +1455,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
     }
     return;
   }
@@ -1463,6 +1463,19 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     await L.updateCompany(db, companyId, body);
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم الحفظ', 'Saved')));
+    return;
+  }
+  if (url.pathname === '/settings/eta-switch' && req.method === 'POST') {
+    const body = await readBody(req);
+    const on = String(body.eta_enabled) === '1';
+    await L.setSetting(db, companyId, 'eta_enabled', on ? '1' : '0');
+    await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+      VALUES (?, 'company', ?, 'update', ?, ?, ?)`)
+      .run(companyId, String(companyId), session && session.user ? session.user.id : 0, new Date().toISOString(),
+           JSON.stringify({ eta_enabled: on })));
+    redirect(res, '/settings?ok=' + encodeURIComponent(on
+      ? t(lang, 'تم تشغيل الربط الإلكتروني', 'Electronic submission is on')
+      : t(lang, 'تم إيقاف الربط الإلكتروني', 'Electronic submission is off')));
     return;
   }
   if (url.pathname === '/settings/eta' && req.method === 'POST') {

@@ -29,10 +29,18 @@ const HOSTS = {
   },
 };
 
+// The switch that decides whether this company submits at all. Off is the default: the
+// whole product works without it, and nothing waits on the authority. Every screen that
+// shows a document reads this, and so does the printed page.
+export async function etaEnabled(db, companyId) {
+  return (await getSetting(db, companyId, 'eta_enabled', '0')) === '1';
+}
+
 export async function etaConfig(db, companyId) {
   const company = await getCompany(db, companyId);
   const env = await getSetting(db, companyId, 'eta_env', 'preprod') === 'prod' ? 'prod' : 'preprod';
   return {
+    enabled: (await getSetting(db, companyId, 'eta_enabled', '0')) === '1',
     env,
     hosts: HOSTS[env],
     clientId: await getSetting(db, companyId, 'eta_client_id', ''),
