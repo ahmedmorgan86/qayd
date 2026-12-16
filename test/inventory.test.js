@@ -151,3 +151,12 @@ test('a sale at a branch that does not hold the goods is refused with the quanti
   }, 'test');
   await assert.rejects(() => L.issueDocument(db, COMPANY, id, 'test'), /no_stock/);
 });
+
+test('a branch can be added, and a duplicate code is refused', async () => {
+  const id = await Inv.addBranch(db, COMPANY, { code: 'TANTA', name_ar: 'فرع طنطا', name_en: 'Tanta' });
+  assert.ok(id > 0);
+  const list = await Inv.listBranches(db, COMPANY);
+  assert.ok(list.some((b) => b.code === 'TANTA' && !b.is_default), 'the new branch is there and is not the default');
+  await assert.rejects(() => Inv.addBranch(db, COMPANY, { code: 'TANTA', name_ar: 'مكرر' }), /branch_exists/);
+  await assert.rejects(() => Inv.addBranch(db, COMPANY, { code: '!', name_ar: 'كود غلط' }), /bad_code/);
+});

@@ -111,6 +111,20 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       </form>
     </div>
     <div class="card">
+      <h2>${esc(L(lang, 'فرع جديد', 'New branch'))}</h2>
+      <form method="post" action="/inventory/branch">
+        <div class="row2">
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="12" dir="ltr" placeholder="ALX" required></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
+        </div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
+        <button class="btn">${esc(L(lang, 'إضافة الفرع', 'Add the branch'))}</button>
+      </form>
+      <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'المخزون يُحفظ لكل فرع على حدة، والفاتورة تخصم من فرعها هي.',
+        'Stock is kept per branch, and an invoice takes goods out of its own branch.'))}</p>
+    </div>
+    <div class="card">
       <h2>${esc(L(lang, 'الوحدات', 'Units'))}</h2>
       <p class="small muted">${esc(L(lang, 'وحدة الصنف واحدة من هذه. الوحدة تدخل في الفاتورة الضريبية كما هي.', 'An item\'s unit is one of these, and it goes on the tax invoice as it is.'))}</p>
       <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th></tr></thead>

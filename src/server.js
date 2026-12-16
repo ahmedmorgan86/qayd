@@ -1045,6 +1045,17 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  if (url.pathname === '/inventory/branch' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await Inv.addBranch(db, companyId, { code: body.code, name_ar: body.name_ar, name_en: body.name_en });
+      redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الفرع', 'Branch added')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الفرع', 'That branch was not added');
+      redirect(res, '/inventory?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
   if (url.pathname === '/inventory/move' && req.method === 'POST') {
     const body = await readBody(req);
     try {
