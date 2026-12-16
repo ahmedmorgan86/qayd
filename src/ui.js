@@ -32,6 +32,7 @@ export const THEME_LABEL = {
 const ICONS = {
   '/': '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
   '/accounts': '<path d="M4 6h9M4 12h13M4 18h6"/><circle cx="18" cy="6" r="1.8"/><circle cx="20" cy="12" r="1.8"/>',
+  '/cost-centers': '<path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="10" cy="19" r="1.6"/>',
   '/entries': '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v20H7.5A2.5 2.5 0 0 0 5 19.5z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   '/invoices': '<path d="M6 2.5h7.5L18 7v14.5H6z"/><path d="M13.5 2.5V7H18M9 12h6M9 16h6"/>',
   '/purchases': '<path d="M4 7.5h16L18.5 20h-13z"/><path d="M9 7.5V5.5a3 3 0 0 1 6 0v2"/>',
@@ -733,6 +734,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
   const nav = [
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
     ['/accounts', L(lang, 'دليل الحسابات', 'Chart of accounts')],
+    ['/cost-centers', L(lang, 'مراكز التكلفة', 'Cost centres')],
     ['/entries', L(lang, 'القيود اليومية', 'Journal entries')],
     ['/invoices', L(lang, 'فواتير البيع', 'Sales invoices')],
     ['/purchases', L(lang, 'فواتير الشراء', 'Purchase invoices')],
