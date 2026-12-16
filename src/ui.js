@@ -176,6 +176,9 @@ a:hover{text-decoration:underline}
 .brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3);padding-inline:var(--s1);color:var(--side-strong)}
 .brand .mark{width:32px;height:32px;border-radius:9px;background:var(--brand);color:var(--brand-ink);
   display:grid;place-items:center;font-weight:var(--w-bold);font-size:var(--fs-lg)}
+.brand .mark{background:currentColor;border-radius:0;display:block;
+  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
+  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
 [data-theme="editorial"] .brand .mark{border-radius:0;background:var(--ink);color:#fff}
 .brand b{font-size:var(--fs-md);letter-spacing:var(--ls-label);display:block;line-height:var(--lh-1)}
 .brand span{display:block;font-size:var(--fs-2xs);color:var(--muted);font-weight:var(--w-body);margin-top:var(--s1)}
@@ -785,7 +788,7 @@ ${HEAD_ICONS}
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="mark">ق</div><div><b>${esc(L(lang, 'قيد', 'Qayd'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>${esc(L(lang, 'قيد', 'Qayd'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
     <div class="nav">${navHtml}</div>
     ${switcher}
     <div class="who"><a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a></div>
