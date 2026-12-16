@@ -228,6 +228,35 @@ test('VAT summary reconciles to the ledger, not just to the documents', async ()
   assert.match(html, /مطابق/);
 });
 
+test('an empty customer tax number is named in Arabic, not handed over as an ETA path', async () => {
+  // He hit exactly this: the app posted the document, ETA answered
+  // "receiver.id — required by the structure and not filled", and he was left reading a
+  // path in English. The empty box is the customer's tax number.
+  const { explainCheck, validateInvoicePayload } = await import('../src/eta-schema.js');
+  const payload = {
+    issuer: { type: 'B', id: '100200300', name: 'شركة', address: { branchId: '0', country: 'EG', governate: 'الإسكندرية', regionCity: 'سموحة', street: 'شارع', buildingNumber: '12' } },
+    receiver: { type: 'B', id: '', name: 'عميل', address: { country: 'EG', governate: 'الإسكندرية', regionCity: 'سموحة', street: 'شارع', buildingNumber: '4' } },
+    documentType: 'i', documentTypeVersion: '1.0', dateTimeIssued: '2026-12-14T09:00:00Z',
+    taxpayerActivityCode: '6201', internalId: 'INV-1', invoiceLines: [{ description: 'بند', itemType: 'GS1', itemCode: '1', unitType: 'EA', quantity: 1, unitValue: { amountEGP: 100 }, salesTotal: 100, total: 100, netTotal: 100, taxableItems: [{ taxType: 'T1', amount: 14, subType: 'V009', rate: 14 }] }],
+    totalSalesAmount: 100, totalDiscountAmount: 0, netAmount: 100, taxTotals: [{ taxType: 'T1', amount: 14 }], totalAmount: 114, signatures: [{ signatureType: 'I', value: 'x' }],
+  };
+  const check = validateInvoicePayload(payload);
+  assert.equal(check.ok, false);
+  assert.ok(check.missing.some((m) => m.path === 'receiver.id'), 'the empty buyer id is what is missing');
+  const named = explainCheck(check, 'ar');
+  const buyer = named.find((n) => n.path === 'receiver.id');
+  assert.equal(buyer.label, 'الرقم الضريبي للعميل (RIN)', 'the field is named in Arabic');
+  assert.equal(buyer.where, 'صفحة العميل', 'and says where to fix it');
+  assert.ok(!named.some((n) => /required by the structure/.test(n.label)), 'no English path is shown as a label');
+
+  // Filling it on the customer record is what closes the hole, and the number is checked.
+  const id = await L.createPartner(db, COMPANY, { kind: 'customer', name_ar: 'عميل بلا رقم ضريبي', name_en: 'No RIN customer' }, 'owner');
+  await L.fixPartnerIdentity(db, COMPANY, id, { rin: ' 123456789 ' });
+  const fixed = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(id);
+  assert.equal(String(fixed.rin), '123456789', 'the number is stored trimmed');
+  await assert.rejects(() => L.fixPartnerIdentity(db, COMPANY, id, { rin: '12' }), /bad_rin/);
+});
+
 test('a credit note reduces output VAT and cannot exceed the invoice', async () => {
   await setTenant(db, COMPANY);
   const before = await L.vatReport(db, COMPANY, '2026-12');

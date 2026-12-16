@@ -122,6 +122,25 @@ export async function createAccount(db, companyId, input, actor) {
   return Number(info.lastInsertRowid);
 }
 
+// Fixing a customer's tax identity after the fact. An invoice cannot be submitted while
+// the buyer's registration number is empty, and the person standing on that invoice is the
+// one who knows the number, so the correction happens there rather than on another screen.
+export async function fixPartnerIdentity(db, companyId, partnerId, patch) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT * FROM partners WHERE id = ? AND company_id = ?').get(partnerId, companyId);
+  if (!row) throw new DomainError('partner_missing', 'العميل غير موجود', 'Customer not found', 404);
+  const rin = String(patch.rin == null ? row.rin || '' : patch.rin).trim();
+  if (rin && !/^\d{9}$/.test(rin)) {
+    throw new DomainError('bad_rin', 'الرقم الضريبي لازم يكون 9 أرقام', 'Tax registration number must be 9 digits');
+  }
+  const keep = (v, old) => (v == null || String(v).trim() === '' ? old : String(v).trim());
+  await db.prepare(`UPDATE partners SET rin = ?, governate = ?, region_city = ?, street = ?, building_number = ?
+                     WHERE id = ? AND company_id = ?`)
+    .run(rin, keep(patch.governate, row.governate), keep(patch.region_city, row.region_city),
+         keep(patch.street, row.street), keep(patch.building_number, row.building_number), partnerId, companyId);
+  return rin;
+}
+
 export async function createPartner(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const kind = input.kind === 'supplier' ? 'supplier' : 'customer';

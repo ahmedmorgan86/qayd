@@ -3,6 +3,7 @@ import { L, fmtDate, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, etaDecimal } from './money.js';
 import { documentQr } from './qr.js';
+import { explainCheck } from './eta-schema.js';
 
 export function documentsBody({ lang, docs, kind, page, pages, total }) {
   const isPurchase = kind === 'purchase';
@@ -129,7 +130,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   </script>`;
 }
 
-export function documentViewBody({ lang, detail, company, etaCfg, payload, check }) {
+export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
   const statePill = doc.status === 'draft'
@@ -238,6 +239,34 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     </div>
     <div class="card">
       <h2>${esc(L(lang, 'التحقق من بنية المصلحة (Invoice v1.0)', 'Check against ETA structure (Invoice v1.0)'))}</h2>
+      ${check && !check.ok ? (() => {
+        // What is actually missing, in the words of the screen that fixes it, before the
+        // authority's own sentence ever reaches him.
+        const named = explainCheck(check, lang);
+        const buyer = named.filter((n) => n.path.startsWith('receiver.'));
+        const rest = named.filter((n) => !n.path.startsWith('receiver.'));
+        return `<div class="msg err" style="margin-bottom:var(--s2)">
+          <b>${esc(L(lang, 'لا تُرسل هذه الفاتورة قبل استكمال:', 'This invoice is not sent until these are filled:'))}</b>
+          <ul class="small" style="margin:var(--s1) 0 0">${named.map((n) =>
+            `<li>${esc(n.label)}${n.where ? ` — ${esc(L(lang, 'من', 'from'))} ${esc(n.where)}` : ''}</li>`).join('')}</ul>
+        </div>
+        ${buyer.length && detail.doc.partner_id ? `<form method="post" action="/partners/${esc(detail.doc.partner_id)}/fix">
+          <input type="hidden" name="back" value="${esc(detail.doc.id)}">
+          <div class="row2">
+            <div class="field"><label>${esc(L(lang, 'الرقم الضريبي للعميل (9 أرقام)', "The customer's tax number (9 digits)"))}</label>
+              <input name="rin" dir="ltr" maxlength="9" value="${esc((payload && payload.receiver && payload.receiver.id) || '')}"></div>
+            <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label>
+              <input name="governate" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.governate) || '')}"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label>
+              <input name="region_city" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.regionCity) || '')}"></div>
+            <div class="field"><label>${esc(L(lang, 'الشارع ورقم المبنى', 'Street and building number'))}</label>
+              <input name="street" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.street) || '')}"></div>
+          </div>
+          <button class="btn">${esc(L(lang, 'احفظ بيانات العميل', 'Save the customer record'))}</button>
+        </form>` : ''}${rest.length ? '' : ''}`;
+      })() : ''}
       ${check && check.ok
         ? pill(L(lang, 'كل الحقول المطلوبة موجودة', 'Every required field is present'), 'ok')
         : `<div class="small muted" style="margin-bottom:var(--s1)">${esc(L(lang,

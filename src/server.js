@@ -8,7 +8,7 @@ import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
-import { validateInvoicePayload } from './eta-schema.js';
+import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 import { layout, esc, authPage, peopleBody, platformPage, refusalPage } from './ui.js';
@@ -747,13 +747,27 @@ document.getElementById('f').addEventListener('load', function () {
         : t(lang, 'فاتورة بيع', 'Sales invoice');
     page(res, ctx, typeLabel,
       `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${detail.doc.issue_datetime.slice(0, 10)}`,
-      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check }), flash);
+      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner }), flash);
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
   if (m && req.method === 'POST') {
     const result = await L.issueDocument(db, companyId, Number(m[1]), 'owner');
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `تم الإصدار برقم ${result.doc_no} وترحيل القيد`, `Issued as ${result.doc_no} and posted to the ledger`)));
+    return;
+  }
+  m = url.pathname.match(/^\/partners\/(\d+)\/fix$/);
+  if (m && req.method === 'POST') {
+    const body = await readBody(req);
+    const back = String(body.back || '').replace(/[^0-9]/g, '');
+    try {
+      await L.fixPartnerIdentity(db, companyId, Number(m[1]), body);
+      redirect(res, (back ? `/invoices/${back}` : '/invoices') + '?ok=' + encodeURIComponent(t(lang,
+        'حفظنا بيانات العميل. أعد المحاولة الآن.', 'The customer record is saved. Try again now.')));
+    } catch (err) {
+      const msg = err && err.messageFor ? err.messageFor(lang) : t(lang, 'لم تُحفظ البيانات', 'That was not saved');
+      redirect(res, (back ? `/invoices/${back}` : '/invoices') + '?err=' + encodeURIComponent(msg));
+    }
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/submit$/);
@@ -763,10 +777,13 @@ document.getElementById('f').addEventListener('load', function () {
     const checkForSubmit = validateInvoicePayload(
       await buildDocumentPayload(db, companyId, detailForCheck.doc, detailForCheck.lines, company, partnerForCheck));
     if (!checkForSubmit.ok) {
-      const first = [...checkForSubmit.missing, ...checkForSubmit.rejected][0];
+      // The authority would answer "receiver.id — required by the structure and not filled".
+      // That names a path, not a box. Say which field on which screen is empty instead.
+      const named = explainCheck(checkForSubmit, lang);
+      const first = named[0] || { label: '', where: '' };
       redirect(res, `/invoices/${m[1]}?err=` + encodeURIComponent(t(lang,
-        `المستند لا يطابق بنية المصلحة: ${first.path} — ${first.why}`,
-        `The document does not match ETA's structure: ${first.path} — ${first.why}`)));
+        `لم يُرسل المستند. ناقص: ${first.label}${first.where ? ` — من ${first.where}` : ''}.`,
+        `The document was not sent. Missing: ${first.label}${first.where ? ` — from ${first.where}` : ''}.`)));
       return;
     }
     const result = await submitDocument(db, companyId, Number(m[1]));

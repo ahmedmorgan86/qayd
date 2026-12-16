@@ -121,8 +121,11 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
       address: await addressOf(company, true),
     },
     receiver: {
+      // The buyer's registration number, straight from the customer record. It is trimmed
+      // because a space pasted into the field is still an empty id to the authority, and
+      // that is what it refused: "receiver.id — required and not filled".
       type: 'B',
-      id: partner.rin || '',
+      id: String(partner.rin || '').trim(),
       name: partner.name_ar,
       address: await addressOf(partner, false),
     },

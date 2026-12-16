@@ -18,6 +18,41 @@ const REQUIRED_LINE = ['description', 'itemType', 'itemCode', 'unitType', 'quant
   'salesTotal', 'total', 'netTotal', 'taxableItems'];
 const DOC_TYPES = { i: 'Invoice', c: 'Credit note', d: 'Debit note' };
 
+// What each required field is called in the app, and where the person fixes it. The
+// authority's own sentence names a path in English ("receiver.id"), which tells the person
+// nothing about which box on which screen is empty. This is the translation.
+export const FIELD_LABELS = {
+  'issuer.id': { ar: 'الرقم الضريبي لشركتك (RIN)', en: "Your company's tax number (RIN)", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'issuer.name': { ar: 'اسم شركتك', en: "Your company's name", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'issuer.address.governate': { ar: 'محافظة الشركة', en: "The company's governorate", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'issuer.address.regionCity': { ar: 'مدينة الشركة', en: "The company's city", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'issuer.address.street': { ar: 'شارع الشركة', en: "The company's street", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'issuer.address.buildingNumber': { ar: 'رقم مبنى الشركة', en: "The company's building number", whereAr: 'الإعدادات', whereEn: 'Settings' },
+  'receiver.id': { ar: 'الرقم الضريبي للعميل (RIN)', en: "The customer's tax number (RIN)", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  'receiver.name': { ar: 'اسم العميل', en: "The customer's name", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  'receiver.address.governate': { ar: 'محافظة العميل', en: "The customer's governorate", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  'receiver.address.regionCity': { ar: 'مدينة العميل', en: "The customer's city", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  'receiver.address.street': { ar: 'شارع العميل', en: "The customer's street", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  'receiver.address.buildingNumber': { ar: 'رقم مبنى العميل', en: "The customer's building number", whereAr: 'صفحة العميل', whereEn: 'the customer record' },
+  taxpayerActivityCode: { ar: 'كود النشاط', en: 'Activity code', whereAr: 'الإعدادات', whereEn: 'Settings' },
+  signatures: { ar: 'التوقيع الإلكتروني', en: 'The electronic signature', whereAr: 'وكيل التوقيع', whereEn: 'the signer' },
+};
+
+// The same refusals, in the words of the screen that can fix them.
+export function explainCheck(check, lang = 'ar') {
+  const ar = lang !== 'en';
+  const rows = [...((check && check.missing) || []), ...((check && check.rejected) || [])];
+  return rows.map((p) => {
+    const l = FIELD_LABELS[p.path];
+    return {
+      path: p.path,
+      label: l ? (ar ? l.ar : l.en) : p.path,
+      where: l ? (ar ? l.whereAr : l.whereEn) : '',
+      why: ar ? null : p.why,
+    };
+  });
+}
+
 const blank = (v) => v === undefined || v === null || v === '';
 
 export function validateInvoicePayload(payload) {
