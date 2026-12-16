@@ -11,11 +11,12 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformPage, refusalPage, signOutPage, THEMES } from './ui.js';
+import { layout, esc, authPage, peopleBody, platformPage, refusalPage, signOutPage, money, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
+import * as N from './notifications.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -551,7 +552,8 @@ async function handle(req, res) {
   const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
     me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null };
   // One count for the bell, on every page, so the number is the same everywhere it shows.
-  ctx.notif = company ? await L.countUnsubmitted(db, companyId) : 0;
+  // It is the unread notification records of this person, not a figure worked out again here.
+  ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const flash = { ok, err };
@@ -732,6 +734,19 @@ document.getElementById('f').addEventListener('load', function () {
       notes: body.notes,
       lines: listLines(body),
     }, 'owner');
+    // The event is the draft itself: it exists in the database, so the notification names it.
+    const made = await withConnection(db, () => db.prepare('SELECT doc_no, total_cents, doc_type FROM documents WHERE id = ?').get(id));
+    await N.notify(db, companyId, {
+      kind: 'invoice',
+      ref: `document:${id}`,
+      titleAr: docType === 'purchase_invoice' ? 'فاتورة شراء جديدة' : 'فاتورة بيع جديدة',
+      titleEn: docType === 'purchase_invoice' ? 'New purchase invoice' : 'New sales invoice',
+      bodyAr: `${made && made.doc_no ? made.doc_no : 'مسودة'} · ${made ? money(made.total_cents) : ''}`,
+      bodyEn: `${made && made.doc_no ? made.doc_no : 'Draft'} · ${made ? money(made.total_cents) : ''}`,
+      href: `/invoices/${id}`,
+      userIds: await N.companyUserIds(db, companyId),
+      actorId: session && session.user ? session.user.id : 0,
+    });
     redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ المسودة. رقم المستند يُمنح عند الإصدار.', 'Draft saved. The document number is assigned at issue time.')));
     return;
   }
@@ -976,6 +991,17 @@ document.getElementById('f').addEventListener('load', function () {
     }
     try {
       await withConnection(db, () => Auth.addMember(db, { userId: person.id, companyId, role: String(body.role || 'viewer') }));
+      await N.notify(db, companyId, {
+        kind: 'member',
+        ref: `member:${person.id}`,
+        titleAr: 'عضو جديد في الشركة',
+        titleEn: 'A new member joined',
+        bodyAr: String(person.email || ''),
+        bodyEn: String(person.email || ''),
+        href: '/people',
+        userIds: await N.companyUserIds(db, companyId),
+        actorId: session && session.user ? session.user.id : 0,
+      });
     } catch {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'دور غير معروف', 'Unknown role')));
       return;
@@ -1032,6 +1058,26 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- partners: the parties invoices are issued to and bought from
+  // ---- notifications: the records the bell counts
+  if (url.pathname === '/notifications' && req.method === 'GET') {
+    const rows = await N.listFor(db, companyId, session.user.id, 100);
+    page(res, ctx, t(lang, 'التنبيهات', 'Notifications'),
+      t(lang, 'ما حدث في شركتك، واحدًا واحدًا', 'What happened in your company, one record at a time'),
+      C.notificationsBody({ lang, rows }), flash);
+    return;
+  }
+  if (url.pathname === '/notifications/read' && req.method === 'POST') {
+    const body = await readBody(req);
+    await N.markRead(db, companyId, session.user.id, Number(body.id));
+    redirect(res, '/notifications');
+    return;
+  }
+  if (url.pathname === '/notifications/read-all' && req.method === 'POST') {
+    await N.markAllRead(db, companyId, session.user.id);
+    redirect(res, '/notifications');
+    return;
+  }
+
   if (url.pathname === '/partners' && req.method === 'GET') {
     const kind = url.searchParams.get('kind') === 'supplier' ? 'supplier' : 'customer';
     page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
@@ -1042,7 +1088,19 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/partners' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      await L.createPartner(db, companyId, body, 'owner');
+      const partnerId = await L.createPartner(db, companyId, body, 'owner');
+      const p = await withConnection(db, () => db.prepare('SELECT name_ar, kind FROM partners WHERE id = ?').get(partnerId));
+      await N.notify(db, companyId, {
+        kind: 'partner',
+        ref: `partner:${partnerId}`,
+        titleAr: p && p.kind === 'supplier' ? 'مورد جديد' : 'عميل جديد',
+        titleEn: p && p.kind === 'supplier' ? 'New supplier' : 'New customer',
+        bodyAr: String((p && p.name_ar) || ''),
+        bodyEn: String((p && p.name_ar) || ''),
+        href: '/partners',
+        userIds: await N.companyUserIds(db, companyId),
+        actorId: session && session.user ? session.user.id : 0,
+      });
       redirect(res, '/partners?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الطرف', 'Party added')));
     } catch (err) {
       const known = err && REASONS[err.message] ? REASONS[err.message] : null;

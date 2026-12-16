@@ -24,6 +24,7 @@ const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
+  'notifications',
 ];
 
 const SCHEMA = `
@@ -303,6 +304,27 @@ CREATE TABLE IF NOT EXISTS eta_submissions (
   created_at   TEXT NOT NULL,
   FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)
 );
+
+-- A notification is a record a person can open, mark read and count. One row per person
+-- per event, keyed by what caused it, so the same event cannot notify twice and the bell's
+-- number is a count of these rows rather than a figure worked out again on every render.
+CREATE TABLE IF NOT EXISTS notifications (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('invoice','partner','member','tax_deadline')),
+  ref         TEXT NOT NULL,
+  title_ar    TEXT NOT NULL,
+  title_en    TEXT NOT NULL,
+  body_ar     TEXT NOT NULL,
+  body_en     TEXT NOT NULL,
+  href        TEXT,
+  created_at  TEXT NOT NULL,
+  read_at     TEXT,
+  UNIQUE (company_id, user_id, kind, ref)
+);
+
+CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications (company_id, user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   id         INTEGER PRIMARY KEY,
