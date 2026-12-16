@@ -1,0 +1,164 @@
+// Accounts, sessions and company membership.
+//
+// The rules this module exists to keep:
+//   - a password is never stored, only a slow hash of it;
+//   - a session is a random token the browser holds and the database hashes, so it can be
+//     revoked, and it carries no tenant: the company a request acts on is decided here,
+//     from the membership rows, never from a value the browser sends;
+//   - every company a person can see is a membership row with a role.
+import crypto from 'node:crypto';
+
+export const ROLES = ['owner', 'accountant', 'viewer'];
+
+// Roles ranked from most to least allowed. A viewer reads, an accountant keeps the books,
+// an owner also decides who is in the company.
+export const ROLE_RANK = { viewer: 1, accountant: 2, owner: 3 };
+
+const SESSION_DAYS = 30;
+const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };
+
+// ---------- passwords ----------
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, SCRYPT.keylen, SCRYPT);
+  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+export function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const [, N, r, p, saltHex, hashHex] = parts;
+  const want = Buffer.from(hashHex, 'hex');
+  const got = crypto.scryptSync(String(password == null ? '' : password), Buffer.from(saltHex, 'hex'), want.length, {
+    N: Number(N), r: Number(r), p: Number(p),
+  });
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
+// ---------- users ----------
+
+export const normaliseEmail = (email) => String(email || '').trim().toLowerCase();
+
+export async function countUsers(db) {
+  const row = await db.prepare('SELECT count(*) AS n FROM users').get();
+  return Number(row.n);
+}
+
+export async function createUser(db, { email, password, name }) {
+  const clean = normaliseEmail(email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('email_invalid');
+  if (String(password || '').length < 10) throw new Error('password_too_short');
+  const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(clean);
+  if (existing) throw new Error('email_taken');
+  const now = new Date().toISOString();
+  const res = await db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)')
+    .run(clean, String(name || '').trim() || clean.split('@')[0], hashPassword(password), now);
+  return await db.prepare('SELECT * FROM users WHERE id = ?').get(res.lastInsertRowid);
+}
+
+export async function findUserByEmail(db, email) {
+  return await db.prepare('SELECT * FROM users WHERE email = ?').get(normaliseEmail(email));
+}
+
+export async function getUser(db, id) {
+  return await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+}
+
+// ---------- sessions ----------
+
+const tokenHash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+export async function createSession(db, userId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  const expires = new Date(now + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
+  await db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, NULL)')
+    .run(tokenHash(token), userId, new Date(now).toISOString(), expires);
+  return { token, expiresAt: expires };
+}
+
+// Returns the signed-in user with their memberships, or null. A revoked, expired or
+// unknown token is null: there is no other state a session can be in.
+export async function resolveSession(db, token) {
+  if (!token) return null;
+  const row = await db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash(token));
+  if (!row) return null;
+  if (row.revoked_at) return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  const user = await getUser(db, row.user_id);
+  if (!user) return null;
+  const memberships = await listMemberships(db, user.id);
+  return { user, memberships, token_hash: row.token_hash };
+}
+
+export async function revokeSession(db, token) {
+  if (!token) return 0;
+  const res = await db.prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+    .run(new Date().toISOString(), tokenHash(token));
+  return res.changes;
+}
+
+export async function revokeAllSessions(db, userId) {
+  const res = await db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+    .run(new Date().toISOString(), userId);
+  return res.changes;
+}
+
+// ---------- membership ----------
+
+export async function listMemberships(db, userId) {
+  return await db.prepare(`SELECT m.company_id, m.role, c.name_ar, c.name_en, c.rin
+                             FROM memberships m JOIN companies c ON c.id = m.company_id
+                            WHERE m.user_id = ? ORDER BY m.company_id`).all(userId);
+}
+
+export async function memberRole(db, userId, companyId) {
+  const row = await db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?')
+    .get(userId, companyId);
+  return row ? row.role : null;
+}
+
+export async function addMember(db, { userId, companyId, role }) {
+  if (!ROLES.includes(role)) throw new Error('role_invalid');
+  const existing = await memberRole(db, userId, companyId);
+  if (existing) {
+    await db.prepare('UPDATE memberships SET role = ? WHERE user_id = ? AND company_id = ?')
+      .run(role, userId, companyId);
+    return role;
+  }
+  await db.prepare('INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, ?, ?, ?)')
+    .run(userId, companyId, role, new Date().toISOString());
+  return role;
+}
+
+export async function removeMember(db, { userId, companyId }) {
+  const role = await memberRole(db, userId, companyId);
+  if (role === 'owner') {
+    const owners = await db.prepare("SELECT count(*) AS n FROM memberships WHERE company_id = ? AND role = 'owner'")
+      .get(companyId);
+    // A company with no owner cannot be administered, so the last one cannot leave.
+    if (Number(owners.n) <= 1) throw new Error('last_owner');
+  }
+  const res = await db.prepare('DELETE FROM memberships WHERE user_id = ? AND company_id = ?').run(userId, companyId);
+  return res.changes;
+}
+
+// The company a request acts on: the one it asked for if the person is a member of it,
+// otherwise their first membership. Never a company they are not a member of.
+export function pickCompany(session, wanted) {
+  if (!session || !session.memberships.length) return null;
+  const id = Number(wanted);
+  if (id && session.memberships.some((m) => Number(m.company_id) === id)) return id;
+  return Number(session.memberships[0].company_id);
+}
+
+export function roleIn(session, companyId) {
+  if (!session) return null;
+  const m = session.memberships.find((x) => Number(x.company_id) === Number(companyId));
+  return m ? m.role : null;
+}
+
+export function atLeast(role, needed) {
+  return (ROLE_RANK[role] || 0) >= (ROLE_RANK[needed] || 99);
+}

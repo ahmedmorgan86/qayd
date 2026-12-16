@@ -599,6 +599,59 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 `;
 
 
+// Sign in and sign up. Same stylesheet, same card, no navigation to leak.
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '' } = {}) {
+  const d = dir(lang);
+  const ar = lang === 'ar';
+  const signup = mode === 'signup';
+  const title = signup
+    ? (ar ? 'إنشاء حساب' : 'Create an account')
+    : (ar ? 'تسجيل الدخول' : 'Sign in');
+  const submit = signup
+    ? (ar ? 'إنشاء الحساب' : 'Create account')
+    : (ar ? 'دخول' : 'Sign in');
+  const other = signup
+    ? `<p class="muted">${esc(ar ? 'لديك حساب؟' : 'Already have an account?')} <a href="/signin">${esc(ar ? 'تسجيل الدخول' : 'Sign in')}</a></p>`
+    : `<p class="muted">${esc(ar ? 'ليس لديك حساب؟' : 'No account yet?')} <a href="/signup">${esc(ar ? 'إنشاء حساب' : 'Create one')}</a></p>`;
+  const ERRORS = {
+    bad_credentials: ar ? 'البريد أو كلمة المرور غير صحيحة' : 'Wrong email or password',
+    email_taken: ar ? 'هذا البريد مسجل بالفعل' : 'That email is already registered',
+    password_too_short: ar ? 'كلمة المرور يجب أن تكون 10 أحرف على الأقل' : 'Use at least 10 characters',
+    email_invalid: ar ? 'أدخل بريدًا صحيحًا' : 'Enter a valid email address',
+    company_name: ar ? 'أدخل اسم الشركة' : 'Enter the company name',
+    session_required: ar ? 'سجّل الدخول للمتابعة' : 'Sign in to continue',
+  };
+  return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${esc(ar ? 'قيد · الدخول' : 'Qayd · Sign in')}</title>
+<style>${CSS}
+.auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
+.auth{width:100%;max-width:440px;padding:var(--card-pad)}
+.auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
+.auth-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
+.auth .field{display:block;margin-bottom:var(--s2)}
+.auth .field input{display:block;width:100%;margin-top:var(--s1)}
+.auth .btn{width:100%}
+.auth-err{color:var(--bad);margin-bottom:var(--s2)}
+</style></head>
+<body data-theme="clean"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<div class="auth-brand"><span class="auth-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<h1 class="h1">${esc(title)}</h1>
+${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
+${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
+<input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
+<label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
+<input type="text" name="company" required autocomplete="organization"></label>` : ''}
+<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
+<input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>
+<label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
+<input type="password" name="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" dir="ltr"></label>
+<button class="btn" type="submit">${esc(submit)}</button>
+${other}
+</form></main></body></html>`;
+}
+
 // The stand-in for a login: one password, checked on the server, before any page or
 // route is served. It reuses the app stylesheet so it looks like the product, and it
 // carries no link that would leak a route to someone who has not passed it.

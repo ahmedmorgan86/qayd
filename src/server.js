@@ -10,10 +10,11 @@ import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { L as t, fmtPeriod } from './i18n.js';
-import { layout, esc, gatePage } from './ui.js';
+import { layout, esc, gatePage, authPage } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
+import * as Auth from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -188,6 +189,90 @@ function serveFont(url, res) {
   return true;
 }
 
+const SESSION_COOKIE = 'qayd_session';
+const sessionCookie = (token, maxAge) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+const clearSessionCookie = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+async function readSession(cookies) {
+  try {
+    return await withConnection(db, () => Auth.resolveSession(db, cookies[SESSION_COOKIE]));
+  } catch {
+    return null;
+  }
+}
+
+async function authConfigured() {
+  try {
+    return (await withConnection(db, () => Auth.countUsers(db))) > 0;
+  } catch {
+    return false;
+  }
+}
+
+// Sign in, sign up and sign out. They are answered before the session check, and they are
+// found by a query marker because a platform rewrite does not always keep the path.
+async function handleAuth(req, res, url, lang, cookies) {
+  const isSignin = url.pathname === '/signin' || url.searchParams.get('auth') === '1' && url.pathname.endsWith('/signin');
+  const isSignup = url.pathname === '/signup';
+  const isSignout = url.pathname === '/signout';
+
+  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin' })); return true; }
+  if (req.method === 'GET' && isSignup) { send(res, 200, authPage({ lang, mode: 'signup' })); return true; }
+  if (req.method === 'GET' && isSignout) { send(res, 405, 'sign out is a post'); return true; }
+
+  if (req.method === 'POST' && isSignout) {
+    await withConnection(db, () => Auth.revokeSession(db, cookies[SESSION_COOKIE]));
+    redirect(res, '/signin', [clearSessionCookie]);
+    return true;
+  }
+
+  if (req.method === 'POST' && isSignin) {
+    const body = await readBody(req);
+    const email = String(body.email || '');
+    const password = String(body.password || '');
+    const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
+    if (!user || !Auth.verifyPassword(password, user.password_hash)) {
+      send(res, 401, authPage({ lang, mode: 'signin', err: 'bad_credentials', email }));
+      return true;
+    }
+    const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
+    const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    redirect(res, '/', [sessionCookie(token, maxAge)]);
+    return true;
+  }
+
+  if (req.method === 'POST' && isSignup) {
+    const body = await readBody(req);
+    const email = String(body.email || '');
+    const password = String(body.password || '');
+    const name = String(body.name || '');
+    const companyName = String(body.company || '').trim();
+    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', err: 'company_name', email, name })); return true; }
+    let created;
+    try {
+      created = await withConnection(db, async () => {
+        const user = await Auth.createUser(db, { email, password, name });
+        const res2 = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
+                                       VALUES (?, ?, ?, ?, ?)`)
+          .run(companyName, companyName, '', '6201', new Date().toISOString());
+        const companyId = Number(res2.lastInsertRowid);
+        await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
+        return user;
+      });
+    } catch (err) {
+      const known = ['email_taken', 'password_too_short', 'email_invalid'].includes(err.message) ? err.message : 'email_invalid';
+      send(res, 400, authPage({ lang, mode: 'signup', err: known, email, name }));
+      return true;
+    }
+    const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, created.id));
+    const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    redirect(res, '/', [sessionCookie(token, maxAge)]);
+    return true;
+  }
+
+  return false;
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const cookies = parseCookies(req.headers.cookie);
@@ -234,13 +319,50 @@ async function handle(req, res) {
   }
   if (url.searchParams.get('g') === '1') { redirect(res, '/'); return; }
 
-  const companies = await L.listCompanies(db);
+  // ---- accounts and sessions
+  if (await handleAuth(req, res, url, lang, cookies)) return;
+  const session = await readSession(cookies);
+  const authRequired = (await authConfigured()) || process.env.QAYD_AUTH === '1';
+  if (authRequired && !session) {
+    if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin'); return; }
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: 'session_required' }));
+    return;
+  }
+
+  // With accounts in place the companies a request can see are the person's memberships,
+  // and the company it acts on is one of them. A value the browser sends can only select
+  // among memberships; it can never reach a company the person does not belong to.
+  let companies;
+  let companyId;
+  let role = null;
+  if (session) {
+    companies = session.memberships.map((m) => ({
+      id: Number(m.company_id), name_ar: m.name_ar, name_en: m.name_en, rin: m.rin,
+    }));
+    companyId = Auth.pickCompany(session, url.searchParams.get('company') || cookies.qayd_company);
+    role = Auth.roleIn(session, companyId);
+  } else {
+    companies = await L.listCompanies(db);
+    companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
+    if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
+  }
   if (!companies.length) {
     send(res, 500, 'no company seeded');
     return;
   }
-  let companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || companies[0].id;
-  if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
+
+  // A viewer reads. An accountant keeps the books. Only an owner changes the company,
+  // closes or reopens a period, or decides who is in it.
+  if (session) {
+    const OWNER_ONLY = ['/settings/company', '/people', '/periods/close', '/periods/reopen'];
+    const writing = req.method !== 'GET' && req.method !== 'HEAD';
+    if (writing && !Auth.atLeast(role, 'accountant')) { send(res, 403, 'forbidden'); return; }
+    if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && !Auth.atLeast(role, 'owner')) {
+      send(res, 403, 'forbidden');
+      return;
+    }
+  }
   await setTenant(db, companyId);
   const company = await L.getCompany(db, companyId);
   const ctx = { lang, theme, company, companies, path: url.pathname };

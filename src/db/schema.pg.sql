@@ -350,3 +350,34 @@ CREATE TABLE IF NOT EXISTS app_access (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT, INSERT, UPDATE ON app_access TO qayd_app;
+
+-- Accounts. Deliberately outside the tenant boundary: a person exists across companies,
+-- and the membership rows are what tie them to one. A session carries no tenant, so a
+-- stolen cookie cannot be pointed at another company's books.
+CREATE TABLE IF NOT EXISTS users (
+  id serial PRIMARY KEY,
+  email text NOT NULL UNIQUE,
+  name text NOT NULL,
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  company_id integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('owner','accountant','viewer')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, company_id)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash text PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON users, memberships, sessions TO qayd_app;
+GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO qayd_app;
