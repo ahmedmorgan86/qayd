@@ -286,15 +286,18 @@ export async function closePeriod(db, companyId, period, actor) {
 // cannot be edited afterwards.
 export async function closingEntryFor(db, companyId, period) {
   await setTenant(db, companyId);
-  const rows = await db.prepare(`SELECT l.account_code, a.type,
+  // Grouped by cost centre as well as by account: a period close has to empty each centre's
+  // revenue and expense too, or the report by cost centre stops tying to the ledger after
+  // the first close. Retained earnings is a company-level account and carries no centre.
+  const rows = await db.prepare(`SELECT l.account_code, a.type, l.cost_center,
       COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
     FROM v_journal_lines l
     JOIN v_journal_entries e ON e.id = l.entry_id
     JOIN v_accounts a ON a.code = l.account_code
     WHERE e.period = ? AND a.type IN ('revenue','expense') AND e.source NOT IN ('closing','reopen')
-    GROUP BY l.account_code, a.type
+    GROUP BY l.account_code, a.type, l.cost_center
     HAVING COALESCE(SUM(l.debit_cents - l.credit_cents), 0) <> 0
-    ORDER BY l.account_code`).all(period);
+    ORDER BY l.account_code, l.cost_center`).all(period);
 
   const lines = [];
   let debit = 0;
@@ -303,11 +306,11 @@ export async function closingEntryFor(db, companyId, period) {
     const net = Number(r.net);
     if (net > 0) {
       // a debit balance (an expense): credit it away
-      lines.push({ account_code: r.account_code, credit_cents: net, description: 'إقفال الفترة' });
+      lines.push({ account_code: r.account_code, credit_cents: net, description: 'إقفال الفترة', cost_center: r.cost_center || null });
       credit += net;
     } else {
       // a credit balance (revenue): debit it away
-      lines.push({ account_code: r.account_code, debit_cents: -net, description: 'إقفال الفترة' });
+      lines.push({ account_code: r.account_code, debit_cents: -net, description: 'إقفال الفترة', cost_center: r.cost_center || null });
       debit += -net;
     }
   }
@@ -348,7 +351,7 @@ export async function reopenPeriod(db, companyId, period, actor) {
         `الفترة ${period} مُرتَّبة: قيد الإقفال رقم ${closing.entry_no} عُكس بالقيد رقم ${done.entry_no}`,
         `Period ${period} is already reopened: closing entry ${closing.entry_no} was reversed by entry ${done.entry_no}`, 409);
     }
-    const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents, description FROM v_journal_lines WHERE entry_id = ? ORDER BY line_no')
+    const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents, description, cost_center FROM v_journal_lines WHERE entry_id = ? ORDER BY line_no')
       .all(closing.id);
     // The reversal is dated the reopening day. If that day is still inside the closed
     // period, it cannot be posted there, so it takes the first day of the next period:
@@ -369,6 +372,7 @@ export async function reopenPeriod(db, companyId, period, actor) {
         debit_cents: Number(l.credit_cents) || 0,
         credit_cents: Number(l.debit_cents) || 0,
         description: `عكس ${l.description || ''}`.trim(),
+        cost_center: l.cost_center || null,
       })),
     }, actor);
   }
@@ -717,6 +721,70 @@ export async function trialBalance(db, companyId, asOf) {
   const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
   const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
   return { rows, totalDebit, totalCredit, balanced: totalDebit === totalCredit };
+}
+
+// The report by cost centre: revenue, expense and the difference for each centre in a
+// period, from the same lines the income statement reads. The close and its reversal are
+// left out, exactly as they are there, so a closed period still reports what it traded.
+export async function costCenterReport(db, companyId, period) {
+  await setTenant(db, companyId);
+  const { from, to } = periodRange(period);
+  const rows = await db.prepare(`SELECT l.cost_center AS code,
+      COALESCE(SUM(CASE WHEN a.type = 'revenue' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
+      COALESCE(SUM(CASE WHEN a.type = 'expense' THEN l.debit_cents - l.credit_cents ELSE 0 END), 0) AS expense
+    FROM v_journal_lines l
+    JOIN v_journal_entries e ON e.id = l.entry_id
+    JOIN v_accounts a ON a.code = l.account_code
+    WHERE e.entry_date >= ? AND e.entry_date <= ? AND a.type IN ('revenue','expense')
+      AND e.source NOT IN ('closing','reopen')
+    GROUP BY l.cost_center
+    ORDER BY l.cost_center`).all(from, to);
+  const named = await db.prepare('SELECT * FROM v_cost_centers').all();
+  const byCode = new Map(named.map((c) => [c.code, c]));
+  const lines = rows.map((r) => ({
+    code: r.code || null,
+    name_ar: r.code ? (byCode.get(r.code) || {}).name_ar || r.code : 'بدون مركز',
+    name_en: r.code ? (byCode.get(r.code) || {}).name_en || r.code : 'No cost centre',
+    revenue: Number(r.revenue),
+    expense: Number(r.expense),
+    net: Number(r.revenue) - Number(r.expense),
+  }));
+  // A centre with no movement is still listed, so the screen shows the whole list.
+  for (const c of named) {
+    if (!lines.some((l) => l.code === c.code)) {
+      lines.push({ code: c.code, name_ar: c.name_ar, name_en: c.name_en, revenue: 0, expense: 0, net: 0 });
+    }
+  }
+  lines.sort((a, b) => String(a.code || 'zzz').localeCompare(String(b.code || 'zzz')));
+  return {
+    period, from, to, lines,
+    totalRevenue: lines.reduce((s, l) => s + l.revenue, 0),
+    totalExpense: lines.reduce((s, l) => s + l.expense, 0),
+    totalNet: lines.reduce((s, l) => s + l.net, 0),
+  };
+}
+
+// One centre, one period: every line that carried it, with the entry that caused it.
+export async function costCenterMovements(db, companyId, code, period) {
+  await setTenant(db, companyId);
+  const { from, to } = periodRange(period);
+  const center = code === '-' ? null : (await db.prepare('SELECT * FROM v_cost_centers WHERE code = ?').get(code));
+  if (code !== '-' && !center) throw new DomainError('no_center', `مركز التكلفة ${code} غير موجود`, `Cost centre ${code} not found`, 404);
+  const rows = await db.prepare(`SELECT e.id AS entry_id, e.entry_no, e.year, e.entry_date, e.source,
+        l.account_code, a.name_ar, a.name_en, a.type, l.description, l.debit_cents, l.credit_cents
+      FROM v_journal_lines l
+      JOIN v_journal_entries e ON e.id = l.entry_id
+      JOIN v_accounts a ON a.code = l.account_code
+      WHERE e.entry_date >= ? AND e.entry_date <= ? AND e.source NOT IN ('closing','reopen')
+        AND ${code === '-' ? 'l.cost_center IS NULL' : 'l.cost_center = ?'}
+      ORDER BY e.entry_date, e.id, l.line_no`).all(...(code === '-' ? [from, to] : [from, to, code]));
+  let revenue = 0;
+  let expense = 0;
+  for (const r of rows) {
+    if (r.type === 'revenue') revenue += Number(r.credit_cents) - Number(r.debit_cents);
+    else if (r.type === 'expense') expense += Number(r.debit_cents) - Number(r.credit_cents);
+  }
+  return { center, code, period, from, to, rows, revenue, expense, net: revenue - expense };
 }
 
 // Drill-down: one account, one period. Opening balance from everything before it, then

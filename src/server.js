@@ -664,6 +664,26 @@ document.getElementById('f').addEventListener('load', function () {
       D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
     return;
   }
+  if (url.pathname === '/reports/cost-centers' && req.method === 'GET') {
+    const periods = await L.listPeriods(db, companyId);
+    const period = url.searchParams.get('period') || (await L.latestEntryPeriod(db, companyId)) || todayIso().slice(0, 7);
+    const report = await L.costCenterReport(db, companyId, period);
+    page(res, ctx, t(lang, 'التقرير حسب مركز التكلفة', 'Report by cost centre'),
+      t(lang, 'ما أنتجه كل جزء من النشاط وما تحمّله من مصروف', 'What each part of the business earned and what it carried'),
+      D.costCenterReportBody({ lang, report, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  const ccMv = url.pathname.match(/^\/reports\/cost-centers\/([A-Za-z0-9-]+)$/);
+  if (ccMv && req.method === 'GET') {
+    const periods = await L.listPeriods(db, companyId);
+    const period = url.searchParams.get('period') || (await L.latestEntryPeriod(db, companyId)) || todayIso().slice(0, 7);
+    const mv = await L.costCenterMovements(db, companyId, ccMv[1], period);
+    const title = mv.center ? `${mv.center.code} — ${lang === 'en' ? mv.center.name_en : mv.center.name_ar}` : t(lang, 'بدون مركز تكلفة', 'No cost centre');
+    page(res, ctx, title, t(lang, 'حركة المركز في الفترة', 'The cost centre movements in the period'),
+      D.costCenterMovementsBody({ lang, mv, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+
   m = url.pathname.match(/^\/reports\/account\/([0-9A-Za-z]+)$/);
   if (m && req.method === 'GET') {
     const period = url.searchParams.get('period') || (await L.latestEntryPeriod(db, companyId)) || todayIso().slice(0, 7);

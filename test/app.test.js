@@ -447,6 +447,50 @@ test('a cost centre is added, used on a line, and deactivated without losing his
   assert.ok(await db.prepare("SELECT * FROM v_journal_lines WHERE cost_center = 'BR1'").get(), 'deactivating lost the history');
 });
 
+test('the report by cost centre ties to the ledger, and a close empties each centre', async () => {
+  // Two centres, one revenue line and one expense line, in a period of their own.
+  const rev = await post('/entries', {
+    date: '2027-04-10', memo: 'إيراد على مركز المبيعات',
+    'account_code': ['1110', '4100'], 'debit': ['1000.00', '0'], 'credit': ['0', '1000.00'],
+    'description': ['تحصيل', 'إيراد'], 'cost_center': ['SLS', 'SLS'],
+  });
+  assert.equal(rev.status, 302);
+  const exp = await post('/entries', {
+    date: '2027-04-11', memo: 'مصروف على مركز الإدارة',
+    'account_code': ['5200', '1110'], 'debit': ['400.00', '0'], 'credit': ['0', '400.00'],
+    'description': ['مصروف', 'سداد'], 'cost_center': ['ADM', 'ADM'],
+  });
+  assert.equal(exp.status, 302);
+
+  const report = await L.costCenterReport(db, COMPANY, '2027-04');
+  const sls = report.lines.find((l) => l.code === 'SLS');
+  const adm = report.lines.find((l) => l.code === 'ADM');
+  assert.equal(sls.revenue, 100000, 'the revenue is not on the centre that earned it');
+  assert.equal(adm.expense, 40000, 'the expense is not on the centre that carried it');
+  assert.equal(report.totalNet, 60000);
+  // It ties to the income statement for the same period.
+  const stmt = await L.incomeStatement(db, COMPANY, ...Object.values(L.periodRange('2027-04')));
+  assert.equal(report.totalRevenue, stmt.totalRevenue, 'the report and the income statement disagree on revenue');
+  assert.equal(report.totalExpense, stmt.totalExpense, 'the report and the income statement disagree on expenses');
+
+  const page = await (await get('/reports/cost-centers?period=2027-04')).text();
+  assert.match(page, /حسب مركز التكلفة/, 'no report page');
+  assert.ok(page.includes('SLS') && page.includes('ADM'), 'the centres are not on the report');
+  const mvPage = await (await get('/reports/cost-centers/SLS?period=2027-04')).text();
+  assert.match(mvPage, /JE-2027-/, 'the centre page does not name an entry');
+
+  // Closing the period carries each centre on the closing lines, and the report still reads
+  // the business afterwards: the close is not a movement.
+  const closed = await L.closePeriod(db, COMPANY, '2027-04', 'test');
+  assert.ok(closed.entry, 'the close posted no entry');
+  const clines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(closed.entry.id);
+  const centres = new Set(clines.map((l) => l.cost_center).filter(Boolean));
+  assert.ok(centres.has('SLS') && centres.has('ADM'), 'the closing entry did not carry the cost centres');
+  const after = await L.costCenterReport(db, COMPANY, '2027-04');
+  assert.equal(after.totalRevenue, report.totalRevenue, 'closing changed the report by cost centre');
+  assert.equal(after.totalNet, report.totalNet, 'closing changed the net by cost centre');
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');
@@ -747,7 +791,9 @@ test('the income statement is the period movement of the same entries', async ()
   assert.equal(stmt.totalExpense, by.expense || 0, 'expenses do not match the ledger');
   assert.equal(stmt.net, stmt.totalRevenue - stmt.totalExpense);
 
-  const html = await (await get('/reports/income')).text();
+  // The period is named here: the default is the latest period with entries, and another
+  // test posts into a later period, so an unqualified request would answer for that one.
+  const html = await (await get('/reports/income?period=2026-12')).text();
   assert.match(html, /قائمة الدخل/, 'no income statement heading');
   assert.ok(html.includes(money.fmtMoney(stmt.net)), 'net income is not on the page');
   const en = await (await get('/reports/income?lang=en')).text();

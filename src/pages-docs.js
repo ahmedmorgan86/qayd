@@ -328,6 +328,77 @@ export function trialBody({ lang, tb, asOf }) {
   </div>`;
 }
 
+// The report by cost centre: what each part of the business earned and spent, with the
+// difference, and every row opening into the lines behind it.
+export function costCenterReportBody({ lang, report, periods }) {
+  return `<div class="card noprint">
+    <form method="get" action="/reports/cost-centers" class="actions" style="margin:0;flex-wrap:wrap">
+      <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
+      <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+    </form>
+  </div>
+  <div class="grid" style="margin-bottom:var(--card-gap)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'الإيرادات', 'Revenue'))}</div><div class="v">${money(report.totalRevenue)}</div><div class="n">${esc(fmtPeriod(report.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المصروفات', 'Expenses'))}</div><div class="v">${money(report.totalExpense)}</div><div class="n">${esc(fmtPeriod(report.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'الصافي', 'Net'))}</div><div class="v">${money(report.totalNet)}</div><div class="n">${esc(L(lang, 'الإيرادات ناقص المصروفات', 'Revenue less expenses'))}</div></div>
+  </div>
+  <div class="card">
+    <h2>${esc(L(lang, 'حسب مركز التكلفة', 'By cost centre'))}</h2>
+    <div class="tscroll"><table><thead><tr>
+      <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'المركز', 'Cost centre'))}</th>
+      <th class="num">${esc(L(lang, 'الإيرادات', 'Revenue'))}</th><th class="num">${esc(L(lang, 'المصروفات', 'Expenses'))}</th>
+      <th class="num">${esc(L(lang, 'الصافي', 'Net'))}</th>
+    </tr></thead><tbody>
+    ${report.lines.map((l) => `<tr>
+      <td class="mono"><a href="/reports/cost-centers/${esc(l.code || '-')}?period=${esc(report.period)}">${esc(l.code || '—')}</a></td>
+      <td><a href="/reports/cost-centers/${esc(l.code || '-')}?period=${esc(report.period)}">${esc(lang === 'en' ? l.name_en : l.name_ar)}</a></td>
+      <td class="num"><bdi>${money(l.revenue)}</bdi></td><td class="num"><bdi>${money(l.expense)}</bdi></td><td class="num"><bdi>${money(l.net)}</bdi></td></tr>`).join('')}
+    </tbody><tfoot><tr><th colspan="2">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
+      <th class="num"><bdi>${money(report.totalRevenue)}</bdi></th><th class="num"><bdi>${money(report.totalExpense)}</bdi></th><th class="num"><bdi>${money(report.totalNet)}</bdi></th></tr></tfoot></table></div>
+  </div>`;
+}
+
+// One cost centre, one period: the lines behind its number, each with its entry.
+export function costCenterMovementsBody({ lang, mv, periods }) {
+  const title = mv.center ? `${mv.center.code} — ${lang === 'en' ? mv.center.name_en : mv.center.name_ar}` : L(lang, 'بدون مركز تكلفة', 'No cost centre');
+  return `<div class="card noprint">
+    <div class="actions" style="justify-content:space-between;flex-wrap:wrap">
+      <form method="get" action="/reports/cost-centers/${esc(mv.code)}" class="actions" style="margin:0;flex-wrap:wrap">
+        <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
+        <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+        <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+      </form>
+      <a class="btn ghost sm" href="/reports/cost-centers?period=${esc(mv.period)}">${esc(L(lang, 'رجوع للتقرير', 'Back to the report'))}</a>
+    </div>
+  </div>
+  <div class="grid" style="margin-bottom:var(--card-gap)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'الإيرادات', 'Revenue'))}</div><div class="v">${money(mv.revenue)}</div><div class="n">${esc(fmtPeriod(mv.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المصروفات', 'Expenses'))}</div><div class="v">${money(mv.expense)}</div><div class="n">${esc(fmtPeriod(mv.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'الصافي', 'Net'))}</div><div class="v">${money(mv.net)}</div><div class="n">${esc(title)}</div></div>
+  </div>
+  <div class="card">
+    <h2>${esc(title)}</h2>
+    ${mv.rows.length ? `<div class="tscroll"><table><thead><tr>
+      <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
+      <th>${esc(L(lang, 'البيان', 'Description'))}</th><th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
+    </tr></thead><tbody>
+    ${mv.rows.map((r) => `<tr>
+      <td>${esc(fmtDate(r.entry_date, lang))}</td>
+      <td><a class="mono" href="/entries/${esc(String(r.entry_id))}">JE-${esc(String(r.year))}-${esc(String(r.entry_no).padStart(4, '0'))}</a></td>
+      <td class="mono">${esc(r.account_code)}</td>
+      <td>${esc(r.description || (lang === 'en' ? r.name_en : r.name_ar))}</td>
+      <td class="num">${r.debit_cents ? money(r.debit_cents) : ''}</td>
+      <td class="num">${r.credit_cents ? money(r.credit_cents) : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : emptyState({
+      icon: '/cost-centers',
+      title: L(lang, 'لا حركة على هذا المركز في الفترة', 'No movement on this cost centre in the period'),
+      body: L(lang, 'القيود التي تحمل هذا المركز تظهر هنا.', 'Entries that carry this cost centre appear here.'),
+      href: '/entries/new', cta: L(lang, 'قيد جديد', 'New entry'),
+    })}
+  </div>`;
+}
+
 // One account, one period: the number from the report opened up, down to the entry.
 export function accountBody({ lang, mv, periods }) {
   const a = mv.account;
