@@ -1,0 +1,593 @@
+// End-to-end tests: they drive the running server over HTTP and then check the
+// database directly, so a green run means the cycle works, not that a function
+// returned something.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
+
+const dbFile = path.join(os.tmpdir(), `qayd-test-${Date.now()}.db`);
+process.env.QAYD_DB = dbFile;
+process.env.PORT = '0';
+process.env.QAYD_DEV_HARNESS = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+// The suite wants the two demo companies, on either engine.
+process.env.QAYD_SEED = '1';
+
+const mod = await import('../src/server.js');
+const { db } = mod;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
+const L = await import('../src/ledger.js');
+const money = await import('../src/money.js');
+const eta = await import('../src/eta.js');
+const { setTenant, withConnection } = await import('../src/db.js');
+
+const get = (p) => fetch(base + p, { redirect: 'manual' });
+const post = (p, fields) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) {
+    if (Array.isArray(v)) v.forEach((item) => body.append(k, item));
+    else body.append(k, v);
+  }
+  return fetch(base + p, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+    redirect: 'manual',
+  });
+};
+
+const COMPANY = 1;
+
+before(async () => { await setTenant(db, COMPANY); });
+after(async () => {
+  try { await db.close?.(); } catch { /* pool already gone */ }
+  mod.server.closeAllConnections?.();
+  await new Promise((r) => mod.server.close(r));
+  try { fs.unlinkSync(dbFile); } catch { /* ignore */ }
+});
+
+test('seeded company renders and the cycle is visible', async () => {
+  const res = await get('/');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /شركة النيل/);
+  assert.match(html, /مطابق للدفاتر/);
+});
+
+test('chart of accounts is served and a new account can be added', async () => {
+  let res = await get('/accounts');
+  let html = await res.text();
+  assert.match(html, /4100/);
+  res = await post('/accounts', { code: '4300', name_ar: 'إيرادات أخرى', name_en: 'Other revenue', type: 'revenue' });
+  assert.equal(res.status, 302);
+  const acc = await db.prepare('SELECT * FROM v_accounts WHERE code = ?').get('4300');
+  assert.equal(acc.name_en, 'Other revenue');
+});
+
+test('a balanced manual entry posts and gets a server number', async () => {
+  const before = (await db.prepare('SELECT COALESCE(MAX(entry_no),0) AS n FROM v_journal_entries WHERE year = 2026').get()).n;
+  const res = await post('/entries', {
+    date: '2026-12-10', memo: 'مصروف بنكي',
+    'account_code': ['5500', '1110'],
+    'debit': ['150.00', '0'],
+    'credit': ['0', '150.00'],
+    'description': ['رسوم بنك', 'خصم من البنك'],
+  });
+  assert.equal(res.status, 302);
+  const after = (await db.prepare('SELECT COALESCE(MAX(entry_no),0) AS n FROM v_journal_entries WHERE year = 2026').get()).n;
+  assert.equal(after, before + 1);
+});
+
+test('an unbalanced entry is refused and nothing is written', async () => {
+  const count = (await db.prepare('SELECT COUNT(*) AS n FROM v_journal_entries').get()).n;
+  const res = await post('/entries', {
+    date: '2026-12-11', memo: 'خطأ',
+    'account_code': ['5500', '1110'],
+    'debit': ['100.00', '0'],
+    'credit': ['0', '90.00'],
+    'description': ['x', 'y'],
+  });
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('location'), /err=/);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_journal_entries').get()).n, count);
+});
+
+test('a posted entry cannot be changed or deleted, at the database level', async () => {
+  const entry = await db.prepare('SELECT * FROM v_journal_entries ORDER BY id LIMIT 1').get();
+  await assert.rejects(async () => db.prepare('UPDATE journal_lines SET debit_cents = 1 WHERE entry_id = ?').run(entry.id), /IMMUTABLE/);
+  await assert.rejects(async () => db.prepare('DELETE FROM journal_entries WHERE id = ?').run(entry.id), /IMMUTABLE/);
+});
+
+test('an invoice computes VAT per line and posts a balanced entry', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const res = await post('/invoices', {
+    partner_id: String(partner.id),
+    issue_date: '2026-12-12',
+    notes: 'اختبار',
+    'item_id': [String(item.id)],
+    'description': ['كرتونة ورق'],
+    'qty': ['10'],
+    'price': ['250.00'],
+    'discount': ['0'],
+    'tax_code_id': [String(item.tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get();
+  assert.equal(doc.net_cents, 250000);
+  assert.equal(doc.tax_cents, 35000); // 14%
+  assert.equal(doc.total_cents, 285000);
+
+  const issued = await post(`/documents/${doc.id}/issue`, {});
+  assert.equal(issued.status, 302);
+  const posted = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(doc.id);
+  assert.match(posted.doc_no, /^INV-2026-\d{4}$/);
+  const lines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(posted.journal_entry_id);
+  const debit = lines.reduce((s, l) => s + l.debit_cents, 0);
+  const credit = lines.reduce((s, l) => s + l.credit_cents, 0);
+  assert.equal(debit, credit);
+  assert.equal(debit, 285000);
+  const ar = lines.find((l) => l.account_code === '1200');
+  assert.equal(ar.debit_cents, 285000);
+  const vat = lines.find((l) => l.account_code === '2200');
+  assert.equal(vat.credit_cents, 35000);
+});
+
+test('blank form rows are ignored, only filled lines become document lines', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const res = await post('/invoices', {
+    partner_id: String(partner.id), issue_date: '2026-12-12',
+    'item_id': [String(item.id), String(item.id), String(item.id)],
+    'description': ['بند واحد', '', ''],
+    'qty': ['2', '1', '1'],
+    'price': ['100.00', '0.00', '0.00'],
+    'discount': ['0', '0.00', '0.00'],
+    'tax_code_id': [String(item.tax_code_id), String(item.tax_code_id), String(item.tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get();
+  const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ?').all(doc.id);
+  assert.equal(lines.length, 1);
+  assert.equal(doc.net_cents, 20000);
+  assert.equal(doc.tax_cents, 2800);
+  await post(`/documents/${doc.id}/issue`, {});
+});
+
+test('the document number comes from the server, never from the form', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const res = await post('/invoices', {
+    partner_id: String(partner.id),
+    issue_date: '2026-12-12',
+    doc_no: 'HACK-0001',
+    seq: '9999',
+    'item_id': [String(item.id)],
+    'description': ['محاولة ترقيم من الشاشة'],
+    'qty': ['1'],
+    'price': ['100.00'],
+    'discount': ['0'],
+    'tax_code_id': [String(item.tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get();
+  assert.equal(doc.doc_no, null);
+  await post(`/documents/${doc.id}/issue`, {});
+  const posted = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(doc.id);
+  assert.match(posted.doc_no, /^INV-2026-\d{4}$/);
+  assert.notEqual(posted.doc_no, 'HACK-0001');
+});
+
+test('parallel issuance yields unique, gapless numbers', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const ids = [];
+  for (let i = 0; i < 12; i += 1) {
+    const res = await post('/invoices', {
+      partner_id: String(partner.id), issue_date: '2026-12-13',
+      'item_id': [String(item.id)], 'description': ['بند'],
+      'qty': ['1'], 'price': ['10.00'], 'discount': ['0'],
+      'tax_code_id': [String(item.tax_code_id)],
+    });
+    assert.equal(res.status, 302);
+    ids.push((await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get()).id);
+  }
+  await Promise.all(ids.map((id) => post(`/documents/${id}/issue`, {})));
+  const nos = (await db.prepare("SELECT seq FROM v_documents WHERE doc_type = 'invoice' AND year = 2026 ORDER BY seq").all()).map((r) => r.seq);
+  assert.equal(new Set(nos).size, nos.length);
+  for (let i = 1; i < nos.length; i += 1) assert.equal(nos[i], nos[i - 1] + 1);
+});
+
+test('VAT summary reconciles to the ledger, not just to the documents', async () => {
+  await setTenant(db, COMPANY);
+  const report = await L.vatReport(db, COMPANY, '2026-12');
+  assert.equal(report.reconciles, true);
+  assert.equal(report.outputTax, report.ledgerOutput);
+  assert.equal(report.inputTax, report.ledgerInput);
+  assert.ok(report.outputTax > 0);
+  assert.ok(report.inputTax > 0);
+  const res = await get('/reports/vat?period=2026-12');
+  const html = await res.text();
+  assert.match(html, /مطابق/);
+});
+
+test('a credit note reduces output VAT and cannot exceed the invoice', async () => {
+  await setTenant(db, COMPANY);
+  const before = await L.vatReport(db, COMPANY, '2026-12');
+  const invoice = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'invoice' AND status = 'issued' ORDER BY id LIMIT 1").get();
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(invoice.partner_id);
+  const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ?').all(invoice.id);
+  const res = await post('/invoices/credit', {
+    partner_id: String(partner.id),
+    reference_document_id: String(invoice.id),
+    issue_date: '2026-12-14',
+    'item_id': [String(lines[0].item_id)],
+    'description': ['إشعار دائن كامل'],
+    'qty': [String(lines[0].quantity_milli / 1000)],
+    'price': [(lines[0].unit_price_cents / 100).toFixed(2)],
+    'discount': ['0'],
+    'tax_code_id': [String(lines[0].tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const cn = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'credit_note' ORDER BY id DESC LIMIT 1").get();
+  await post(`/documents/${cn.id}/issue`, {});
+  const afterReport = await L.vatReport(db, COMPANY, '2026-12');
+  assert.equal(afterReport.reconciles, true);
+  assert.equal(afterReport.outputTax, before.outputTax - cn.tax_cents);
+
+  // A second credit note for the same invoice is refused once it is fully credited.
+  const again = await post('/invoices/credit', {
+    partner_id: String(partner.id),
+    reference_document_id: String(invoice.id),
+    issue_date: '2026-12-14',
+    'item_id': [String(lines[0].item_id)],
+    'description': ['إشعار ثانٍ'],
+    'qty': [String(lines[0].quantity_milli / 1000)],
+    'price': [(lines[0].unit_price_cents / 100).toFixed(2)],
+    'discount': ['0'],
+    'tax_code_id': [String(lines[0].tax_code_id)],
+  });
+  assert.equal(again.status, 302);
+  assert.match(again.headers.get('location'), /err=/);
+});
+
+test('the ledger refuses to post into a closed period', async () => {
+  await setTenant(db, COMPANY);
+  const closed = await post('/periods/close', { period: '2026-12' });
+  assert.equal(closed.status, 302);
+  await assert.rejects(async () => L.postEntry(db, COMPANY, {
+      date: '2026-12-20', memo: 'بعد الإقفال',
+      lines: [
+        { account_code: '5500', debit_cents: 100, credit_cents: 0 },
+        { account_code: '1110', debit_cents: 0, credit_cents: 100 },
+      ],
+    }, 'test'),
+    /period_closed/,
+  );
+  await post('/periods/reopen', { period: '2026-12' });
+  const ok = await L.postEntry(db, COMPANY, {
+    date: '2026-12-20', memo: 'بعد إعادة الفتح',
+    lines: [
+      { account_code: '5500', debit_cents: 100, credit_cents: 0 },
+      { account_code: '1110', debit_cents: 0, credit_cents: 100 },
+    ],
+  }, 'test');
+  assert.ok(ok.entry_no > 0);
+});
+
+test('tenant isolation is enforced by the database', async () => {
+  await setTenant(db, COMPANY);
+  const nilDocs = (await db.prepare('SELECT COUNT(*) AS n FROM v_documents').get()).n;
+  assert.ok(nilDocs > 0);
+  const nilIds = (await db.prepare('SELECT id FROM v_documents').all()).map((r) => r.id);
+  await setTenant(db, 2);
+  const deltaIds = (await db.prepare('SELECT id FROM v_documents').all()).map((r) => r.id);
+  assert.equal(deltaIds.length, 1, 'company 2 sees exactly its own one document');
+  assert.ok(!deltaIds.some((id) => nilIds.includes(id)), 'company 2 must not see company 1 documents');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_accounts').get()).n, 25, 'company 2 sees only its own chart');
+  // Writing a row for another company while the tenant is company 2 is refused.
+  await assert.rejects(async () => {
+    await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, normal_side) VALUES (1, '9999', 'x', 'x', 'asset', 'debit')`).run();
+  }, /TENANT_VIOLATION/);
+  await setTenant(db, COMPANY);
+});
+
+test('the ETA payload carries every required field and submission is an honest seam', async () => {
+  await setTenant(db, COMPANY);
+  const invoice = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'invoice' AND status = 'issued' ORDER BY id LIMIT 1").get();
+  const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ?').all(invoice.id);
+  const company = await L.getCompany(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(invoice.partner_id);
+  const payload = await eta.buildDocumentPayload(db, COMPANY, invoice, lines, company, partner);
+  for (const key of ['issuer', 'receiver', 'documentType', 'documentTypeVersion', 'dateTimeIssued', 'taxpayerActivityCode', 'internalId', 'invoiceLines', 'totalSalesAmount', 'netAmount', 'taxTotals', 'totalAmount', 'signatures']) {
+    assert.ok(key in payload, `payload is missing ${key}`);
+  }
+  assert.equal(payload.documentType, 'i');
+  assert.equal(payload.documentTypeVersion, '1.0');
+  assert.equal(payload.issuer.id, company.rin);
+  assert.match(payload.dateTimeIssued, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  assert.equal(payload.invoiceLines[0].taxableItems[0].taxType, 'T1');
+  assert.equal(payload.totalAmount, Number((invoice.total_cents / 100).toFixed(5)));
+
+  const result = await eta.submitDocument(db, COMPANY, invoice.id);
+  assert.equal(result.state, 'pending_credentials');
+  assert.ok(result.missing.length >= 3);
+  const attempt = await db.prepare('SELECT * FROM v_eta_submissions WHERE document_id = ? ORDER BY attempt DESC LIMIT 1').get(invoice.id);
+  assert.equal(attempt.state, 'pending_credentials');
+  const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(invoice.id);
+  assert.equal(doc.eta_state, 'pending_credentials');
+});
+
+test('trial balance stays balanced after the whole cycle', async () => {
+  await setTenant(db, COMPANY);
+  const tb = await L.trialBalance(db, COMPANY, '9999-12-31');
+  assert.equal(tb.balanced, true);
+  assert.equal(tb.totalDebit, tb.totalCredit);
+});
+
+test('VAT arithmetic rounds half up on piastres', async () => {
+  assert.equal(money.roundHalfUp(105, 10), 11);
+  assert.equal(money.roundHalfUp(104, 10), 10);
+  assert.equal(money.roundHalfUp(0, 10), 0);
+});
+
+// ---------- invoice line cells: two numbers must never render as one ----------
+//
+// The defect these tests exist for: in an RTL page, a rate and an amount in adjacent
+// elements with no separator and no bidi isolation collapse into one number on screen
+// ("14%1,400.00", "200.0020"). A screenshot catches that only if someone crops it, so
+// the check is a test: the markup is asserted structurally, and the rendered geometry
+// is measured in a real browser.
+
+function cellHtml(html, cls) {
+  const m = html.match(new RegExp('<div class="li-' + cls + '[^"]*">([\\s\\S]*?)</div>'));
+  assert.ok(m, `cell .li-${cls} not found in the rendered page`);
+  return m[1];
+}
+
+// One document of each type, creating the credit note if no earlier test made one,
+// so these checks stand on their own whatever order the runner picks.
+async function oneOfEachType() {
+  await setTenant(db, COMPANY);
+  const sales = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'invoice' AND status = 'issued' ORDER BY id LIMIT 1").get();
+  const purch = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'purchase_invoice' ORDER BY id LIMIT 1").get();
+  let credit = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'credit_note' ORDER BY id DESC LIMIT 1").get();
+  if (!credit && sales) {
+    const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(sales.id);
+    await post('/invoices/credit', {
+      partner_id: String(sales.partner_id),
+      reference_document_id: String(sales.id),
+      issue_date: '2026-12-15',
+      'item_id': [String(lines[0].item_id)],
+      'description': ['إشعار دائن للاختبار'],
+      'qty': ['1'],
+      'price': [(lines[0].unit_price_cents / 100).toFixed(2)],
+      'discount': ['0'],
+      'tax_code_id': [String(lines[0].tax_code_id)],
+    });
+    credit = await db.prepare("SELECT * FROM v_documents WHERE doc_type = 'credit_note' ORDER BY id DESC LIMIT 1").get();
+  }
+  assert.ok(sales && purch && credit, 'need one document of each type');
+  return [sales, purch, credit];
+}
+
+test('invoice line cells keep the money and its rate as separate, isolated runs', async () => {
+  const docs = await oneOfEachType();
+  for (const doc of docs) {
+    const line = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no LIMIT 1').get(doc.id);
+    const vatText = `${money.fmtMoney(line.tax_cents)} (${line.tax_rate_bp / 100}%)`;
+    const qtyText = `${line.quantity_milli / 1000} × ${money.fmtMoney(line.unit_price_cents)}`;
+    for (const lang of ['ar', 'en']) {
+      const html = await (await get(`/invoices/${doc.id}?lang=${lang}`)).text();
+
+      // The VAT cell: money first, then the rate in parentheses, whitespace between two
+      // <bdi> isolates, nothing else. This fails on "14%1,400.00".
+      const vat = cellHtml(html, 'vat').replace(/<span class="li-lbl">[^<]*<\/span>/, '');
+      assert.match(vat, /^<bdi class="mono">[\d,]+\.\d{2}<\/bdi>\s+<bdi class="rate[^"]*">\(\d+(?:\.\d+)?%\)<\/bdi>$/,
+        `${doc.doc_type} ${lang}: VAT cell is not money-then-rate as two isolated runs: ${vat}`);
+      assert.equal(vat.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), vatText,
+        `${doc.doc_type} ${lang}: VAT cell should read "${vatText}"`);
+
+      // The quantity line: quantity, the multiplication sign, the unit price, three
+      // separate runs. This fails on "200.0020".
+      const qx = html.match(/<span class="li-qx">([\s\S]*?)<\/span>\s*<\/div>/);
+      assert.ok(qx, `${doc.doc_type} ${lang}: stacked quantity line missing`);
+      assert.match(qx[1],
+        /^<bdi class="mono">[\d.]+<\/bdi> <span class="op">×<\/span> <bdi class="mono">[\d,]+\.\d{2}<\/bdi>$/,
+        `${doc.doc_type} ${lang}: quantity line is not three isolated runs: ${qx[1]}`);
+      assert.equal(qx[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), qtyText,
+        `${doc.doc_type} ${lang}: quantity line should read "${qtyText}"`);
+
+      // The two merged shapes this test exists for.
+      assert.doesNotMatch(html, /\d%\d/, `${doc.doc_type} ${lang}: a rate is glued to an amount`);
+      assert.doesNotMatch(html, />\d+\.\d{2}\d+\.\d{2}</, `${doc.doc_type} ${lang}: two amounts are glued together`);
+    }
+  }
+});
+
+test('the numbers in those cells do not touch on screen, at 390 and at 1280', async (t) => {
+  const chrome = ['google-chrome', 'chromium', 'chromium-browser'].find((bin) => {
+    for (const dir of ['/usr/bin', '/usr/local/bin', '/opt/google/chrome']) {
+      try { fs.accessSync(`${dir}/${bin}`, fs.constants.X_OK); return true; } catch { /* keep looking */ }
+    }
+    return false;
+  });
+  if (!chrome) { t.skip('no Chrome on this machine, so the rendered geometry cannot be measured'); return; }
+  const docs = await oneOfEachType();
+  for (const doc of docs) {
+    for (const w of [390, 1280]) {
+      const inner = `/invoices/${doc.id}`;
+      const url = `${base}/__frame?w=${w}&h=1600&probe=1&u=${encodeURIComponent(inner)}`;
+      // async, not sync: the server lives in this process, and a blocked event loop
+      // means the browser waits forever for the page it was sent to fetch.
+      const { stdout } = await execFileAsync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+        '--window-size=1500,1800', '--virtual-time-budget=4000', '--dump-dom', url], { maxBuffer: 64 * 1024 * 1024 });
+      const dom = stdout.toString();
+      const attr = dom.match(/data-probe="([^"]*)"/);
+      assert.ok(attr, `${doc.doc_type} @${w}: the page never reported its geometry`);
+      const probe = JSON.parse(attr[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+      assert.ok(probe.vat.length > 0, `${doc.doc_type} @${w}: no VAT cell measured`);
+      const gaps = (runs) => {
+        const sorted = [...runs].sort((a, b) => a.l - b.l);
+        const out = [];
+        for (let i = 1; i < sorted.length; i += 1) out.push(sorted[i].l - sorted[i - 1].r);
+        return out;
+      };
+      for (const cell of probe.vat) {
+        assert.equal(cell.length, 2, `${doc.doc_type} @${w}: VAT cell should be two runs, got ${cell.length}`);
+        for (const gap of gaps(cell)) {
+          assert.ok(gap >= 2, `${doc.doc_type} @${w}: VAT amount and rate are ${gap}px apart, they read as one number`);
+        }
+      }
+      if (w === 390) {
+        assert.ok(probe.qx.length > 0, `${doc.doc_type} @390: no stacked quantity line measured`);
+        for (const cell of probe.qx) {
+          assert.equal(cell.length, 3, `${doc.doc_type} @390: quantity line should be three runs, got ${cell.length}`);
+          for (const gap of gaps(cell)) {
+            assert.ok(gap >= 2, `${doc.doc_type} @390: quantity, sign and price are ${gap}px apart, they read as one number`);
+          }
+        }
+      }
+    }
+  }
+});
+
+// The list used to render every document in one page: on a 3,000-invoice month that
+// was 1.08 MB of HTML, which is the slow-phone problem in miniature. This fails if
+// the page ever grows past one page of rows again.
+test('the invoices list sends one page of rows, not the whole ledger', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' ORDER BY id LIMIT 1").get();
+  const ins = await db.prepare(`INSERT INTO documents (company_id, doc_type, issue_datetime, partner_id,
+      net_cents, tax_cents, total_cents, status, eta_state, created_at)
+    VALUES (?, 'invoice', ?, ?, 1000, 140, 1140, 'draft', 'not_submitted', ?)`);
+  for (let i = 0; i < 60; i += 1) {
+    await ins.run(COMPANY, `2026-11-${String(1 + (i % 28)).padStart(2, '0')}T09:00:00.000Z`, partner.id, '2026-11-01T09:00:00Z');
+  }
+  const res = await get('/invoices');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  const rows = (html.match(/class="docrow"/g) || []).length;
+  assert.ok(rows > 0, 'the list rendered no rows');
+  assert.ok(rows <= 50, `the list sent ${rows} rows, more than one page of 50`);
+  assert.match(html, /class="pager"/, 'no pager on a list that has more than one page');
+  assert.match(html, /page=2/, 'no next-page link');
+
+  const second = await (await get('/invoices?page=2')).text();
+  const rows2 = (second.match(/class="docrow"/g) || []).length;
+  assert.ok(rows2 > 0 && rows2 <= 50, `page 2 sent ${rows2} rows`);
+  assert.ok(rows2 !== rows || second !== html, 'page 2 is identical to page 1');
+
+  // A page number past the end must not error or show nothing.
+  const far = await get('/invoices?page=999');
+  assert.equal(far.status, 200);
+});
+
+// The trend used to plot only the months that had entries, so its bars drifted apart as
+// the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
+// a month name clipped to an ellipsis on a phone is the same as no label at all.
+test('the dashboard plots twelve months and every label fits', async () => {
+  const html = await (await get('/')).text();
+  const bars = (html.match(/class="bar/g) || []).length;
+  assert.equal(bars, 12, `the chart drew ${bars} bars, not twelve`);
+  const block = html.match(/<div class="chart-x">([\s\S]*?)<\/div>/);
+  assert.ok(block, 'no chart axis');
+  const labels = [...block[1].matchAll(/<span title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
+  assert.equal(labels.length, 12, `the axis has ${labels.length} labels`);
+  for (const l of labels) {
+    assert.ok(l.length > 0 && l.length <= 4, `label "${l}" is not a short month name`);
+    assert.ok(!/\d/.test(l), `label "${l}" still carries a year`);
+  }
+});
+
+// Financial statements, checked against the ledger rather than against themselves: the
+// test sums the same lines with its own SQL and compares. A statement that balances only
+// because both sides came from the same wrong number would pass a weaker test.
+test('the balance sheet balances against the ledger itself', async () => {
+  await setTenant(db, COMPANY);
+  const sums = await db.prepare(`SELECT a.type AS type,
+      COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
+    FROM v_accounts a JOIN v_journal_lines l ON l.account_code = a.code
+    GROUP BY a.type`).all();
+  const by = Object.fromEntries(sums.map((r) => [r.type, Number(r.net)]));
+
+  const bs = await L.balanceSheet(db, COMPANY, '9999-12-31');
+  assert.equal(bs.totalAssets, by.asset, 'assets do not match the ledger');
+  assert.equal(bs.totalLiabilities, -by.liability, 'liabilities do not match the ledger');
+  assert.equal(bs.profit, -by.revenue - by.expense, 'profit does not match revenue less expenses');
+  assert.ok(bs.balanced, 'the balance sheet does not balance');
+  assert.equal(bs.totalAssets, bs.totalLiabilities + bs.totalEquityAndProfit);
+
+  // The same equation has to hold at an earlier date, not only at the end of the books.
+  const early = await L.balanceSheet(db, COMPANY, '2026-11-30');
+  assert.ok(early.balanced, 'the balance sheet does not balance at an earlier date');
+
+  const html = await (await get('/reports/balance-sheet')).text();
+  assert.match(html, /الميزانية العمومية/, 'no balance sheet heading');
+  assert.match(html, /متوازنة/, 'the page does not say it balances');
+  assert.ok(html.includes(money.fmtMoney(bs.totalAssets)), 'the asset total is not on the page');
+  const en = await (await get('/reports/balance-sheet?lang=en')).text();
+  assert.match(en, /Balance sheet/);
+  assert.match(en, /Assets = liabilities/);
+});
+
+test('the income statement is the period movement of the same entries', async () => {
+  await setTenant(db, COMPANY);
+  const range = L.periodRange('2026-12');
+  const rows = await db.prepare(`SELECT a.type AS type,
+      COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
+    FROM v_accounts a JOIN v_journal_lines l ON l.account_code = a.code
+    WHERE l.entry_id IN (SELECT id FROM v_journal_entries WHERE entry_date >= ? AND entry_date <= ?)
+    GROUP BY a.type`).all(range.from, range.to);
+  const by = Object.fromEntries(rows.map((r) => [r.type, Number(r.net)]));
+
+  const stmt = await L.incomeStatement(db, COMPANY, range.from, range.to);
+  assert.equal(stmt.totalRevenue, -(by.revenue || 0), 'revenue does not match the ledger');
+  assert.equal(stmt.totalExpense, by.expense || 0, 'expenses do not match the ledger');
+  assert.equal(stmt.net, stmt.totalRevenue - stmt.totalExpense);
+
+  const html = await (await get('/reports/income')).text();
+  assert.match(html, /قائمة الدخل/, 'no income statement heading');
+  assert.ok(html.includes(money.fmtMoney(stmt.net)), 'net income is not on the page');
+  const en = await (await get('/reports/income?lang=en')).text();
+  assert.match(en, /Income statement/);
+  assert.match(en, /Net profit|Net loss/);
+});
+
+test('both statements are in the navigation', async () => {
+  const html = await (await get('/')).text();
+  assert.match(html, /reports\/income/, 'income statement is not in the nav');
+  assert.match(html, /reports\/balance-sheet/, 'balance sheet is not in the nav');
+});
+
+// A hosted Postgres sits behind a transaction pooler, so the tenant must not be a session
+// setting: the next request could land on the same backend and inherit it. This proves the
+// setting is gone once the transaction that made it has committed.
+test('the tenant is scoped to the transaction, not to the connection', async (t) => {
+  if (db.driver !== 'postgres') {
+    t.skip('SQLite keeps the tenant in a row, not on a connection');
+    return;
+  }
+  await withConnection(db, async () => {
+    await setTenant(db, COMPANY);
+    const inside = await db.prepare("SELECT current_setting('qayd.company_id', true) AS v").get();
+    assert.equal(String(inside.v), String(COMPANY), 'the tenant was not visible inside its own transaction');
+  });
+  const client = await db.pool.connect();
+  try {
+    const after = (await client.query("SELECT coalesce(current_setting('qayd.company_id', true), '') AS v")).rows[0].v;
+    assert.equal(after, '', 'the tenant outlived its transaction and would leak to the next pooled request');
+  } finally {
+    client.release();
+  }
+});

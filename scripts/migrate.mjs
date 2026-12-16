@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// Apply the Postgres schema (and, when the provider allows it, the app role) to whatever
+// DATABASE_URL points at, then verify that isolation is actually in place.
+//
+//   DATABASE_URL=postgres://... node scripts/migrate.mjs
+//
+// Safe to run more than once: the schema is written with IF NOT EXISTS throughout.
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  console.error('migrate: DATABASE_URL is not set');
+  process.exit(1);
+}
+
+const { default: pg } = await import('pg');
+const client = new pg.Client({ connectionString: url, application_name: 'qayd-migrate' });
+await client.connect();
+
+const file = (name) => fileURLToPath(new URL(`../src/db/${name}`, import.meta.url));
+
+await client.query(fs.readFileSync(file('schema.pg.sql'), 'utf8'));
+console.log('applied schema.pg.sql');
+
+// The app role is optional. A managed provider may not let the project role create
+// roles; without it the app connects as the owner, which is safe only because every
+// tenant table is FORCE ROW LEVEL SECURITY, so the policies apply to the owner too.
+try {
+  await client.query(fs.readFileSync(file('roles.pg.sql'), 'utf8'));
+  console.log('applied roles.pg.sql: qayd_app created or updated');
+} catch (err) {
+  console.warn(`skipped roles.pg.sql: ${err.message}`);
+  console.warn('the app will connect as the database owner; isolation still holds because RLS is FORCED');
+}
+
+const stat = async (sql) => (await client.query(sql)).rows[0].n;
+const tables = await stat(`SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind = 'r'`);
+const forced = await stat(`SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity`);
+const views = await stat(`SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind = 'v' AND 'security_invoker=true' = ANY (coalesce(c.reloptions, '{}'))`);
+
+console.log(`tables: ${tables}, forced RLS: ${forced}, security_invoker views: ${views}`);
+await client.end();
+
+if (forced < 13 || views < 13) {
+  console.error('migrate: isolation is not fully in place, do not start the app against this database');
+  process.exit(1);
+}

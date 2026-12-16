@@ -1,0 +1,614 @@
+// Storage. One data layer, two drivers: SQLite for the local demo, PostgreSQL for
+// the service. Both are async so the same call sites work on either.
+//
+// Isolation model:
+//   SQLite  - every business table carries company_id, reads go through v_* views
+//             filtered by the tenant row, and triggers refuse a write outside it.
+//   Postgres- the same tables with row level security ENABLED and FORCED, policies
+//             comparing company_id to the tenant the connection declared.
+// Application code never filters by company; the database does.
+//
+// The tenant lives on the connection, not in a module variable: withConnection()
+// checks out one client for the whole request, so two requests cannot swap tenants
+// under each other. That is why the driver is async.
+import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const als = new AsyncLocalStorage();
+
+
+const TENANT_TABLES = [
+  'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
+  'journal_entries', 'journal_lines', 'documents', 'document_lines',
+  'eta_submissions', 'audit_log', 'company_settings',
+];
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS companies (
+  id            INTEGER PRIMARY KEY,
+  name_ar       TEXT NOT NULL,
+  name_en       TEXT NOT NULL,
+  rin           TEXT NOT NULL,
+  activity_code TEXT NOT NULL,
+  branch_id     TEXT NOT NULL DEFAULT '0',
+  country       TEXT NOT NULL DEFAULT 'EG',
+  governate     TEXT,
+  region_city   TEXT,
+  street        TEXT,
+  building_number TEXT,
+  postal_code   TEXT,
+  phone         TEXT,
+  currency      TEXT NOT NULL DEFAULT 'EGP',
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tenant_ctx (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  company_id INTEGER
+);
+
+INSERT OR IGNORE INTO tenant_ctx (id, company_id) VALUES (1, NULL);
+
+CREATE TABLE IF NOT EXISTS company_settings (
+  company_id INTEGER NOT NULL,
+  key        TEXT NOT NULL,
+  value      TEXT,
+  PRIMARY KEY (company_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  code        TEXT NOT NULL,
+  name_ar     TEXT NOT NULL,
+  name_en     TEXT NOT NULL,
+  type        TEXT NOT NULL CHECK (type IN ('asset','liability','equity','revenue','expense')),
+  parent_code TEXT,
+  postable    INTEGER NOT NULL DEFAULT 1,
+  normal_side TEXT NOT NULL CHECK (normal_side IN ('debit','credit')),
+  active      INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (company_id, code),
+  UNIQUE (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS tax_codes (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  code        TEXT NOT NULL,
+  eta_type    TEXT NOT NULL,
+  eta_subtype TEXT,
+  name_ar     TEXT NOT NULL,
+  name_en     TEXT NOT NULL,
+  rate_bp     INTEGER NOT NULL,
+  creditable  INTEGER NOT NULL DEFAULT 1,
+  effective_from TEXT NOT NULL DEFAULT '2026-01-01',
+  UNIQUE (company_id, code),
+  UNIQUE (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS partners (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('customer','supplier')),
+  name_ar      TEXT NOT NULL,
+  name_en      TEXT NOT NULL,
+  rin          TEXT,
+  activity_code TEXT,
+  country      TEXT NOT NULL DEFAULT 'EG',
+  governate    TEXT,
+  region_city  TEXT,
+  street       TEXT,
+  building_number TEXT,
+  phone        TEXT,
+  active       INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS items (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  code         TEXT NOT NULL,
+  egs_code     TEXT,
+  item_type    TEXT NOT NULL DEFAULT 'EGS' CHECK (item_type IN ('EGS','GS1')),
+  name_ar      TEXT NOT NULL,
+  name_en      TEXT NOT NULL,
+  unit         TEXT NOT NULL DEFAULT 'EA',
+  tax_code_id  INTEGER NOT NULL,
+  account_code TEXT NOT NULL DEFAULT '4100',
+  unit_price_cents INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (company_id, code),
+  UNIQUE (company_id, id),
+  FOREIGN KEY (company_id, tax_code_id) REFERENCES tax_codes (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS number_sequences (
+  company_id INTEGER NOT NULL,
+  doc_type   TEXT NOT NULL,
+  year       INTEGER NOT NULL,
+  next_value INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (company_id, doc_type, year)
+);
+
+CREATE TABLE IF NOT EXISTS periods (
+  company_id INTEGER NOT NULL,
+  period     TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  closed_at  TEXT,
+  closed_by  TEXT,
+  PRIMARY KEY (company_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  entry_no     INTEGER NOT NULL,
+  year         INTEGER NOT NULL,
+  entry_date   TEXT NOT NULL,
+  period       TEXT NOT NULL,
+  memo         TEXT,
+  source       TEXT NOT NULL DEFAULT 'manual',
+  source_id    INTEGER,
+  status       TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','reversed')),
+  reversal_of  INTEGER,
+  created_at   TEXT NOT NULL,
+  posted_at    TEXT NOT NULL,
+  created_by   TEXT,
+  UNIQUE (company_id, year, entry_no),
+  UNIQUE (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS journal_lines (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  entry_id     INTEGER NOT NULL,
+  line_no      INTEGER NOT NULL,
+  account_code TEXT NOT NULL,
+  debit_cents  INTEGER NOT NULL DEFAULT 0 CHECK (debit_cents >= 0),
+  credit_cents INTEGER NOT NULL DEFAULT 0 CHECK (credit_cents >= 0),
+  description  TEXT,
+  cost_center  TEXT,
+  partner_id   INTEGER,
+  tax_code_id  INTEGER,
+  CHECK ((debit_cents = 0) <> (credit_cents = 0)),
+  FOREIGN KEY (company_id, entry_id) REFERENCES journal_entries (company_id, id),
+  FOREIGN KEY (company_id, account_code) REFERENCES accounts (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id            INTEGER PRIMARY KEY,
+  company_id    INTEGER NOT NULL,
+  doc_type      TEXT NOT NULL CHECK (doc_type IN ('invoice','credit_note','purchase_invoice')),
+  doc_no        TEXT,
+  year          INTEGER,
+  seq           INTEGER,
+  issue_datetime TEXT NOT NULL,
+  partner_id    INTEGER NOT NULL,
+  currency      TEXT NOT NULL DEFAULT 'EGP',
+  fx_rate       REAL NOT NULL DEFAULT 1,
+  subtotal_cents INTEGER NOT NULL DEFAULT 0,
+  discount_cents INTEGER NOT NULL DEFAULT 0,
+  net_cents     INTEGER NOT NULL DEFAULT 0,
+  tax_cents     INTEGER NOT NULL DEFAULT 0,
+  total_cents   INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued','cancelled')),
+  eta_state     TEXT NOT NULL DEFAULT 'not_submitted',
+  internal_id   TEXT,
+  eta_uuid      TEXT,
+  eta_long_id   TEXT,
+  eta_submitted_at TEXT,
+  journal_entry_id INTEGER,
+  reference_document_id INTEGER,
+  notes         TEXT,
+  created_at    TEXT NOT NULL,
+  issued_at     TEXT,
+  UNIQUE (company_id, doc_type, year, seq),
+  UNIQUE (company_id, id),
+  UNIQUE (company_id, internal_id),
+  FOREIGN KEY (company_id, partner_id) REFERENCES partners (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS document_lines (
+  id            INTEGER PRIMARY KEY,
+  company_id    INTEGER NOT NULL,
+  document_id   INTEGER NOT NULL,
+  line_no       INTEGER NOT NULL,
+  item_id       INTEGER,
+  description   TEXT NOT NULL,
+  item_type     TEXT NOT NULL DEFAULT 'EGS',
+  item_code     TEXT,
+  unit          TEXT NOT NULL DEFAULT 'EA',
+  quantity_milli INTEGER NOT NULL,
+  unit_price_cents INTEGER NOT NULL,
+  discount_cents INTEGER NOT NULL DEFAULT 0,
+  net_cents     INTEGER NOT NULL,
+  tax_code_id   INTEGER NOT NULL,
+  tax_rate_bp   INTEGER NOT NULL,
+  tax_cents     INTEGER NOT NULL,
+  total_cents   INTEGER NOT NULL,
+  account_code  TEXT NOT NULL DEFAULT '4100',
+  FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS eta_submissions (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  document_id  INTEGER NOT NULL,
+  attempt      INTEGER NOT NULL,
+  state        TEXT NOT NULL,
+  request_json TEXT,
+  response_json TEXT,
+  http_status  INTEGER,
+  error        TEXT,
+  created_at   TEXT NOT NULL,
+  FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  entity     TEXT NOT NULL,
+  entity_id  TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  actor      TEXT,
+  at         TEXT NOT NULL,
+  details    TEXT
+);
+
+-- Posted entries and issued documents are immutable at the storage layer,
+-- not only in the application.
+CREATE TRIGGER IF NOT EXISTS immut_entry_upd BEFORE UPDATE ON journal_entries
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal entry cannot be changed'); END;
+CREATE TRIGGER IF NOT EXISTS immut_entry_del BEFORE DELETE ON journal_entries
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal entry cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS immut_line_upd BEFORE UPDATE ON journal_lines
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be changed'); END;
+CREATE TRIGGER IF NOT EXISTS immut_line_del BEFORE DELETE ON journal_lines
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be deleted'); END;
+
+CREATE TRIGGER IF NOT EXISTS immut_doc_upd BEFORE UPDATE ON documents
+WHEN OLD.status <> 'draft' AND (
+     NEW.doc_no IS NOT OLD.doc_no
+  OR NEW.internal_id IS NOT OLD.internal_id
+  OR NEW.issue_datetime <> OLD.issue_datetime
+  OR NEW.partner_id <> OLD.partner_id
+  OR NEW.net_cents <> OLD.net_cents
+  OR NEW.tax_cents <> OLD.tax_cents
+  OR NEW.total_cents <> OLD.total_cents
+  OR NEW.status = 'draft'
+)
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: issued document cannot be changed'); END;
+
+CREATE TRIGGER IF NOT EXISTS immut_doc_del BEFORE DELETE ON documents
+WHEN OLD.status <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: issued document cannot be deleted'); END;
+
+CREATE TRIGGER IF NOT EXISTS immut_docline_upd BEFORE UPDATE ON document_lines
+WHEN (SELECT status FROM documents WHERE id = OLD.document_id) <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: issued document lines cannot be changed'); END;
+
+CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);
+CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);
+CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);
+CREATE INDEX IF NOT EXISTS ix_jlines_company_account ON journal_lines (company_id, account_code);
+CREATE INDEX IF NOT EXISTS ix_entries_company_period ON journal_entries (company_id, period);
+CREATE INDEX IF NOT EXISTS ix_entries_company_date ON journal_entries (company_id, entry_date);
+CREATE INDEX IF NOT EXISTS ix_doc_company_issued ON documents (company_id, issue_datetime DESC, id DESC);
+CREATE INDEX IF NOT EXISTS ix_jlines_company_account_entry ON journal_lines (company_id, account_code, entry_id);
+`;
+
+function tenantObjects(db) {
+  for (const t of TENANT_TABLES) {
+    db.exec(`CREATE VIEW IF NOT EXISTS v_${t} AS SELECT * FROM ${t}
+             WHERE company_id = (SELECT company_id FROM tenant_ctx WHERE id = 1);`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tenant_ins_${t} BEFORE INSERT ON ${t}
+             WHEN NEW.company_id IS NOT (SELECT company_id FROM tenant_ctx WHERE id = 1)
+             BEGIN SELECT RAISE(ABORT, 'TENANT_VIOLATION: insert outside active company'); END;`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tenant_upd_${t} BEFORE UPDATE ON ${t}
+             WHEN NEW.company_id IS NOT (SELECT company_id FROM tenant_ctx WHERE id = 1)
+               OR OLD.company_id IS NOT (SELECT company_id FROM tenant_ctx WHERE id = 1)
+             BEGIN SELECT RAISE(ABORT, 'TENANT_VIOLATION: update outside active company'); END;`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tenant_del_${t} BEFORE DELETE ON ${t}
+             WHEN OLD.company_id IS NOT (SELECT company_id FROM tenant_ctx WHERE id = 1)
+             BEGIN SELECT RAISE(ABORT, 'TENANT_VIOLATION: delete outside active company'); END;`);
+  }
+}
+
+// ---------- SQLite driver ----------
+function openSqlite(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const raw = new DatabaseSync(file);
+  raw.exec('PRAGMA journal_mode = WAL;');
+  raw.exec(SCHEMA);
+  tenantObjects(raw);
+  const cache = new Map();
+  const stmt = (sql) => {
+    if (!cache.has(sql)) cache.set(sql, raw.prepare(sql));
+    return cache.get(sql);
+  };
+  const handle = {
+    driver: 'sqlite',
+    prepare: (sql) => ({
+      get: async (...p) => stmt(sql).get(...p),
+      all: async (...p) => stmt(sql).all(...p),
+      run: async (...p) => {
+        const r = stmt(sql).run(...p);
+        return { changes: r.changes, lastInsertRowid: Number(r.lastInsertRowid) };
+      },
+    }),
+    exec: async (sql) => { raw.exec(sql); },
+    setTenant: async (companyId) => {
+      raw.prepare('UPDATE tenant_ctx SET company_id = ? WHERE id = 1').run(companyId);
+    },
+    async close() { raw.close(); },
+  };
+  return handle;
+}
+
+// ---------- PostgreSQL driver ----------
+const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items',
+  'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log']);
+
+// The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
+// so a question mark inside a string literal is left alone.
+function toPg(sql) {
+  let out = '';
+  let n = 0;
+  let quote = null;
+  for (let i = 0; i < sql.length; i += 1) {
+    const ch = sql[i];
+    if (quote) {
+      out += ch;
+      if (ch === quote && sql[i + 1] === quote) { out += sql[i + 1]; i += 1; }
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; out += ch; continue; }
+    if (ch === '?') { n += 1; out += `$${n}`; continue; }
+    out += ch;
+  }
+  let text = out.replace(/INSERT\s+OR\s+IGNORE\s+INTO/i, 'INSERT INTO');
+  const ignored = /INSERT\s+OR\s+IGNORE/i.test(sql);
+  const table = (sql.match(/INSERT\s+(?:OR\s+IGNORE\s+)?INTO\s+([a-z_]+)/i) || [])[1];
+  const wantsId = table && ID_TABLES.has(table) && !/RETURNING/i.test(sql);
+  if (wantsId) text += ' RETURNING id';
+  if (ignored && !/ON\s+CONFLICT/i.test(sql)) text = text.replace(/ RETURNING id$/, '') + ' ON CONFLICT DO NOTHING' + (wantsId ? ' RETURNING id' : '');
+  return text;
+}
+
+async function openPostgres(url) {
+  const { default: pg } = await import('pg');
+  pg.types.setTypeParser(20, (v) => (v == null ? null : Number(v)));   // int8 -> number
+  pg.types.setTypeParser(1700, (v) => (v == null ? null : Number(v))); // numeric -> number
+  // A hosted Postgres (Neon and friends) sits behind a transaction pooler, so the app
+  // keeps its own pool small and never relies on connection state: see setTenant below.
+  // TLS comes from the URL (?sslmode=verify-full&sslrootcert=...); nothing is turned off
+  // here, so a bad certificate fails the connection instead of silently downgrading.
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: Number(process.env.QAYD_PG_POOL || (process.env.VERCEL ? 3 : 10)),
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 15_000,
+    application_name: 'qayd',
+  });
+  await pool.query('SELECT 1');
+  // Tests and scripts run on one connection so the tenant set by one statement is
+  // still there for the next. The server never uses this: it takes a connection per
+  // request, so two requests cannot swap tenants under each other.
+  let single = null;
+  if (process.env.QAYD_SINGLE_CLIENT === '1') single = await pool.connect();
+  const clientOf = () => {
+    const store = als.getStore();
+    if (store && store.client) return store.client;
+    if (single) return single;
+    throw new Error('query outside withConnection(): the tenant would be undefined');
+  };
+  const handle = {
+    driver: 'postgres',
+    pool,
+    client: clientOf,
+    prepare: (sql) => {
+      const text = toPg(sql);
+      return {
+        get: async (...p) => (await clientOf().query(text, p)).rows[0],
+        all: async (...p) => (await clientOf().query(text, p)).rows,
+        run: async (...p) => {
+          const r = await clientOf().query(text, p);
+          return { changes: r.rowCount, lastInsertRowid: r.rows[0] && r.rows[0].id != null ? Number(r.rows[0].id) : undefined };
+        },
+      };
+    },
+    exec: async (sql) => { await clientOf().query(sql); },
+    setTenant: async (companyId) => {
+      // Inside a request the tenant is set for the transaction only. A session setting
+      // would be wrong the moment the connection is pooled: the next request could
+      // inherit the previous tenant. Outside a request (a script, a test driving the
+      // ledger directly) there is no transaction to scope it to, so it is session level
+      // on that one dedicated connection.
+      const store = als.getStore();
+      const local = !!(store && store.client);
+      await clientOf().query('SELECT set_config($1, $2, $3)', ['qayd.company_id', String(companyId), local]);
+    },
+    async close() { if (single) { single.release(); single = null; } await pool.end(); },
+  };
+  return handle;
+}
+
+// Refuses to serve if the database is not actually isolating tenants: a superuser or a
+// BYPASSRLS role ignores every policy, and a table without FORCE still lets its owner
+// through. On a hosted database the app may well be connecting as the project owner, and
+// that is fine only because the tables are FORCEd. This check is what makes that safe
+// instead of assumed.
+export async function assertIsolation(db) {
+  if (db.driver !== 'postgres') return { driver: 'sqlite' };
+  const client = await db.pool.connect();
+  try {
+    const who = (await client.query(
+      'SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user')).rows[0];
+    if (!who) throw new Error('isolation check: cannot read the connected role');
+    if (who.rolsuper || who.rolbypassrls) {
+      throw new Error(`isolation check: connected as ${who.role}, which is ${who.rolsuper ? 'a superuser' : 'BYPASSRLS'}. Row level security would not apply. Connect as a plain role.`);
+    }
+    const rows = (await client.query(
+      `SELECT c.relname, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [TENANT_TABLES])).rows;
+    const missing = TENANT_TABLES.filter((t) => {
+      const r = rows.find((x) => x.relname === t);
+      return !r || !r.enabled || !r.forced;
+    });
+    if (missing.length) {
+      throw new Error(`isolation check: row level security is not enabled and forced on ${missing.join(', ')}. Run src/db/schema.pg.sql first.`);
+    }
+    return { driver: 'postgres', role: who.role, tables: TENANT_TABLES.length };
+  } finally {
+    client.release();
+  }
+}
+
+export async function openDb(file) {
+  const url = process.env.DATABASE_URL;
+  return url ? openPostgres(url) : openSqlite(file || process.env.QAYD_DB || 'data/qayd.db');
+}
+
+// One connection per request. The tenant is set on it, so a second request cannot
+// change it while the first is still working.
+export async function withConnection(db, fn) {
+  if (db.driver !== 'postgres') {
+    return als.run({ client: null }, fn);
+  }
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await als.run({ client }, fn);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function setTenant(db, companyId) {
+  await db.setTenant(companyId);
+}
+
+export async function tx(db, fn) {
+  if (db.driver === 'postgres') {
+    // Inside a request there is already a transaction, so a unit of work is a savepoint.
+    // Outside one (a script, a test driving the ledger directly) the same call has to
+    // open and close its own transaction, or the work would land half-written.
+    const store = als.getStore();
+    if (store && store.client) {
+      await store.client.query('SAVEPOINT qayd_tx');
+      try {
+        const out = await fn();
+        await store.client.query('RELEASE SAVEPOINT qayd_tx');
+        return out;
+      } catch (err) {
+        await store.client.query('ROLLBACK TO SAVEPOINT qayd_tx');
+        throw err;
+      }
+    }
+    const client = db.client();
+    await client.query('BEGIN');
+    try {
+      const out = await fn();
+      await client.query('COMMIT');
+      return out;
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+      throw err;
+    }
+  }
+  await db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = await fn();
+    await db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    try { await db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+    throw err;
+  }
+}
+
+export function newInternalId() {
+  return randomUUID();
+}
+
+const COA = [
+  ['1000', 'الأصول', 'Assets', 'asset', null, 0, 'debit'],
+  ['1100', 'النقدية بالصندوق', 'Cash on hand', 'asset', '1000', 1, 'debit'],
+  ['1110', 'البنك', 'Bank', 'asset', '1000', 1, 'debit'],
+  ['1200', 'العملاء', 'Accounts receivable', 'asset', '1000', 1, 'debit'],
+  ['1300', 'المخزون', 'Inventory', 'asset', '1000', 1, 'debit'],
+  ['1400', 'ضريبة القيمة المضافة - مدخلات', 'VAT input', 'asset', '1000', 1, 'debit'],
+  ['1500', 'أصول ثابتة', 'Fixed assets', 'asset', '1000', 1, 'debit'],
+  ['2000', 'الالتزامات', 'Liabilities', 'liability', null, 0, 'credit'],
+  ['2100', 'الموردون', 'Accounts payable', 'liability', '2000', 1, 'credit'],
+  ['2200', 'ضريبة القيمة المضافة - مخرجات', 'VAT output', 'liability', '2000', 1, 'credit'],
+  ['2300', 'ضريبة كسب العمل', 'Payroll tax payable', 'liability', '2000', 1, 'credit'],
+  ['2400', 'التأمينات الاجتماعية', 'Social insurance payable', 'liability', '2000', 1, 'credit'],
+  ['3000', 'حقوق الملكية', 'Equity', 'equity', null, 0, 'credit'],
+  ['3100', 'رأس المال', 'Capital', 'equity', '3000', 1, 'credit'],
+  ['3200', 'الأرباح المحتجزة', 'Retained earnings', 'equity', '3000', 1, 'credit'],
+  ['4000', 'الإيرادات', 'Revenue', 'revenue', null, 0, 'credit'],
+  ['4100', 'إيرادات المبيعات', 'Sales revenue', 'revenue', '4000', 1, 'credit'],
+  ['4200', 'إيرادات الخدمات', 'Service revenue', 'revenue', '4000', 1, 'credit'],
+  ['4900', 'مردودات ومسموحات المبيعات', 'Sales returns', 'revenue', '4000', 1, 'debit'],
+  ['5000', 'المصروفات', 'Expenses', 'expense', null, 0, 'debit'],
+  ['5100', 'تكلفة البضاعة المباعة', 'Cost of goods sold', 'expense', '5000', 1, 'debit'],
+  ['5200', 'مصروفات عمومية وإدارية', 'General and administrative', 'expense', '5000', 1, 'debit'],
+  ['5300', 'مصروفات بيع', 'Selling expenses', 'expense', '5000', 1, 'debit'],
+  ['5400', 'الإهلاك', 'Depreciation', 'expense', '5000', 1, 'debit'],
+  ['5500', 'مصروفات بنكية', 'Bank charges', 'expense', '5000', 1, 'debit'],
+];
+
+const TAX_CODES = [
+  ['VAT14', 'T1', 'V009', 'ضريبة قيمة مضافة 14%', 'VAT 14%', 1400, 1],
+  ['VAT5', 'T1', 'V009', 'ضريبة قيمة مضافة 5% (آلات ومعدات)', 'VAT 5% (machinery)', 500, 1],
+  ['EXEMPT', 'T1', 'V003', 'معفاة من الضريبة', 'VAT exempt', 0, 0],
+];
+
+export async function seedCompany(db, cfg) {
+  const now = new Date().toISOString();
+  const info = await db.prepare(
+    `INSERT INTO companies (name_ar, name_en, rin, activity_code, branch_id, country, governate, region_city, street, building_number, postal_code, phone, created_at)
+     VALUES (?, ?, ?, ?, ?, 'EG', ?, ?, ?, ?, ?, ?, ?)`
+  ).run(cfg.name_ar, cfg.name_en, cfg.rin, cfg.activity_code, cfg.branch_id || '0',
+        cfg.governate || 'الإسكندرية', cfg.region_city || 'سموحة', cfg.street || 'شارع فوزي معاذ',
+        cfg.building_number || '12', cfg.postal_code || '21615', cfg.phone || '', now);
+  const companyId = Number(info.lastInsertRowid);
+  await setTenant(db, companyId);
+
+  for (const [code, ar, en, type, parent, postable, side] of COA) {
+    await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(companyId, code, ar, en, type, parent, postable, side);
+  }
+  for (const [code, type, sub, ar, en, rate, creditable] of TAX_CODES) {
+    await db.prepare(`INSERT INTO tax_codes (company_id, code, eta_type, eta_subtype, name_ar, name_en, rate_bp, creditable)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(companyId, code, type, sub, ar, en, rate, creditable);
+  }
+  const taxId = async (code) => (await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? AND code = ?').get(companyId, code)).id;
+  const items = cfg.items || [];
+  for (const it of items) {
+    await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(companyId, it.code, it.egs_code, it.item_type || 'EGS', it.name_ar, it.name_en, it.unit || 'EA',
+           await taxId(it.tax_code), it.account_code || '4100', it.price_cents);
+  }
+  for (const p of cfg.partners || []) {
+    await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(companyId, p.kind, p.name_ar, p.name_en, p.rin, p.activity_code || '4669',
+           p.governate || 'الإسكندرية', p.region_city || 'العجمي', p.street || 'شارع البيطاش', p.building_number || '8');
+  }
+  await db.prepare('INSERT INTO periods (company_id, period, status) VALUES (?, ?, ?)').run(companyId, '2026-12', 'open');
+  return companyId;
+}

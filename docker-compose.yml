@@ -1,0 +1,73 @@
+# قيد on a self-hosted stack: Postgres, the app, and a nightly dump.
+#
+# THIS FILE HAS NOT BEEN EXECUTED ANYWHERE. It is written against the same schema and
+# the same env vars the tests use, but nothing below has been started even once, so
+# treat it as a draft to run and fix, not as a working stack.
+#
+#   cp .env.example .env      # set a real POSTGRES_PASSWORD
+#   docker compose up --build
+#
+# The app speaks to Postgres only: there is no SQLite file in this stack.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qayd
+      POSTGRES_USER: qayd_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Applied once, on an empty data directory: the schema, then the app role.
+      - ./src/db/schema.pg.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./src/db/roles.pg.sql:/docker-entrypoint-initdb.d/20-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qayd_owner -d qayd"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Not published: only the app talks to it, over the compose network.
+    expose:
+      - "5432"
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      # The app role, not the owner: a superuser bypasses row level security, which
+      # would make tenant isolation decoration.
+      DATABASE_URL: postgres://qayd_app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/qayd
+      PORT: "4173"
+      HOST: 0.0.0.0
+      TZ: Africa/Cairo
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "4173:4173"
+
+  # A dump a day, kept next to the data. Not a backup strategy on its own: copy the
+  # volume off the machine if the data matters.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - backups:/backups
+    entrypoint: >
+      sh -c 'while true; do
+        pg_dump -h db -U qayd_owner -d qayd --no-owner --clean --if-exists
+          | gzip > /backups/qayd-$$(date +%Y-%m-%d).sql.gz
+        && echo "dumped $$(date -Iseconds)"
+        || echo "dump failed $$(date -Iseconds)";
+        sleep 86400;
+      done'
+
+volumes:
+  pgdata:
+  backups:

@@ -1,0 +1,470 @@
+// Pages: documents (sales, purchases), VAT summary, trial balance, settings.
+import { L, fmtDate, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
+import { fmtMoney, etaDecimal } from './money.js';
+
+export function documentsBody({ lang, docs, kind, page, pages, total }) {
+  const isPurchase = kind === 'purchase';
+  const list = docs;
+  const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
+  const base = isPurchase ? '/purchases' : '/invoices';
+  const nav = (pages > 1) ? `<div class="pager">
+      ${page > 1 ? `<a class="btn ghost sm" href="${base}?page=${page - 1}">${esc(L(lang, 'السابق', 'Previous'))}</a>` : ''}
+      <span class="small muted">${esc(L(lang, 'صفحة', 'Page'))} ${esc(String(page))} / ${esc(String(pages))}</span>
+      ${page < pages ? `<a class="btn ghost sm" href="${base}?page=${page + 1}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
+    </div>` : '';
+  return `<div class="card">
+    <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
+      <span class="small muted">${esc(String(total == null ? list.length : total))} ${esc(L(lang, 'مستند', 'documents'))}</span>
+      <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
+    </div>
+    ${docList({ lang, docs: list, scroll: true,
+      empty: isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
+      emptyBody: isPurchase
+        ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
+        : L(lang, 'أصدر أول فاتورة ليبدأ الترقيم والقيد وحساب الضريبة.', 'Issue your first invoice to start the numbering, the entry and the VAT.'),
+      emptyHref: newHref,
+      emptyCta: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
+    ${nav}
+  </div>`;
+}
+
+export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference }) {
+  const isPurchase = kind === 'purchase';
+  const isCredit = kind === 'credit';
+  const action = isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
+  const itemOpts = items.map((i) => `<option value="${i.id}"
+      data-desc="${esc(lang === 'en' ? i.name_en : i.name_ar)}"
+      data-price="${(i.unit_price_cents / 100).toFixed(2)}"
+      data-tax="${i.tax_code_id}"
+      data-code="${esc(i.egs_code || i.code)}"
+      data-unit="${esc(i.unit)}">${esc(i.code)} — ${esc(lang === 'en' ? i.name_en : i.name_ar)}</option>`).join('');
+  const taxOpts = taxCodes.map((t) => `<option value="${t.id}" data-rate="${t.rate_bp}">${esc(t.code)} · ${esc((t.rate_bp / 100).toString())}%</option>`).join('');
+  const row = () => `<div class="entryline ln">
+    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id">${itemOpts}</select></div>
+    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description"></div>
+    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" inputmode="decimal" value="1"></div>
+    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" inputmode="decimal" value="0.00"></div>
+    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" inputmode="decimal" value="0.00"></div>
+    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id">${taxOpts}</select></div>
+    <div class="c-total"><span class="fl">${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="line-total mono">0.00</span></div>
+  </div>`;
+  return `<div class="card">
+    <form method="post" action="${action}">
+      ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
+      <div class="row3">
+        <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
+          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
+        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="date" name="issue_date" value="${esc(today)}" required></div>
+        <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
+      </div>
+      ${isCredit && reference ? `<div class="msg info">${esc(L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
+      <div class="entrylines lines7" id="lines">
+        <div class="entryhead">
+          <span>${esc(L(lang, 'الصنف', 'Item'))}</span><span>${esc(L(lang, 'الوصف', 'Description'))}</span>
+          <span>${esc(L(lang, 'الكمية', 'Qty'))}</span><span>${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span>
+          <span>${esc(L(lang, 'خصم', 'Discount'))}</span><span>${esc(L(lang, 'الضريبة', 'VAT'))}</span>
+          <span>${esc(L(lang, 'الإجمالي', 'Total'))}</span>
+        </div>
+        ${row()}${row()}${row()}
+      </div>
+      <div class="actions" style="margin-top:var(--s1)">
+        <button type="button" class="btn ghost sm" id="addLine">${esc(L(lang, 'بند آخر', 'Add line'))}</button>
+        <div style="flex:1"></div>
+        <div class="actions">
+          <span class="chip">${esc(L(lang, 'الصافي', 'Net'))} <span class="mono" id="tNet">0.00</span></span>
+          <span class="chip">${esc(L(lang, 'الضريبة', 'VAT'))} <span class="mono" id="tTax">0.00</span></span>
+          <span class="chip">${esc(L(lang, 'الإجمالي', 'Total'))} <span class="mono" id="tTotal">0.00</span></span>
+        </div>
+      </div>
+      <div class="actions" style="margin-top:var(--s2)">
+        <button class="btn">${esc(isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
+        <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
+      </div>
+    </form>
+  </div>
+  <script>
+  (function(){
+    const box=document.getElementById('lines');
+    const fmt=(c)=>(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+    function recalc(){
+      let net=0,tax=0;
+      box.querySelectorAll('.entryline').forEach(tr=>{
+        const q=parseFloat(tr.querySelector('[name=qty]').value)||0;
+        const p=parseFloat(tr.querySelector('[name=price]').value)||0;
+        const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
+        const sel=tr.querySelector('[name=tax_code_id]');
+        const rate=parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10);
+        const gross=Math.round(q*p*100);
+        const netc=Math.max(0,gross-Math.round(d*100));
+        const taxc=Math.round(netc*rate/10000);
+        net+=netc; tax+=taxc;
+        tr.querySelector('.line-total').textContent=fmt(netc+taxc);
+      });
+      document.getElementById('tNet').textContent=fmt(net);
+      document.getElementById('tTax').textContent=fmt(tax);
+      document.getElementById('tTotal').textContent=fmt(net+tax);
+    }
+    box.addEventListener('input',recalc);
+    box.addEventListener('change',function(e){
+      const tr=e.target.closest('.entryline');
+      if(e.target.name==='item_id'){
+        const o=e.target.options[e.target.selectedIndex];
+        if(o.dataset.desc) tr.querySelector('[name=description]').value=o.dataset.desc;
+        if(o.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
+        if(o.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
+      }
+      recalc();
+    });
+    document.getElementById('addLine').addEventListener('click',function(){
+      const tpl=box.querySelector('.entryline').cloneNode(true);
+      tpl.querySelectorAll('input').forEach(i=>{ if(i.name==='qty') i.value='1'; else if(i.name!=='description') i.value='0.00'; else i.value=''; });
+      tpl.querySelector('.line-total').textContent='0.00';
+      box.appendChild(tpl);
+      recalc();
+    });
+    recalc();
+  })();
+  </script>`;
+}
+
+export function documentViewBody({ lang, detail, company, etaCfg, payload }) {
+  const { doc, lines, submissions, journal, credited } = detail;
+  const isCredit = doc.doc_type === 'credit_note';
+  const statePill = doc.status === 'draft'
+    ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
+    : pill(label(ETA_STATE_LABEL, doc.eta_state, lang), doc.eta_state === 'valid' ? 'ok' : doc.eta_state === 'not_submitted' ? 'warn' : doc.eta_state === 'error' ? 'bad' : 'info');
+  const taxTotals = new Map();
+  for (const l of lines) {
+    const k = l.tax_rate_bp;
+    const cur = taxTotals.get(k) || 0;
+    taxTotals.set(k, cur + l.tax_cents);
+  }
+  return `<div class="two">
+  <div class="card">
+    <div class="actions" style="justify-content:space-between">
+      <div>
+        <h2 style="margin:0" class="mono">${esc(doc.doc_no || L(lang, 'مسودة بدون رقم', 'Draft, not numbered'))}</h2>
+        <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(fmtDate(doc.issue_datetime, lang))}</div>
+      </div>
+      <div class="actions">${statePill}
+        ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
+      </div>
+    </div>
+    <div class="hr"></div>
+    <div class="row2">
+      <div><dl class="dl">
+        <dt>${esc(L(lang, 'المُصدر', 'Issuer'))}</dt><dd>${esc(lang === 'en' ? company.name_en : company.name_ar)}<div class="mono small">RIN ${esc(company.rin)} · ${esc(company.activity_code)}</div></dd>
+        <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">RIN ${esc(doc.partner_rin || '—')}</div></dd>
+      </dl></div>
+      <div><dl class="dl">
+        <dt>${esc(L(lang, 'تاريخ الإصدار (UTC)', 'Issued (UTC)'))}</dt><dd class="mono">${esc(doc.issue_datetime)}</dd>
+        <dt>internalId</dt><dd class="mono">${esc(doc.internal_id || '')}</dd>
+        ${doc.reference_document_id ? `<dt>${esc(L(lang, 'الفاتورة الأصلية', 'Original invoice'))}</dt><dd><a class="mono" href="/invoices/${doc.reference_document_id}">#${esc(doc.reference_document_id)}</a></dd>` : ''}
+      </dl></div>
+    </div>
+    <div class="hr"></div>
+    <div class="invlines">
+      <div class="invhead">
+        <div>${esc(L(lang, 'الصنف', 'Item'))}</div><div class="num">${esc(L(lang, 'الكمية', 'Qty'))}</div>
+        <div class="num">${esc(L(lang, 'السعر', 'Price'))}</div><div class="num">${esc(L(lang, 'الصافي', 'Net'))}</div>
+        <div class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</div><div class="num">${esc(L(lang, 'الإجمالي', 'Total'))}</div>
+      </div>
+      ${lines.map((l) => `<div class="invline">
+        <div class="li-desc"><b>${esc(l.description)}</b><span class="li-code mono">${esc(l.item_type)} ${esc(l.item_code || '')} · ${esc(l.unit)}</span></div>
+        <div class="li-qty num"><bdi class="li-q mono">${esc((l.quantity_milli / 1000).toString())}</bdi><span class="li-qx"><bdi class="mono">${esc((l.quantity_milli / 1000).toString())}</bdi> <span class="op">×</span> <bdi class="mono">${esc(fmtMoney(l.unit_price_cents))}</bdi></span></div>
+        <div class="li-price num"><bdi class="mono">${esc(fmtMoney(l.unit_price_cents))}</bdi></div>
+        <div class="li-net num"><span class="li-lbl">${esc(L(lang, 'صافي', 'Net'))}</span><bdi class="mono">${esc(fmtMoney(l.net_cents))}</bdi></div>
+        <div class="li-vat num"><span class="li-lbl">${esc(L(lang, 'ضريبة', 'VAT'))}</span><bdi class="mono">${esc(fmtMoney(l.tax_cents))}</bdi> <bdi class="rate small muted mono">(${esc((l.tax_rate_bp / 100).toString())}%)</bdi></div>
+        <div class="li-total num"><bdi class="mono">${esc(fmtMoney(l.total_cents))}</bdi></div>
+      </div>`).join('')}
+      <div class="invtot">
+        <div class="li-desc">${esc(L(lang, 'الإجماليات', 'Totals'))}</div>
+        <div class="li-qty"></div>
+        <div class="li-price"></div>
+        <div class="li-net num"><span class="li-lbl">${esc(L(lang, 'صافي', 'Net'))}</span><bdi class="mono">${esc(fmtMoney(doc.net_cents))}</bdi></div>
+        <div class="li-vat num"><span class="li-lbl">${esc(L(lang, 'ضريبة', 'VAT'))}</span><bdi class="mono">${esc(fmtMoney(doc.tax_cents))}</bdi></div>
+        <div class="li-total num"><span class="li-lbl">${esc(L(lang, 'إجمالي', 'Total'))}</span><bdi class="mono">${esc(fmtMoney(doc.total_cents))}</bdi></div>
+      </div>
+    </div>
+    <div class="small muted" style="margin-top:var(--s1);display:flex;gap:var(--s1);flex-wrap:wrap">
+      ${[...taxTotals.entries()].map(([rate, amt]) => `<span class="chip" style="direction:ltr">T1 ${esc((rate / 100).toString())}% · <span class="mono">${esc(fmtMoney(amt))}</span></span>`).join('')}
+      <span class="chip" style="direction:ltr">totalAmount 5dp · <span class="mono">${esc(etaDecimal(doc.total_cents).toFixed(5))}</span></span>
+    </div>
+    ${journal ? `<div class="hr"></div><div class="small">${esc(L(lang, 'القيد المحاسبي', 'Journal entry'))}:
+      <a class="mono" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
+    ${doc.doc_type === 'invoice' && doc.status === 'issued' && credited < doc.total_cents
+      ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/invoices/${doc.id}/credit">${esc(L(lang, 'إشعار دائن', 'Credit note'))}</a></div>` : ''}
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>${esc(L(lang, 'منظومة الفاتورة الإلكترونية', 'ETA e-invoicing'))}</h2>
+      <dl class="dl">
+        <dt>${esc(L(lang, 'الحالة', 'State'))}</dt><dd>${statePill}</dd>
+        <dt>uuid</dt><dd class="mono">${esc(doc.eta_uuid || '—')}</dd>
+        <dt>longId</dt><dd class="mono small">${esc(doc.eta_long_id || '—')}</dd>
+        <dt>${esc(L(lang, 'البيئة', 'Environment'))}</dt><dd class="mono">${esc(etaCfg.env)}</dd>
+      </dl>
+      ${doc.status === 'issued' ? `<form method="post" action="/documents/${doc.id}/submit" style="margin-top:var(--s1)">
+        <button class="btn sm">${esc(L(lang, 'إرسال إلى المصلحة', 'Submit to ETA'))}</button></form>` : ''}
+      ${doc.eta_state === 'pending_credentials' ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'المستند مبني بالحقول المطلوبة كلها، لكن الإرسال متوقف على بيانات الاعتماد والختم الإلكتروني. الرد المسجل يسمّي الناقص.',
+        'The document carries every required field; submission is waiting on credentials and the eSeal. The recorded attempt names what is missing.'))}</p>` : ''}
+    </div>
+    ${submissions.length ? `<div class="card">
+      <h2>${esc(L(lang, 'محاولات الإرسال', 'Submission attempts'))}</h2>
+      ${submissions.map((s) => `<div style="border-bottom:1px solid var(--line);padding:var(--s1) 0">
+        <div class="actions" style="justify-content:space-between">
+          <span class="small">#${s.attempt} · ${esc(s.state)}</span>
+          <span class="small muted mono">${esc(fmtDateTime(s.created_at, lang))}</span>
+        </div>
+        ${s.error ? `<div class="small muted">${esc(s.error)}</div>` : ''}
+        ${s.response_json ? `<details><summary class="small">${esc(L(lang, 'الرد', 'Response'))}</summary><div class="pre"><code>${esc(s.response_json)}</code></div></details>` : ''}
+      </div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>${esc(L(lang, 'الحمولة كما ستُرسل', 'Payload as it will be sent'))}</h2>
+      <div class="pre"><code>${esc(JSON.stringify(payload, null, 2))}</code></div>
+      <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'هذه بنية Invoice v1.0 كما تنشرها المصلحة. التوقيع (CAdES-BES) يضيفه وكيل التوقيع على جهاز العميل، لأن الشهادة مرتبطة برقم تسجيله.',
+        'This is the Invoice v1.0 structure as ETA publishes it. The CAdES-BES signature is added by the signer on the customer side, because the certificate is bound to their registration number.'))}</p>
+    </div>
+  </div>
+</div>`;
+}
+
+export function vatBody({ lang, report, periods }) {
+  const recon = report.reconciles;
+  return `
+  <div class="card noprint">
+    <div class="actions" style="justify-content:space-between">
+      <form method="get" action="/reports/vat" class="actions" style="margin:0;flex-wrap:wrap">
+        <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
+        <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+        <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+      </form>
+      <form method="post" action="/periods/close" style="margin:0"><input type="hidden" name="period" value="${esc(report.period)}">
+        <button class="btn ghost sm">${esc(L(lang, 'إقفال الفترة', 'Close period'))}</button></form>
+    </div>
+  </div>
+  <div class="grid" style="margin-bottom:var(--s2)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'ضريبة المخرجات', 'Output VAT'))}</div><div class="v">${money(report.outputTax)}</div><div class="n">${esc(L(lang, 'من الفواتير الصادرة ناقص الإشعارات الدائنة', 'Issued invoices less credit notes'))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'ضريبة المدخلات', 'Input VAT'))}</div><div class="v">${money(report.inputTax)}</div><div class="n">${esc(L(lang, 'من فواتير الشراء', 'From purchase invoices'))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المستحق', 'Net due'))}</div><div class="v">${money(report.net)}</div><div class="n">${esc(report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : fmtPeriod(report.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المطابقة مع الدفاتر', 'Ties to the ledger'))}</div>
+      <div class="v">${recon ? pill(L(lang, 'مطابق', 'Matches'), 'ok') : pill(L(lang, 'فرق', 'Difference'), 'bad')}</div>
+      <div class="n">${esc(L(lang, 'مخرجات', 'output'))} <span class="mono">${esc(fmtMoney(report.ledgerOutput))}</span> · ${esc(L(lang, 'مدخلات', 'input'))} <span class="mono">${esc(fmtMoney(report.ledgerInput))}</span></div></div>
+  </div>
+  <div class="two">
+    <div class="card">
+      <h2>${esc(L(lang, 'التفصيل بنسبة الضريبة', 'Breakdown by rate'))}</h2>
+      <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'النسبة', 'Rate'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
+      <tbody>
+        ${report.outRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد مبيعات في هذه الفترة', 'No sales in this period'))}</td></tr>`}
+      </tbody>
+      <tfoot><tr><th>${esc(L(lang, 'إجمالي المخرجات', 'Total output'))}</th><th class="num">${money(report.outRate.reduce((s, r) => s + r.base, 0))}</th><th class="num">${money(report.outputTax)}</th></tr></tfoot></table></div>
+      <div class="hr"></div>
+      <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'المدخلات', 'Input'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
+      <tbody>${report.inRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد حركة في هذه الفترة', 'No activity in this period'))}</td></tr>`}</tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>${esc(L(lang, 'فواتير لم تُرسل للمصلحة', 'Invoices not submitted to ETA'))}</h2>
+      ${report.unsubmitted.length ? `<div class="tscroll"><table><tbody>${report.unsubmitted.slice(0, 25).map((d) => `<tr>
+        <td><a class="mono" href="/invoices/${d.id}">${esc(d.doc_no)}</a></td>
+        <td class="num">${money(d.total_cents)}</td>
+        <td>${pill(label(ETA_STATE_LABEL, d.eta_state, lang), 'warn')}</td></tr>`).join('')}</tbody></table></div>
+        ${report.unsubmitted.length > 25 ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+          `تُعرض 25 من ${report.unsubmitted.length}. القائمة الكاملة في فواتير البيع.`,
+          `Showing 25 of ${report.unsubmitted.length}. The full list is in sales invoices.`))}</p>` : ''}`
+        : emptyState({
+          icon: '/reports/vat',
+          title: L(lang, 'كل الفواتير لها حالة إرسال', 'Every invoice carries a submission state'),
+          body: L(lang, 'لا يوجد ما ينتظر الإرسال إلى المصلحة في هذه الفترة.', 'Nothing in this period is waiting to be submitted to the ETA.'),
+          href: '/invoices', cta: L(lang, 'فتح فواتير البيع', 'Open sales invoices'),
+        })}
+      <div class="hr"></div>
+      <div class="small muted">${esc(L(lang,
+        'الإقرار يُحسب من نفس القيود، لا من تصدير منفصل. رقم المطابقة أعلاه هو الفرق بين مجموع المستندات ورصيد حساب الضريبة في الدفاتر.',
+        'The return is computed from the same entries, not a separate export. The reconciliation figure above is the difference between the documents and the VAT account balance in the ledger.'))}</div>
+    </div>
+  </div>`;
+}
+
+
+export function themeCard({ lang, theme }) {
+  const items = THEME_CHOICES.map((t) => `<a class="theme-opt ${t === theme ? 'on' : ''}" href="/switch?theme=${t}">
+      <span class="theme-dot" data-t="${t}"></span>
+      <b>${esc(L(lang, THEME_LABEL[t][0], THEME_LABEL[t][1]))}</b>
+      ${t === theme ? `<span class="small">${esc(L(lang, 'الحالي', 'Current'))}</span>` : ''}
+    </a>`).join('');
+  return `<div class="card">
+    <h2>${esc(L(lang, 'المظهر', 'Appearance'))}</h2>
+    <p class="small muted" style="margin-top:0">${esc(L(lang,
+      'يُحفظ اختيارك في هذا المتصفح، ويُطبَّق على كل الشاشات.',
+      'Your choice is remembered in this browser and applies to every screen.'))}</p>
+    <div class="theme-grid">${items}</div>
+  </div>`;
+}
+
+export function trialBody({ lang, tb, asOf }) {
+  return `<div class="card">
+    <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
+      ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
+    </div>
+    <div class="tscroll"><table><thead><tr>
+      <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
+      <th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
+    </tr></thead><tbody>
+    ${tb.rows.map((r) => `<tr><td class="mono">${esc(r.code)}</td><td>${esc(lang === 'en' ? r.name_en : r.name_ar)}</td>
+      <td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num">${r.credit ? money(r.credit) : ''}</td></tr>`).join('')}
+    </tbody><tfoot><tr><th colspan="2">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
+      <th class="num">${money(tb.totalDebit)}</th><th class="num">${money(tb.totalCredit)}</th></tr></tfoot></table></div>
+  </div>`;
+}
+
+export function settingsBody({ lang, company, etaCfg, periods }) {
+  return `<div class="two">
+  <div class="card">
+    <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
+    <form method="post" action="/settings/company">
+      <div class="row2">
+        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" value="${esc(company.name_ar)}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" value="${esc(company.name_en)}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" value="${esc(company.rin)}" maxlength="9"></div>
+        <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label><input name="activity_code" value="${esc(company.activity_code)}"></div>
+        <div class="field"><label>${esc(L(lang, 'كود الفرع', 'Branch id'))}</label><input name="branch_id" value="${esc(company.branch_id)}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label><input name="governate" value="${esc(company.governate || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label><input name="region_city" value="${esc(company.region_city || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الشارع', 'Street'))}</label><input name="street" value="${esc(company.street || '')}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building'))}</label><input name="building_number" value="${esc(company.building_number || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الرمز البريدي', 'Postal code'))}</label><input name="postal_code" dir="ltr" value="${esc(company.postal_code || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الهاتف', 'Phone'))}</label><input name="phone" dir="ltr" value="${esc(company.phone || '')}"></div>
+      </div>
+      <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
+    </form>
+  </div>
+  <div>
+    <div class="card">
+      <h2>${esc(L(lang, 'التكامل مع المصلحة', 'ETA integration'))}</h2>
+      <form method="post" action="/settings/eta">
+        <div class="field"><label>${esc(L(lang, 'البيئة', 'Environment'))}</label>
+          <select name="eta_env">
+            <option value="preprod" ${etaCfg.env === 'preprod' ? 'selected' : ''}>PreProd (${esc(L(lang, 'اختبار', 'test'))})</option>
+            <option value="prod" ${etaCfg.env === 'prod' ? 'selected' : ''}>Production</option>
+          </select></div>
+        <div class="field"><label>Client ID</label><input name="eta_client_id" value="${esc(etaCfg.clientId)}" dir="ltr"></div>
+        <div class="field"><label>Client Secret</label><input name="eta_client_secret" type="password" value="${esc(etaCfg.clientSecret)}" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'عنوان وكيل التوقيع', 'Signer endpoint'))}</label><input name="eta_signer_url" value="${esc(etaCfg.signerUrl)}" dir="ltr" placeholder="http://localhost:7070"></div>
+        <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
+      </form>
+      <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'السر محفوظ كما هو في قاعدة البيانات في هذه النسخة؛ في النسخة التجارية يُشفَّر بمفتاح خارجي. وكيل التوقيع هو الذي يحمل الختم الإلكتروني، ولا يخرج منه شيء غير التوقيع.',
+        'In this slice the secret is stored as-is in the database; the commercial build encrypts it with an external key. The signer holds the eSeal and returns nothing but the signature.'))}</p>
+    </div>
+    <div class="card">
+      <h2>${esc(L(lang, 'الفترات', 'Periods'))}</h2>
+      <table><tbody>${periods.map((p) => `<tr><td class="mono">${esc(p.period)}</td>
+        <td>${p.status === 'closed' ? pill(L(lang, 'مقفلة', 'Closed'), 'info') : pill(L(lang, 'مفتوحة', 'Open'), 'ok')}</td>
+        <td>${p.status === 'closed' ? `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>` : ''}</td></tr>`).join('')}</tbody></table>
+    </div>
+  </div>
+</div>`;
+}
+
+// ---------- financial statements ----------
+// One shape for both: a heading, the lines, a total. Amounts are tabular and right
+// aligned, so a column of them reads down the decimal like the ledger does.
+function statementCard({ lang, title, rows, total, totalLabel, empty }) {
+  const line = (r) => `<tr><td class="mono">${esc(r.code)}</td>
+      <td>${esc(lang === 'en' ? r.name_en : r.name_ar)}</td>
+      <td class="num">${money(r.balance)}</td></tr>`;
+  return `<div class="card">
+    <h2>${esc(title)}</h2>
+    ${rows.length
+      ? `<div class="tscroll"><table><thead><tr>
+          <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
+          <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
+        </tr></thead><tbody>${rows.map(line).join('')}</tbody>
+        <tfoot><tr><th colspan="2">${esc(totalLabel)}</th><th class="num">${money(total)}</th></tr></tfoot>
+      </table></div>`
+      : emptyState({
+          icon: '/entries',
+          title: empty,
+          body: L(lang, 'لا يوجد ما يُعرض هنا بعد. أي قيد ترحّله يظهر في هذا القسم.',
+            'Nothing to show here yet. Any entry you post appears in this section.'),
+          href: '/entries/new', cta: L(lang, 'ترحيل قيد', 'Post an entry'),
+        })}
+  </div>`;
+}
+
+export function incomeBody({ lang, stmt, period, periods }) {
+  const periodLabel = fmtPeriod(period, lang);
+  const list = (periods && periods.length ? periods : [{ period }]);
+  return `<div class="card">
+    <form method="get" action="/reports/income" class="actions" style="margin:0;flex-wrap:wrap">
+      <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
+      <select name="period" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+    </form>
+  </div>
+  <div class="grid" style="margin-bottom:var(--card-gap)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'الإيرادات', 'Revenue'))}</div><div class="v">${money(stmt.totalRevenue)}</div><div class="n">${esc(periodLabel)}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المصروفات', 'Expenses'))}</div><div class="v">${money(stmt.totalExpense)}</div><div class="n">${esc(periodLabel)}</div></div>
+    <div class="kpi"><div class="k">${esc(stmt.net >= 0 ? L(lang, 'صافي الربح', 'Net profit') : L(lang, 'صافي الخسارة', 'Net loss'))}</div><div class="v">${money(stmt.net)}</div><div class="n">${esc(L(lang, 'الإيرادات ناقص المصروفات', 'Revenue less expenses'))}</div></div>
+  </div>
+  <div class="two">
+    ${statementCard({ lang, title: L(lang, 'الإيرادات', 'Revenue'), rows: stmt.revenue, total: stmt.totalRevenue,
+      totalLabel: L(lang, 'إجمالي الإيرادات', 'Total revenue'),
+      empty: L(lang, 'لا إيرادات في هذه الفترة', 'No revenue in this period') })}
+    ${statementCard({ lang, title: L(lang, 'المصروفات', 'Expenses'), rows: stmt.expense, total: stmt.totalExpense,
+      totalLabel: L(lang, 'إجمالي المصروفات', 'Total expenses'),
+      empty: L(lang, 'لا مصروفات في هذه الفترة', 'No expenses in this period') })}
+  </div>
+  <div class="card">
+    <div class="actions" style="justify-content:space-between">
+      <span>${esc(L(lang, 'صافي الدخل من', 'Net income from'))} <span class="mono">${esc(stmt.from)}</span> ${esc(L(lang, 'إلى', 'to'))} <span class="mono">${esc(stmt.to)}</span></span>
+      <span class="mono" style="font-weight:var(--w-bold)">${money(stmt.net)}</span>
+    </div>
+  </div>`;
+}
+
+export function balanceSheetBody({ lang, bs }) {
+  return `<div class="grid" style="margin-bottom:var(--card-gap)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'إجمالي الأصول', 'Total assets'))}</div><div class="v">${money(bs.totalAssets)}</div><div class="n">${esc(L(lang, 'كما في', 'As of'))} <span class="mono">${esc(bs.asOf)}</span></div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'الالتزامات', 'Liabilities'))}</div><div class="v">${money(bs.totalLiabilities)}</div><div class="n">${esc(L(lang, 'حقوق الملكية والأرباح', 'Equity and profit'))} <span class="mono">${money(bs.totalEquityAndProfit)}</span></div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المعادلة', 'The equation'))}</div>
+      <div class="v">${bs.balanced ? pill(L(lang, 'متوازنة', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازنة', 'Not balanced'), 'bad')}</div>
+      <div class="n">${esc(L(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'))}</div></div>
+  </div>
+  <div class="two">
+    ${statementCard({ lang, title: L(lang, 'الأصول', 'Assets'), rows: bs.assets, total: bs.totalAssets,
+      totalLabel: L(lang, 'إجمالي الأصول', 'Total assets'),
+      empty: L(lang, 'لا أرصدة', 'No balances') })}
+    <div>
+      ${statementCard({ lang, title: L(lang, 'الالتزامات', 'Liabilities'), rows: bs.liabilities, total: bs.totalLiabilities,
+        totalLabel: L(lang, 'إجمالي الالتزامات', 'Total liabilities'),
+        empty: L(lang, 'لا أرصدة', 'No balances') })}
+      <div class="card">
+        <h2>${esc(L(lang, 'حقوق الملكية', 'Equity'))}</h2>
+        <div class="dl">
+          ${bs.equity.map((r) => `<dt>${esc(r.code)} · ${esc(lang === 'en' ? r.name_en : r.name_ar)}</dt><dd><span class="mono">${money(r.balance)}</span></dd>`).join('')}
+          <dt>${esc(L(lang, 'أرباح غير مقفلة', 'Profit not yet closed'))}</dt><dd><span class="mono">${money(bs.profit)}</span></dd>
+          <dt class="span2"><b>${esc(L(lang, 'إجمالي حقوق الملكية', 'Total equity'))}</b> <span class="mono">${money(bs.totalEquityAndProfit)}</span></dt>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="actions" style="justify-content:space-between">
+      <span>${esc(L(lang, 'الأصول مقابل الالتزامات وحقوق الملكية', 'Assets against liabilities and equity'))}</span>
+      <span class="mono">${money(bs.totalAssets)} ${esc(L(lang, 'مقابل', 'vs'))} ${money(bs.totalLiabilities + bs.totalEquityAndProfit)}</span>
+    </div>
+  </div>`;
+}

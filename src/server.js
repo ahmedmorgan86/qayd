@@ -1,0 +1,534 @@
+// Qayd server: zero dependencies, server-rendered, bilingual.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
+import { seedIfEmpty } from './seed.js';
+import * as L from './ledger.js';
+import { DomainError } from './ledger.js';
+import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
+import { L as t, fmtPeriod } from './i18n.js';
+import { layout, esc } from './ui.js';
+import * as C from './pages-core.js';
+import * as D from './pages-docs.js';
+import { parseAmount, parseQty } from './money.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
+try {
+  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+} catch {
+  // A read-only filesystem (a serverless function) has no room for the SQLite demo,
+  // and does not need one: DATABASE_URL points at a real server.
+}
+const db = await openDb(DB_FILE);
+
+// Demo companies belong to the local demo. A hosted database is a company's real books,
+// so the seed runs only when it is asked for by name.
+if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
+  await withConnection(db, () => seedIfEmpty(db));
+}
+// Refuse to serve with isolation switched off, rather than discover it later.
+const isolation = await assertIsolation(db);
+if (db.driver === 'postgres') {
+  console.log(`isolation: ${isolation.tables} tenant tables forced, role ${isolation.role}`);
+}
+
+const PORT = Number(process.env.PORT || 4173);
+const HOST = process.env.HOST || '0.0.0.0';
+
+function parseCookies(header) {
+  const out = {};
+  String(header || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 2e6) req.destroy(); });
+    req.on('end', () => {
+      const params = new URLSearchParams(raw);
+      const out = {};
+      for (const key of new Set(params.keys())) {
+        const all = params.getAll(key);
+        out[key] = all.length > 1 ? all : all[0];
+      }
+      resolve(out);
+    });
+  });
+}
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const currentPeriod = () => todayIso().slice(0, 7);
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
+  res.end(body);
+}
+
+function redirect(res, location, cookies = []) {
+  const headers = { Location: location };
+  if (cookies.length) headers['Set-Cookie'] = cookies;
+  res.writeHead(302, headers);
+  res.end();
+}
+
+function page(res, ctx, title, subtitle, body, flash = {}) {
+  send(res, 200, layout({
+    lang: ctx.lang,
+    theme: ctx.theme,
+    company: ctx.company,
+    companies: ctx.companies,
+    active: ctx.path,
+    title,
+    subtitle,
+    body,
+    ok: flash.ok,
+    err: flash.err,
+    info: flash.info,
+  }));
+}
+
+function listLines(body) {
+  const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+  const items = arr(body.item_id);
+  const desc = arr(body.description);
+  const qty = arr(body.qty);
+  const price = arr(body.price);
+  const disc = arr(body.discount);
+  const tax = arr(body.tax_code_id);
+  const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!desc[i]) continue;
+    out.push({
+      item_id: Number(items[i]) || null,
+      description: desc[i] || '',
+      quantity_milli: parseQty(qty[i]),
+      unit_price_cents: parseAmount(price[i]),
+      discount_cents: parseAmount(disc[i] || 0),
+      tax_code_id: Number(tax[i]) || null,
+    });
+  }
+  return out;
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const cookies = parseCookies(req.headers.cookie);
+  const langParam = url.searchParams.get('lang');
+  const lang = langParam === 'en' || langParam === 'ar'
+    ? langParam
+    : (cookies.qayd_lang === 'en' ? 'en' : 'ar');
+  // The two offered themes are clean (light, the default) and glassy (night). The three
+  // earlier ones still resolve so an old cookie does not break, but a first visit gets
+  // the light theme, and ?theme= can name either of the offered two.
+  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial'];
+  const themeParam = url.searchParams.get('theme');
+  const theme = ALL.includes(themeParam)
+    ? themeParam
+    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
+  const companies = await L.listCompanies(db);
+  if (!companies.length) {
+    send(res, 500, 'no company seeded');
+    return;
+  }
+  let companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || companies[0].id;
+  if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
+  await setTenant(db, companyId);
+  const company = await L.getCompany(db, companyId);
+  const ctx = { lang, theme, company, companies, path: url.pathname };
+  const ok = url.searchParams.get('ok');
+  const err = url.searchParams.get('err');
+  const flash = { ok, err };
+
+  // ---- static: self-hosted fonts (no network needed at runtime)
+  if (url.pathname.startsWith('/fonts/')) {
+    const name = url.pathname.slice('/fonts/'.length);
+    if (!/^[A-Za-z0-9._-]+$/.test(name)) { send(res, 404, 'not found'); return; }
+    const file = path.join(__dirname, '..', 'public', 'fonts', name);
+    try {
+      const buf = fs.readFileSync(file);
+      res.writeHead(200, {
+        'Content-Type': name.endsWith('.woff2') ? 'font/woff2' : 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      });
+      res.end(buf);
+    } catch {
+      send(res, 404, 'not found');
+    }
+    return;
+  }
+
+  // ---- language and company switching
+  if (url.pathname === '/lang/ar' || url.pathname === '/lang/en') {
+    const next = url.pathname.endsWith('en') ? 'en' : 'ar';
+    redirect(res, req.headers.referer || '/', [`qayd_lang=${next}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+    return;
+  }
+  if (url.pathname === '/switch') {
+    const themeWanted = url.searchParams.get('theme');
+    if (['neutral', 'dark', 'editorial'].includes(themeWanted)) {
+      // Stay on the page the user was looking at so the switch shows the same data.
+      redirect(res, req.headers.referer || '/', [`qayd_theme=${themeWanted}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+      return;
+    }
+    const id = Number(url.searchParams.get('company')) || companyId;
+    redirect(res, '/', [`qayd_company=${id}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+    return;
+  }
+
+  // ---- layout harness (development only): renders a page inside an iframe of a
+  // given width so the layout can be measured at real phone widths, which headless
+  // Chrome clamps to 500px. Not available unless QAYD_DEV_HARNESS=1.
+  if (url.pathname === '/__frame' && process.env.QAYD_DEV_HARNESS === '1') {
+    const target = url.searchParams.get('u') || '/';
+    const w = Number(url.searchParams.get('w')) || 390;
+    const h = Number(url.searchParams.get('h')) || 1600;
+    send(res, 200, `<!doctype html><html><body style="margin:0">
+<iframe id="f" src="${esc(target)}" style="width:${w}px;height:${h}px;border:0"></iframe>
+<script>
+document.getElementById('f').addEventListener('load', function () {
+  var d = this.contentDocument.documentElement;
+  document.documentElement.setAttribute('data-inner-scroll', String(d.scrollWidth));
+  document.documentElement.setAttribute('data-inner-viewport', String(this.contentWindow.innerWidth));
+  if (new URLSearchParams(location.search).get('probe') === '1') {
+    // Geometry of the invoice line cells: every number must be its own box with a
+    // visible gap, so two numbers can never render as one. Measured, not eyeballed.
+    var doc = this.contentDocument;
+    function runs(sel, kids) {
+      return Array.prototype.map.call(doc.querySelectorAll(sel), function (cell) {
+        return Array.prototype.map.call(cell.querySelectorAll(kids), function (k) {
+          var r = k.getBoundingClientRect();
+          return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), x: k.textContent.trim() };
+        });
+      });
+    }
+    document.documentElement.setAttribute('data-probe', JSON.stringify({
+      vat: runs('.invline .li-vat', 'bdi'),
+      qx: runs('.invline .li-qx', 'bdi, .op'),
+    }));
+  }
+});
+</script>
+</body></html>`);
+    return;
+  }
+
+  // ---- dashboard
+  if (url.pathname === '/' && req.method === 'GET') {
+    const period = url.searchParams.get('period') || currentPeriod();
+    const data = await L.dashboard(db, companyId, period);
+    page(res, ctx, t(lang, 'لوحة التحكم', 'Dashboard'),
+      t(lang, 'شركة واحدة، دورة كاملة: قيد، فاتورة، ضريبة', 'One company, one complete cycle: entry, invoice, VAT'),
+      C.dashboardBody({ lang, data, company }), flash);
+    return;
+  }
+
+  // ---- accounts
+  if (url.pathname === '/accounts' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'دليل الحسابات', 'Chart of accounts'), null,
+      C.accountsBody({ lang, accounts: await L.listAccounts(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/accounts' && req.method === 'POST') {
+    const body = await readBody(req);
+    await L.createAccount(db, companyId, body, 'owner');
+    redirect(res, '/accounts?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الحساب', 'Account added')));
+    return;
+  }
+
+  // ---- journal
+  if (url.pathname === '/entries' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'القيود اليومية', 'Journal entries'), null,
+      C.entriesBody({ lang, entries: await L.listEntries(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/entries/new' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'قيد جديد', 'New entry'), t(lang, 'قيد مزدوج، لا يُرحَّل إلا إذا توازن', 'Double entry, posted only when it balances'),
+      C.entryFormBody({ lang, accounts: await L.listAccounts(db, companyId), today: todayIso() }), flash);
+    return;
+  }
+  if (url.pathname === '/entries' && req.method === 'POST') {
+    const body = await readBody(req);
+    const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+    const acc = arr(body.account_code);
+    const deb = arr(body.debit);
+    const cre = arr(body.credit);
+    const dsc = arr(body.description);
+    const lines = acc.map((a, i) => ({
+      account_code: a,
+      debit_cents: parseAmount(deb[i] || 0),
+      credit_cents: parseAmount(cre[i] || 0),
+      description: dsc[i] || '',
+    }));
+    const result = await L.postEntry(db, companyId, { date: body.date, memo: body.memo, lines }, 'owner');
+    redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
+    return;
+  }
+  let m = url.pathname.match(/^\/entries\/(\d+)$/);
+  if (m && req.method === 'GET') {
+    const detail = await L.getEntry(db, companyId, Number(m[1]));
+    if (!detail) { send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' })); return; }
+    page(res, ctx, t(lang, 'قيد', 'Entry'), null,
+      C.entryViewBody({ lang, entry: detail.entry, lines: detail.lines }), flash);
+    return;
+  }
+
+  // ---- documents: lists and forms
+  if ((url.pathname === '/invoices' || url.pathname === '/purchases') && req.method === 'GET') {
+    // Paginated: the list used to ship every document in one 1 MB page.
+    const isPurchase = url.pathname === '/purchases';
+    const perPage = 50;
+    const wanted = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
+    const filter = isPurchase ? { docType: 'purchase_invoice' } : { excludeType: 'purchase_invoice' };
+    const total = await L.countDocuments(db, companyId, filter);
+    const pages = Math.max(1, Math.ceil(total / perPage));
+    const pageNo = Math.min(wanted, pages);
+    page(res, ctx,
+      t(lang, isPurchase ? 'فواتير الشراء' : 'فواتير البيع', isPurchase ? 'Purchase invoices' : 'Sales invoices'), null,
+      D.documentsBody({
+        lang, kind: isPurchase ? 'purchase' : 'sales',
+        docs: await L.listDocuments(db, companyId, { ...filter, limit: perPage, offset: (pageNo - 1) * perPage }),
+        page: pageNo, pages, total,
+      }), flash);
+    return;
+  }
+  if ((url.pathname === '/invoices/new' || url.pathname === '/purchases/new') && req.method === 'GET') {
+    const kind = url.pathname.startsWith('/purchases') ? 'purchase' : 'sales';
+    page(res, ctx,
+      kind === 'purchase' ? t(lang, 'فاتورة شراء جديدة', 'New purchase invoice') : t(lang, 'فاتورة بيع جديدة', 'New sales invoice'),
+      t(lang, 'الضريبة تُحسب على السيرفر سطرًا سطرًا، والشاشة تعرض معاينة فقط', 'VAT is computed on the server line by line; the screen only previews'),
+      D.documentFormBody({
+        lang,
+        kind,
+        partners: await L.listPartners(db, companyId, kind === 'purchase' ? 'supplier' : 'customer'),
+        items: await L.listItems(db, companyId),
+        taxCodes: await L.listTaxCodes(db, companyId),
+        today: todayIso(),
+      }), flash);
+    return;
+  }
+  if ((url.pathname === '/invoices' || url.pathname === '/purchases') && req.method === 'POST') {
+    const body = await readBody(req);
+    const docType = url.pathname === '/purchases' ? 'purchase_invoice' : 'invoice';
+    const date = String(body.issue_date || todayIso());
+    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const id = await L.createDocument(db, companyId, {
+      doc_type: docType,
+      partner_id: Number(body.partner_id),
+      issue_datetime: issueDatetime,
+      notes: body.notes,
+      lines: listLines(body),
+    }, 'owner');
+    redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ المسودة. رقم المستند يُمنح عند الإصدار.', 'Draft saved. The document number is assigned at issue time.')));
+    return;
+  }
+
+  // ---- credit note form
+  m = url.pathname.match(/^\/invoices\/(\d+)\/credit$/);
+  if (m && req.method === 'GET') {
+    const detail = await L.getDocument(db, companyId, Number(m[1]));
+    if (!detail) { send(res, 404, 'not found'); return; }
+    page(res, ctx, t(lang, 'إشعار دائن', 'Credit note'),
+      t(lang, 'يخصم من نفس الفاتورة ولا يتجاوزها', 'It reduces the same invoice and cannot exceed it'),
+      D.documentFormBody({
+        lang,
+        kind: 'credit',
+        partners: await L.listPartners(db, companyId, 'customer').filter((p) => p.id === detail.doc.partner_id),
+        items: await L.listItems(db, companyId),
+        taxCodes: await L.listTaxCodes(db, companyId),
+        today: todayIso(),
+        reference: detail,
+      }), flash);
+    return;
+  }
+  if (url.pathname === '/invoices/credit' && req.method === 'POST') {
+    const body = await readBody(req);
+    const date = String(body.issue_date || todayIso());
+    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const id = await L.createDocument(db, companyId, {
+      doc_type: 'credit_note',
+      partner_id: Number(body.partner_id),
+      reference_document_id: Number(body.reference_document_id),
+      issue_datetime: issueDatetime,
+      notes: body.notes,
+      lines: listLines(body),
+    }, 'owner');
+    redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ الإشعار كمسودة', 'Credit note saved as draft')));
+    return;
+  }
+
+  // ---- document detail and actions
+  m = url.pathname.match(/^\/invoices\/(\d+)$/);
+  if (m && req.method === 'GET') {
+    const detail = await L.getDocument(db, companyId, Number(m[1]));
+    if (!detail) { send(res, 404, 'not found'); return; }
+    const cfg = etaConfig(db, companyId);
+    const partner = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
+    const payload = buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
+    const typeLabel = detail.doc.doc_type === 'credit_note'
+      ? t(lang, 'إشعار دائن', 'Credit note')
+      : detail.doc.doc_type === 'purchase_invoice'
+        ? t(lang, 'فاتورة شراء', 'Purchase invoice')
+        : t(lang, 'فاتورة بيع', 'Sales invoice');
+    page(res, ctx, typeLabel,
+      `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${detail.doc.issue_datetime.slice(0, 10)}`,
+      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload }), flash);
+    return;
+  }
+  m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
+  if (m && req.method === 'POST') {
+    const result = await L.issueDocument(db, companyId, Number(m[1]), 'owner');
+    redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `تم الإصدار برقم ${result.doc_no} وترحيل القيد`, `Issued as ${result.doc_no} and posted to the ledger`)));
+    return;
+  }
+  m = url.pathname.match(/^\/documents\/(\d+)\/submit$/);
+  if (m && req.method === 'POST') {
+    const result = await submitDocument(db, companyId, Number(m[1]));
+    if (result.state === 'pending_credentials') {
+      const names = (result.missing || []).map((x) => (lang === 'en' ? x.en : x.ar)).join(' · ');
+      redirect(res, `/invoices/${m[1]}?err=` + encodeURIComponent(t(lang,
+        `الإرسال متوقف على: ${names}`,
+        `Submission is waiting on: ${names}`)));
+      return;
+    }
+    redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `حالة الإرسال: ${result.state}`, `Submission state: ${result.state}`)));
+    return;
+  }
+
+  // ---- reports
+  if (url.pathname === '/reports/vat' && req.method === 'GET') {
+    const periods = await L.listPeriods(db, companyId);
+    const period = url.searchParams.get('period') || (periods[0] ? periods[0].period : currentPeriod());
+    const report = await L.vatReport(db, companyId, period);
+    page(res, ctx, t(lang, 'الإقرار الضريبي', 'VAT summary'),
+      t(lang, 'يُحسب من نفس القيود ويطابقها', 'Computed from the same entries, and reconciled to them'),
+      D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/trial-balance' && req.method === 'GET') {
+    const tb = await L.trialBalance(db, companyId, '9999-12-31');
+    page(res, ctx, t(lang, 'ميزان المراجعة', 'Trial balance'), null,
+      D.trialBody({ lang, tb, asOf: todayIso() }), flash);
+    return;
+  }
+
+  if (url.pathname === '/reports/income' && req.method === 'GET') {
+    const periods = await L.listPeriods(db, companyId);
+    const period = url.searchParams.get('period') || (periods[0] ? periods[0].period : currentPeriod());
+    const range = L.periodRange(period);
+    const stmt = await L.incomeStatement(db, companyId, range.from, range.to);
+    page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
+      t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
+      D.incomeBody({ lang, stmt, period, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/balance-sheet' && req.method === 'GET') {
+    // Default to the last date anything was posted, so the statement covers the whole
+    // ledger instead of stopping at midnight and looking short.
+    const asOf = url.searchParams.get('as-of') || (await L.latestEntryDate(db, companyId)) || todayIso();
+    const bs = await L.balanceSheet(db, companyId, asOf);
+    page(res, ctx, t(lang, 'الميزانية العمومية', 'Balance sheet'),
+      t(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'),
+      D.balanceSheetBody({ lang, bs }), flash);
+    return;
+  }
+
+  // ---- periods
+  if (url.pathname === '/periods/close' && req.method === 'POST') {
+    const body = await readBody(req);
+    const r = await L.closePeriod(db, companyId, body.period, 'owner');
+    redirect(res, `/reports/vat?period=${encodeURIComponent(body.period)}&ok=` + encodeURIComponent(t(lang,
+      `تم إقفال الفترة${r.unsubmitted ? ` (${r.unsubmitted} فاتورة لم تُرسل للمصلحة)` : ''}`,
+      `Period closed${r.unsubmitted ? ` (${r.unsubmitted} invoice(s) not submitted to ETA)` : ''}`)));
+    return;
+  }
+  if (url.pathname === '/periods/reopen' && req.method === 'POST') {
+    const body = await readBody(req);
+    await L.reopenPeriod(db, companyId, body.period, 'owner');
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تمت إعادة فتح الفترة', 'Period reopened')));
+    return;
+  }
+
+  // ---- settings
+  if (url.pathname === '/settings' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'), null,
+      D.settingsBody({ lang, company, etaCfg: etaConfig(db, companyId), periods: await L.listPeriods(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/settings/company' && req.method === 'POST') {
+    const body = await readBody(req);
+    await L.updateCompany(db, companyId, body);
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم الحفظ', 'Saved')));
+    return;
+  }
+  if (url.pathname === '/settings/eta' && req.method === 'POST') {
+    const body = await readBody(req);
+    for (const key of ['eta_env', 'eta_client_id', 'eta_client_secret', 'eta_signer_url']) {
+      if (body[key] !== undefined) await L.setSetting(db, companyId, key, body[key]);
+    }
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم حفظ إعدادات التكامل', 'Integration settings saved')));
+    return;
+  }
+
+  send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' }));
+}
+
+// The whole request pipeline, without binding a port: Vercel calls this per request and
+// a self-hosted run hands it to http.createServer.
+export function createRequestHandler() {
+  return (req, res) => {
+  // handle() writes the response while the request transaction is still open, so a
+  // client that reads immediately after a redirect can be a few milliseconds ahead of
+  // the commit and see the previous state. Buffer the response and flush it after
+  // withConnection() has committed. On SQLite the commit is synchronous, so this is a
+  // no-op there; on Postgres it is the difference between a green test and a flake.
+  const out = { status: 200, headers: {}, body: '', ended: false };
+  const realWriteHead = res.writeHead.bind(res);
+  const realEnd = res.end.bind(res);
+  res.writeHead = (status, headers = {}) => { out.status = status; Object.assign(out.headers, headers); return res; };
+  res.setHeader = (k, v) => { out.headers[k] = v; return res; };
+  res.end = (body) => { out.body = body == null ? '' : body; out.ended = true; return res; };
+  let flushed = false;
+  const flush = () => {
+    if (flushed || !out.ended) return;
+    flushed = true;
+    realWriteHead(out.status, out.headers);
+    realEnd(out.body);
+  };
+  Promise.resolve()
+    .then(() => withConnection(db, () => handle(req, res)))
+    .then(flush)
+    .catch((error) => {
+      const lang = (parseCookies(req.headers.cookie).qayd_lang === 'en') ? 'en' : 'ar';
+      if (error instanceof DomainError) {
+        const back = req.headers.referer || '/';
+        const sep = back.includes('?') ? '&' : '?';
+        redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}`);
+        return;
+      }
+      if (String(error && error.message || '').startsWith('TENANT_VIOLATION')) {
+        send(res, 403, 'tenant violation blocked by the database');
+        return;
+      }
+      console.error(error);
+      send(res, 500, `Server error: ${esc(error && error.message || error)}`);
+    })
+    .finally(flush);
+  };
+}
+
+const handler = createRequestHandler();
+const server = process.env.VERCEL ? null : http.createServer(handler);
+if (server) {
+  server.listen(PORT, HOST, () => {
+    console.log(`Qayd on http://localhost:${PORT}  (db: ${DB_FILE})`);
+  });
+}
+
+export { server, db, handler };

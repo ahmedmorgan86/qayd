@@ -1,0 +1,120 @@
+// The premium pass, checked instead of remembered. Same idea as the spacing test: every
+// rule that can be a token is one, and every rule that can be a test is a test here.
+//
+// Covered: one type ramp, one weight scale, one line-height scale, one tracking scale,
+// three shadow steps, one motion duration, a focus ring, a sticky table head, the row
+// tint, tabular amounts, the skeleton and the empty state.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ui = fs.readFileSync(path.join(root, 'src/ui.js'), 'utf8');
+const pages = ['src/pages-core.js', 'src/pages-docs.js']
+  .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+const { emptyState, docList, layout } = await import('../src/ui.js');
+
+// Only the stylesheet: the page modules carry markup, and a `style` attribute there is
+// already covered by the spacing test.
+const css = ui.slice(ui.indexOf('export const CSS = `'), ui.indexOf('export function layout'));
+
+function values(prop) {
+  const re = new RegExp('(?<![\\w-])' + prop + '\\s*:\\s*([^;}]+)', 'g');
+  return [...css.matchAll(re)].map((m) => m[1].trim());
+}
+
+const off = (prop, allowed) => values(prop).filter((v) => !allowed.test(v));
+
+test('type sizes come from the ramp, never a raw px', () => {
+  const bad = off('font-size', /^(var\(--(fs-(2xs|xs|sm|base|md|lg|xl|2xl)|h1|h2|body|small|kpi)\)|inherit)$/);
+  assert.deepEqual(bad, [], 'font-size must be var(--fs-*) or a role alias');
+});
+
+test('weights are 400, 500 and 700 only', () => {
+  const bad = off('font-weight', /^(var\(--(w-(body|label|bold)|h1-w|h2-w|kpi-w)\)|inherit|100 900)$/);
+  assert.deepEqual(bad, [], 'font-weight must be var(--w-body|--w-label|--w-bold)');
+  assert.match(ui, /--w-body:400; --w-label:500; --w-bold:700;/);
+});
+
+test('line-height and letter-spacing are on their scales', () => {
+  assert.deepEqual(off('line-height', /^var\(--lh-[1-4]\)$/), []);
+  assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0)\)|inherit)$/), []);
+});
+
+test('depth is three steps and a ring, nothing in between', () => {
+  assert.deepEqual(off('box-shadow', /^(var\(--sh-[123]\)|var\(--sh-ring\)|var\(--sh-underline\)|var\(--card-shadow\)|var\(--kpi-shadow\)|none)$/), []);
+  const steps = css.match(/--sh-1:[^;]+;\n\s*--sh-2:[^;]+;\n\s*--sh-3:[^;]+;/);
+  assert.ok(steps, 'the three shadow steps must be defined together in :root');
+});
+
+test('motion is one duration and one curve', () => {
+  assert.match(css, /--dur:150ms; --ease:ease;/);
+  for (const v of values('transition')) {
+    assert.match(v, /var\(--dur\)/, `transition without var(--dur): ${v}`);
+    assert.match(v, /var\(--ease\)/, `transition without var(--ease): ${v}`);
+  }
+  // Nothing that draws the eye twice: no scale, no bounce, no transform on hover.
+  assert.ok(!/scale\(/.test(css), 'no scale transforms');
+  assert.ok(!/:hover[^{]*\{[^}]*transform/.test(css), 'no transform on hover');
+  assert.ok(!/cubic-bezier\([^)]*\.(5|6|7|8|9)/.test(css), 'no overshoot curves');
+});
+
+test('every interactive element carries the focus ring', () => {
+  assert.match(css, /:focus-visible\{outline:2px solid var\(--ring\);outline-offset:2px\}/);
+  assert.match(css, /input:focus,select:focus,textarea:focus\{outline:2px solid var\(--ring\)/);
+  assert.ok(!/outline:\s*none/.test(css), 'a focus outline is removed somewhere');
+  assert.ok(!/outline:\s*0/.test(css), 'a focus outline is removed somewhere');
+});
+
+test('both offered themes define the new tokens and a deep accent', () => {
+  for (const theme of ['clean', 'glassy']) {
+    const block = css.match(new RegExp('\\[data-theme="' + theme + '"\\]\\{[\\s\\S]*?\\n\\}'))[0];
+    for (const token of ['--ring', '--ring-soft', '--row-hover', '--sk-base', '--sk-hi', '--card-shadow', '--kpi-shadow']) {
+      assert.match(block, new RegExp(token + ':'), `${theme} is missing ${token}`);
+    }
+    assert.match(block, /--card-border:1px solid var\(--line\)/, `${theme}: cards need a hairline`);
+    assert.match(block, /--card-shadow:var\(--sh-1\)/, `${theme}: cards sit on step 1`);
+  }
+  const clean = css.match(/\[data-theme="clean"\]\{[\s\S]*?\n\}/)[0];
+  assert.match(clean, /--brand:#3730a3/, 'the light accent is the deep indigo');
+  assert.ok(!/#2563eb/.test(clean), 'the old bright blue is gone from the light theme');
+});
+
+test('amounts are tabular, right-aligned and the header sticks', () => {
+  assert.match(css, /td\.num,th\.num\{text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1/);
+  assert.match(css, /tbody tr:hover td\{background:var\(--row-hover\)\}/);
+  assert.match(css, /\.tscroll\{max-height:min\(70vh,620px\);overflow:auto/);
+  assert.match(css, /\.tscroll thead th\{position:sticky;top:0;z-index:2\}/);
+  assert.match(css, /\.doclist\.scroll \.dochead\{position:sticky;top:0/);
+  // A sticky head is only sticky if something actually scrolls.
+  assert.ok((pages.match(/class="tscroll"/g) || []).length >= 4, 'tables are not wrapped in a scroll box');
+  assert.ok((pages.match(/scroll: true/g) || []).length >= 2, 'the document lists do not scroll');
+});
+
+test('the KPI value and document totals are the bold ones', () => {
+  assert.match(css, /\.kcard \.kc-v\{[^}]*font-weight:var\(--w-bold\)/);
+  assert.match(css, /\.kpi \.v\{[^}]*font-weight:var\(--w-bold\)/);
+  assert.match(css, /tfoot th,tfoot td\{font-weight:var\(--w-bold\)\}/);
+  assert.match(css, /\.invtot\{[^}]*font-weight:var\(--w-bold\)/);
+});
+
+test('the page ships a skeleton and an empty state that offers one action', () => {
+  const html = layout({ lang: 'ar', company: { id: 1, name_ar: 'شركة', name_en: 'Co', rin: '100' }, companies: [], active: '/', title: 'لوحة', body: '<div class="card">x</div>' });
+  assert.match(html, /class="navsk"/, 'no skeleton in the page');
+  assert.match(html, /body\[data-loading\] \.navsk/, 'the skeleton is never shown');
+  assert.match(html, /data-loading/, 'no navigation loading state');
+  assert.match(html, /pageshow/, 'the loading state is not cleared on back');
+
+  const empty = emptyState({ icon: '/invoices', title: 'لا توجد فواتير', body: 'أصدر أول فاتورة.', href: '/invoices/new', cta: 'فاتورة بيع' });
+  assert.match(empty, /class="empty"/);
+  assert.match(empty, /class="empty-t"/);
+  assert.match(empty, /class="empty-b"/);
+  assert.match(empty, /href="\/invoices\/new"/);
+
+  const list = docList({ lang: 'ar', docs: [], empty: 'لا يوجد', emptyHref: '/invoices/new', emptyCta: 'جديد' });
+  assert.match(list, /class="empty"/, 'an empty list must not be a bare line of text');
+  assert.match(list, /href="\/invoices\/new"/);
+  assert.ok((pages.match(/emptyState\(\{/g) || []).length >= 4, 'not every empty card got an empty state');
+});

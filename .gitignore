@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# The local SQLite demo database. Never a committed file: the service uses Postgres.
+data/
+*.db
+*.db-journal
+*.db-wal
+
+# Secrets. .env.example is the template and is committed; nothing else named .env is.
+.env
+.env.*
+!.env.example
+
+# Local tooling and editor noise
+.vercel
+.DS_Store
+*.log

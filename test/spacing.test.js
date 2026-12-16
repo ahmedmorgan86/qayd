@@ -1,0 +1,74 @@
+// The 8px spacing scale is a standing rule for every screen, so it is checked rather
+// than remembered. Any padding, gap or margin that is not one of the tokens, or not
+// one of the few values that carry no length at all (0, auto, %, inherit), fails here.
+//
+// The rule covers two places: the stylesheet in src/ui.js and any inline style
+// attribute in the page modules. Interpolated values (${...}) and CSS variables are
+// allowed, because they resolve to tokens at render time.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FILES = ['src/ui.js', 'src/pages-core.js', 'src/pages-docs.js', 'src/pages-inv.js', 'src/pages-setup.js']
+  .filter((f) => fs.existsSync(path.join(root, f)));
+
+const SPACING = [
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'padding-inline', 'padding-inline-start', 'padding-inline-end',
+  'padding-block', 'padding-block-start', 'padding-block-end',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'margin-inline', 'margin-inline-start', 'margin-inline-end',
+  'margin-block', 'margin-block-start', 'margin-block-end',
+  'gap', 'row-gap', 'column-gap',
+];
+const DECL = new RegExp('(?<![\\w-])(' + SPACING.join('|') + ')\\s*:\\s*([^;}"\\n]+)', 'g');
+
+// Values that carry no length, plus the tokens themselves.
+// --pad and --gap are the per-theme aliases of --card-pad and --card-gap.
+const OK_TOKEN = /^(0|auto|inherit|initial|unset|fit-content|var\(--(s[1-4]|card-pad|card-gap|section-gap|num-gap|row-pad|pad|gap)\)|calc\(.*var\(--s[1-4]\).*\))$/;
+
+function offScale(value) {
+  // A value built from an interpolation only exists at render time, so it cannot be
+  // judged statically; a percentage is relative to its container, not to the scale.
+  if (value.includes('${')) return [];
+  const bad = [];
+  for (const part of value.split(/\s+/).filter(Boolean)) {
+    if (/%$/.test(part)) continue;
+    if (!OK_TOKEN.test(part)) bad.push(part);
+  }
+  return bad;
+}
+
+function scan(source, where) {
+  const found = [];
+  for (const m of source.matchAll(DECL)) {
+    const bad = offScale(m[2].trim());
+    if (bad.length) found.push(`${where}: ${m[1]}:${m[2].trim()}  -> off scale: ${bad.join(', ')}`);
+  }
+  return found;
+}
+
+test('every padding, gap and margin is on the 8px scale', () => {
+  const problems = [];
+  for (const f of FILES) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    problems.push(...scan(src, f));
+  }
+  assert.deepEqual(problems, [],
+    'off-scale spacing found. Use --s1 (8), --s2 (16), --s3 (24), --s4 (32), or the named tokens:\n' +
+    problems.join('\n'));
+});
+
+test('the tokens themselves are the only definition of the scale', () => {
+  const ui = fs.readFileSync(path.join(root, 'src/ui.js'), 'utf8');
+  for (const [name, px] of [['--s1', 8], ['--s2', 16], ['--s3', 24], ['--s4', 32]]) {
+    assert.match(ui, new RegExp(name + ':' + px + 'px'), `${name} must be ${px}px`);
+  }
+  assert.match(ui, /--card-pad:var\(--s3\)/);
+  assert.match(ui, /--card-gap:var\(--s3\)/);
+  assert.match(ui, /--section-gap:var\(--s4\)/);
+  assert.match(ui, /--num-gap:var\(--s1\)/);
+});

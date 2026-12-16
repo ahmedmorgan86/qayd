@@ -1,0 +1,724 @@
+// The accounting core: numbering, posting, documents, VAT, reports.
+// Every function takes companyId explicitly; the tenant is set on the connection
+// before each call, and the database enforces the rest.
+
+import { randomUUID } from 'node:crypto';
+import { setTenant, tx } from './db.js';
+import { mulDiv, roundHalfUp } from './money.js';
+
+export class DomainError extends Error {
+  constructor(code, ar, en, status = 400) {
+    super(code);
+    this.code = code;
+    this.ar = ar;
+    this.en = en;
+    this.status = status;
+  }
+  messageFor(lang) {
+    return lang === 'en' ? this.en : this.ar;
+  }
+}
+
+const ACCOUNTS = {
+  ar: '1200',
+  vatOutput: '2200',
+  vatInput: '1400',
+  payable: '2100',
+};
+
+export async function nowIso() {
+  return new Date().toISOString();
+}
+
+export async function periodOf(dateStr) {
+  return String(dateStr).slice(0, 7);
+}
+
+async function audit(db, companyId, entity, entityId, action, actor, details) {
+  await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(companyId, entity, String(entityId), action, actor || 'system', await nowIso(),
+         details ? JSON.stringify(details) : null);
+}
+
+// ---------- companies ----------
+
+export async function listCompanies(db) {
+  return await db.prepare('SELECT * FROM companies ORDER BY id').all();
+}
+
+export async function getCompany(db, companyId) {
+  return await db.prepare('SELECT * FROM companies WHERE id = ?').get(companyId);
+}
+
+export async function updateCompany(db, companyId, patch) {
+  const c = await getCompany(db, companyId);
+  if (!c) throw new DomainError('company_missing', 'الشركة غير موجودة', 'Company not found', 404);
+  await db.prepare(`UPDATE companies SET name_ar=?, name_en=?, rin=?, activity_code=?, branch_id=?,
+              governate=?, region_city=?, street=?, building_number=?, postal_code=?, phone=? WHERE id=?`)
+    .run(patch.name_ar ?? c.name_ar, patch.name_en ?? c.name_en, patch.rin ?? c.rin,
+         patch.activity_code ?? c.activity_code, patch.branch_id ?? c.branch_id,
+         patch.governate ?? c.governate, patch.region_city ?? c.region_city,
+         patch.street ?? c.street, patch.building_number ?? c.building_number,
+         patch.postal_code ?? c.postal_code, patch.phone ?? c.phone, companyId);
+  return await getCompany(db, companyId);
+}
+
+export async function getSetting(db, companyId, key, fallback = '') {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT value FROM v_company_settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+export async function setSetting(db, companyId, key, value) {
+  await setTenant(db, companyId);
+  await db.prepare(`INSERT INTO company_settings (company_id, key, value) VALUES (?, ?, ?)
+              ON CONFLICT (company_id, key) DO UPDATE SET value = excluded.value`)
+    .run(companyId, key, value == null ? '' : String(value));
+}
+
+// ---------- masters ----------
+
+export async function listAccounts(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_accounts ORDER BY code').all();
+}
+
+export async function listTaxCodes(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_tax_codes ORDER BY rate_bp DESC, code').all();
+}
+
+export async function listPartners(db, companyId, kind) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare('SELECT * FROM v_partners ORDER BY name_ar').all();
+  return kind ? rows.filter((p) => p.kind === kind) : rows;
+}
+
+export async function listItems(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_items ORDER BY code').all();
+}
+
+export async function createAccount(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const code = String(input.code || '').trim();
+  const nameAr = String(input.name_ar || '').trim();
+  const nameEn = String(input.name_en || '').trim() || nameAr;
+  const type = String(input.type || '');
+  if (!/^\d{3,10}$/.test(code)) throw new DomainError('bad_code', 'كود الحساب لازم يكون أرقام من 3 لـ 10 خانات', 'Account code must be 3 to 10 digits');
+  if (!nameAr) throw new DomainError('bad_name', 'اسم الحساب مطلوب', 'Account name is required');
+  if (!['asset', 'liability', 'equity', 'revenue', 'expense'].includes(type)) {
+    throw new DomainError('bad_type', 'نوع الحساب غير صحيح', 'Invalid account type');
+  }
+  if (await db.prepare('SELECT 1 FROM v_accounts WHERE code = ?').get(code)) {
+    throw new DomainError('dup_code', 'كود الحساب مستخدم بالفعل', 'Account code already exists', 409);
+  }
+  const normalSide = ['asset', 'expense'].includes(type) ? 'debit' : 'credit';
+  const info = await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
+                           VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
+    .run(companyId, code, nameAr, nameEn, type, input.parent_code || null, normalSide);
+  await audit(db, companyId, 'account', code, 'create', actor, { code, nameAr, type });
+  return Number(info.lastInsertRowid);
+}
+
+export async function createPartner(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const kind = input.kind === 'supplier' ? 'supplier' : 'customer';
+  const nameAr = String(input.name_ar || '').trim();
+  if (!nameAr) throw new DomainError('bad_name', 'اسم الطرف مطلوب', 'Partner name is required');
+  const rin = String(input.rin || '').trim();
+  if (rin && !/^\d{9}$/.test(rin)) throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون 9 أرقام', 'Tax registration number must be 9 digits');
+  const info = await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(companyId, kind, nameAr, String(input.name_en || '').trim() || nameAr, rin || null,
+         String(input.activity_code || '').trim() || null, input.governate || null, input.region_city || null,
+         input.street || null, input.building_number || null);
+  await audit(db, companyId, 'partner', nameAr, 'create', actor, { kind });
+  return Number(info.lastInsertRowid);
+}
+
+export async function createItem(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const code = String(input.code || '').trim();
+  const nameAr = String(input.name_ar || '').trim();
+  if (!code) throw new DomainError('bad_code', 'كود الصنف مطلوب', 'Item code is required');
+  if (!nameAr) throw new DomainError('bad_name', 'اسم الصنف مطلوب', 'Item name is required');
+  const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE code = ?').get(input.tax_code || 'VAT14');
+  if (!tax) throw new DomainError('bad_tax', 'فئة الضريبة غير موجودة', 'Tax code not found');
+  const info = await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(companyId, code, String(input.egs_code || code).trim(), input.item_type === 'GS1' ? 'GS1' : 'EGS',
+         nameAr, String(input.name_en || '').trim() || nameAr, String(input.unit || 'EA').trim(),
+         tax.id, input.account_code || '4100', Number(input.unit_price_cents) || 0);
+  await audit(db, companyId, 'item', code, 'create', actor, { code });
+  return Number(info.lastInsertRowid);
+}
+
+// ---------- numbering ----------
+
+export async function nextNumber(db, companyId, docType, year) {
+  await db.prepare('INSERT OR IGNORE INTO number_sequences (company_id, doc_type, year, next_value) VALUES (?, ?, ?, 1)')
+    .run(companyId, docType, year);
+  const row = await db.prepare(`UPDATE number_sequences SET next_value = next_value + 1
+                          WHERE company_id = ? AND doc_type = ? AND year = ?
+                          RETURNING next_value - 1 AS value`).get(companyId, docType, year);
+  return row.value;
+}
+
+export async function docNoFor(docType, year, seq) {
+  const prefix = docType === 'invoice' ? 'INV' : docType === 'credit_note' ? 'CN' : 'PI';
+  return `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
+}
+
+// ---------- periods ----------
+
+export async function listPeriods(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_periods ORDER BY period DESC').all();
+}
+
+export async function ensurePeriodOpen(db, companyId, period) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT * FROM v_periods WHERE period = ?').get(period);
+  if (row && row.status === 'closed') {
+    throw new DomainError('period_closed',
+      `الفترة ${period} مقفلة، لا يمكن الترحيل فيها`,
+      `Period ${period} is closed; nothing can be posted into it`, 409);
+  }
+}
+
+export async function closePeriod(db, companyId, period, actor) {
+  await setTenant(db, companyId);
+  const drafts = (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
+  if (drafts > 0) {
+    throw new DomainError('drafts_open',
+      `فيه ${drafts} مستند مسودة في الفترة، لازم تُصدر أو تُلغى قبل الإقفال`,
+      `${drafts} draft document(s) in the period; issue or cancel them first`, 409);
+  }
+  const unsubmitted = (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents
+                                  WHERE status = 'issued' AND doc_type IN ('invoice','credit_note')
+                                    AND eta_state = 'not_submitted' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
+  await tx(db, async () => {
+    await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
+                ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by`)
+      .run(companyId, period, await nowIso(), actor || 'system');
+    await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted });
+  });
+  return { unsubmitted };
+}
+
+export async function reopenPeriod(db, companyId, period, actor) {
+  await setTenant(db, companyId);
+  await tx(db, async () => {
+    await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
+      .run(companyId, period);
+    await audit(db, companyId, 'period', period, 'reopen', actor, {});
+  });
+}
+
+// ---------- journal ----------
+
+export async function postEntry(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const date = String(input.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new DomainError('bad_date', 'التاريخ غير صحيح', 'Invalid date');
+  }
+  const period = await periodOf(date);
+  const lines = (input.lines || []).filter((l) => l && (l.account_code || l.debit || l.credit));
+  if (lines.length < 2) {
+    throw new DomainError('too_few_lines', 'القيد يحتاج سطرين على الأقل', 'An entry needs at least two lines');
+  }
+  let debit = 0;
+  let credit = 0;
+  for (const l of lines) {
+    const d = Number(l.debit_cents) || 0;
+    const c = Number(l.credit_cents) || 0;
+    if (d < 0 || c < 0) throw new DomainError('negative', 'المبالغ لا تكون سالبة', 'Amounts cannot be negative');
+    if ((d === 0) === (c === 0)) {
+      throw new DomainError('one_side', 'كل سطر لازم يكون مدين أو دائن، لا الاثنين ولا صفر', 'Each line must be debit or credit, not both and not zero');
+    }
+    debit += d;
+    credit += c;
+  }
+  if (debit !== credit) {
+    throw new DomainError('unbalanced',
+      `القيد غير متوازن: مدين ${(debit / 100).toFixed(2)} ودائن ${(credit / 100).toFixed(2)}`,
+      `Entry is not balanced: debit ${(debit / 100).toFixed(2)} vs credit ${(credit / 100).toFixed(2)}`, 422);
+  }
+  if (debit === 0) throw new DomainError('zero', 'القيد بقيمة صفر', 'Entry amount is zero');
+
+  await ensurePeriodOpen(db, companyId, period);
+  for (const l of lines) {
+    const acc = await db.prepare('SELECT * FROM v_accounts WHERE code = ?').get(l.account_code);
+    if (!acc) throw new DomainError('no_account', `الحساب ${l.account_code} غير موجود`, `Account ${l.account_code} not found`);
+    if (!acc.postable) throw new DomainError('not_postable', `الحساب ${acc.code} حساب تجميعي ولا يُقيَّد عليه`, `Account ${acc.code} is a header account and cannot be posted to`);
+  }
+
+  return await tx(db, async () => {
+    const year = Number(date.slice(0, 4));
+    const entryNo = await nextNumber(db, companyId, 'JE', year);
+    const ts = await nowIso();
+    const info = await db.prepare(`INSERT INTO journal_entries
+      (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, reversal_of, created_at, posted_at, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?)`)
+      .run(companyId, entryNo, year, date, period, input.memo || null, input.source || 'manual',
+           input.source_id || null, input.reversal_of || null, ts, ts, actor || 'system');
+    const entryId = Number(info.lastInsertRowid);
+    for (let i = 0; i < lines.length; i += 1) {
+      const l = lines[i];
+      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, cost_center, partner_id, tax_code_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, entryId, i + 1, l.account_code, Number(l.debit_cents) || 0, Number(l.credit_cents) || 0,
+             l.description || null, l.cost_center || null, l.partner_id || null, l.tax_code_id || null);
+    }
+    await audit(db, companyId, 'journal_entry', entryId, 'post', actor, { entryNo, debit });
+    return { id: entryId, entry_no: entryNo, year };
+  });
+}
+
+export async function listEntries(db, companyId, limit = 100) {
+  await setTenant(db, companyId);
+  return await db.prepare(`SELECT e.*, (SELECT SUM(debit_cents) FROM v_journal_lines l WHERE l.entry_id = e.id) AS amount_cents,
+                            (SELECT COUNT(*) FROM v_journal_lines l WHERE l.entry_id = e.id) AS line_count
+                     FROM v_journal_entries e ORDER BY e.entry_date DESC, e.entry_no DESC LIMIT ?`).all(limit);
+}
+
+export async function getEntry(db, companyId, id) {
+  await setTenant(db, companyId);
+  const entry = await db.prepare('SELECT * FROM v_journal_entries WHERE id = ?').get(id);
+  if (!entry) return null;
+  const lines = await db.prepare(`SELECT l.*, a.name_ar, a.name_en FROM v_journal_lines l
+                            LEFT JOIN v_accounts a ON a.code = l.account_code
+                            WHERE l.entry_id = ? ORDER BY l.line_no`).all(id);
+  return { entry, lines };
+}
+
+// ---------- documents ----------
+
+const DOC_STATUS = ['draft', 'issued', 'cancelled'];
+
+export async function computeLines(db, companyId, rawLines) {
+  await setTenant(db, companyId);
+  const out = [];
+  for (const raw of rawLines) {
+    const qty = Number(raw.quantity_milli);
+    const price = Number(raw.unit_price_cents);
+    const disc = Number(raw.discount_cents) || 0;
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new DomainError('bad_qty', 'الكمية لازم تكون أكبر من صفر', 'Quantity must be greater than zero');
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      throw new DomainError('bad_price', 'السعر غير صحيح', 'Invalid unit price');
+    }
+    const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE id = ?').get(raw.tax_code_id);
+    if (!tax) throw new DomainError('bad_tax', 'فئة الضريبة غير موجودة', 'Tax code not found');
+    const gross = mulDiv(qty, price, 1000);
+    if (disc > gross) throw new DomainError('bad_discount', 'الخصم أكبر من قيمة السطر', 'Discount exceeds the line amount');
+    const net = gross - disc;
+    const taxCents = roundHalfUp(net * tax.rate_bp, 10000);
+    out.push({
+      item_id: raw.item_id || null,
+      description: String(raw.description || '').trim() || tax.name_ar,
+      item_type: raw.item_type === 'GS1' ? 'GS1' : 'EGS',
+      item_code: raw.item_code || null,
+      unit: raw.unit || 'EA',
+      quantity_milli: qty,
+      unit_price_cents: price,
+      discount_cents: disc,
+      net_cents: net,
+      tax_code_id: tax.id,
+      tax_rate_bp: tax.rate_bp,
+      tax_cents: taxCents,
+      total_cents: net + taxCents,
+      account_code: raw.account_code || '4100',
+    });
+  }
+  if (out.length === 0) throw new DomainError('no_lines', 'الفاتورة تحتاج بندًا واحدًا على الأقل', 'A document needs at least one line');
+  return out;
+}
+
+export async function createDocument(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const docType = input.doc_type;
+  if (!['invoice', 'credit_note', 'purchase_invoice'].includes(docType)) {
+    throw new DomainError('bad_type', 'نوع المستند غير صحيح', 'Invalid document type');
+  }
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(input.partner_id);
+  if (!partner) throw new DomainError('no_partner', 'اختر العميل أو المورد', 'Choose a customer or supplier');
+  if (docType === 'purchase_invoice' && partner.kind !== 'supplier') {
+    throw new DomainError('wrong_partner', 'فاتورة الشراء تحتاج موردًا', 'A purchase invoice needs a supplier');
+  }
+  if (docType !== 'purchase_invoice' && partner.kind !== 'customer') {
+    throw new DomainError('wrong_partner', 'فاتورة البيع تحتاج عميلًا', 'A sales document needs a customer');
+  }
+  const issueDatetime = input.issue_datetime ? String(input.issue_datetime) : await nowIso();
+  const date = issueDatetime.slice(0, 10);
+  await ensurePeriodOpen(db, companyId, await periodOf(date));
+
+  const lines = await computeLines(db, companyId, input.lines || []);
+
+  let reference = null;
+  if (docType === 'credit_note') {
+    reference = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(input.reference_document_id);
+    if (!reference || reference.doc_type !== 'invoice' || reference.status !== 'issued') {
+      throw new DomainError('no_reference', 'الإشعار الدائن لازم يشير إلى فاتورة صادرة', 'A credit note must reference an issued invoice');
+    }
+    if (reference.partner_id !== partner.id) {
+      throw new DomainError('ref_partner', 'الإشعار الدائن لازم يكون لنفس عميل الفاتورة', 'The credit note must be for the same customer as the invoice');
+    }
+    const already = (await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
+                                WHERE reference_document_id = ? AND status = 'issued' AND doc_type = 'credit_note'`).get(reference.id)).n;
+    const total = lines.reduce((s, l) => s + l.total_cents, 0);
+    if (already + total > reference.total_cents) {
+      throw new DomainError('credit_exceeds',
+        'قيمة الإشعار الدائن أكبر من المتبقي من الفاتورة الأصلية',
+        'The credit note exceeds what remains of the original invoice', 422);
+    }
+  }
+
+  const subtotal = lines.reduce((s, l) => s + mulDiv(l.quantity_milli, l.unit_price_cents, 1000), 0);
+  const discount = lines.reduce((s, l) => s + l.discount_cents, 0);
+  const net = lines.reduce((s, l) => s + l.net_cents, 0);
+  const tax = lines.reduce((s, l) => s + l.tax_cents, 0);
+  const total = net + tax;
+
+  return await tx(db, async () => {
+    const ts = await nowIso();
+    const info = await db.prepare(`INSERT INTO documents
+      (company_id, doc_type, issue_datetime, partner_id, currency, fx_rate, subtotal_cents, discount_cents, net_cents, tax_cents, total_cents,
+       status, eta_state, internal_id, reference_document_id, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?)`)
+      .run(companyId, docType, issueDatetime, partner.id, input.currency || 'EGP', Number(input.fx_rate) || 1,
+           subtotal, discount, net, tax, total, randomUUID(), reference ? reference.id : null,
+           input.notes || null, ts);
+    const docId = Number(info.lastInsertRowid);
+    for (let i = 0; i < lines.length; i += 1) {
+      const l = lines[i];
+      await db.prepare(`INSERT INTO document_lines
+        (company_id, document_id, line_no, item_id, description, item_type, item_code, unit, quantity_milli,
+         unit_price_cents, discount_cents, net_cents, tax_code_id, tax_rate_bp, tax_cents, total_cents, account_code)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, docId, i + 1, l.item_id, l.description, l.item_type, l.item_code, l.unit,
+             l.quantity_milli, l.unit_price_cents, l.discount_cents, l.net_cents, l.tax_code_id,
+             l.tax_rate_bp, l.tax_cents, l.total_cents, l.account_code);
+    }
+    await audit(db, companyId, 'document', docId, 'create', actor, { docType, total });
+    return docId;
+  });
+}
+
+export async function getDocument(db, companyId, id) {
+  await setTenant(db, companyId);
+  const doc = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en, p.rin AS partner_rin,
+                                 p.activity_code AS partner_activity, p.governate AS partner_governate,
+                                 p.region_city AS partner_region_city, p.street AS partner_street,
+                                 p.building_number AS partner_building
+                          FROM v_documents d JOIN v_partners p ON p.id = d.partner_id WHERE d.id = ?`).get(id);
+  if (!doc) return null;
+  const lines = await db.prepare(`SELECT l.*, t.code AS tax_code, t.name_ar AS tax_name_ar, t.name_en AS tax_name_en
+                            FROM v_document_lines l JOIN v_tax_codes t ON t.id = l.tax_code_id
+                            WHERE l.document_id = ? ORDER BY l.line_no`).all(id);
+  const submissions = await db.prepare('SELECT * FROM v_eta_submissions WHERE document_id = ? ORDER BY attempt DESC').all(id);
+  const journal = doc.journal_entry_id
+    ? await db.prepare('SELECT * FROM v_journal_entries WHERE id = ?').get(doc.journal_entry_id)
+    : null;
+  const credited = doc.doc_type === 'invoice'
+    ? (await db.prepare(`SELECT COALESCE(SUM(total_cents),0) AS n FROM v_documents
+                  WHERE reference_document_id = ? AND status = 'issued' AND doc_type = 'credit_note'`).get(id)).n
+    : 0;
+  return { doc, lines, submissions, journal, credited };
+}
+
+async function docFilter(opts) {
+  const where = [];
+  const params = [];
+  if (opts.docType) { where.push('d.doc_type = ?'); params.push(opts.docType); }
+  if (opts.excludeType) { where.push('d.doc_type <> ?'); params.push(opts.excludeType); }
+  return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
+// A page renders a page of rows, so the database sends a page of rows. No caller
+// reads the whole ledger to show fifty documents.
+export async function listDocuments(db, companyId, opts = {}) {
+  await setTenant(db, companyId);
+  const f = await docFilter(opts);
+  const rows = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
+      FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
+      ${f.sql}
+      ORDER BY d.issue_datetime DESC, d.id DESC
+      ${opts.limit ? 'LIMIT ?' : ''} ${opts.offset ? 'OFFSET ?' : ''}`)
+    .all(...f.params, ...(opts.limit ? [opts.limit] : []), ...(opts.offset ? [opts.offset] : []));
+  return rows;
+}
+
+export async function countDocuments(db, companyId, opts = {}) {
+  await setTenant(db, companyId);
+  const f = await docFilter(opts);
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents d ${f.sql}`).get(...f.params)).n;
+}
+
+export async function issueDocument(db, companyId, id, actor) {
+  await setTenant(db, companyId);
+  const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
+  if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
+  if (doc.status !== 'draft') throw new DomainError('already_issued', 'المستند صادر بالفعل', 'Document is already issued', 409);
+  const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(id);
+  const date = String(doc.issue_datetime).slice(0, 10);
+  const period = await periodOf(date);
+  await ensurePeriodOpen(db, companyId, period);
+
+  return await tx(db, async () => {
+    const year = Number(date.slice(0, 4));
+    const seq = await nextNumber(db, companyId, doc.doc_type, year);
+    const docNo = await docNoFor(doc.doc_type, year, seq);
+    const ts = await nowIso();
+
+    // Build the double entry from the document lines.
+    const jlines = [];
+    if (doc.doc_type === 'invoice') {
+      jlines.push({ account_code: ACCOUNTS.ar, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
+      for (const l of lines) {
+        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+      }
+      if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatOutput, debit_cents: 0, credit_cents: doc.tax_cents, description: docNo });
+    } else if (doc.doc_type === 'credit_note') {
+      for (const l of lines) {
+        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: l.net_cents, credit_cents: 0, description: l.description, tax_code_id: l.tax_code_id });
+      }
+      if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatOutput, debit_cents: doc.tax_cents, credit_cents: 0, description: docNo });
+      jlines.push({ account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: doc.total_cents, description: docNo, partner_id: doc.partner_id });
+    } else {
+      for (const l of lines) {
+        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: l.net_cents, credit_cents: 0, description: l.description, tax_code_id: l.tax_code_id });
+      }
+      if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatInput, debit_cents: doc.tax_cents, credit_cents: 0, description: docNo });
+      jlines.push({ account_code: ACCOUNTS.payable, debit_cents: 0, credit_cents: doc.total_cents, description: docNo, partner_id: doc.partner_id });
+    }
+
+    // Number, then post. The document row is still a draft so the update is allowed.
+    await db.prepare(`UPDATE documents SET doc_no = ?, year = ?, seq = ?, status = 'issued', issued_at = ? WHERE id = ?`)
+      .run(docNo, year, seq, ts, id);
+
+    const entryNo = await nextNumber(db, companyId, 'JE', year);
+    const eInfo = await db.prepare(`INSERT INTO journal_entries
+      (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, created_at, posted_at, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)`)
+      .run(companyId, entryNo, year, date, period, docNo, doc.doc_type, id, ts, ts, actor || 'system');
+    const entryId = Number(eInfo.lastInsertRowid);
+    for (let i = 0; i < jlines.length; i += 1) {
+      const l = jlines[i];
+      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, partner_id, tax_code_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, entryId, i + 1, l.account_code, l.debit_cents, l.credit_cents, l.description,
+             l.partner_id || null, l.tax_code_id || null);
+    }
+    await db.prepare('UPDATE documents SET journal_entry_id = ? WHERE id = ?').run(entryId, id);
+    await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
+    return { doc_no: docNo, journal_entry_id: entryId };
+  });
+}
+
+export async function cancelDraft(db, companyId, id, actor) {
+  await setTenant(db, companyId);
+  const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
+  if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
+  if (doc.status !== 'draft') throw new DomainError('not_draft', 'لا تُلغى إلا المسودات. المستند الصادر يُصحح بإشعار دائن', 'Only drafts can be cancelled; an issued document is corrected with a credit note', 409);
+  await tx(db, async () => {
+    await db.prepare('DELETE FROM document_lines WHERE document_id = ?').run(id);
+    await db.prepare('DELETE FROM documents WHERE id = ?').run(id);
+    await audit(db, companyId, 'document', id, 'cancel_draft', actor, {});
+  });
+}
+
+export async function markEtaState(db, companyId, docId, state, patch = {}) {
+  await setTenant(db, companyId);
+  await db.prepare(`UPDATE documents SET eta_state = ?, eta_uuid = COALESCE(?, eta_uuid), eta_long_id = COALESCE(?, eta_long_id),
+              eta_submitted_at = COALESCE(?, eta_submitted_at) WHERE id = ?`)
+    .run(state, patch.eta_uuid || null, patch.eta_long_id || null, patch.eta_submitted_at || null, docId);
+}
+
+// ---------- reports ----------
+
+export async function trialBalance(db, companyId, asOf) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare(`SELECT a.code, a.name_ar, a.name_en, a.type,
+      COALESCE(SUM(l.debit_cents), 0) AS debit, COALESCE(SUM(l.credit_cents), 0) AS credit
+    FROM v_accounts a LEFT JOIN v_journal_lines l ON l.account_code = a.code
+      AND l.entry_id IN (SELECT id FROM v_journal_entries WHERE entry_date <= ?)
+    GROUP BY a.code, a.name_ar, a.name_en, a.type
+    HAVING COALESCE(SUM(l.debit_cents), 0) <> 0 OR COALESCE(SUM(l.credit_cents), 0) <> 0
+    ORDER BY a.code`).all(asOf);
+  const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
+  const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
+  return { rows, totalDebit, totalCredit, balanced: totalDebit === totalCredit };
+}
+
+export async function vatReport(db, companyId, period) {
+  await setTenant(db, companyId);
+  const docs = await db.prepare(`SELECT * FROM v_documents WHERE status = 'issued' AND substr(issue_datetime, 1, 7) = ?`).all(period);
+  const sales = docs.filter((d) => d.doc_type === 'invoice');
+  const credits = docs.filter((d) => d.doc_type === 'credit_note');
+  const purchases = docs.filter((d) => d.doc_type === 'purchase_invoice');
+
+  const outRate = new Map();
+  const inRate = new Map();
+  const addLine = (bucket, l, sign) => {
+    const key = `${l.tax_rate_bp}`;
+    if (!bucket.has(key)) bucket.set(key, { rate_bp: l.tax_rate_bp, base: 0, tax: 0 });
+    const b = bucket.get(key);
+    b.base += sign * l.net_cents;
+    b.tax += sign * l.tax_cents;
+  };
+
+  // One grouped query for every line in the period, instead of one query per document.
+  // The per-document loop was 3,006 queries on a 3,000-invoice month.
+  const byRate = await db.prepare(`SELECT d.doc_type, l.tax_rate_bp AS tax_rate_bp,
+      SUM(l.net_cents) AS net_cents, SUM(l.tax_cents) AS tax_cents
+    FROM v_documents d JOIN v_document_lines l ON l.document_id = d.id
+    WHERE d.status = 'issued' AND substr(d.issue_datetime, 1, 7) = ?
+    GROUP BY d.doc_type, l.tax_rate_bp`).all(period);
+  for (const row of byRate) {
+    if (row.doc_type === 'invoice') addLine(outRate, row, 1);
+    else if (row.doc_type === 'credit_note') addLine(outRate, row, -1);
+    else if (row.doc_type === 'purchase_invoice') addLine(inRate, row, 1);
+  }
+
+  const outputTax = sales.reduce((s, d) => s + d.tax_cents, 0) - credits.reduce((s, d) => s + d.tax_cents, 0);
+  const inputTax = purchases.reduce((s, d) => s + d.tax_cents, 0);
+  const net = outputTax - inputTax;
+
+  // The same numbers, straight from the ledger, to prove the report ties to the entries.
+  const ledger = await db.prepare(`SELECT l.account_code AS code,
+      COALESCE(SUM(l.credit_cents - l.debit_cents), 0) AS net
+    FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+    WHERE l.account_code IN (?, ?) AND e.period = ?
+    GROUP BY l.account_code`).all(ACCOUNTS.vatOutput, ACCOUNTS.vatInput, period);
+  const netOf = (code) => Number((ledger.find((r) => r.code === code) || { net: 0 }).net);
+  const ledgerOutput = netOf(ACCOUNTS.vatOutput);
+  const ledgerInput = -netOf(ACCOUNTS.vatInput);
+
+  const unsubmitted = sales.concat(credits).filter((d) => d.eta_state === 'not_submitted' || d.eta_state === 'pending_credentials');
+
+  return {
+    period,
+    salesCount: sales.length,
+    creditCount: credits.length,
+    purchaseCount: purchases.length,
+    salesBase: sales.reduce((s, d) => s + d.net_cents, 0) - credits.reduce((s, d) => s + d.net_cents, 0),
+    outputTax,
+    inputTax,
+    net,
+    ledgerOutput,
+    ledgerInput,
+    reconciles: outputTax === ledgerOutput && inputTax === ledgerInput,
+    outRate: [...outRate.values()].sort((a, b) => b.rate_bp - a.rate_bp),
+    inRate: [...inRate.values()].sort((a, b) => b.rate_bp - a.rate_bp),
+    unsubmitted,
+    sales,
+    credits,
+    purchases,
+  };
+}
+
+// Revenue and output VAT by month, oldest first, for the dashboard trend.
+//
+// The window is twelve consecutive months ending at the period being looked at, and
+// months with no entries come back as zero. A chart that only plots the months that
+// happen to have data changes shape as the ledger fills, and its bars drift apart.
+export async function revenueSeries(db, companyId, months = 12, endPeriod = null) {
+  await setTenant(db, companyId);
+  const lastRow = endPeriod ? null : await db.prepare('SELECT MAX(period) AS p FROM v_journal_entries').get();
+  const end = endPeriod || (lastRow && lastRow.p) || new Date().toISOString().slice(0, 7);
+  const rows = await db.prepare(`SELECT e.period AS period,
+      COALESCE(SUM(CASE WHEN l.account_code IN ('4100','4200') THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
+      COALESCE(SUM(CASE WHEN l.account_code = '2200' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS vat
+    FROM v_journal_entries e JOIN v_journal_lines l ON l.entry_id = e.id
+    WHERE e.period <= ?
+    GROUP BY e.period ORDER BY e.period DESC LIMIT ?`).all(end, months);
+  const byPeriod = new Map(rows.map((r) => [r.period, r]));
+  const [y, m] = String(end).split('-').map(Number);
+  const out = [];
+  for (let i = months - 1; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    const period = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const hit = byPeriod.get(period);
+    out.push({ period, revenue: hit ? hit.revenue : 0, vat: hit ? hit.vat : 0 });
+  }
+  return out;
+}
+
+// ---------- financial statements ----------
+// Both read the same lines as the trial balance. There is no second set of numbers and
+// no separate export: if the balance sheet does not balance, the screen says so instead
+// of hiding it, because that means the books are wrong.
+
+export function periodRange(period) {
+  const [y, m] = String(period).split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${period}-01`, to: `${period}-${String(last).padStart(2, '0')}` };
+}
+
+async function accountBalances(db, from, to) {
+  const rows = await db.prepare(`SELECT a.code, a.name_ar, a.name_en, a.type,
+      COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
+    FROM v_accounts a LEFT JOIN v_journal_lines l ON l.account_code = a.code
+      AND l.entry_id IN (SELECT id FROM v_journal_entries WHERE entry_date >= ? AND entry_date <= ?)
+    GROUP BY a.code, a.name_ar, a.name_en, a.type
+    ORDER BY a.code`).all(from, to);
+  // An asset or an expense reads positive when debits exceed credits; a liability, an
+  // equity account or a revenue account reads positive the other way round.
+  return rows.map((r) => ({
+    ...r,
+    balance: (r.type === 'asset' || r.type === 'expense') ? r.net : -r.net,
+  }));
+}
+
+export async function latestEntryDate(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries').get();
+  return row && row.d ? String(row.d) : null;
+}
+
+export async function incomeStatement(db, companyId, from, to) {
+  await setTenant(db, companyId);
+  const rows = await accountBalances(db, from, to);
+  const revenue = rows.filter((r) => r.type === 'revenue' && r.balance !== 0);
+  const expense = rows.filter((r) => r.type === 'expense' && r.balance !== 0);
+  const totalRevenue = revenue.reduce((s, r) => s + r.balance, 0);
+  const totalExpense = expense.reduce((s, r) => s + r.balance, 0);
+  return { from, to, revenue, expense, totalRevenue, totalExpense, net: totalRevenue - totalExpense };
+}
+
+export async function balanceSheet(db, companyId, asOf) {
+  await setTenant(db, companyId);
+  const rows = await accountBalances(db, '0001-01-01', asOf);
+  const pick = (type) => rows.filter((r) => r.type === type && r.balance !== 0);
+  const assets = pick('asset');
+  const liabilities = pick('liability');
+  const equity = pick('equity');
+  const totalAssets = assets.reduce((s, r) => s + r.balance, 0);
+  const totalLiabilities = liabilities.reduce((s, r) => s + r.balance, 0);
+  const totalEquity = equity.reduce((s, r) => s + r.balance, 0);
+  // Profit since the books opened has not been closed to equity yet, so it belongs on
+  // the equity side of the equation until someone posts a closing entry.
+  const profit = rows.filter((r) => r.type === 'revenue').reduce((s, r) => s + r.balance, 0)
+    - rows.filter((r) => r.type === 'expense').reduce((s, r) => s + r.balance, 0);
+  const totalEquityAndProfit = totalEquity + profit;
+  return {
+    asOf, assets, liabilities, equity,
+    totalAssets, totalLiabilities, totalEquity, profit, totalEquityAndProfit,
+    balanced: totalAssets === totalLiabilities + totalEquityAndProfit,
+  };
+}
+
+export async function dashboard(db, companyId, period) {
+  await setTenant(db, companyId);
+  const vat = await vatReport(db, companyId, period);
+  const docs = await listDocuments(db, companyId, { limit: 6 });
+  const entries = await listEntries(db, companyId, 5);
+  const tb = await trialBalance(db, companyId, '9999-12-31');
+  const series = await revenueSeries(db, companyId, 12, period);
+  return { vat, docs, entries, tb, period, series };
+}
