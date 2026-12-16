@@ -12,7 +12,7 @@ const ACTION_LABEL = {
   delete: ['حذف', 'Delete'],
 };
 
-export function peoplePage({ lang, members, me, audit, flash }) {
+export function peoplePage({ lang, members, me, audit, canManage = false }) {
   const ar = lang !== 'en';
   const roleOptions = (current) => ROLES.map((r) => `<option value="${r}"${r === current ? ' selected' : ''}>${esc(ROLE_LABEL[r][ar ? 0 : 1])}</option>`).join('');
 
@@ -31,13 +31,13 @@ export function peoplePage({ lang, members, me, audit, flash }) {
           <h3 style="margin:0">${esc(m.name || m.email)} ${Number(m.user_id) === Number(me) ? `<span class="small muted">(${esc(L(lang, 'أنت', 'You'))})</span>` : ''}</h3>
           <p class="small muted mono" style="margin:0" dir="ltr">${esc(m.email)}</p>
         </div>
-        ${Number(m.user_id) === Number(me) ? '' : `<form method="post" action="/people/remove">
+        ${Number(m.user_id) === Number(me) || !canManage ? '' : `<form method="post" action="/people/remove">
           <input type="hidden" name="user_id" value="${Number(m.user_id)}">
           <button class="btn ghost sm" type="submit">${esc(L(lang, 'إزالة من الشركة', 'Remove from company'))}</button>
         </form>`}
       </div>
       <p class="small" style="margin:0 0 var(--s1)"><b>${esc(L(lang, 'ما يستطيعه الآن:', 'What they can do now:'))}</b> ${esc(summarise(perms, m.role, lang))}</p>
-      <form method="post" action="/people/perm">
+      ${canManage ? `<form method="post" action="/people/perm">
         <input type="hidden" name="user_id" value="${Number(m.user_id)}">
         <div class="row2" style="align-items:flex-end">
           <div class="field"><label>${esc(L(lang, 'الدور', 'Role'))}</label>
@@ -52,7 +52,7 @@ export function peoplePage({ lang, members, me, audit, flash }) {
           <tbody>${grid}</tbody>
         </table></div>
         ${isOwner ? '' : `<button class="btn" style="margin-top:var(--s1)">${esc(L(lang, 'حفظ صلاحيات هذا الشخص', 'Save this person\'s permissions'))}</button>`}
-      </form>
+      </form>` : ''}
     </div>`;
   }).join('');
 
@@ -63,8 +63,10 @@ export function peoplePage({ lang, members, me, audit, flash }) {
       <td>${esc(a.action || '')}</td>
     </tr>`).join('');
 
-  return `
-  <div class="card">
+  // A person who may only look sees the list and the summary sentence, not switches they
+  // would be refused. The server refuses either way; the screen does not offer what it
+  // cannot do.
+  const addCard = canManage ? `<div class="card">
     <h2 class="h2">${esc(L(lang, 'إضافة شخص', 'Add a person'))}</h2>
     <p class="muted small">${esc(L(lang, 'أضف بالبريد، واختر الدور، ثم عدّل المفاتيح في بطاقته. تحتاج أن يكون له حساب في قيد أولًا.', 'Add by email, pick a role, then adjust the switches in their card. They need a Qayd account first.'))}</p>
     <form method="post" action="/people/add" class="row3">
@@ -80,7 +82,11 @@ export function peoplePage({ lang, members, me, audit, flash }) {
         </select></label>
       <div class="field"><button class="btn" type="submit">${esc(L(lang, 'إضافة', 'Add'))}</button></div>
     </form>
-  </div>
+  </div>` : `<div class="card"><p class="small muted">${esc(L(lang,
+    'تستطيع رؤية من في الشركة وما يستطيعه كل واحد منهم. تغيير الصلاحيات من حق المالك.',
+    'You can see who is in the company and what each of them may do. Changing permissions belongs to the owner.'))}</p></div>`;
+  return `
+  ${addCard}
   ${personCards || `<div class="card"><p class="muted">${esc(L(lang, 'لا يوجد أحد غيرك بعد.', 'Nobody but you yet.'))}</p></div>`}
   <div class="card">
     <h2 class="h2">${esc(L(lang, 'سجل التغييرات', 'Audit log'))}</h2>

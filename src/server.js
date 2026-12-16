@@ -1280,7 +1280,11 @@ document.getElementById('f').addEventListener('load', function () {
     const nameById = new Map(actors.map((u) => [String(u.id), u.name || u.email]));
     const audit = rawAudit.map((a) => ({ ...a, actor_name: nameById.get(String(a.actor)) || a.actor }));
     page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
-      peoplePage({ lang, members, me: session ? session.user.id : 0, audit }), flash);
+      peoplePage({
+        lang, members, me: session ? session.user.id : 0, audit,
+        canManage: role === 'owner'
+          || (session && Perm.can((await Perm.permsFor(db, session.user.id, companyId) || {}).perms, 'people', 'edit')),
+      }), flash);
     return;
   }
   if (url.pathname === '/people/perm' && req.method === 'POST') {
