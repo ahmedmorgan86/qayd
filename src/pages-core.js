@@ -475,7 +475,8 @@ export function notificationsBody({ lang, rows }) {
   const unread = rows.filter((r) => !r.read_at).length;
   const when = (iso) => {
     const d = new Date(iso);
-    return d.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    // Arabic month names, Western digits: the product rule is Latin numerals everywhere.
+    return d.toLocaleString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   };
   const list = rows.length
     ? `<div class="card"><table><thead><tr>

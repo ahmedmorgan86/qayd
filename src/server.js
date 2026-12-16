@@ -741,8 +741,9 @@ document.getElementById('f').addEventListener('load', function () {
       ref: `document:${id}`,
       titleAr: docType === 'purchase_invoice' ? 'فاتورة شراء جديدة' : 'فاتورة بيع جديدة',
       titleEn: docType === 'purchase_invoice' ? 'New purchase invoice' : 'New sales invoice',
-      bodyAr: `${made && made.doc_no ? made.doc_no : 'مسودة'} · ${made ? money(made.total_cents) : ''}`,
-      bodyEn: `${made && made.doc_no ? made.doc_no : 'Draft'} · ${made ? money(made.total_cents) : ''}`,
+      // Plain text: the row escapes what it is given, so a money() fragment would show as markup.
+      bodyAr: `${made && made.doc_no ? made.doc_no : 'مسودة'} · ${made ? (Number(made.total_cents || 0) / 100).toFixed(2) : ''}`,
+      bodyEn: `${made && made.doc_no ? made.doc_no : 'Draft'} · ${made ? (Number(made.total_cents || 0) / 100).toFixed(2) : ''}`,
       href: `/invoices/${id}`,
       userIds: await N.companyUserIds(db, companyId),
       actorId: session && session.user ? session.user.id : 0,
