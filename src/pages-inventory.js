@@ -152,18 +152,19 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
   const rows = items.map((i) => {
     const onHand = byItem.get(i.id) || 0;
     return `<tr>
-      <td class="mono">${esc(i.code)}</td>
-      <td>${esc(ar ? i.name_ar : i.name_en)}</td>
-      <td>${esc(i.unit)}</td>
-      <td class="num mono">${esc(fmtMoney(i.unit_price_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="num mono">${esc(fmtMoney(i.unit_cost_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="num mono">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
+      <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(i.code)}</td>
+      <td data-label="${esc(L(lang, 'الاسم', 'Name'))}">${esc(ar ? i.name_ar : i.name_en)}</td>
+      <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'سعر البيع', 'Sale price'))}">${esc(fmtMoney(i.unit_price_cents, ar ? 'ar' : 'en'))}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'التكلفة', 'Cost'))}">${esc(fmtMoney(i.unit_cost_cents, ar ? 'ar' : 'en'))}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الرصيد', 'On hand'))}">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
     </tr>`;
   }).join('');
-  return `<div class="two">
+  return `<a class="btn mobile-action" href="#new-item">${esc(L(lang, 'صنف جديد', 'New item'))}</a>
+  <div class="two">
     <div class="card">
       <h2>${esc(L(lang, 'الأصناف', 'Items'))}</h2>
-      ${items.length ? `<div class="tscroll"><table><thead><tr>
+      ${items.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الوحدة', 'Unit'))}</th>
         <th class="num">${esc(L(lang, 'سعر البيع', 'Sale price'))}</th><th class="num">${esc(L(lang, 'التكلفة', 'Cost'))}</th>
         <th class="num">${esc(L(lang, 'الرصيد', 'On hand'))}</th>
@@ -177,7 +178,7 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
         'الخدمة ليست مخزونًا: علّم عليها خدمة فلا تحتاج رصيدًا ولا تُخصم من المخزون عند البيع.',
         'A service is not stock: mark it as a service and it needs no balance and is not taken out of stock when it is sold.'))}</p>
     </div>
-    <div class="card">
+    <div class="card" id="new-item">
       <h2>${esc(L(lang, 'صنف جديد', 'New item'))}</h2>
       <form method="post" action="/items">
         <div class="row2">

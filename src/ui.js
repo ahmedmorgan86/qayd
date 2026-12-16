@@ -199,6 +199,22 @@ a:hover{text-decoration:underline}
 /* A permission switch has to read as on or off at a glance: a clear box, and a filled one
    when it is on. The native control with a dark colour scheme is the honest version. */
 input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:dark;cursor:pointer;vertical-align:middle}
+/* A table on a phone is not a table. Below the mobile breakpoint (718px) a table marked
+   .stack becomes one card per row, each cell on its own line with the column name beside it,
+   so nothing is squeezed into a column two characters wide. */
+@media (max-width:717px){
+  .stack thead{display:none}
+  .stack,.stack tbody{display:block}
+  .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
+    padding:var(--s1);margin-bottom:var(--s1);background:var(--card-2,transparent)}
+  .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);
+    border:0;padding:3px 0;text-align:start}
+  .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
+  .stack td:empty{display:none}
+  /* The primary action of a screen stays reachable at the top on a phone. */
+  a.mobile-action{display:flex;margin-bottom:var(--s1)}
+}
+@media (min-width:718px){ a.mobile-action{display:none} }
 .nav{display:flex;flex-direction:column;gap:var(--s1)}
 .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1);border-radius:var(--nav-radius);
   color:var(--side-ink);font-size:var(--fs-base);line-height:var(--lh-2)}
