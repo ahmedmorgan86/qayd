@@ -549,5 +549,10 @@ BEGIN
   END LOOP;
 END $$;
 
+-- A view keeps the columns it was made with, so a table that gained a column needs its view
+-- made again. This is the trap that made a stocked item read as a service on the live site.
+CREATE OR REPLACE VIEW v_items WITH (security_invoker = true) AS SELECT * FROM items;
+CREATE OR REPLACE VIEW v_documents WITH (security_invoker = true) AS SELECT * FROM documents;
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON units, branches, stock_movements TO qayd_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qayd_app;
