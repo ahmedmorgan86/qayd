@@ -51,7 +51,14 @@ export async function pendingInvites(db, companyId) {
 // Look an invitation up by its token, without knowing the company: the token is the key, and
 // the company is set from the row so the membership write lands in the right tenant.
 export async function inviteByToken(db, token) {
-  const row = await db.prepare('SELECT * FROM invitations WHERE token_hash = ?').get(hash(token));
+  // The row has to be found before the company is known, and the tenant policy hides rows
+  // from a statement that runs without a company. On Postgres the lookup goes through a
+  // function that is allowed to read just this one row by its hash; SQLite has no such
+  // policy to work around.
+  const h = hash(token);
+  const row = db.driver === 'postgres'
+    ? await db.prepare('SELECT * FROM qayd_invite_by_token(?)').get(h)
+    : await db.prepare('SELECT * FROM invitations WHERE token_hash = ?').get(h);
   if (!row) return null;
   if (row.accepted_at) return { ...row, used: true };
   if (new Date(row.expires_at).getTime() < Date.now()) return { ...row, expired: true };

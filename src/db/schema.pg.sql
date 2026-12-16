@@ -691,3 +691,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON invitations TO qayd_app;
 ALTER TABLE memberships DROP CONSTRAINT IF EXISTS memberships_role_check;
 ALTER TABLE memberships ADD CONSTRAINT memberships_role_check
   CHECK (role IN ('owner','manager','accountant','cashier','storekeeper','viewer'));
+
+-- An invitation is found by its token before the company is known, and the tenant policy
+-- hides rows from a statement with no company set. This function reads exactly one row, by
+-- its hash, and nothing else.
+CREATE OR REPLACE FUNCTION qayd_invite_by_token(p_hash text)
+RETURNS SETOF invitations
+LANGUAGE sql SECURITY DEFINER STABLE AS $$
+  SELECT * FROM invitations WHERE token_hash = p_hash;
+$$;
+GRANT EXECUTE ON FUNCTION qayd_invite_by_token(text) TO qayd_app;
