@@ -250,8 +250,16 @@ export function sourceLabel(source, lang) {
     invoice: L(lang, 'فاتورة بيع', 'Sales invoice'),
     credit_note: L(lang, 'إشعار دائن', 'Credit note'),
     purchase_invoice: L(lang, 'فاتورة شراء', 'Purchase invoice'),
+    stock: L(lang, 'حركة مخزون', 'Stock movement'),
+    payment: L(lang, 'تحصيل', 'Payment'),
+    payroll: L(lang, 'مرتبات', 'Payroll'),
+    pos: L(lang, 'نقطة بيع', 'Point of sale'),
+    opening: L(lang, 'رصيد افتتاحي', 'Opening balance'),
+    reversal: L(lang, 'قيد عكسي', 'Reversal'),
+    adjustment: L(lang, 'تسوية', 'Adjustment'),
   };
-  return map[source] || String(source || '');
+  // Anything without a name of its own is shown as the app says it, never as a raw code.
+  return map[source] || L(lang, 'أخرى', 'Other');
 }
 
 export function costCentersBody({ lang, centers }) {
@@ -295,17 +303,17 @@ export function entriesBody({ lang, entries }) {
       <span class="small muted">${esc(String(entries.length))} ${esc(L(lang, 'قيد', 'entries'))}</span>
       <a class="btn" href="/entries/new">${esc(L(lang, 'قيد جديد', 'New entry'))}</a>
     </div>
-    ${entries.length ? `<div class="tscroll"><table><thead><tr>
+    ${entries.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'رقم القيد', 'Entry'))}</th><th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
       <th>${esc(L(lang, 'البيان', 'Memo'))}</th><th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
       <th>${esc(L(lang, 'المصدر', 'Source'))}</th>
     </tr></thead><tbody>
     ${entries.map((e) => `<tr>
-      <td><a class="mono" href="/entries/${e.id}">JE-${esc(e.year)}-${String(e.entry_no).padStart(4, '0')}</a></td>
-      <td>${esc(fmtDate(e.entry_date, lang))}</td>
-      <td>${esc(e.memo || '')}</td>
-      <td class="num">${money(e.amount_cents)}</td>
-      <td class="small muted">${esc(sourceLabel(e.source, lang))}</td>
+      <td data-label="${esc(L(lang, 'رقم القيد', 'Entry'))}"><a class="mono" href="/entries/${e.id}">JE-${esc(e.year)}-${String(e.entry_no).padStart(4, '0')}</a></td>
+      <td data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(e.entry_date, lang))}</td>
+      <td data-label="${esc(L(lang, 'البيان', 'Memo'))}">${esc(e.memo || '')}</td>
+      <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(e.amount_cents)}</td>
+      <td class="small muted" data-label="${esc(L(lang, 'المصدر', 'Source'))}">${esc(sourceLabel(e.source, lang))}</td>
     </tr>`).join('')}
     </tbody></table></div>` : emptyState({
       icon: '/entries',
