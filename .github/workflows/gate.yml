@@ -1,0 +1,53 @@
+# The gate a push has to pass. Two jobs, both real: the test suite against the ledger
+# itself, then a browser that walks every page at both widths in both languages. A page
+# wider than a phone screen, or a label cut by its own box, fails the build.
+name: Gate
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  ui:
+    name: ui at 390 and 1280
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Start the demo server
+        run: |
+          QAYD_SEED=1 PORT=4173 QAYD_DB="$RUNNER_TEMP/gate.db" node src/server.js &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:4173/; then exit 0; fi
+            sleep 1
+          done
+          echo "the server did not come up" >&2
+          exit 1
+      - name: Every page, both widths, both languages, every direction
+        run: npm run gate:ui -- http://127.0.0.1:4173
