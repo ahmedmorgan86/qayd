@@ -1,0 +1,93 @@
+// People and permissions: one screen. Every person gets a role, then a grid of switches,
+// one per area and action, and a plain sentence saying what those switches add up to. No
+// dialogs, no second page, and the switches are what the server actually reads.
+import { L, fmtDate } from './i18n.js';
+import { esc } from './ui.js';
+import { AREAS, ACTIONS, ROLES, ROLE_LABEL, can, summarise } from './permissions.js';
+
+const ACTION_LABEL = {
+  view: ['عرض', 'View'],
+  create: ['إضافة', 'Create'],
+  edit: ['تعديل', 'Edit'],
+  delete: ['حذف', 'Delete'],
+};
+
+export function peoplePage({ lang, members, me, audit, flash }) {
+  const ar = lang !== 'en';
+  const roleOptions = (current) => ROLES.map((r) => `<option value="${r}"${r === current ? ' selected' : ''}>${esc(ROLE_LABEL[r][ar ? 0 : 1])}</option>`).join('');
+
+  const personCards = members.map((m) => {
+    const isOwner = m.role === 'owner';
+    const perms = m.perms;
+    const grid = AREAS.map(([code, nameAr, nameEn]) => {
+      const cells = ACTIONS.map((a) => `<td class="num"><input type="checkbox" name="p_${code}_${a}" value="1"
+        ${can(perms, code, a) ? 'checked' : ''} ${isOwner ? 'disabled' : ''} aria-label="${esc(nameAr)} ${esc(ACTION_LABEL[a][ar ? 0 : 1])}"></td>`).join('');
+      return `<tr><td>${esc(ar ? nameAr : nameEn)}</td>${cells}</tr>`;
+    }).join('');
+
+    return `<div class="card">
+      <div class="actions" style="justify-content:space-between;align-items:flex-start;margin-bottom:var(--s1)">
+        <div>
+          <h3 style="margin:0">${esc(m.name || m.email)} ${Number(m.user_id) === Number(me) ? `<span class="small muted">(${esc(L(lang, 'أنت', 'You'))})</span>` : ''}</h3>
+          <p class="small muted mono" style="margin:0" dir="ltr">${esc(m.email)}</p>
+        </div>
+        ${Number(m.user_id) === Number(me) ? '' : `<form method="post" action="/people/remove">
+          <input type="hidden" name="user_id" value="${Number(m.user_id)}">
+          <button class="btn ghost sm" type="submit">${esc(L(lang, 'إزالة من الشركة', 'Remove from company'))}</button>
+        </form>`}
+      </div>
+      <p class="small" style="margin:0 0 var(--s1)"><b>${esc(L(lang, 'ما يستطيعه الآن:', 'What they can do now:'))}</b> ${esc(summarise(perms, m.role, lang))}</p>
+      <form method="post" action="/people/perm">
+        <input type="hidden" name="user_id" value="${Number(m.user_id)}">
+        <div class="row2" style="align-items:flex-end">
+          <div class="field"><label>${esc(L(lang, 'الدور', 'Role'))}</label>
+            <select name="role"${isOwner ? ' disabled' : ''}>${roleOptions(m.role)}</select></div>
+          <div class="field small muted" style="padding-bottom:var(--s1)">${isOwner
+            ? esc(L(lang, 'المالك يملك كل شيء دائمًا، ولا يمكن تقليصه.', 'An owner always has everything and cannot be reduced.'))
+            : esc(L(lang, 'غيّر الدور ليبدأ من مجموعة جاهزة، ثم عدّل أي مفتاح تحته.', 'Change the role to start from a ready set, then adjust any switch below.'))}</div>
+        </div>
+        <div class="tscroll"><table>
+          <thead><tr><th>${esc(L(lang, 'المنطقة', 'Area'))}</th>
+            ${ACTIONS.map((a) => `<th class="num">${esc(ACTION_LABEL[a][ar ? 0 : 1])}</th>`).join('')}</tr></thead>
+          <tbody>${grid}</tbody>
+        </table></div>
+        ${isOwner ? '' : `<button class="btn" style="margin-top:var(--s1)">${esc(L(lang, 'حفظ صلاحيات هذا الشخص', 'Save this person\'s permissions'))}</button>`}
+      </form>
+    </div>`;
+  }).join('');
+
+  const auditRows = (audit || []).map((a) => `<tr>
+      <td class="mono small">${esc(fmtDate(String(a.at || '').slice(0, 10), lang))}</td>
+      <td>${esc(a.actor_name || a.actor || '—')}</td>
+      <td>${esc(a.entity || '')}${a.entity_id ? ' #' + esc(String(a.entity_id)) : ''}</td>
+      <td>${esc(a.action || '')}</td>
+    </tr>`).join('');
+
+  return `
+  <div class="card">
+    <h2 class="h2">${esc(L(lang, 'إضافة شخص', 'Add a person'))}</h2>
+    <p class="muted small">${esc(L(lang, 'أضف بالبريد، واختر الدور، ثم عدّل المفاتيح في بطاقته. تحتاج أن يكون له حساب في قيد أولًا.', 'Add by email, pick a role, then adjust the switches in their card. They need a Qayd account first.'))}</p>
+    <form method="post" action="/people/add" class="row3">
+      <label class="field">${esc(L(lang, 'البريد الإلكتروني', 'Email'))}
+        <input type="email" name="email" required dir="ltr"></label>
+      <label class="field">${esc(L(lang, 'الدور', 'Role'))}
+        <select name="role">
+          <option value="manager">${esc(L(lang, 'مدير', 'Manager'))}</option>
+          <option value="accountant">${esc(L(lang, 'محاسب', 'Accountant'))}</option>
+          <option value="cashier">${esc(L(lang, 'كاشير', 'Cashier'))}</option>
+          <option value="storekeeper">${esc(L(lang, 'أمين مخزن', 'Storekeeper'))}</option>
+          <option value="viewer" selected>${esc(L(lang, 'مشاهد', 'Viewer'))}</option>
+        </select></label>
+      <div class="field"><button class="btn" type="submit">${esc(L(lang, 'إضافة', 'Add'))}</button></div>
+    </form>
+  </div>
+  ${personCards || `<div class="card"><p class="muted">${esc(L(lang, 'لا يوجد أحد غيرك بعد.', 'Nobody but you yet.'))}</p></div>`}
+  <div class="card">
+    <h2 class="h2">${esc(L(lang, 'سجل التغييرات', 'Audit log'))}</h2>
+    <p class="small muted">${esc(L(lang, 'من فعل ماذا ومتى. يُكتب تلقائيًا مع كل حفظ.', 'Who did what and when. Written automatically on every save.'))}</p>
+    ${auditRows ? `<div class="tscroll"><table><thead><tr>
+      <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الشخص', 'Who'))}</th>
+      <th>${esc(L(lang, 'الشيء', 'What'))}</th><th>${esc(L(lang, 'الفعل', 'Action'))}</th>
+    </tr></thead><tbody>${auditRows}</tbody></table></div>` : `<p class="muted small">${esc(L(lang, 'لا سجل بعد.', 'Nothing recorded yet.'))}</p>`}
+  </div>`;
+}

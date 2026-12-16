@@ -196,6 +196,9 @@ a:hover{text-decoration:underline}
 [data-theme="editorial"] .brand .mark{border-radius:0;background:var(--ink);color:#fff}
 .brand b{font-size:var(--fs-md);letter-spacing:var(--ls-label);display:block;line-height:var(--lh-1)}
 .brand span{display:block;font-size:var(--fs-2xs);color:var(--muted);font-weight:var(--w-body);margin-top:var(--s1)}
+/* A permission switch has to read as on or off at a glance: a clear box, and a filled one
+   when it is on. The native control with a dark colour scheme is the honest version. */
+input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:dark;cursor:pointer;vertical-align:middle}
 .nav{display:flex;flex-direction:column;gap:var(--s1)}
 .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1);border-radius:var(--nav-radius);
   color:var(--side-ink);font-size:var(--fs-base);line-height:var(--lh-2)}

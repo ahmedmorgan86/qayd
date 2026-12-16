@@ -11,7 +11,7 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
+import { layout, esc, authPage, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -24,6 +24,8 @@ import { posBody, receiptBody } from './pages-pos.js';
 import * as Inv from './inventory.js';
 import * as Pay from './payroll.js';
 import * as Perm from './permissions.js';
+import { peoplePage } from './pages-people.js';
+import { AREAS, ACTIONS } from './permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -1264,11 +1266,51 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   if (url.pathname === '/people' && req.method === 'GET') {
-    const members = await withConnection(db, () => db.prepare(`SELECT m.user_id, m.role, u.email, u.name
+    const rows = await withConnection(db, () => db.prepare(`SELECT m.user_id, m.role, m.perms, u.email, u.name
         FROM memberships m JOIN users u ON u.id = m.user_id
        WHERE m.company_id = ? ORDER BY m.role DESC, u.email`).all(companyId));
-    page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول إلى هذه الشركة', 'Who can get into this company'),
-      peopleBody({ lang, members, me: session ? session.user.id : 0 }), flash);
+    const members = rows.map((m) => ({ ...m, perms: Perm.resolvePerms(m.role, m.perms) }));
+    const audit = await withConnection(db, () => db.prepare(`SELECT a.at, a.entity, a.entity_id, a.action, a.actor, u.name AS actor_name
+        FROM audit_log a LEFT JOIN users u ON u.id = a.actor
+       WHERE a.company_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 40`).all(companyId));
+    page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
+      peoplePage({ lang, members, me: session ? session.user.id : 0, audit }), flash);
+    return;
+  }
+  if (url.pathname === '/people/perm' && req.method === 'POST') {
+    const body = await readBody(req);
+    const userId = Number(body.user_id);
+    const member = await withConnection(db, () => db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?')
+      .get(userId, companyId));
+    if (!member) { redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'الشخص غير موجود', 'That person is not in this company'))); return; }
+    if (member.role === 'owner') {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'صلاحيات المالك لا تُقلَّص', "The owner's access is not reduced")));
+      return;
+    }
+    // A role change that would leave the company with nobody able to administer it is refused.
+    const nextRole = Perm.ROLES.includes(String(body.role)) ? String(body.role) : member.role;
+    if (member.role !== 'owner' && nextRole !== 'owner') {
+      const admins = await withConnection(db, () => db.prepare(`SELECT count(*) AS n FROM memberships
+        WHERE company_id = ? AND role IN ('owner','manager') AND user_id <> ?`).get(companyId, userId));
+      const others = Number(admins.n) || 0;
+      const stillAdmin = nextRole === 'owner' || nextRole === 'manager';
+      if (!others && !stillAdmin) {
+        redirect(res, '/people?err=' + encodeURIComponent(t(lang,
+          'هذا التغيير يترك الشركة بلا من يديرها. عيّن مديرًا آخر أولًا.',
+          'That change would leave the company with nobody able to administer it. Give someone else that role first.')));
+        return;
+      }
+    }
+    const perms = {};
+    for (const [code] of AREAS) {
+      perms[code] = {};
+      for (const a of ACTIONS) perms[code][a] = body[`p_${code}_${a}`] === '1';
+    }
+    await withConnection(db, () => Perm.setPerms(db, { userId, companyId, role: nextRole, perms }));
+    await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+      VALUES (?, 'membership', ?, 'permissions', ?, ?, ?)`)
+      .run(companyId, String(userId), session && session.user ? session.user.id : 0, new Date().toISOString(), JSON.stringify({ role: nextRole })));
+    redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'تم حفظ الصلاحيات', 'Permissions saved')));
     return;
   }
   if (url.pathname === '/people/add' && req.method === 'POST') {
