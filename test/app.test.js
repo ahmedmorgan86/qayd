@@ -904,16 +904,39 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
 test('the dashboard plots twelve months and every label fits', async () => {
   const html = await (await get('/')).text();
-  const bars = (html.match(/class="bar/g) || []).length;
-  assert.equal(bars, 12, `the chart drew ${bars} bars, not twelve`);
-  const block = html.match(/<div class="chart-x">([\s\S]*?)<\/div>/);
+  const bars = [...html.matchAll(/<rect class="bar([^"]*)" x="([\d.]+)"/g)];
+  assert.equal(bars.length, 12, `the chart drew ${bars.length} bars, not twelve`);
+  const block = html.match(/<div class="chart-x" data-periods="([^"]*)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(block, 'no chart axis');
-  const labels = [...block[1].matchAll(/<span title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
+  const periods = block[1].split(',');
+  const labels = [...block[2].matchAll(/<span title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
   assert.equal(labels.length, 12, `the axis has ${labels.length} labels`);
-  for (const l of labels) {
-    assert.ok(l.length > 0 && l.length <= 4, `label "${l}" is not a short month name`);
-    assert.ok(!/\d/.test(l), `label "${l}" still carries a year`);
+
+  // The window is twelve consecutive months, oldest first, with no gap and no repeat.
+  assert.equal(periods.length, 12, `the window has ${periods.length} months`);
+  for (let i = 1; i < periods.length; i += 1) {
+    const [py, pm] = periods[i - 1].split('-').map(Number);
+    const next = new Date(Date.UTC(py, pm, 1)).toISOString().slice(0, 7);
+    assert.equal(periods[i], next, `the window jumps from ${periods[i - 1]} to ${periods[i]}`);
   }
+
+  // A label has to be one of the twelve names in full. Arabic has no three-letter month
+  // abbreviation, so a shorter label is a name that was cut in half, not an abbreviation.
+  const { MONTHS_SHORT, fmtMonthShort } = await import('../src/i18n.js');
+  labels.forEach((l, i) => {
+    assert.ok(MONTHS_SHORT.ar.includes(l), `label "${l}" is not a whole month name`);
+    assert.equal(l, fmtMonthShort(periods[i], 'ar'), `label ${i} names a different month than its slot`);
+  });
+
+  // The axis is read right to left, like the page, so the oldest month is the rightmost
+  // label and the newest is the leftmost. The bars used to be drawn left to right inside
+  // the SVG, which put every bar under the wrong month: the highlighted current month
+  // stood over January. A bar that sits over a label naming another month says something
+  // it does not, so the drawing is checked here rather than eyeballed.
+  const xs = bars.map((m) => Number(m[2]));
+  const now = bars.filter((m) => /\bnow\b/.test(m[1]));
+  assert.equal(now.length, 1, 'exactly one bar is the current month');
+  assert.equal(Number(now[0][2]), Math.min(...xs), 'the current-month bar is not the leftmost');
 });
 
 // Financial statements, checked against the ledger rather than against themselves: the

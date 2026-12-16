@@ -32,10 +32,10 @@ test('type sizes come from the ramp, never a raw px', () => {
   assert.deepEqual(bad, [], 'font-size must be var(--fs-*) or a role alias');
 });
 
-test('weights are 400, 500 and 700 only', () => {
-  const bad = off('font-weight', /^(var\(--(w-(body|label|bold)|h1-w|h2-w|kpi-w)\)|inherit|100 900)$/);
-  assert.deepEqual(bad, [], 'font-weight must be var(--w-body|--w-label|--w-bold)');
-  assert.match(ui, /--w-body:400; --w-label:500; --w-bold:700;/);
+test('weights are 400, 500, 700 and one display 800', () => {
+  const bad = off('font-weight', /^(var\(--(w-(body|label|bold|display)|h1-w|h2-w|kpi-w)\)|inherit|100 900)$/);
+  assert.deepEqual(bad, [], 'font-weight must be var(--w-body|--w-label|--w-bold|--w-display)');
+  assert.match(ui, /--w-body:400; --w-label:500; --w-bold:700; --w-display:800;/);
 });
 
 test('line-height and letter-spacing are on their scales', () => {

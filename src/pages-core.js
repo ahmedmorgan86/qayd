@@ -42,7 +42,11 @@ function trendChart({ lang, series }) {
   const bars = series.map((s, i) => {
     const zero = !s.revenue;
     const bh = zero ? 2 : Math.max(3, Math.round((s.revenue / max) * (base - top)));
-    const x = padX + pitch * (i + 0.5) - barW / 2;
+    // SVG coordinates always run left to right, whatever the page direction, while the
+    // month labels below are a grid that runs right to left. Drawing the first month on
+    // the left put every bar under the wrong label, so the slots are mirrored here: the
+    // oldest month sits on the right, above its own label, and the current month on the left.
+    const x = padX + pitch * (series.length - 1 - i + 0.5) - barW / 2;
     const cls = `bar${zero ? ' zero' : ''}${i === series.length - 1 ? ' now' : ''}`;
     return `<rect class="${cls}" x="${x.toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${barW}" height="${bh}" rx="4"/>`;
   }).join('');
@@ -54,7 +58,9 @@ function trendChart({ lang, series }) {
   // Twelve labels across 340px on a phone: short month names always, and the year only
   // when the window actually spans two of them.
   const short = (p) => (oneYear ? fmtMonthShort(p, lang) : fmtPeriod(p, lang));
-  const labels = `<div class="chart-x">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
+  // One grid cell per month, so a label always sits under its own bar even when the
+  // others are hidden on a phone: the hidden cells keep their width.
+  const labels = `<div class="chart-x" data-periods="${series.map((s) => esc(s.period)).join(',')}" style="grid-template-columns:repeat(${series.length},minmax(0,1fr))">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
   return `<div class="chart-wrap"><svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, 'الإيرادات الشهرية', 'Monthly revenue'))}">
     ${guides}
     <line class="grid-line" x1="0" y1="${base}" x2="${w}" y2="${base}"/>

@@ -91,7 +91,7 @@ export const CSS = `
   --fs-lg:17px;      /* section and phone page titles */
   --fs-xl:22px;      /* page titles */
   --fs-2xl:30px;     /* KPI values, document totals */
-  --w-body:400; --w-label:500; --w-bold:700;
+  --w-body:400; --w-label:500; --w-bold:700; --w-display:800; /* display only: Cairo at 800 carries the ledger headings */
   --lh-1:1.1; --lh-2:1.3; --lh-3:1.55; --lh-4:1.7;
   --ls-num:-.02em;   /* the big numbers only */
   --ls-title:-.01em; /* page titles only */
@@ -402,8 +402,8 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 /* Direction A: the same clean palette, but the sidebar says the words and the rail is gone. */
 .words .side,.words .side .nav{width:232px;flex:0 0 232px}
 .words .side{align-items:stretch;padding:var(--s2) var(--s1)}
-.words .side .nav{display:flex;flex-direction:column;gap:2px;overflow:visible;padding:0}
-.words .nav a{display:flex;align-items:center;gap:var(--s1);justify-content:flex-start;padding:10px var(--s1);border-radius:10px;width:100%}
+.words .side .nav{display:flex;flex-direction:column;gap:0;overflow:visible;padding:0}
+.words .nav a{display:flex;align-items:center;gap:var(--s1);justify-content:flex-start;padding:var(--s1);border-radius:10px;width:100%}
 .words .nav a .nl{display:inline;font-size:var(--fs-sm)}
 .words .nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 .words .brand{justify-content:flex-start;padding:var(--s1);margin-bottom:var(--s1)}
@@ -432,14 +432,14 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .topbar .co-lbl,.side .who-lbl{color:var(--muted);font-size:var(--fs-xs)}
 .topbar .co-switch{display:inline-flex;align-items:center;gap:var(--s1);margin-inline-start:var(--s1);padding-inline-start:var(--s1);border-inline-start:1px solid var(--line)}
 .topbar .co .rin{font-family:var(--mono);font-size:var(--fs-xs)}
-.menu-btn{display:none;flex-direction:column;justify-content:center;gap:4px;width:36px;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
+.menu-btn{display:none;flex-direction:column;justify-content:center;gap:var(--s1);width:36px;height:36px;padding:0 var(--s1);border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
 .menu-btn span{display:block;height:2px;border-radius:2px;background:var(--ink)}
 .menu-sheet{display:none;position:fixed;inset:0;z-index:60;background:var(--card,#fff);padding:var(--s2);overflow:auto}
 body[data-menu="open"] .menu-sheet{display:block}
 .menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s1)}
-.menu-x{font-size:var(--fs-lg);line-height:1;border:0;background:transparent;cursor:pointer;color:var(--ink);padding:var(--s1)}
-.menu-nav{display:grid;grid-template-columns:1fr;gap:2px}
-.menu-nav a{display:flex;align-items:center;gap:var(--s1);padding:12px var(--s1);border-radius:10px;color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
+.menu-x{font-size:var(--fs-lg);line-height:var(--lh-1);border:0;background:transparent;cursor:pointer;color:var(--ink);padding:var(--s1)}
+.menu-nav{display:grid;grid-template-columns:1fr;gap:0}
+.menu-nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:10px;color:var(--ink);font-size:var(--fs-sm);white-space:nowrap}
 .menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
 .menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
@@ -451,14 +451,14 @@ body[data-menu="open"] .menu-sheet{display:block}
 .console .kpis>.card:first-child{border-inline-start:0}
 .console .card{background:var(--card,#151827);border:1px solid rgba(255,255,255,.08);box-shadow:none}
 .console table{font-variant-numeric:tabular-nums}
-.console td,.console th{padding-top:10px;padding-bottom:10px;font-size:var(--fs-sm)}
+.console td,.console th{padding-top:var(--s1);padding-bottom:var(--s1);font-size:var(--fs-sm)}
 .console tbody tr{border-bottom:1px solid rgba(255,255,255,.06)}
 .console .side{background:#0f1220;border-inline-end:1px solid rgba(255,255,255,.08)}
 .console .nav a{border-radius:8px}
 .console .nav a.on{background:rgba(99,91,255,.18);color:#c7c3ff}
 .console .who-cur b{color:#fff}
 .console .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1);padding:var(--s1) 0;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:var(--s1)}
-.console .topbar .co{flex-wrap:wrap;row-gap:2px;min-width:0}
+.console .topbar .co{flex-wrap:wrap;row-gap:var(--s1);min-width:0}
 .console .main{min-width:0}
 .console .topbar .co{color:#a9aec2}
 .console .topbar .co b{color:#fff}
@@ -473,16 +473,16 @@ body[data-menu="open"] .menu-sheet{display:block}
 .ledger body,.ledger .app{background:#f6f2ea}
 .ledger .side{background:#efe9dd;border-inline-end:1px solid #d9cfbd}
 .ledger .nav a{border-radius:0;border-inline-start:3px solid transparent}
-.ledger .nav a.on{background:transparent;border-inline-start-color:#3730a3;color:#191510;font-weight:700}
-.ledger .brand b{font-weight:800;letter-spacing:-0.01em}
-.ledger h1,.ledger .h1,.ledger h2{font-weight:800;letter-spacing:-0.015em}
+.ledger .nav a.on{background:transparent;border-inline-start-color:#3730a3;color:#191510;font-weight:var(--w-bold)}
+.ledger .brand b{font-weight:var(--w-display);letter-spacing:var(--ls-title)}
+.ledger h1,.ledger .h1,.ledger h2{font-weight:var(--w-display);letter-spacing:var(--ls-title)}
 .ledger .card{border:1px solid #e0d7c7;border-radius:2px;background:#fffdf8;box-shadow:none}
 .ledger table{border-collapse:collapse;font-variant-numeric:tabular-nums}
-.ledger thead th{border-bottom:2px solid #191510;font-weight:800;letter-spacing:0}
+.ledger thead th{border-bottom:2px solid #191510;font-weight:var(--w-display);letter-spacing:var(--ls-0)}
 .ledger tbody tr{border-bottom:1px solid #e8e0d2}
 .ledger tbody tr:nth-child(even){background:#faf6ee}
-.ledger td,.ledger th{padding-top:12px;padding-bottom:12px}
-.ledger .num{text-align:end;font-weight:700}
+.ledger td,.ledger th{padding-top:var(--s1);padding-bottom:var(--s1)}
+.ledger .num{text-align:end;font-weight:var(--w-bold)}
 .ledger .topbar{border-bottom:1px solid #d9cfbd}
 .side .who-other{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1)}
 .topbar .tb-right{display:flex;align-items:center;gap:var(--s1);font-size:var(--fs-xs)}
@@ -522,13 +522,16 @@ body[data-menu="open"] .menu-sheet{display:block}
 .chart .bar{fill:var(--brand);opacity:.32}
 .chart .bar.now{opacity:1}
 .chart .bar.zero{opacity:.16}
-.chart-x{display:flex;justify-content:space-between;gap:var(--s1);margin-top:var(--s1);font-size:var(--fs-xs);color:var(--muted)}
-@media (max-width:600px){.chart-x{font-size:var(--fs-2xs);gap:0}}
-.chart-x span{flex:1;text-align:center;white-space:nowrap}
-/* A label is never cut: when the axis runs out of room, whole months are dropped and the
-   rest share the space. Truncating the word would leave it saying something it does not. */
-@media (max-width:760px){.chart-x span:nth-child(2n){display:none}}
-@media (max-width:430px){.chart-x span:nth-child(3n-2){display:none}.chart-x span:nth-child(2n){display:none}}
+.chart-x{display:grid;margin-top:var(--s1);font-size:var(--fs-xs);color:var(--muted)}
+@media (max-width:600px){.chart-x{font-size:var(--fs-2xs)}}
+.chart-x span{text-align:center;white-space:nowrap}
+/* A label is never cut: when the axis runs out of room, whole months are dropped. The
+   dropped cells keep their width (visibility, not display), so every label that is shown
+   still sits over its own bar. Truncating the word would leave it saying something it is not. */
+/* Labels thin out from the current month backwards, so the newest month is always named:
+   the bar with the highlight on it never stands without its own label. */
+@media (min-width:431px) and (max-width:760px){.chart-x span:nth-last-child(even){visibility:hidden}}
+@media (max-width:430px){.chart-x span:nth-last-child(3n+2),.chart-x span:nth-last-child(3n+3){visibility:hidden}}
 .chart .grid-line{stroke:var(--line-strong);stroke-width:1;opacity:.9}
 .chart .grid-soft{stroke:var(--line);stroke-width:1;opacity:.7}
 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
