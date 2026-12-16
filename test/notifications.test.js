@@ -133,3 +133,29 @@ test('one person cannot mark another person\'s notification read', async () => {
   const row = await mod.db.prepare('SELECT read_at FROM notifications WHERE id = ?').get(target.id);
   assert.equal(row.read_at, null, 'it stayed unread for its owner');
 });
+
+test('the filing deadline follows the Tax Authority rule and becomes one record', async () => {
+  const { deadlineFor, daysUntil, syncDeadlines, DEADLINE_WINDOW_DAYS } = await import('../src/notifications.js');
+  // The rule from eta.gov.eg: filed monthly, due during the month after the tax period.
+  assert.equal(deadlineFor('2026-09').toISOString().slice(0, 10), '2026-10-31');
+  assert.equal(deadlineFor('2026-12').toISOString().slice(0, 10), '2027-01-31');
+  assert.equal(deadlineFor('2027-01').toISOString().slice(0, 10), '2027-02-28');
+  assert.equal(deadlineFor('2027-02').toISOString().slice(0, 10), '2027-03-31');
+  assert.equal(daysUntil(deadlineFor('2026-09'), new Date('2026-10-17T10:00:00Z')), 14);
+
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  // far from the deadline: nothing is written
+  const far = await syncDeadlines(mod.db, company.id, [mateId], '2026-12', new Date('2026-10-01T10:00:00Z'));
+  assert.equal(far, 0, 'no record when the deadline is months away');
+  // inside the window: one record, and the same filing does not notify twice
+  const near = await syncDeadlines(mod.db, company.id, [mateId], '2026-09', new Date('2026-10-17T10:00:00Z'));
+  assert.equal(near, 1, 'one record when the deadline is inside the window');
+  const again = await syncDeadlines(mod.db, company.id, [mateId], '2026-09', new Date('2026-10-18T10:00:00Z'));
+  assert.equal(again, 0, 'the same filing never notifies twice');
+  const row = await mod.db.prepare("SELECT title_ar, body_ar FROM notifications WHERE company_id = ? AND user_id = ? AND kind = 'tax_deadline'").get(company.id, mateId);
+  assert.ok(row, 'the record exists');
+  assert.match(row.body_ar, /2026-10-31/, 'the body carries the real due date');
+  assert.match(row.body_ar, /14 يوم|باقي 13 يوم|باقي/, 'the body carries the days left');
+  assert.ok(DEADLINE_WINDOW_DAYS === 14);
+});

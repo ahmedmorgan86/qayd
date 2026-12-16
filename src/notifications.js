@@ -61,3 +61,46 @@ export async function markAllRead(db, companyId, userId) {
     .run(new Date().toISOString(), companyId, Number(userId));
   return Number((r && r.changes) || 0);
 }
+
+// The VAT return's deadline, from the Tax Authority's own published rule: the return is
+// filed monthly on form 10, and the deadline is during the month that follows the tax
+// period - in practice the last day of that month, moved to the next working day when it
+// falls on an official holiday.
+// Source: eta.gov.eg, "إقرار الضريبة على القيمة المضافة يقدم شهريًا على نموذج رقم (10)"
+// (25-02-2022) and the extension notice for September 2025, which states the deadline was
+// 31 October 2025 before the holiday moved it to 2 November.
+export function deadlineFor(period) {
+  const [y, m] = String(period).split('-').map(Number);
+  if (!y || !m) return null;
+  // Day 0 of the month after next is the last day of the month after the period.
+  return new Date(Date.UTC(y, m + 1, 0));
+}
+
+export function daysUntil(date, now = new Date()) {
+  if (!date) return null;
+  const a = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.round((a - b) / 86400000);
+}
+
+// A deadline becomes a notification inside the last two weeks before it is due, and stays
+// one record per person per period: the same filing never notifies twice.
+export const DEADLINE_WINDOW_DAYS = 14;
+
+export async function syncDeadlines(db, companyId, userIds, period, now = new Date()) {
+  const due = deadlineFor(period);
+  const left = daysUntil(due, now);
+  if (left === null || left > DEADLINE_WINDOW_DAYS) return 0;
+  const iso = due.toISOString().slice(0, 10);
+  const overdue = left < 0;
+  return notify(db, companyId, {
+    kind: 'tax_deadline',
+    ref: `vat:${period}`,
+    titleAr: overdue ? 'فات موعد إقرار الضريبة' : 'موعد إقرار الضريبة يقترب',
+    titleEn: overdue ? 'The VAT return is overdue' : 'The VAT return is due soon',
+    bodyAr: `إقرار ${period} مستحق في ${iso}${overdue ? '' : ` · باقي ${left} يوم`}`,
+    bodyEn: `The ${period} return is due on ${iso}${overdue ? '' : ` · ${left} days left`}`,
+    href: '/reports/vat',
+    userIds,
+  });
+}

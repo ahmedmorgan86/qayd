@@ -124,6 +124,15 @@ function redirect(res, location, cookies = []) {
   res.end();
 }
 
+// The filing deadline is a real record, not a banner: written once per person per period
+// when it comes inside the last two weeks, on the pages where the person would see it.
+async function ensureDeadlines(companyId, userId) {
+  if (!companyId || !userId) return;
+  const now = new Date();
+  const period = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  await N.syncDeadlines(db, companyId, [userId], period, now);
+}
+
 function page(res, ctx, title, subtitle, body, flash = {}) {
   send(res, 200, layout({
     lang: ctx.lang,
@@ -637,6 +646,8 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- dashboard
   if (url.pathname === '/' && req.method === 'GET') {
+    await ensureDeadlines(companyId, session && session.user ? session.user.id : 0);
+    ctx.notif = company ? await N.unreadCount(db, companyId, session.user.id) : 0;
     const period = url.searchParams.get('period') || currentPeriod();
     const data = await L.dashboard(db, companyId, period);
     // The integration card states the configuration that actually exists: which credentials
@@ -1092,6 +1103,8 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- partners: the parties invoices are issued to and bought from
   // ---- notifications: the records the bell counts
   if (url.pathname === '/notifications' && req.method === 'GET') {
+    await ensureDeadlines(companyId, session.user.id);
+    ctx.notif = await N.unreadCount(db, companyId, session.user.id);
     const rows = await N.listFor(db, companyId, session.user.id, 100);
     page(res, ctx, t(lang, 'التنبيهات', 'Notifications'),
       t(lang, 'ما حدث في شركتك، واحدًا واحدًا', 'What happened in your company, one record at a time'),
