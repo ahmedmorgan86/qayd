@@ -216,6 +216,15 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
 }
 @media (min-width:718px){ a.mobile-action{display:none} }
 
+/* A filter row on a phone: each control full width with its own label, and the button last
+   and full width, instead of three controls wedged onto one line. */
+@media (max-width:717px){
+  .filters{flex-direction:column;align-items:stretch;gap:var(--s1);margin:0}
+  .filters>label,.filters>.field{width:100%;margin:0}
+  .filters select,.filters input{width:100%;max-width:none!important}
+  .filters .btn,.filters button{width:100%}
+}
+
 /* A screen whose job is one commit (take payment, save the form) keeps that commit on screen
    at the bottom on a phone, so it is never below the fold. It is the same button, not a copy:
    the form around it submits exactly as before. */
@@ -1504,6 +1513,23 @@ ${HEAD_ICONS}
   ${menuSheet}
 </div>
 <script>
+// A table marked .stack becomes one card per row on a phone. Its column names come from the
+// header row it already has, so no screen has to repeat them on every cell.
+(function(){
+  var heads=document.querySelectorAll('table.stack');
+  for(var i=0;i<heads.length;i++){
+    var ths=heads[i].querySelectorAll('thead th');
+    if(!ths.length) continue;
+    var names=[]; for(var j=0;j<ths.length;j++) names.push(ths[j].textContent.trim());
+    var rows=heads[i].querySelectorAll('tbody tr');
+    for(var r=0;r<rows.length;r++){
+      var tds=rows[r].children;
+      for(var c=0;c<tds.length;c++){
+        if(!tds[c].getAttribute('data-label')&&names[c]) tds[c].setAttribute('data-label',names[c]);
+      }
+    }
+  }
+})();
 // Server-rendered pages: the only wait is a navigation, so the content area is covered
 // with its own shape the moment a link or a form is used, and uncovered on the way back.
 (function(){

@@ -208,7 +208,7 @@ export function accountsBody({ lang, accounts }) {
   <div class="two">
     <div class="card">
       <div class="small muted" style="margin-bottom:var(--s1)">${esc(String(accounts.length))} ${esc(L(lang, 'حساب', 'accounts'))}</div>
-      ${accounts.length ? `<div class="tscroll"><table><thead><tr>
+      ${accounts.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th>
         <th>${esc(L(lang, 'النوع', 'Type'))}</th><th>${esc(L(lang, 'الترحيل', 'Posting'))}</th><th>${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
@@ -266,7 +266,7 @@ export function costCentersBody({ lang, centers }) {
   return `<div class="two">
     <div class="card">
       <h2>${esc(L(lang, 'مراكز التكلفة', 'Cost centres'))}</h2>
-      ${centers.length ? `<div class="tscroll"><table><thead><tr>
+      ${centers.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الحالة', 'State'))}</th><th></th>
       </tr></thead><tbody>
       ${centers.map((c) => `<tr><td class="mono">${esc(c.code)}</td><td>${esc(lang === 'en' ? c.name_en : c.name_ar)}</td>
@@ -368,7 +368,7 @@ export function entryViewBody({ lang, entry, lines }) {
         ${pill(L(lang, 'مُرحَّل', 'Posted'), 'ok')}
       </div>
       <div class="small muted" style="margin:var(--s1) 0 var(--s2)">${esc(fmtDate(entry.entry_date, lang))} · ${esc(entry.memo || '')} · ${esc(sourceLabel(entry.source, lang))}</div>
-      <div class="tscroll"><table><thead><tr>
+      <div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الحساب', 'Account'))}</th><th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
       </tr></thead><tbody>
       ${lines.map((l) => `<tr>
@@ -419,7 +419,7 @@ export function partnersBody({ lang, partners, kind }) {
     </div>
     <div class="card">
       <div class="card-head"><h2>${esc(L(lang, 'الأطراف', 'Parties'))}</h2><span class="small muted">${esc(String(partners.length))}</span></div>
-      ${partners.length ? `<div class="tscroll"><table>
+      ${partners.length ? `<div class="tscroll"><table class="stack">
         <thead><tr><th>${esc(L(lang, 'النوع', 'Kind'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الرقم الضريبي', 'RIN'))}</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : emptyState({
           icon: '/partners',
@@ -465,7 +465,7 @@ export function searchBody({ lang, q, docs, partners, entries }) {
   </tr>`).join('');
   const block = (title, count, head, body) => (count ? `<div class="card">
     <div class="card-head"><h2>${esc(title)}</h2><span class="small muted">${esc(String(count))}</span></div>
-    <div class="tscroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tscroll"><table class="stack"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
   </div>` : '');
   return `<div class="stack">
     ${block(L(lang, 'المستندات', 'Documents'), docs.length,

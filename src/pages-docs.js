@@ -287,7 +287,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         : `<div class="small muted" style="margin-bottom:var(--s1)">${esc(L(lang,
             'هذه فحوص على بنية Invoice v1.0 كما تنشرها المصلحة. ليست المخطط الرسمي: القبول النهائي من بيئة الاختبار.',
             'These are checks against the Invoice v1.0 structure ETA publishes. They are not the official schema: only acceptance in the test environment settles it.'))}</div>
-          <div class="tscroll"><table><thead><tr>
+          <div class="tscroll"><table class="stack"><thead><tr>
             <th>${esc(L(lang, 'الحقل', 'Field'))}</th><th>${esc(L(lang, 'المشكلة', 'Problem'))}</th><th>${esc(L(lang, 'النوع', 'Kind'))}</th>
           </tr></thead><tbody>
           ${[...(check ? check.missing : []).map((m) => ({ ...m, kind: L(lang, 'ناقص', 'Missing') })),
@@ -309,7 +309,7 @@ export function vatBody({ lang, report, periods }) {
   return `
   <div class="card noprint">
     <div class="actions" style="justify-content:space-between">
-      <form method="get" action="/reports/vat" class="actions" style="margin:0;flex-wrap:wrap">
+      <form method="get" action="/reports/vat" class="actions filters" style="margin:0;flex-wrap:wrap">
         <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
         <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
         <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
@@ -332,18 +332,18 @@ export function vatBody({ lang, report, periods }) {
   <div class="two">
     <div class="card">
       <h2>${esc(L(lang, 'التفصيل بنسبة الضريبة', 'Breakdown by rate'))}</h2>
-      <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'النسبة', 'Rate'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${esc(L(lang, 'النسبة', 'Rate'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
       <tbody>
         ${report.outRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد مبيعات في هذه الفترة', 'No sales in this period'))}</td></tr>`}
       </tbody>
       <tfoot><tr><th>${esc(L(lang, 'إجمالي المخرجات', 'Total output'))}</th><th class="num">${money(report.outRate.reduce((s, r) => s + r.base, 0))}</th><th class="num">${money(report.outputTax)}</th></tr></tfoot></table></div>
       <div class="hr"></div>
-      <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'المدخلات', 'Input'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${esc(L(lang, 'المدخلات', 'Input'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
       <tbody>${report.inRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد حركة في هذه الفترة', 'No activity in this period'))}</td></tr>`}</tbody></table></div>
     </div>
     <div class="card">
       <h2>${esc(L(lang, 'فواتير لم تُرسل للمصلحة', 'Invoices not submitted to ETA'))}</h2>
-      ${report.unsubmitted.length ? `<div class="tscroll"><table><tbody>${report.unsubmitted.slice(0, 25).map((d) => `<tr>
+      ${report.unsubmitted.length ? `<div class="tscroll"><table class="stack"><tbody>${report.unsubmitted.slice(0, 25).map((d) => `<tr>
         <td><a class="mono" href="/invoices/${d.id}">${esc(d.doc_no)}</a></td>
         <td class="num">${money(d.total_cents)}</td>
         <td>${pill(label(ETA_STATE_LABEL, d.eta_state, lang), 'warn')}</td></tr>`).join('')}</tbody></table></div>
@@ -400,7 +400,7 @@ export function trialBody({ lang, tb, asOf }) {
 // difference, and every row opening into the lines behind it.
 export function costCenterReportBody({ lang, report, periods }) {
   return `<div class="card noprint">
-    <form method="get" action="/reports/cost-centers" class="actions" style="margin:0;flex-wrap:wrap">
+    <form method="get" action="/reports/cost-centers" class="actions filters" style="margin:0;flex-wrap:wrap">
       <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
       <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
@@ -413,7 +413,7 @@ export function costCenterReportBody({ lang, report, periods }) {
   </div>
   <div class="card">
     <h2>${esc(L(lang, 'حسب مركز التكلفة', 'By cost centre'))}</h2>
-    <div class="tscroll"><table><thead><tr>
+    <div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'المركز', 'Cost centre'))}</th>
       <th class="num">${esc(L(lang, 'الإيرادات', 'Revenue'))}</th><th class="num">${esc(L(lang, 'المصروفات', 'Expenses'))}</th>
       <th class="num">${esc(L(lang, 'الصافي', 'Net'))}</th>
@@ -432,7 +432,7 @@ export function costCenterMovementsBody({ lang, mv, periods }) {
   const title = mv.center ? `${mv.center.code} — ${lang === 'en' ? mv.center.name_en : mv.center.name_ar}` : L(lang, 'بدون مركز تكلفة', 'No cost centre');
   return `<div class="card noprint">
     <div class="actions" style="justify-content:space-between;flex-wrap:wrap">
-      <form method="get" action="/reports/cost-centers/${esc(mv.code)}" class="actions" style="margin:0;flex-wrap:wrap">
+      <form method="get" action="/reports/cost-centers/${esc(mv.code)}" class="actions filters" style="margin:0;flex-wrap:wrap">
         <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
         <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
         <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
@@ -447,7 +447,7 @@ export function costCenterMovementsBody({ lang, mv, periods }) {
   </div>
   <div class="card">
     <h2>${esc(title)}</h2>
-    ${mv.rows.length ? `<div class="tscroll"><table><thead><tr>
+    ${mv.rows.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
       <th>${esc(L(lang, 'البيان', 'Description'))}</th><th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
     </tr></thead><tbody>
@@ -473,7 +473,7 @@ export function accountBody({ lang, mv, periods }) {
   const name = lang === 'en' ? a.name_en : a.name_ar;
   return `<div class="card noprint">
     <div class="actions" style="justify-content:space-between;flex-wrap:wrap">
-      <form method="get" action="/reports/account/${esc(a.code)}" class="actions" style="margin:0;flex-wrap:wrap">
+      <form method="get" action="/reports/account/${esc(a.code)}" class="actions filters" style="margin:0;flex-wrap:wrap">
         <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
         <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
         <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
@@ -489,7 +489,7 @@ export function accountBody({ lang, mv, periods }) {
   </div>
   <div class="card">
     <h2>${esc(a.code)} — ${esc(name)}</h2>
-    ${mv.lines.length ? `<div class="tscroll"><table><thead><tr>
+    ${mv.lines.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th>
       <th>${esc(L(lang, 'البيان', 'Description'))}</th>
       <th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
@@ -647,7 +647,7 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
     return `${diff === 0 ? word : `${word} ${fmtMoney(Math.abs(diff))}`}${pct === null ? '' : ` · ${pct > 0 ? '+' : ''}${pct}%`}`;
   };
   return `<div class="card">
-    <form method="get" action="/reports/income" class="actions" style="margin:0;flex-wrap:wrap">
+    <form method="get" action="/reports/income" class="actions filters" style="margin:0;flex-wrap:wrap">
       <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
       <select name="period" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <label style="margin:0">${esc(L(lang, 'مقابل', 'Against'))}</label>
