@@ -11,7 +11,7 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformPage, refusalPage, THEMES } from './ui.js';
+import { layout, esc, authPage, peopleBody, platformPage, refusalPage, signOutPage, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -257,7 +257,9 @@ async function handleAuth(req, res, url, lang, cookies) {
 
   if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
   if (req.method === 'GET' && isSignup) { send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme })); return true; }
-  if (req.method === 'GET' && isSignout) { send(res, 405, 'sign out is a post'); return true; }
+  // Signing out is a POST, because a GET that ends a session can be fired by a prefetch,
+  // a crawler or an <img src>. A GET here changes nothing and shows the button instead.
+  if (req.method === 'GET' && isSignout) { send(res, 200, signOutPage({ lang, theme: authTheme })); return true; }
 
   if (req.method === 'POST' && isSignout) {
     await withConnection(db, () => Auth.revokeSession(db, cookies[SESSION_COOKIE]));
@@ -343,6 +345,18 @@ async function handle(req, res) {
   // and a font file is not data.
   if (serveFont(url, res)) return;
   if (serveStatic(url, res)) return;
+  // Browsers ask for /favicon.ico by themselves, whatever a page declares, and a text or
+  // JSON answer has no <head> to declare anything. The file is the same icon set.
+  if (url.pathname === '/favicon.ico') {
+    try {
+      const buf = fs.readFileSync(path.join(__dirname, '..', 'public', 'static', 'favicon.ico'));
+      res.writeHead(200, { 'Content-Type': 'image/x-icon', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=604800' });
+      res.end(buf);
+    } catch {
+      send(res, 404, 'not found');
+    }
+    return;
+  }
   if (url.pathname === '/manifest.webmanifest') {
     const body = JSON.stringify(MANIFEST, null, 2);
     res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Content-Length': Buffer.byteLength(body) });

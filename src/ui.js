@@ -250,6 +250,12 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 /* ---------- type helpers ---------- */
 .muted{color:var(--muted)}
 .small{font-size:var(--small)}
+/* Sign-out is a POST, because a GET that ends a session can be fired by a prefetch,
+   a crawler or an <img>. These rules let a submit button sit where a link used to,
+   so the words and the place do not change, only the method. */
+.inline-form{display:inline;margin:0}
+.linkbtn{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline}
+.linkbtn:hover{text-decoration:underline}
 .mono{font-family:"Cairo","Segoe UI",Tahoma,sans-serif;font-variant-numeric:tabular-nums;
   font-size:var(--fs-sm);direction:ltr;unicode-bidi:isolate}
 [data-theme="dark"] .mono{color:#cfd8e3}
@@ -814,6 +820,10 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .console .um-mail{padding:0 var(--s1) var(--s1);font-size:var(--fs-2xs);color:var(--muted);word-break:break-all}
 .console .tb-menu a{display:block;padding:var(--s1);border-radius:8px;color:var(--ink);font-size:var(--fs-sm)}
 .console .tb-menu a:hover{background:var(--row-hover);text-decoration:none}
+.console .tb-menu form{margin:0}
+.console .tb-menu .linkbtn{display:block;width:100%;padding:var(--s1);border-radius:8px;color:var(--ink);
+  font-size:var(--fs-sm);text-align:start;text-decoration:none}
+.console .tb-menu .linkbtn:hover{background:var(--row-hover)}
 .console .menu-btn{display:none;flex-direction:column;justify-content:center;gap:var(--s1);width:36px;height:36px;
   padding:0 var(--s1);border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
 .console .menu-btn span{display:block;height:2px;border-radius:2px;background:var(--ink)}
@@ -824,6 +834,8 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .console .menu-nav a .ic{width:18px;height:18px;flex:0 0 18px;color:var(--muted)}
 .console .menu-nav a.on{background:var(--side-active-bg);color:var(--side-active-ink);font-weight:var(--w-label)}
 .console .menu-foot{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s3);padding-top:var(--s2);border-top:1px solid var(--line)}
+.console .menu-foot form{margin:0}
+.console .menu-foot .linkbtn{font-size:var(--small);color:var(--ink);text-align:start}
 
 /* ---------- greeting ---------- */
 .console .hero{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--gap)}
@@ -1081,7 +1093,7 @@ ${HEAD_ICONS}
 <body><main class="pf">
 <div class="pf-head">
   <div class="pf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
-  <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <a href="/signout">${esc(ar ? 'خروج' : 'Sign out')}</a></div>
+  <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <form class="inline-form" method="post" action="/signout"><button class="linkbtn" type="submit">${esc(ar ? 'خروج' : 'Sign out')}</button></form></div>
 </div>
 <p class="muted small">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
 ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
@@ -1130,6 +1142,39 @@ ${HEAD_ICONS}
   <h2>${esc(title)}</h2>
   <p class="muted">${esc(body)}</p>
   <a class="btn" href="${esc(href)}">${esc(cta)}</a>
+</div>
+</main></body></html>`;
+}
+
+// A GET to /signout ends nothing. It shows the button, so an old link, a bookmark or a
+// prefetch lands on a page a person can use rather than on a bare 405.
+export function signOutPage({ lang, theme }) {
+  const ar = lang === 'ar';
+  const d = dir(lang);
+  const th = THEMES.includes(theme) ? theme : 'console';
+  return `<!doctype html>
+<html lang="${lang}" dir="${d}" data-theme="${th}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+${HEAD_ICONS}
+<title>${esc(ar ? 'تسجيل الخروج' : 'Sign out')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
+<style>${CSS}
+.so{max-width:440px;margin:0 auto;padding:var(--s4) var(--s3)}
+.so-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
+.so-brand img{display:block;width:32px;height:32px}
+.so .btn{width:100%;margin-top:var(--s2)}
+.so-back{display:block;text-align:center;margin-top:var(--s2);font-size:var(--fs-sm)}
+</style>
+</head>
+<body class="${th}"><main class="so">
+<div class="so-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="card">
+  <h2>${esc(ar ? 'تسجيل الخروج؟' : 'Sign out?')}</h2>
+  <p class="muted">${esc(ar ? 'الجلسة تنتهي هنا. لا بد من كلمة المرور للدخول من جديد.' : 'This ends the session. Signing back in needs your password.')}</p>
+  <form method="post" action="/signout"><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
+  <a class="so-back" href="/">${esc(ar ? 'العودة إلى لوحة التحكم' : 'Back to the dashboard')}</a>
 </div>
 </main></body></html>`;
 }
@@ -1204,7 +1249,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
     <nav class="menu-nav">${navHtml}</nav>
     <div class="menu-foot">${me ? `<span class="small muted">${esc(me.email || '')}</span>` : ''}
       <a class="small" href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
-      <a class="small" href="/signout">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</a></div>
+      <form class="inline-form" method="post" action="/signout"><button class="linkbtn small" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form></div>
   </div>`;
   const initial = (me && (me.name || me.email) ? String(me.name || me.email).trim().charAt(0) : '').toUpperCase();
   const topbar = `
@@ -1223,7 +1268,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
             <div class="um-mail">${esc(me.email || '')}</div>
             <a href="/settings">${esc(L(lang, 'الإعدادات والمظهر', 'Settings and appearance'))}</a>
             <a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
-            <a href="/signout">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</a>
+            <form method="post" action="/signout"><button class="linkbtn" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form>
           </div>
         </details>` : ''}
         ${menuButton}
