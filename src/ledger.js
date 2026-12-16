@@ -712,6 +712,13 @@ export async function accountMovements(db, companyId, code, period) {
   return { account, period, from, to, opening, lines, debit, credit, closing: running };
 }
 
+// The period immediately before this one, as a month string. Used as the default
+// comparison period, so a statement always has something to be read against.
+export function previousPeriod(period) {
+  const [y, m] = String(period).split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
 export async function latestEntryPeriod(db, companyId) {
   await setTenant(db, companyId);
   const row = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries').get();

@@ -390,6 +390,21 @@ test('a report line opens the account movements and lands on the entry', async (
   assert.ok(tb.includes('/reports/account/1200'), 'the trial balance does not link the account');
 });
 
+test('the income statement can be read against another period', async () => {
+  assert.equal(L.previousPeriod('2026-01'), '2025-12');
+  assert.equal(L.previousPeriod('2026-12'), '2026-11');
+  const cur = await L.incomeStatement(db, COMPANY, ...Object.values(L.periodRange('2026-12')));
+  const prev = await L.incomeStatement(db, COMPANY, ...Object.values(L.periodRange('2026-11')));
+  const html = await (await get('/reports/income?period=2026-12&compare=2026-11')).text();
+  assert.match(html, /مقارنة مع/, 'no comparison card on the page');
+  assert.ok(html.includes(money.fmtMoney(cur.net)), 'the current net is not on the page');
+  assert.ok(html.includes(money.fmtMoney(prev.totalRevenue)), 'the comparison revenue is not on the page');
+  assert.ok(html.includes(money.fmtMoney(cur.net - prev.net)), 'the change is not on the page');
+  // Without asking, the comparison is the month before.
+  const dflt = await (await get('/reports/income?period=2026-12')).text();
+  assert.match(dflt, /مقارنة مع/, 'the default comparison is missing');
+});
+
 test('a company that has books cannot be deleted', async () => {
   await setTenant(db, COMPANY);
   await assert.rejects(async () => db.prepare('DELETE FROM companies WHERE id = ?').run(COMPANY), /GUARDED/);

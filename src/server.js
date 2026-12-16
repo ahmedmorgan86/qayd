@@ -650,9 +650,15 @@ document.getElementById('f').addEventListener('load', function () {
     const period = url.searchParams.get('period') || (periods[0] ? periods[0].period : currentPeriod());
     const range = L.periodRange(period);
     const stmt = await L.incomeStatement(db, companyId, range.from, range.to);
+    // Comparison period: whatever was asked for, or the month before, so the statement can
+    // be read against something without anyone choosing it first.
+    const comparePeriod = url.searchParams.get('compare') || L.previousPeriod(period);
+    const compareRange = L.periodRange(comparePeriod);
+    const cmp = comparePeriod === period ? null
+      : await L.incomeStatement(db, companyId, compareRange.from, compareRange.to);
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
-      D.incomeBody({ lang, stmt, period, periods: periods.length ? periods : [{ period }] }), flash);
+      D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
     return;
   }
   m = url.pathname.match(/^\/reports\/account\/([0-9A-Za-z]+)$/);

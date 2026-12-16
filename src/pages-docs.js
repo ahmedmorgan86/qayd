@@ -461,21 +461,43 @@ function statementCard({ lang, title, rows, total, totalLabel, empty }) {
   </div>`;
 }
 
-export function incomeBody({ lang, stmt, period, periods }) {
+export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) {
   const periodLabel = fmtPeriod(period, lang);
   const list = (periods && periods.length ? periods : [{ period }]);
+  const cmpLabel = comparePeriod ? fmtPeriod(comparePeriod, lang) : '';
+  // The change is written as an amount and a direction, never as a bare sign, and the
+  // percentage only appears when the comparison period actually had something to grow from.
+  const delta = (now, then) => {
+    if (cmp == null) return '';
+    const diff = now - then;
+    const pct = then === 0 ? null : Math.round((diff / Math.abs(then)) * 100);
+    const word = diff === 0 ? L(lang, 'بلا تغيير', 'no change') : diff > 0 ? L(lang, 'أعلى', 'higher') : L(lang, 'أقل', 'lower');
+    return `${diff === 0 ? word : `${word} ${fmtMoney(Math.abs(diff))}`}${pct === null ? '' : ` · ${pct > 0 ? '+' : ''}${pct}%`}`;
+  };
   return `<div class="card">
     <form method="get" action="/reports/income" class="actions" style="margin:0;flex-wrap:wrap">
       <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
       <select name="period" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <label style="margin:0">${esc(L(lang, 'مقابل', 'Against'))}</label>
+      <select name="compare" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === comparePeriod ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
   </div>
   <div class="grid" style="margin-bottom:var(--card-gap)">
-    <div class="kpi"><div class="k">${esc(L(lang, 'الإيرادات', 'Revenue'))}</div><div class="v">${money(stmt.totalRevenue)}</div><div class="n">${esc(periodLabel)}</div></div>
-    <div class="kpi"><div class="k">${esc(L(lang, 'المصروفات', 'Expenses'))}</div><div class="v">${money(stmt.totalExpense)}</div><div class="n">${esc(periodLabel)}</div></div>
-    <div class="kpi"><div class="k">${esc(stmt.net >= 0 ? L(lang, 'صافي الربح', 'Net profit') : L(lang, 'صافي الخسارة', 'Net loss'))}</div><div class="v">${money(stmt.net)}</div><div class="n">${esc(L(lang, 'الإيرادات ناقص المصروفات', 'Revenue less expenses'))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'الإيرادات', 'Revenue'))}</div><div class="v">${money(stmt.totalRevenue)}</div><div class="n">${esc(cmp ? delta(stmt.totalRevenue, cmp.totalRevenue) : periodLabel)}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'المصروفات', 'Expenses'))}</div><div class="v">${money(stmt.totalExpense)}</div><div class="n">${esc(cmp ? delta(stmt.totalExpense, cmp.totalExpense) : periodLabel)}</div></div>
+    <div class="kpi"><div class="k">${esc(stmt.net >= 0 ? L(lang, 'صافي الربح', 'Net profit') : L(lang, 'صافي الخسارة', 'Net loss'))}</div><div class="v">${money(stmt.net)}</div><div class="n">${esc(cmp ? delta(stmt.net, cmp.net) : L(lang, 'الإيرادات ناقص المصروفات', 'Revenue less expenses'))}</div></div>
   </div>
+  ${cmp ? `<div class="card">
+    <h2>${esc(L(lang, `مقارنة مع ${cmpLabel}`, `Compared with ${cmpLabel}`))}</h2>
+    <div class="tscroll"><table><thead><tr>
+      <th></th><th class="num">${esc(periodLabel)}</th><th class="num">${esc(cmpLabel)}</th><th class="num">${esc(L(lang, 'الفرق', 'Change'))}</th>
+    </tr></thead><tbody>
+      <tr><td>${esc(L(lang, 'الإيرادات', 'Revenue'))}</td><td class="num"><bdi>${money(stmt.totalRevenue)}</bdi></td><td class="num"><bdi>${money(cmp.totalRevenue)}</bdi></td><td class="num"><bdi>${money(stmt.totalRevenue - cmp.totalRevenue)}</bdi></td></tr>
+      <tr><td>${esc(L(lang, 'المصروفات', 'Expenses'))}</td><td class="num"><bdi>${money(stmt.totalExpense)}</bdi></td><td class="num"><bdi>${money(cmp.totalExpense)}</bdi></td><td class="num"><bdi>${money(stmt.totalExpense - cmp.totalExpense)}</bdi></td></tr>
+    </tbody><tfoot><tr><th>${esc(L(lang, 'صافي الربح', 'Net profit'))}</th>
+      <th class="num"><bdi>${money(stmt.net)}</bdi></th><th class="num"><bdi>${money(cmp.net)}</bdi></th><th class="num"><bdi>${money(stmt.net - cmp.net)}</bdi></th></tr></tfoot></table></div>
+  </div>` : ''}
   <div class="two">
     ${statementCard({ lang, title: L(lang, 'الإيرادات', 'Revenue'), rows: stmt.revenue, total: stmt.totalRevenue,
       totalLabel: L(lang, 'إجمالي الإيرادات', 'Total revenue'),
