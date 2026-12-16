@@ -616,7 +616,7 @@ export function gatePage({ lang = 'ar', err = false } = {}) {
 .gate-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .gate-err{color:var(--bad);margin-bottom:var(--s2)}
 </style></head>
-<body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate">
+<body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate?g=1">
 <div class="gate-brand"><span class="gate-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
 <p class="muted">${esc(ar ? 'هذه النسخة محمية بكلمة مرور مؤقتة. أدخلها للمتابعة.' : 'This deployment is behind a temporary password. Enter it to continue.')}</p>
 ${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غير صحيحة' : 'Wrong password')}</p>` : ''}

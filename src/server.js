@@ -209,7 +209,8 @@ async function handle(req, res) {
 
   const gate = await gateHash();
   if (gate && !gateCookieOk(cookies, gate)) {
-    if (url.pathname === '/gate' && req.method === 'POST') {
+    // The marker in the query survives a platform rewrite; the path does not always.
+    if (req.method === 'POST' && url.searchParams.get('g') === '1') {
       const body = await readBody(req);
       if (passwordMatches(body.password, gate)) {
         const next = typeof body.next === 'string' && body.next.startsWith('/') ? body.next : '/';
@@ -231,7 +232,7 @@ async function handle(req, res) {
     send(res, 401, gatePage({ lang }));
     return;
   }
-  if (url.pathname === '/gate') { redirect(res, '/'); return; }
+  if (url.searchParams.get('g') === '1') { redirect(res, '/'); return; }
 
   const companies = await L.listCompanies(db);
   if (!companies.length) {
