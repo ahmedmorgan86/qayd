@@ -1187,7 +1187,7 @@ const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mar
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#3730a3">`;
 
-export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {
+export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
   // One navigation, grouped: a label above each set, an icon on every item. The groups
@@ -1253,12 +1253,12 @@ export function layout({ lang, company, companies, active, title, subtitle, body
   const topbar = `
     <div class="topbar">
       ${company ? coSwitcher : `<div class="brand-mini"><span class="mark" aria-hidden="true"></span><b>${esc(L(lang, 'قيد', 'Qayd'))}</b></div>`}
-      ${company ? `<form class="tb-search" method="get" action="/search" role="search">
+      ${(company || headerCompany) ? `<form class="tb-search" method="get" action="/search" role="search">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
         <input type="search" name="q" placeholder="${esc(L(lang, 'بحث عن فاتورة، عميل، مورد…', 'Search an invoice, customer, supplier…'))}" aria-label="${esc(L(lang, 'بحث', 'Search'))}">
       </form>` : ''}
       <div class="tb-end">
-        ${company ? `<a class="tb-ic" href="/notifications" title="${esc(L(lang, 'التنبيهات', 'Notifications'))}" aria-label="${esc(L(lang, `التنبيهات${notif ? `، ${notif} غير مقروء` : ''}`, `Notifications${notif ? `, ${notif} unread` : ''}`))}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a1.8 1.8 0 0 0 3 0"/></svg>${notif ? `<span class="tb-badge">${notif}</span>` : ''}</a>` : ''}
+        ${(company || headerCompany) ? `<a class="tb-ic" href="/notifications" title="${esc(L(lang, 'التنبيهات', 'Notifications'))}" aria-label="${esc(L(lang, `التنبيهات${notif ? `، ${notif} غير مقروء` : ''}`, `Notifications${notif ? `, ${notif} unread` : ''}`))}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a1.8 1.8 0 0 0 3 0"/></svg>${notif ? `<span class="tb-badge">${notif}</span>` : ''}</a>` : ''}
         ${me ? `<details class="tb-user">
           <summary aria-label="${esc(L(lang, 'الحساب', 'Account'))}">${esc(initial || '•')}</summary>
           <div class="tb-menu">

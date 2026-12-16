@@ -147,6 +147,7 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     err: flash.err,
     info: flash.info,
     platform: ctx.platform,
+    headerCompany: ctx.headerCompany,
     me: ctx.me,
     notif: ctx.notif,
     hideTop: ctx.hideTop,
@@ -499,10 +500,14 @@ async function handle(req, res) {
       const byId = new Map(counts.map((r) => [Number(r.company_id), Number(r.n)]));
       // The platform page wears the same shell as the rest of the app: same sidebar, same
       // header, same type ramp. Only what is inside it is different.
+      // The header keeps its search field and its bell on this page too, bound to the last
+      // company the person opened: a header that loses two controls is not the same header.
+      const lastId = Number(cookies.qayd_company) || (all[0] && Number(all[0].id));
+      const lastCompany = all.find((c) => Number(c.id) === lastId) || all[0] || null;
       const pctx = {
-        lang, theme, company: null, companies: all, path: '/platform',
+        lang, theme, company: null, headerCompany: lastCompany, companies: all, path: '/platform',
         platform: platformOwner, me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null,
-        notif: 0,
+        notif: lastCompany && session && session.user ? await N.unreadCount(db, Number(lastCompany.id), session.user.id) : 0,
       };
       page(res, pctx, t(lang, 'المنصّة', 'Platform'),
         t(lang, 'كل الشركات على هذه النسخة', 'Every company on this installation'),

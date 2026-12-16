@@ -748,8 +748,7 @@ td.n,th.n{text-align:end;white-space:nowrap}
         <span>RIN ${esc(company.rin)} · ${esc(company.activity_code || '')}</span></div>
     </div>
     <div class="doc"><b>${esc(ar ? (doc.doc_type === 'purchase_invoice' ? 'فاتورة شراء' : doc.doc_type === 'credit_note' ? 'إشعار دائن' : 'فاتورة ضريبية') : (doc.doc_type === 'purchase_invoice' ? 'Purchase invoice' : doc.doc_type === 'credit_note' ? 'Credit note' : 'Tax invoice'))}</b>
-      <span class="mono">${esc(doc.doc_no || (ar ? 'مسودة بدون رقم' : 'Draft, not numbered'))}</span>
-      <span class="mono">${esc(String(doc.issue_datetime).slice(0, 10))}</span></div>
+      <span class="mono">${esc(doc.doc_no || (ar ? 'مسودة بدون رقم' : 'Draft, not numbered'))}</span></div>
   </div>
   ${doc.status === 'draft' ? `<div class="draft">${esc(ar ? 'مسودة: لم تُصدر بعد، ولا رقم ضريبي لها ولا QR.' : 'Draft: not issued yet, with no tax number and no QR.')}</div>` : ''}
   <div class="meta">
@@ -757,8 +756,8 @@ td.n,th.n{text-align:end;white-space:nowrap}
       <p>${esc(ar ? doc.partner_name_ar : doc.partner_name_en)}</p>
       <p class="mono" style="font-size:9pt;color:#475467">RIN ${esc(doc.partner_rin || '—')}</p></div>
     <div><h3>${esc(ar ? 'بيانات المستند' : 'Document')}</h3>
-      <p class="mono" style="font-size:9pt">internalId ${esc(doc.internal_id || '—')}</p>
-      <p class="mono" style="font-size:9pt">${esc(String(doc.issue_datetime))}</p></div>
+      <p>${esc(ar ? 'تاريخ الإصدار' : 'Issue date')}: <span class="mono">${esc(fmtDate(doc.issue_datetime, lang))}</span></p>
+      ${qr ? `<p>${esc(ar ? 'معرّف المصلحة' : 'ETA identifier')}: <span class="mono" style="font-size:8.5pt">${esc(qr.uuid)}</span></p>` : ''}</div>
   </div>
   <table>
     <thead><tr>
@@ -788,7 +787,7 @@ td.n,th.n{text-align:end;white-space:nowrap}
       <div class="mono" style="font-size:9pt">${esc(qr.uuid)}</div></div></div>` : ''}
   <div class="foot">
     <span>${esc(ar ? 'قيد · محاسبة وفوترة إلكترونية' : 'Qayd · accounting and e-invoicing')}</span>
-    <span class="mono">${esc(ar ? 'طُبعت في' : 'Printed')} ${esc(new Date().toISOString().slice(0, 10))}</span>
+    <span>${esc(ar ? 'طُبعت في' : 'Printed')} <span class="mono">${esc(fmtDate(new Date().toISOString(), lang))}</span></span>
   </div>
 </div></body></html>`;
 }
