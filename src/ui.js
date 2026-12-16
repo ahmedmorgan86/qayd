@@ -615,6 +615,9 @@ export function gatePage({ lang = 'ar', err = false } = {}) {
 .gate-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
 .gate-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .gate-err{color:var(--bad);margin-bottom:var(--s2)}
+.gate .field{display:block;margin-bottom:var(--s2)}
+.gate .field input{display:block;width:100%;margin-top:var(--s1)}
+.gate .btn{width:100%}
 </style></head>
 <body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate?g=1">
 <div class="gate-brand"><span class="gate-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
