@@ -73,6 +73,17 @@ test('a POST to /signout ends the session and the old cookie stops working', asy
   assert.equal(Number(live.n), 0, 'the session row is revoked on the server, not only dropped from the cookie');
 });
 
+test('a signed-in page is never stored by the browser, so back cannot repaint it', async () => {
+  const again = await fetch(base + '/signin', form({ email: 'owner@nile.example', password: 'a-long-password' }));
+  assert.equal(again.status, 302);
+  const cookie2 = cookieOf(again);
+  const home = await fetch(base + '/', { headers: { cookie: cookie2 } });
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('cache-control') || '', /no-store/, 'the page carries no-store');
+  const signinPage = await fetch(base + '/signin');
+  assert.match(signinPage.headers.get('cache-control') || '', /no-store/, 'the sign-in page too');
+});
+
 test('the favicon the browser asks for by itself is served', async () => {
   const ico = await fetch(base + '/favicon.ico');
   assert.equal(ico.status, 200);

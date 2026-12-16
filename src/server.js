@@ -105,7 +105,14 @@ function sendJson(res, status, obj) {
 }
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
+  // A signed-in page is never kept: after signing out, the back button must not be able to
+  // paint a copy of the books out of the browser's cache.
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store, must-revalidate',
+    'Pragma': 'no-cache',
+    ...headers,
+  });
   res.end(body);
 }
 
