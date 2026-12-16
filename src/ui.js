@@ -408,10 +408,14 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .words .nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 .words .brand{justify-content:flex-start;padding:var(--s1);margin-bottom:var(--s1)}
 .words .who{display:block;margin-top:auto;padding:var(--s1);border-top:1px solid var(--line)}
+/* On a phone the words stay, laid out as a panel of named rows rather than a strip of
+   icons: eleven Arabic words are the whole point of this direction. */
 @media (max-width:900px){
   .words .side,.words .side .nav{width:100%;flex:none}
-  .words .side .nav{flex-direction:row;overflow-x:auto}
-  .words .nav a .nl{display:none}
+  .words .side{padding:var(--s1)}
+  .words .side .nav{display:grid;grid-template-columns:1fr 1fr;gap:2px;overflow:visible}
+  .words .nav a{padding:10px var(--s1)}
+  .words .nav a .nl{display:inline;font-size:var(--fs-sm)}
 }
 [data-theme="clean"] .nav a .ic,[data-theme="glassy"] .nav a .ic{width:20px;height:20px;flex:0 0 20px}
 [data-theme="clean"] .side .who,[data-theme="glassy"] .side .who{display:none}
@@ -623,6 +627,13 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   .main{padding:0;max-width:none}
   .card{border:none;padding:0;box-shadow:none}
   body{background:#fff}
+}
+
+/* Direction A keeps its words on a phone too: this sits last so it beats the rail rule. */
+@media (max-width:600px){
+  .words .side .nav a .nl{display:inline;font-size:var(--fs-sm)}
+  .words .side .nav{display:grid;grid-template-columns:1fr 1fr}
+  .words .side{width:100%;flex:none}
 }
 `;
 
