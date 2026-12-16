@@ -10,7 +10,7 @@
 // A purchase invoice already debits inventory through its line account, and a sales invoice
 // adds its cost of goods sold lines when it is issued, so those movements carry the entry id
 // of the document rather than posting a second one.
-import { setTenant, tx, flag } from './db.js';
+import { setTenant, tx, flag, isTrue } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
 
 const INVENTORY = '1300';
@@ -126,7 +126,7 @@ export async function recordMovement(db, companyId, input, actor) {
   const branch = await db.prepare('SELECT * FROM v_branches WHERE id = ?').get(branchId);
   if (!branch) throw new StockError('no_branch', 'الفرع غير موجود', 'Branch not found', 404);
 
-  if (!Number(item.track_stock)) {
+  if (!isTrue(item.track_stock)) {
     throw new StockError('not_tracked', 'هذا الصنف خدمة ولا يُخزَّن', 'That item is a service and is not stocked');
   }
   const kind = input.kind === 'out' ? 'out' : 'in';

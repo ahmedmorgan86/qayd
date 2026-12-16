@@ -3,6 +3,7 @@
 // ledger disagrees with.
 import { L, fmtDate } from './i18n.js';
 import { esc, emptyState } from './ui.js';
+import { isTrue } from './db.js';
 import { fmtMoney } from './money.js';
 
 const qty = (milli) => {
@@ -31,7 +32,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       const q = row.per.get(b.id) || 0;
       return `<td class="num mono">${q ? esc(qty(q)) : '<span class="muted">—</span>'}</td>`;
     }).join('');
-    const service = !Number(i.track_stock);
+    const service = !isTrue(i.track_stock);
     return `<tr>
       <td class="mono">${esc(i.code)}</td>
       <td>${esc(ar ? i.name_ar : i.name_en)}</td>
@@ -142,7 +143,7 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
       <td>${esc(i.unit)}</td>
       <td class="num mono">${esc(fmtMoney(i.unit_price_cents, ar ? 'ar' : 'en'))}</td>
       <td class="num mono">${esc(fmtMoney(i.unit_cost_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="num mono">${Number(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
+      <td class="num mono">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
     </tr>`;
   }).join('');
   return `<div class="two">

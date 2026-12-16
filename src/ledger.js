@@ -3,7 +3,7 @@
 // before each call, and the database enforces the rest.
 
 import { randomUUID } from 'node:crypto';
-import { setTenant, tx, flag } from './db.js';
+import { setTenant, tx, flag, isTrue } from './db.js';
 import { mulDiv, roundHalfUp } from './money.js';
 
 export class DomainError extends Error {
@@ -749,7 +749,7 @@ export async function issueDocument(db, companyId, id, actor) {
         if (!l.item_id) continue;
         const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(l.item_id);
         if (!item) continue;
-        if (!Number(item.track_stock)) continue; // a service is not stocked
+        if (!isTrue(item.track_stock)) continue; // a service is not stocked
         const isPurchase = doc.doc_type === 'purchase_invoice';
         const cost = isPurchase
           ? Math.round(((l.net_cents || 0) * 1000) / Math.max(1, l.quantity_milli))

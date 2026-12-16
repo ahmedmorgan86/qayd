@@ -652,6 +652,16 @@ export async function withConnection(db, fn) {
 
 // A true/false column is BOOLEAN in Postgres and INTEGER in SQLite, and neither driver
 // accepts the other's value. One place decides which one to write.
+// The other direction: Postgres hands back a boolean, SQLite a number, and a value that came
+// through JSON or a form can be the string "true" or "0". One reading, so a stocked item is
+// never mistaken for a service.
+export function isTrue(value) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0 || value === null || value === undefined) return false;
+  const s = String(value).trim().toLowerCase();
+  return s === '1' || s === 'true' || s === 't' || s === 'yes' || s === 'on';
+}
+
 export function flag(db, value) {
   return db.driver === 'postgres' ? !!value : (value ? 1 : 0);
 }
