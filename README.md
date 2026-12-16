@@ -164,8 +164,9 @@ prints `all database-level checks held`.
 
 ## النشر / Deployment
 
-Two ways to run it, both from this one codebase. Nothing here has been deployed yet: the
-steps below are written and locally verified, not executed against a real account.
+Two ways to run it, both from this one codebase. Both are exercised: the Vercel + Neon path
+below is running at https://qayd-five.vercel.app (behind Vercel Authentication and the app
+password described at the end of this section), and the compose path has been run locally.
 
 ### 1. Vercel for the app, Neon for the database (the path Ahmed chose)
 
@@ -211,6 +212,32 @@ If the app role cannot be created, because the provider will not let the project
 create roles, the migration says so and continues. The app then connects as the owner.
 That is safe here, but it means the app's credentials can also change the schema, so a
 separate role is still the better end state.
+
+### كلمة مرور التطبيق / The app password
+
+Until the product has accounts of its own, one password stands in front of everything. It
+is checked on the server, before any page, form or route is served. The cookie it sets is
+`httpOnly`, `Secure`, `SameSite=Lax`, lasts 30 days, and its value is an HMAC of the stored
+hash, so changing the password invalidates every session already handed out.
+
+The password itself is never in the repository or in the environment: the database holds a
+scrypt hash in the single row of `app_access`.
+
+Set or change it, no redeploy needed:
+
+```
+DATABASE_URL='postgres://direct-url?sslmode=require' \
+  QAYD_GATE_PASSWORD_FILE=/path/to/file node scripts/set-gate-password.mjs
+```
+
+The running app reads that row per request, so the next request uses the new password and
+every old session stops working. If the row is missing the gate stays off rather than
+locking the app out, which is what lets a fresh database come up before anybody sets a
+password.
+
+Vercel's own password protection is a Pro feature, so it is not used. Vercel Authentication
+is on for every deployment as well: two locks in front of a URL that has no login yet. The
+function is pinned to `fra1`, beside the Neon database in Frankfurt.
 
 ### 2. Docker Compose, for a customer who wants it on their own machine
 
