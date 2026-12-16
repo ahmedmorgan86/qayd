@@ -49,6 +49,20 @@ function parseCookies(header) {
 }
 
 function readBody(req) {
+  // On Vercel the platform parses the body before the handler runs and hands it over as
+  // req.body; reading the stream there yields nothing. Use it when it is already there.
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
+  if (typeof req.body === 'string' && req.body) {
+    const parsed = new URLSearchParams(req.body);
+    const out = {};
+    for (const key of new Set(parsed.keys())) {
+      const all = parsed.getAll(key);
+      out[key] = all.length > 1 ? all : all[0];
+    }
+    return Promise.resolve(out);
+  }
   return new Promise((resolve) => {
     let raw = '';
     req.on('data', (c) => { raw += c; if (raw.length > 2e6) req.destroy(); });
