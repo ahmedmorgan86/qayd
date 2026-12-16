@@ -655,6 +655,17 @@ document.getElementById('f').addEventListener('load', function () {
       D.incomeBody({ lang, stmt, period, periods: periods.length ? periods : [{ period }] }), flash);
     return;
   }
+  m = url.pathname.match(/^\/reports\/account\/([0-9A-Za-z]+)$/);
+  if (m && req.method === 'GET') {
+    const period = url.searchParams.get('period') || (await L.latestEntryPeriod(db, companyId)) || todayIso().slice(0, 7);
+    const mv = await L.accountMovements(db, companyId, m[1], period);
+    const periods = await L.listPeriods(db, companyId);
+    const name = lang === 'en' ? mv.account.name_en : mv.account.name_ar;
+    page(res, ctx, `${mv.account.code} — ${name}`, t(lang, 'حركة الحساب في الفترة', 'The account movements in the period'),
+      D.accountBody({ lang, mv, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+
   if (url.pathname === '/reports/balance-sheet' && req.method === 'GET') {
     // Default to the last date anything was posted, so the statement covers the whole
     // ledger instead of stopping at midnight and looking short.

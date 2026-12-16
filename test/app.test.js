@@ -363,6 +363,33 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
 });
 
+test('a report line opens the account movements and lands on the entry', async () => {
+  await setTenant(db, COMPANY);
+  const code = '1200';
+  const ledger = await db.prepare(`SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net,
+      COALESCE(SUM(l.debit_cents), 0) AS debit, COALESCE(SUM(l.credit_cents), 0) AS credit
+    FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+    WHERE l.account_code = ? AND e.period = ?`).get(code, '2026-12');
+  const mv = await L.accountMovements(db, COMPANY, code, '2026-12');
+  assert.equal(mv.debit, Number(ledger.debit), 'debits do not match the ledger');
+  assert.equal(mv.credit, Number(ledger.credit), 'credits do not match the ledger');
+  assert.equal(mv.closing - mv.opening, Number(ledger.net), 'the movement does not equal closing less opening');
+  assert.ok(mv.lines.length > 0, 'no movements for an account that has some');
+
+  // Every movement names the entry that caused it, and the page links to it.
+  for (const l of mv.lines) assert.ok(l.entry_id > 0);
+  const html = await (await get(`/reports/account/${code}?period=2026-12`)).text();
+  assert.equal((await get(`/reports/account/${code}?period=2026-12`)).status, 200);
+  assert.ok(html.includes(`/entries/${mv.lines[0].entry_id}`), 'the account page does not link its entries');
+  assert.match(html, /الرصيد الافتتاحي/, 'no opening balance on the page');
+  assert.match(html, /الرصيد الختامي/, 'no closing balance on the page');
+  assert.ok(html.includes(money.fmtMoney(mv.closing)), 'the closing balance is not on the page');
+
+  // The trial balance is the way in.
+  const tb = await (await get('/reports/trial-balance')).text();
+  assert.ok(tb.includes('/reports/account/1200'), 'the trial balance does not link the account');
+});
+
 test('a company that has books cannot be deleted', async () => {
   await setTenant(db, COMPANY);
   await assert.rejects(async () => db.prepare('DELETE FROM companies WHERE id = ?').run(COMPANY), /GUARDED/);

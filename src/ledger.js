@@ -681,6 +681,43 @@ export async function trialBalance(db, companyId, asOf) {
   return { rows, totalDebit, totalCredit, balanced: totalDebit === totalCredit };
 }
 
+// Drill-down: one account, one period. Opening balance from everything before it, then
+// every movement with the entry that caused it, then the closing balance. The running
+// balance follows the account's normal side, so an asset reads up and a liability reads up
+// as it grows, the way the statement above it reads.
+export async function accountMovements(db, companyId, code, period) {
+  await setTenant(db, companyId);
+  const account = await db.prepare('SELECT * FROM v_accounts WHERE code = ?').get(code);
+  if (!account) throw new DomainError('no_account', `الحساب ${code} غير موجود`, `Account ${code} not found`, 404);
+  const { from, to } = periodRange(period);
+  const sign = account.normal_side === 'debit' ? 1 : -1;
+  const before = await db.prepare(`SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
+      FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+     WHERE l.account_code = ? AND e.entry_date < ?`).get(code, from);
+  const rows = await db.prepare(`SELECT e.id AS entry_id, e.entry_no, e.year, e.entry_date, e.source, e.memo,
+        l.description, l.debit_cents, l.credit_cents
+      FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+     WHERE l.account_code = ? AND e.entry_date >= ? AND e.entry_date <= ?
+     ORDER BY e.entry_date, e.id, l.line_no`).all(code, from, to);
+  let running = sign * Number(before.net);
+  const opening = running;
+  let debit = 0;
+  let credit = 0;
+  const lines = rows.map((r) => {
+    debit += Number(r.debit_cents);
+    credit += Number(r.credit_cents);
+    running += sign * (Number(r.debit_cents) - Number(r.credit_cents));
+    return { ...r, debit_cents: Number(r.debit_cents), credit_cents: Number(r.credit_cents), balance: running };
+  });
+  return { account, period, from, to, opening, lines, debit, credit, closing: running };
+}
+
+export async function latestEntryPeriod(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries').get();
+  return row && row.d ? String(row.d).slice(0, 7) : null;
+}
+
 export async function vatReport(db, companyId, period) {
   await setTenant(db, companyId);
   const docs = await db.prepare(`SELECT * FROM v_documents WHERE status = 'issued' AND substr(issue_datetime, 1, 7) = ?`).all(period);

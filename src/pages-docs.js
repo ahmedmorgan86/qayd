@@ -321,10 +321,55 @@ export function trialBody({ lang, tb, asOf }) {
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
       <th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
     </tr></thead><tbody>
-    ${tb.rows.map((r) => `<tr><td class="mono">${esc(r.code)}</td><td>${esc(lang === 'en' ? r.name_en : r.name_ar)}</td>
+    ${tb.rows.map((r) => `<tr><td class="mono"><a href="/reports/account/${esc(r.code)}">${esc(r.code)}</a></td><td><a href="/reports/account/${esc(r.code)}">${esc(lang === 'en' ? r.name_en : r.name_ar)}</a></td>
       <td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num">${r.credit ? money(r.credit) : ''}</td></tr>`).join('')}
     </tbody><tfoot><tr><th colspan="2">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
       <th class="num">${money(tb.totalDebit)}</th><th class="num">${money(tb.totalCredit)}</th></tr></tfoot></table></div>
+  </div>`;
+}
+
+// One account, one period: the number from the report opened up, down to the entry.
+export function accountBody({ lang, mv, periods }) {
+  const a = mv.account;
+  const name = lang === 'en' ? a.name_en : a.name_ar;
+  return `<div class="card noprint">
+    <div class="actions" style="justify-content:space-between;flex-wrap:wrap">
+      <form method="get" action="/reports/account/${esc(a.code)}" class="actions" style="margin:0;flex-wrap:wrap">
+        <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
+        <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+        <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+      </form>
+      <a class="btn ghost sm" href="/reports/trial-balance">${esc(L(lang, 'رجوع لميزان المراجعة', 'Back to the trial balance'))}</a>
+    </div>
+  </div>
+  <div class="grid" style="margin-bottom:var(--s2)">
+    <div class="kpi"><div class="k">${esc(L(lang, 'الرصيد الافتتاحي', 'Opening balance'))}</div><div class="v">${money(mv.opening)}</div><div class="n">${esc(L(lang, 'قبل', 'before'))} <span class="mono">${esc(mv.from)}</span></div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'مدين', 'Debit'))}</div><div class="v">${money(mv.debit)}</div><div class="n">${esc(fmtPeriod(mv.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'دائن', 'Credit'))}</div><div class="v">${money(mv.credit)}</div><div class="n">${esc(fmtPeriod(mv.period, lang))}</div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'الرصيد الختامي', 'Closing balance'))}</div><div class="v">${money(mv.closing)}</div><div class="n">${esc(L(lang, 'حتى', 'up to'))} <span class="mono">${esc(mv.to)}</span></div></div>
+  </div>
+  <div class="card">
+    <h2>${esc(a.code)} — ${esc(name)}</h2>
+    ${mv.lines.length ? `<div class="tscroll"><table><thead><tr>
+      <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th>
+      <th>${esc(L(lang, 'البيان', 'Description'))}</th>
+      <th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
+      <th class="num">${esc(L(lang, 'الرصيد', 'Balance'))}</th></tr></thead><tbody>
+      ${mv.lines.map((l) => `<tr>
+        <td>${esc(fmtDate(l.entry_date, lang))}</td>
+        <td><a class="mono" href="/entries/${esc(String(l.entry_id))}">JE-${esc(String(l.year))}-${esc(String(l.entry_no).padStart(4, '0'))}</a></td>
+        <td>${esc(l.description || l.memo || '')}</td>
+        <td class="num">${l.debit_cents ? money(l.debit_cents) : ''}</td>
+        <td class="num">${l.credit_cents ? money(l.credit_cents) : ''}</td>
+        <td class="num"><bdi>${money(l.balance)}</bdi></td></tr>`).join('')}
+    </tbody><tfoot><tr><th colspan="3">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
+      <th class="num">${money(mv.debit)}</th><th class="num">${money(mv.credit)}</th><th class="num">${money(mv.closing)}</th></tr></tfoot></table></div>`
+      : emptyState({
+        icon: '/reports/trial-balance',
+        title: L(lang, 'لا حركة على هذا الحساب في الفترة', 'No movement on this account in the period'),
+        body: L(lang, 'الرصيد الافتتاحي هو الرصيد الختامي.', 'The opening balance is the closing balance.'),
+        href: '/entries/new', cta: L(lang, 'قيد جديد', 'New entry'),
+      })}
   </div>`;
 }
 
