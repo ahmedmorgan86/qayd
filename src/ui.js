@@ -182,7 +182,7 @@ a:hover{text-decoration:underline}
 .brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3);padding-inline:var(--s1);color:var(--side-strong)}
 .brand .mark{width:32px;height:32px;border-radius:9px;background:var(--brand);color:var(--brand-ink);
   display:grid;place-items:center;font-weight:var(--w-bold);font-size:var(--fs-lg)}
-.brand .mark{background:currentColor;border-radius:0;display:block;
+.brand .mark{background:currentColor;color:var(--brand);border-radius:0;display:block;
   -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
   mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
 [data-theme="editorial"] .brand .mark{border-radius:0;background:var(--ink);color:#fff}
@@ -461,6 +461,12 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="clean"] .topbar,[data-theme="glassy"] .topbar{display:flex;align-items:center;justify-content:space-between;
   gap:var(--s2);margin-bottom:var(--s2);flex-wrap:wrap}
 .topbar .co{display:flex;align-items:center;gap:var(--s1);font-size:var(--fs-sm);color:var(--muted)}
+/* The sidebar is off the page under 900px, and the mark lived in it, so the phone had no
+   logo at all. It rides in the top bar there, in the brand colour, on every theme. */
+.topbar .tb-mark{display:none;width:24px;height:24px;flex:0 0 24px;background:currentColor;color:var(--brand);
+  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
+  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+@media (max-width:900px){.topbar .tb-mark{display:block}}
 .topbar .co b{color:var(--ink);font-size:var(--fs-sm);font-weight:var(--w-label)}
 .topbar .co .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .topbar .co a{color:var(--brand)}
@@ -935,8 +941,9 @@ ${HEAD_ICONS}
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
 // the app shell and the sign-in page cannot drift apart.
 const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/qayd-icon-white-on-dark-1024.png" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/qayd-ios-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#3730a3">`;
@@ -1014,7 +1021,7 @@ ${HEAD_ICONS}
   </aside>
   <main class="main">
     <div class="topbar">
-      <div class="co"><span class="dot"></span>
+      <div class="co"><span class="mark tb-mark" aria-hidden="true"></span><span class="dot"></span>
         <span class="co-lbl">${esc(L(lang, 'أنت داخل:', 'You are in:'))}</span>
         <b>${esc(company ? (lang === 'en' ? company.name_en : company.name_ar) : '')}</b>
         <span class="rin">RIN ${esc(company ? company.rin : '')}</span>
