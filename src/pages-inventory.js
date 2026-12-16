@@ -25,21 +25,22 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
   }
   const shown = items.filter((i) => byItem.has(i.id) || !branchId);
   const head = branches.map((b) => `<th class="num">${esc(ar ? b.name_ar : b.name_en)}</th>`).join('');
+  const branchNames = branches.map((b) => (ar ? b.name_ar : b.name_en));
 
   const rows = shown.map((i) => {
     const row = byItem.get(i.id) || { total: 0, value: 0, per: new Map() };
-    const cells = branches.map((b) => {
+    const cells = branches.map((b, bi) => {
       const q = row.per.get(b.id) || 0;
-      return `<td class="num mono">${q ? esc(qty(q)) : '<span class="muted">—</span>'}</td>`;
+      return `<td class="num mono" data-label="${esc(branchNames[bi])}">${q ? esc(qty(q)) : '<span class="muted">—</span>'}</td>`;
     }).join('');
     const service = !isTrue(i.track_stock);
     return `<tr>
-      <td class="mono">${esc(i.code)}</td>
-      <td>${esc(ar ? i.name_ar : i.name_en)}</td>
-      <td>${esc(i.unit)}</td>
-      ${service ? branches.map(() => '<td class="num muted">—</td>').join('') : cells}
-      <td class="num mono">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(row.total))}</b>`}</td>
-      <td class="num mono">${esc(fmtMoney(row.value, ar ? 'ar' : 'en'))}</td>
+      <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(i.code)}</td>
+      <td data-label="${esc(L(lang, 'الصنف', 'Item'))}">${esc(ar ? i.name_ar : i.name_en)}</td>
+      <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
+      ${service ? branches.map((b, bi) => `<td class="num muted" data-label="${esc(branchNames[bi])}">—</td>`).join('') : cells}
+      <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(row.total))}</b>`}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(row.value, ar ? 'ar' : 'en'))}</td>
     </tr>`;
   }).join('');
 
@@ -66,7 +67,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       <h2 style="margin:0">${esc(L(lang, 'المخزون', 'Stock'))}</h2>
       <span class="small muted">${esc(String(items.length))} ${esc(L(lang, 'صنف', 'items'))} · ${esc(String(branches.length))} ${esc(L(lang, 'فرع', 'branches'))}</span>
     </div>
-    ${items.length ? `<div class="tscroll"><table><thead><tr>
+    ${items.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الصنف', 'Item'))}</th><th>${esc(L(lang, 'الوحدة', 'Unit'))}</th>
       ${head}
       <th class="num">${esc(L(lang, 'الإجمالي', 'Total'))}</th><th class="num">${esc(L(lang, 'القيمة', 'Value'))}</th>
