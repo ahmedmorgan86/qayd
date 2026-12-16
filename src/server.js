@@ -536,11 +536,18 @@ document.getElementById('f').addEventListener('load', function () {
   if ((url.pathname === '/invoices' || url.pathname === '/purchases') && req.method === 'POST') {
     const body = await readBody(req);
     const docType = url.pathname === '/purchases' ? 'purchase_invoice' : 'invoice';
+    const partnerId = Number(body.partner_id);
+    if (!Number.isInteger(partnerId) || partnerId <= 0) {
+      // A post without a partner is a person who has not filled the form in yet, not a
+      // server fault: answer with the form and a message.
+      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent(t(lang, 'اختر العميل أولًا', 'Choose the customer first')));
+      return;
+    }
     const date = String(body.issue_date || todayIso());
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: docType,
-      partner_id: Number(body.partner_id),
+      partner_id: partnerId,
       issue_datetime: issueDatetime,
       notes: body.notes,
       lines: listLines(body),
