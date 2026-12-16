@@ -42,8 +42,9 @@ const THEME_SAMPLE = ['/', '/invoices', '/settings/eta'];
 function checkRouteCoverage() {
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
   const literals = [...server.matchAll(/url\.pathname === '(\/[^']*)'/g)].map((m) => m[1]);
-  const skip = new Set(['/lang/ar', '/lang/en', '/signout', '/manifest.webmanifest', '/__frame',
-    '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter']);
+  // Action routes: they answer with a redirect, so there is no page to measure.
+  const skip = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
+    '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter']);
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
     .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/')));
