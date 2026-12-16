@@ -650,6 +650,12 @@ export async function withConnection(db, fn) {
   }
 }
 
+// A true/false column is BOOLEAN in Postgres and INTEGER in SQLite, and neither driver
+// accepts the other's value. One place decides which one to write.
+export function flag(db, value) {
+  return db.driver === 'postgres' ? !!value : (value ? 1 : 0);
+}
+
 export async function setTenant(db, companyId) {
   await db.setTenant(companyId);
 }
@@ -773,7 +779,7 @@ export async function seedCompany(db, cfg) {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, it.code, it.egs_code, it.item_type || 'EGS', it.name_ar, it.name_en, it.unit || 'EA',
            await taxId(it.tax_code), it.account_code || '4100', it.price_cents,
-           it.cost_cents || 0, it.track_stock === false ? 0 : 1);
+           it.cost_cents || 0, flag(db, it.track_stock !== false));
   }
   for (const p of cfg.partners || []) {
     await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)

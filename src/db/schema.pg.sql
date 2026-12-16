@@ -537,3 +537,17 @@ BEGIN
       FOR EACH ROW EXECUTE FUNCTION qayd_tenant_guard()', t);
   END LOOP;
 END $$;
+
+-- The new tables need what the older ones have: a view that runs as the caller, so the
+-- policies apply to reads, and the app role's privileges.
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['units','branches','stock_movements']
+  LOOP
+    EXECUTE format('CREATE OR REPLACE VIEW v_%I WITH (security_invoker = true) AS SELECT * FROM %I', t, t);
+  END LOOP;
+END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON units, branches, stock_movements TO qayd_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qayd_app;

@@ -10,7 +10,7 @@
 // A purchase invoice already debits inventory through its line account, and a sales invoice
 // adds its cost of goods sold lines when it is issued, so those movements carry the entry id
 // of the document rather than posting a second one.
-import { setTenant, tx } from './db.js';
+import { setTenant, tx, flag } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
 
 const INVENTORY = '1300';
@@ -44,8 +44,8 @@ export async function ensureInventory(db, companyId) {
   const branch = await db.prepare('SELECT * FROM v_branches ORDER BY is_default DESC, id LIMIT 1').get();
   if (!branch) {
     await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
-                      VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', 1, ?)`)
-      .run(companyId, await nowIso());
+                      VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', ?, ?)`)
+      .run(companyId, flag(db, true), await nowIso());
   }
   const units = await db.prepare('SELECT count(*) AS n FROM v_units').get();
   if (!Number(units.n)) {
@@ -75,8 +75,8 @@ export async function addBranch(db, companyId, { code, name_ar, name_en }) {
   const exists = await db.prepare('SELECT id FROM v_branches WHERE code = ?').get(clean);
   if (exists) throw new StockError('branch_exists', 'كود الفرع مستخدم', 'That branch code is already used', 409);
   const info = await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
-                                 VALUES (?, ?, ?, ?, 0, ?)`)
-    .run(companyId, clean, String(name_ar).trim(), String(name_en || name_ar).trim(), await nowIso());
+                                 VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(companyId, clean, String(name_ar).trim(), String(name_en || name_ar).trim(), flag(db, false), await nowIso());
   return Number(info.lastInsertRowid);
 }
 

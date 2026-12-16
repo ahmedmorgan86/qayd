@@ -3,7 +3,7 @@
 // before each call, and the database enforces the rest.
 
 import { randomUUID } from 'node:crypto';
-import { setTenant, tx } from './db.js';
+import { setTenant, tx, flag } from './db.js';
 import { mulDiv, roundHalfUp } from './money.js';
 
 export class DomainError extends Error {
@@ -172,7 +172,7 @@ export async function createItem(db, companyId, input, actor) {
     .run(companyId, code, String(input.egs_code || code).trim(), input.item_type === 'GS1' ? 'GS1' : 'EGS',
          nameAr, String(input.name_en || '').trim() || nameAr, String(input.unit || 'EA').trim(),
          tax.id, input.account_code || '4100', Number(input.unit_price_cents) || 0,
-         Math.max(0, Number(input.unit_cost_cents) || 0), input.track_stock === false || input.track_stock === '0' ? 0 : 1);
+         Math.max(0, Number(input.unit_cost_cents) || 0), flag(db, !(input.track_stock === false || input.track_stock === '0')));
   await audit(db, companyId, 'item', code, 'create', actor, { code });
   return Number(info.lastInsertRowid);
 }
@@ -818,7 +818,7 @@ async function branchForDocument(db, companyId, branchId) {
   let b = await db.prepare('SELECT * FROM v_branches ORDER BY is_default DESC, id LIMIT 1').get();
   if (!b) {
     await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
-                      VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', 1, ?)`).run(companyId, await nowIso());
+                      VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', ?, ?)`).run(companyId, flag(db, true), await nowIso());
     b = await db.prepare('SELECT * FROM v_branches ORDER BY is_default DESC, id LIMIT 1').get();
   }
   return b.id;
