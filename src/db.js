@@ -23,7 +23,7 @@ const als = new AsyncLocalStorage();
 const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
-  'eta_submissions', 'audit_log', 'company_settings',
+  'eta_submissions', 'audit_log', 'company_settings', 'cost_centers',
 ];
 
 const SCHEMA = `
@@ -197,6 +197,16 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   UNIQUE (company_id, id)
 );
 
+CREATE TABLE IF NOT EXISTS cost_centers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  code       TEXT NOT NULL,
+  name_ar    TEXT NOT NULL,
+  name_en    TEXT NOT NULL,
+  active     INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
 CREATE TABLE IF NOT EXISTS journal_lines (
   id           INTEGER PRIMARY KEY,
   company_id   INTEGER NOT NULL,
@@ -211,7 +221,8 @@ CREATE TABLE IF NOT EXISTS journal_lines (
   tax_code_id  INTEGER,
   CHECK ((debit_cents = 0) <> (credit_cents = 0)),
   FOREIGN KEY (company_id, entry_id) REFERENCES journal_entries (company_id, id),
-  FOREIGN KEY (company_id, account_code) REFERENCES accounts (company_id, code)
+  FOREIGN KEY (company_id, account_code) REFERENCES accounts (company_id, code),
+  FOREIGN KEY (company_id, cost_center) REFERENCES cost_centers (company_id, code)
 );
 
 CREATE TABLE IF NOT EXISTS documents (
@@ -620,6 +631,12 @@ const COA = [
   ['5500', 'مصروفات بنكية', 'Bank charges', 'expense', '5000', 1, 'debit'],
 ];
 
+// Two cost centres so the demo has somewhere to book against; a real company names its own.
+const DEFAULT_COST_CENTERS = [
+  ['ADM', 'الإدارة', 'Administration'],
+  ['SLS', 'المبيعات', 'Sales'],
+];
+
 const TAX_CODES = [
   ['VAT14', 'T1', 'V009', 'ضريبة قيمة مضافة 14%', 'VAT 14%', 1400, 1],
   ['VAT5', 'T1', 'V009', 'ضريبة قيمة مضافة 5% (آلات ومعدات)', 'VAT 5% (machinery)', 500, 1],
@@ -658,6 +675,10 @@ export async function seedCompany(db, cfg) {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, p.kind, p.name_ar, p.name_en, p.rin, p.activity_code || '4669',
            p.governate || 'الإسكندرية', p.region_city || 'العجمي', p.street || 'شارع البيطاش', p.building_number || '8');
+  }
+  for (const [code, ar, en] of (cfg.cost_centers || DEFAULT_COST_CENTERS)) {
+    await db.prepare('INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at) VALUES (?, ?, ?, ?, TRUE, ?)')
+      .run(companyId, code, ar, en, now);
   }
   await db.prepare('INSERT INTO periods (company_id, period, status) VALUES (?, ?, ?)').run(companyId, '2026-12', 'open');
   return companyId;

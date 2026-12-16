@@ -390,6 +390,32 @@ test('a report line opens the account movements and lands on the entry', async (
   assert.ok(tb.includes('/reports/account/1200'), 'the trial balance does not link the account');
 });
 
+test('cost centres belong to one company, and a line cannot name another company\'s', async () => {
+  await setTenant(db, COMPANY);
+  const mine = await db.prepare('SELECT * FROM v_cost_centers ORDER BY code').all();
+  assert.ok(mine.length >= 2, 'the demo company has no cost centres');
+  const mineEntry = await db.prepare('SELECT id FROM v_journal_entries LIMIT 1').get();
+  // A code that exists only in company 1: both demo companies have ADM and SLS, so naming
+  // one of those would legitimately satisfy the foreign key and prove nothing.
+  await db.prepare("INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at) VALUES (?, 'ONLY1', 'خاصة', 'Only one', TRUE, '2026-12-01')").run(COMPANY);
+
+  await setTenant(db, 2);
+  const theirs = await db.prepare('SELECT * FROM v_cost_centers ORDER BY code').all();
+  assert.ok(theirs.length >= 2, 'the second company has no cost centres of its own');
+  assert.ok(!theirs.some((t) => mine.some((m) => m.id === t.id)), 'company 2 sees company 1 cost centres');
+  const theirEntry = await db.prepare('SELECT id FROM v_journal_entries LIMIT 1').get();
+
+  // Company 2's own books, naming a cost centre that belongs to company 1: refused by the
+  // database, not by a check the application could forget.
+  await assert.rejects(async () => db.prepare(`INSERT INTO journal_lines
+      (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, cost_center)
+      VALUES (2, ?, 99, '1100', 100, 0, ?)`).run(theirEntry.id, 'ONLY1'),
+    /foreign key|violates/i);
+  // The positive case is covered by the real posting path: a posted line cannot be deleted,
+  // so a test fixture here would leave an unbalanced line in the ledger for later tests.
+  assert.ok(mineEntry.id > 0);
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');
