@@ -866,6 +866,8 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .console .dash2>.docs{grid-column:1;grid-row:2}
 .console .dash2>.integ{grid-column:2;grid-row:2}
 .console .stack{display:flex;flex-direction:column;gap:var(--gap)}
+/* two theme chips are chips, not half-page buttons */
+.console .theme-grid{grid-template-columns:repeat(auto-fit,minmax(150px,220px))}
 .console .chip{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:8px;
   border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
 
