@@ -24,7 +24,7 @@ export const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
-  'notifications', 'units', 'branches', 'stock_movements',
+  'notifications', 'units', 'branches', 'stock_movements', 'payments',
 ];
 
 const SCHEMA = `
@@ -201,6 +201,21 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   created_at      TEXT NOT NULL,
   FOREIGN KEY (company_id, item_id) REFERENCES items (company_id, id),
   FOREIGN KEY (company_id, branch_id) REFERENCES branches (company_id, id)
+);
+
+-- Money received against a document. A payment is its own record and its own entry: the
+-- invoice says what was sold, the payment says what was collected and where it went.
+CREATE TABLE IF NOT EXISTS payments (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  document_id      INTEGER NOT NULL,
+  paid_on          TEXT NOT NULL,
+  method           TEXT NOT NULL CHECK (method IN ('cash','card','bank','wallet')),
+  account_code     TEXT NOT NULL,
+  amount_cents     INTEGER NOT NULL CHECK (amount_cents > 0),
+  journal_entry_id INTEGER,
+  note             TEXT,
+  created_at       TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS number_sequences (

@@ -19,6 +19,7 @@ import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
 import { inventoryBody, itemsBody } from './pages-inventory.js';
+import { posBody, receiptBody } from './pages-pos.js';
 import * as Inv from './inventory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1009,6 +1010,61 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- cost centres
+  // ---- point of sale
+  if (url.pathname === '/pos' && req.method === 'GET') {
+    const branches = await Inv.ensureInventory(db, companyId);
+    const partners = await L.listPartners(db, companyId, 'customer');
+    const lastId = Number(url.searchParams.get('doc')) || 0;
+    const lastSale = lastId ? await withConnection(db, () => db.prepare('SELECT id, doc_no, total_cents FROM v_documents WHERE id = ?').get(lastId)) : null;
+    page(res, ctx, t(lang, 'نقطة البيع', 'Point of sale'),
+      t(lang, 'اضغط الصنف، حصّل، واطبع الإيصال. الفاتورة والقيد والتحصيل مرة واحدة', 'Tap the item, take the money, print the receipt. Invoice, entry and payment in one go'),
+      posBody({
+        lang,
+        items: await L.listItems(db, companyId),
+        branches,
+        partners,
+        taxCodes: await L.listTaxCodes(db, companyId),
+        today: todayIso(),
+        lastSale,
+      }), flash);
+    return;
+  }
+  if (url.pathname === '/pos/sell' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const payload = JSON.parse(String(body.payload || '[]'));
+      if (!Array.isArray(payload) || !payload.length) throw Object.assign(new Error('empty'), { ar: 'السلة فاضية', en: 'The cart is empty' });
+      const sale = await L.posSale(db, companyId, {
+        partner_id: Number(body.partner_id),
+        branch_id: Number(body.branch_id),
+        method: body.method,
+        issue_datetime: body.issue_date ? `${body.issue_date}T09:00:00.000Z` : new Date().toISOString(),
+        lines: payload,
+      }, 'owner');
+      redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : (err && err.message === 'empty' ? t(lang, 'السلة فاضية', 'The cart is empty') : t(lang, 'لم يتم البيع', 'That sale did not go through'));
+      redirect(res, '/pos?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  const receiptMv = url.pathname.match(/^\/invoices\/(\d+)\/receipt$/);
+  if (receiptMv && req.method === 'GET') {
+    const id = Number(receiptMv[1]);
+    const doc = await withConnection(db, () => db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id));
+    if (!doc) { send(res, 404, refusalPage({ lang, title: t(lang, 'الإيصال غير موجود', 'Receipt not found'), body: t(lang, 'لا يوجد مستند بهذا الرقم.', 'There is no document with that number.'), href: '/pos', cta: t(lang, 'إلى نقطة البيع', 'To the point of sale') })); return; }
+    const lines = await withConnection(db, () => db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(id));
+    const payment = await withConnection(db, () => db.prepare('SELECT * FROM v_payments WHERE document_id = ? ORDER BY id DESC LIMIT 1').get(id));
+    const company = await L.getCompany(db, companyId);
+    send(res, 200, layout({
+      lang, company, headerCompany: company, companies: [], active: '/pos',
+      title: t(lang, 'إيصال', 'Receipt'), subtitle: '', theme,
+      body: receiptBody({ lang, company, doc, lines, payment }),
+      hideTop: true, people: false, platform: false, me: null, notif: 0,
+    }));
+    return;
+  }
+
   // ---- inventory
   if (url.pathname === '/inventory' && req.method === 'GET') {
     const branches = await Inv.ensureInventory(db, companyId);

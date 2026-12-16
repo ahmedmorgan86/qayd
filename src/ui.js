@@ -43,6 +43,7 @@ const ICONS = {
   '/accounts': '<path d="M4 6h9M4 12h13M4 18h6"/><circle cx="18" cy="6" r="1.8"/><circle cx="20" cy="12" r="1.8"/>',
   '/cost-centers': '<path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="10" cy="19" r="1.6"/>',
   '/inventory': '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+  '/pos': '<path d="M4 4h16v5H4z"/><path d="M5 9v11h14V9"/><path d="M9 14h6"/>',
   '/entries': '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v20H7.5A2.5 2.5 0 0 0 5 19.5z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   '/invoices': '<path d="M6 2.5h7.5L18 7v14.5H6z"/><path d="M13.5 2.5V7H18M9 12h6M9 16h6"/>',
   '/purchases': '<path d="M4 7.5h16L18.5 20h-13z"/><path d="M9 7.5V5.5a3 3 0 0 1 6 0v2"/>',
@@ -960,6 +961,35 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   .console .kcard .kc-ic{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
   .console .main{padding:var(--s2) var(--s2) var(--s3)}
 }
+
+
+
+.pos{display:grid;grid-template-columns:1.5fr 1fr;gap:var(--gap);align-items:start}
+@media (max-width:900px){.pos{grid-template-columns:1fr}}
+.pos-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s1)}
+.pos-item{display:flex;flex-direction:column;gap:var(--s1);align-items:flex-start;padding:var(--s2);border:1px solid var(--line);border-radius:var(--s1);background:var(--surface);color:var(--ink);cursor:pointer;text-align:start;font:inherit}
+.pos-item:hover{border-color:var(--brand)}
+.pi-name{font-weight:var(--w-bold)}
+.pi-code,.pi-price{font-size:var(--fs-sm);color:var(--muted)}
+.pos-search{width:100%;margin-bottom:var(--s2)}
+.pos-lines{width:100%;margin:var(--s2) 0;border-collapse:collapse}
+.pos-lines td{padding:var(--s1) 0;border-bottom:1px solid var(--line)}
+.pos-total{margin:var(--s2) 0}
+.pos-total div{display:flex;justify-content:space-between;padding:var(--s1) 0;border-bottom:1px solid var(--line)}
+.pos-total .grand{font-weight:var(--w-display);font-size:var(--fs-md)}
+.pos-pay{width:100%}
+.pos-done{display:flex;gap:var(--s1);align-items:center;margin-top:var(--s2);flex-wrap:wrap}
+.receipt{max-width:80mm;margin:0 auto;padding:var(--s2);font-size:var(--fs-sm)}
+.r-head{text-align:center;margin-bottom:var(--s2)}
+.r-name{font-weight:var(--w-display);font-size:var(--fs-md)}
+.r-small{color:var(--muted);font-size:var(--fs-xs)}
+.r-meta{display:flex;justify-content:space-between;margin:var(--s1) 0}
+.r-lines{width:100%;border-collapse:collapse}
+.r-lines td{padding:var(--s1) 0;border-bottom:1px dashed var(--line)}
+.r-tot{display:flex;justify-content:space-between;padding:var(--s1) 0}
+.r-foot{text-align:center;margin-top:var(--s2);color:var(--muted)}
+.r-print{margin-top:var(--s2);width:100%}
+@media print{.r-print{display:none}}
 `;
 
 
@@ -1275,6 +1305,8 @@ ${HEAD_ICONS}
 .pc-list li{margin-bottom:var(--s1)}
 /* Not yet built: its own labelled box under the button, dashed and muted, never inside the
    list of what the plan buys. */
+/* Point of sale: an item grid beside a cart, and a receipt that prints narrow. */
+
 .pub-coming{margin-top:var(--s2);padding:var(--s2);border:1px dashed var(--line);border-radius:var(--s1);color:var(--muted);font-size:var(--fs-sm)}
 .pc-coming-tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 var(--s1);margin-bottom:var(--s1);font-weight:var(--w-bold);color:var(--ink)}
 .pc-coming-list{margin:0;padding-inline-start:var(--s3)}
@@ -1324,6 +1356,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
       ['/entries', L(lang, 'القيود اليومية', 'Journal entries')],
     ] },
     { label: L(lang, 'الفواتير والضريبة', 'Invoices and VAT'), items: [
+      ['/pos', L(lang, 'نقطة البيع', 'Point of sale')],
       ['/invoices', L(lang, 'فواتير البيع', 'Sales invoices')],
       ['/purchases', L(lang, 'فواتير الشراء', 'Purchase invoices')],
       ['/partners', L(lang, 'العملاء والموردون', 'Customers and suppliers')],

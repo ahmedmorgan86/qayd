@@ -1163,3 +1163,74 @@ export async function dashboard(db, companyId, period) {
   const series = await revenueSeries(db, companyId, 12, period);
   return { vat, docs, entries, tb, period, series };
 }
+
+// ---------- payments and the point of sale ----------
+
+const PAY_METHODS = { cash: '1100', card: '1110', bank: '1110', wallet: '1110' };
+
+export async function recordPayment(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const docId = Number(input.document_id);
+  const doc = docId ? await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId) : null;
+  if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
+  if (doc.status !== 'issued') throw new DomainError('not_issued', 'لا يُسدَّد إلا مستند صادر', 'Only an issued document can be paid', 409);
+  if (doc.doc_type !== 'invoice') throw new DomainError('not_invoice', 'السداد على الفواتير فقط', 'Payments apply to invoices');
+
+  const method = PAY_METHODS[input.method] ? input.method : 'cash';
+  const amount = Math.round(Number(input.amount_cents) || 0);
+  if (amount <= 0) throw new DomainError('bad_amount', 'المبلغ لازم يكون أكبر من صفر', 'The amount must be more than zero');
+  const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
+  if (paid + amount > doc.total_cents) {
+    throw new DomainError('overpaid',
+      `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${((doc.total_cents - paid) / 100).toFixed(2)}`,
+      `That is more than is left on the invoice: ${((doc.total_cents - paid) / 100).toFixed(2)} remaining`, 422);
+  }
+  const date = String(input.paid_on || doc.issue_datetime).slice(0, 10);
+  const account = input.account_code || PAY_METHODS[method];
+
+  return await tx(db, async () => {
+    const ts = await nowIso();
+    const info = await db.prepare(`INSERT INTO payments
+      (company_id, document_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+      .run(companyId, docId, date, method, account, amount, String(input.note || '') || null, ts);
+    const paymentId = Number(info.lastInsertRowid);
+    const entry = await postEntry(db, companyId, {
+      date,
+      memo: `تحصيل ${doc.doc_no || ''}`.trim(),
+      source: 'payment',
+      source_id: paymentId,
+      lines: [
+        { account_code: account, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
+        { account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
+      ],
+    }, actor || 'system');
+    await db.prepare('UPDATE payments SET journal_entry_id = ? WHERE id = ?').run(entry.id, paymentId);
+    return { id: paymentId, journal_entry_id: entry.id, amount_cents: amount, method, account_code: account };
+  });
+}
+
+// A sale at the counter: one invoice, issued, and its money collected in the same action.
+// The two entries are separate on purpose - the invoice says what was sold, the payment says
+// what was collected - so a day's cash can be counted against the payments alone.
+export async function posSale(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const docId = await createDocument(db, companyId, {
+    doc_type: 'invoice',
+    partner_id: input.partner_id,
+    issue_datetime: input.issue_datetime || await nowIso(),
+    branch_id: input.branch_id,
+    notes: input.notes || 'نقطة بيع',
+    lines: input.lines || [],
+  }, actor);
+  const issued = await issueDocument(db, companyId, docId, actor);
+  const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId);
+  const payment = await recordPayment(db, companyId, {
+    document_id: docId,
+    amount_cents: doc.total_cents,
+    method: input.method || 'cash',
+    paid_on: String(doc.issue_datetime).slice(0, 10),
+    note: 'نقطة بيع',
+  }, actor);
+  return { document_id: docId, doc_no: issued.doc_no, invoice_entry_id: issued.journal_entry_id, payment_id: payment.id, payment_entry_id: payment.journal_entry_id, total_cents: doc.total_cents };
+}
