@@ -171,6 +171,44 @@ export async function docNoFor(docType, year, seq) {
   return `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
 }
 
+// ---------- cost centres ----------
+
+export async function listCostCenters(db, companyId, { activeOnly = false } = {}) {
+  await setTenant(db, companyId);
+  const sql = `SELECT * FROM v_cost_centers ${activeOnly ? 'WHERE active' : ''} ORDER BY code`;
+  return await db.prepare(sql).all();
+}
+
+export async function addCostCenter(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const code = String(input.code || '').trim().toUpperCase();
+  const nameAr = String(input.name_ar || '').trim();
+  const nameEn = String(input.name_en || '').trim() || nameAr;
+  if (!/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(code)) {
+    throw new DomainError('bad_code', 'كود مركز التكلفة بحروف إنجليزية وأرقام فقط، حتى 16 حرفًا',
+      'A cost-centre code is letters and digits only, up to 16 characters', 422);
+  }
+  if (!nameAr) throw new DomainError('no_name', 'الاسم بالعربية مطلوب', 'The Arabic name is required', 422);
+  const exists = await db.prepare('SELECT id FROM v_cost_centers WHERE code = ?').get(code);
+  if (exists) throw new DomainError('duplicate_code', `مركز التكلفة ${code} موجود بالفعل`, `Cost centre ${code} already exists`, 409);
+  const info = await db.prepare(`INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at)
+      VALUES (?, ?, ?, ?, TRUE, ?)`).run(companyId, code, nameAr, nameEn, await nowIso());
+  await audit(db, companyId, 'cost_center', code, 'create', actor, { code });
+  return Number(info.lastInsertRowid);
+}
+
+// Deactivating keeps the history: a closed period's lines still name the code, and a
+// report by cost centre still reads. Only new postings stop offering it.
+export async function setCostCenterActive(db, companyId, code, active, actor) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT * FROM v_cost_centers WHERE code = ?').get(code);
+  if (!row) throw new DomainError('missing', `مركز التكلفة ${code} غير موجود`, `Cost centre ${code} not found`, 404);
+  // A literal, not a bound parameter: SQLite wants 1/0 for this column and Postgres wants
+  // TRUE/FALSE, and a bound JavaScript boolean is neither on both drivers.
+  await db.prepare(`UPDATE cost_centers SET active = ${active ? 'TRUE' : 'FALSE'} WHERE code = ?`).run(code);
+  await audit(db, companyId, 'cost_center', code, active ? 'activate' : 'deactivate', actor, { code });
+}
+
 // ---------- periods ----------
 
 export async function listPeriods(db, companyId) {

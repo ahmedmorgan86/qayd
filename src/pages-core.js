@@ -194,6 +194,41 @@ export function sourceLabel(source, lang) {
   return map[source] || String(source || '');
 }
 
+export function costCentersBody({ lang, centers }) {
+  return `<div class="two">
+    <div class="card">
+      <h2>${esc(L(lang, 'مراكز التكلفة', 'Cost centres'))}</h2>
+      ${centers.length ? `<div class="tscroll"><table><thead><tr>
+        <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الحالة', 'State'))}</th><th></th>
+      </tr></thead><tbody>
+      ${centers.map((c) => `<tr><td class="mono">${esc(c.code)}</td><td>${esc(lang === 'en' ? c.name_en : c.name_ar)}</td>
+        <td>${c.active ? pill(L(lang, 'نشط', 'Active'), 'ok') : pill(L(lang, 'موقوف', 'Inactive'), 'info')}</td>
+        <td><form method="post" action="/cost-centers/${esc(c.code)}/toggle" style="margin:0">
+          <button class="btn ghost sm">${esc(c.active ? L(lang, 'إيقاف', 'Deactivate') : L(lang, 'تفعيل', 'Activate'))}</button></form></td></tr>`).join('')}
+      </tbody></table></div>` : emptyState({
+        icon: '/cost-centers',
+        title: L(lang, 'لا مراكز تكلفة بعد', 'No cost centres yet'),
+        body: L(lang, 'مركز التكلفة يحدد أي جزء من النشاط تحمّل المصروف أو حقق الإيراد.', 'A cost centre says which part of the business carried the expense or earned the revenue.'),
+        href: '/cost-centers', cta: L(lang, 'أضف مركزًا', 'Add one'),
+      })}
+    </div>
+    <div class="card">
+      <h2>${esc(L(lang, 'مركز جديد', 'New cost centre'))}</h2>
+      <form method="post" action="/cost-centers">
+        <div class="row2">
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="16" dir="ltr" placeholder="SLS"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
+        </div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
+        <button class="btn">${esc(L(lang, 'إضافة', 'Add'))}</button>
+      </form>
+      <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'الإيقاف لا يحذف شيئًا: القيود القديمة تبقى على مركزها، والمركز الموقوف لا يظهر في القيود الجديدة.',
+        'Deactivating deletes nothing: old entries keep their cost centre, and an inactive one is not offered on new entries.'))}</p>
+    </div>
+  </div>`;
+}
+
 export function entriesBody({ lang, entries }) {
   return `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
@@ -221,8 +256,9 @@ export function entriesBody({ lang, entries }) {
   </div>`;
 }
 
-export function entryFormBody({ lang, accounts, today, values }) {
+export function entryFormBody({ lang, accounts, today, values, costCenters }) {
   const postable = accounts.filter((a) => a.postable);
+  const centers = costCenters || [];
   const rows = (values && values.lines) || [{}, {}, {}];
   const rowHtml = (l, i) => `<div class="entryline">
     <div class="c-acc"><span class="fl">${esc(L(lang, 'الحساب', 'Account'))}</span><select name="account_code" required>
@@ -230,6 +266,10 @@ export function entryFormBody({ lang, accounts, today, values }) {
     </select></div>
     <div class="c-deb"><span class="fl">${esc(L(lang, 'مدين', 'Debit'))}</span><input name="debit" inputmode="decimal" value="${esc(l.debit || '')}" placeholder="0.00"></div>
     <div class="c-cre"><span class="fl">${esc(L(lang, 'دائن', 'Credit'))}</span><input name="credit" inputmode="decimal" value="${esc(l.credit || '')}" placeholder="0.00"></div>
+    <div class="c-cc"><span class="fl">${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span><select name="cost_center">
+      <option value="">${esc(L(lang, 'بدون', 'None'))}</option>
+      ${centers.map((c) => `<option value="${esc(c.code)}" ${l.cost_center === c.code ? 'selected' : ''}>${esc(c.code)} — ${esc(lang === 'en' ? c.name_en : c.name_ar)}</option>`).join('')}
+    </select></div>
     <div class="c-desc"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" value="${esc(l.description || '')}"></div>
   </div>`;
   return `<div class="card">

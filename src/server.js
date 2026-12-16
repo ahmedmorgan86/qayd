@@ -470,7 +470,8 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/entries/new' && req.method === 'GET') {
     page(res, ctx, t(lang, 'قيد جديد', 'New entry'), t(lang, 'قيد مزدوج، لا يُرحَّل إلا إذا توازن', 'Double entry, posted only when it balances'),
-      C.entryFormBody({ lang, accounts: await L.listAccounts(db, companyId), today: todayIso() }), flash);
+      C.entryFormBody({ lang, accounts: await L.listAccounts(db, companyId), today: todayIso(),
+        costCenters: await L.listCostCenters(db, companyId, { activeOnly: true }) }), flash);
     return;
   }
   if (url.pathname === '/entries' && req.method === 'POST') {
@@ -480,11 +481,13 @@ document.getElementById('f').addEventListener('load', function () {
     const deb = arr(body.debit);
     const cre = arr(body.credit);
     const dsc = arr(body.description);
+    const cc = arr(body.cost_center);
     const lines = acc.map((a, i) => ({
       account_code: a,
       debit_cents: parseAmount(deb[i] || 0),
       credit_cents: parseAmount(cre[i] || 0),
       description: dsc[i] || '',
+      cost_center: (cc[i] || '').trim() || null,
     }));
     const result = await L.postEntry(db, companyId, { date: body.date, memo: body.memo, lines }, 'owner');
     redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
@@ -680,6 +683,27 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الميزانية العمومية', 'Balance sheet'),
       t(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'),
       D.balanceSheetBody({ lang, bs }), flash);
+    return;
+  }
+
+  // ---- cost centres
+  if (url.pathname === '/cost-centers' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'مراكز التكلفة', 'Cost centres'),
+      t(lang, 'أي جزء من النشاط تحمّل المصروف أو حقق الإيراد', 'Which part of the business carried the expense or earned the revenue'),
+      C.costCentersBody({ lang, centers: await L.listCostCenters(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/cost-centers' && req.method === 'POST') {
+    const body = await readBody(req);
+    await L.addCostCenter(db, companyId, body, 'owner');
+    redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تمت إضافة مركز التكلفة', 'Cost centre added')));
+    return;
+  }
+  const ccToggle = url.pathname.match(/^\/cost-centers\/([A-Za-z0-9-]+)\/toggle$/);
+  if (ccToggle && req.method === 'POST') {
+    const row = (await L.listCostCenters(db, companyId)).find((c) => c.code === ccToggle[1]);
+    await L.setCostCenterActive(db, companyId, ccToggle[1], !(row && row.active), 'owner');
+    redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تم تحديث مركز التكلفة', 'Cost centre updated')));
     return;
   }
 

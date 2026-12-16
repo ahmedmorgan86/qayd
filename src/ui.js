@@ -321,7 +321,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 
 /* ---------- journal entry editor ---------- */
 .entrylines{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:var(--s1) 0 var(--s1)}
-.entryhead,.entryline{display:grid;grid-template-columns:1.6fr .8fr .8fr 1.4fr;gap:var(--s1);align-items:center;
+.entryhead,.entryline{display:grid;grid-template-columns:1.6fr .8fr .8fr 1fr 1.2fr;gap:var(--s1);align-items:center;
   padding:var(--s1) var(--s1);border-bottom:1px solid var(--line)}
 .entryhead{background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
 .entryline:last-child{border-bottom:none}
@@ -544,7 +544,7 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   .kpi .v{font-size:var(--fs-lg)}
   .kpi .n{font-size:var(--fs-2xs);margin-top:var(--s1)}
   .entryhead{display:none}
-  .entryline{grid-template-columns:1fr 1fr;grid-template-areas:"acc acc" "deb cre" "desc desc";row-gap:var(--s1);padding:var(--s1)}
+  .entryline{grid-template-columns:1fr 1fr;grid-template-areas:"acc acc" "deb cre" "cc cc" "desc desc";row-gap:var(--s1);padding:var(--s1)}
   .c-acc{grid-area:acc}.c-deb{grid-area:deb}.c-cre{grid-area:cre}.c-desc{grid-area:desc}
   .lines7 .entryline{grid-template-columns:1fr 1fr;grid-template-areas:"item item" "desc desc" "qty price" "disc tax" "total total"}
   .c-item{grid-area:item}.c-desc2{grid-area:desc}.c-qty{grid-area:qty}.c-price{grid-area:price}

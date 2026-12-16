@@ -416,6 +416,37 @@ test('cost centres belong to one company, and a line cannot name another company
   assert.ok(mineEntry.id > 0);
 });
 
+test('a cost centre is added, used on a line, and deactivated without losing history', async () => {
+  const page = await (await get('/cost-centers')).text();
+  assert.match(page, /مراكز التكلفة/, 'no cost-centre page');
+  const added = await post('/cost-centers', { code: 'br1', name_ar: 'فرع الإسكندرية', name_en: 'Alex branch' });
+  assert.equal(added.status, 302);
+  const list = await L.listCostCenters(db, COMPANY, { activeOnly: true });
+  assert.ok(list.some((c) => c.code === 'BR1'), 'the code was not stored in upper case');
+  // The same code twice is refused, over HTTP, with the message on the page.
+  const dup = await post('/cost-centers', { code: 'BR1', name_ar: 'مكرر' });
+  assert.match(dup.headers.get('location'), /err=/);
+
+  // A line carries it, and the database holds it against the company.
+  const posted = await post('/entries', {
+    date: '2027-03-05', memo: 'قيد بمركز تكلفة',
+    'account_code': ['1110', '4100'], 'debit': ['100.00', '0'], 'credit': ['0', '100.00'],
+    'description': ['تحصيل', 'إيراد'], 'cost_center': ['BR1', ''],
+  });
+  assert.equal(posted.status, 302);
+  const line = await db.prepare("SELECT * FROM v_journal_lines WHERE cost_center = 'BR1'").get();
+  assert.ok(line, 'the posted line did not carry the cost centre');
+  assert.equal(line.debit_cents, 10000);
+
+  // Deactivating keeps the history and stops offering it on new entries.
+  await post('/cost-centers/BR1/toggle', {});
+  const active = await L.listCostCenters(db, COMPANY, { activeOnly: true });
+  assert.ok(!active.some((c) => c.code === 'BR1'), 'a deactivated cost centre is still active');
+  const form = await (await get('/entries/new')).text();
+  assert.ok(!form.includes('>BR1 '), 'a deactivated cost centre is still offered on the form');
+  assert.ok(await db.prepare("SELECT * FROM v_journal_lines WHERE cost_center = 'BR1'").get(), 'deactivating lost the history');
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');
