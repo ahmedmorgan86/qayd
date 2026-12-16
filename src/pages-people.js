@@ -40,7 +40,7 @@ const ACTION_LABEL = {
   delete: ['حذف', 'Delete'],
 };
 
-export function peoplePage({ lang, members, me, audit, canManage = false }) {
+export function peoplePage({ lang, members, me, audit, canManage = false, inviteToken = '', origin = '' }) {
   const ar = lang !== 'en';
   const roleOptions = (current) => ROLES.map((r) => `<option value="${r}"${r === current ? ' selected' : ''}>${esc(ROLE_LABEL[r][ar ? 0 : 1])}</option>`).join('');
 
@@ -98,6 +98,14 @@ export function peoplePage({ lang, members, me, audit, canManage = false }) {
   // A person who may only look sees the list and the summary sentence, not switches they
   // would be refused. The server refuses either way; the screen does not offer what it
   // cannot do.
+  const inviteLink = inviteToken ? `${origin}/invite/${inviteToken}` : '';
+  const inviteCard = inviteLink ? `<div class="card">
+    <h2 class="h2">${esc(L(lang, 'رابط الدعوة', 'The invitation link'))}</h2>
+    <p class="small muted">${esc(L(lang,
+      'أرسل هذا الرابط إلى الشخص. يفتحه، يضع اسمه وكلمة مروره، ويدخل الشركة بالدور والصلاحيات المحفوظة. صالح ١٤ يومًا ولكل شخص مرة واحدة.',
+      'Send this link to the person. They open it, set their name and a password, and land inside the company with the role and switches already saved. It works for 14 days, once.'))}</p>
+    <p class="mono small" dir="ltr" style="word-break:break-all;margin:0">${esc(inviteLink)}</p>
+  </div>` : '';
   const addCard = canManage ? `<div class="card">
     <h2 class="h2">${esc(L(lang, 'إضافة شخص', 'Add a person'))}</h2>
     <p class="muted small">${esc(L(lang, 'أضف بالبريد، واختر الدور، ثم عدّل المفاتيح في بطاقته. تحتاج أن يكون له حساب في قيد أولًا.', 'Add by email, pick a role, then adjust the switches in their card. They need a Qayd account first.'))}</p>
@@ -114,10 +122,25 @@ export function peoplePage({ lang, members, me, audit, canManage = false }) {
         </select></label>
       <div class="field"><button class="btn" type="submit">${esc(L(lang, 'إضافة', 'Add'))}</button></div>
     </form>
+    <h3 style="margin:var(--s2) 0 var(--s1)">${esc(L(lang, 'أو ادعُ بريدًا ليس له حساب بعد', 'Or invite an email that has no account yet'))}</h3>
+    <form method="post" action="/people/invite" class="row3">
+      <label class="field">${esc(L(lang, 'البريد الإلكتروني', 'Email'))}
+        <input type="email" name="email" required dir="ltr"></label>
+      <label class="field">${esc(L(lang, 'الدور', 'Role'))}
+        <select name="role">
+          <option value="manager">${esc(L(lang, 'مدير', 'Manager'))}</option>
+          <option value="accountant">${esc(L(lang, 'محاسب', 'Accountant'))}</option>
+          <option value="cashier">${esc(L(lang, 'كاشير', 'Cashier'))}</option>
+          <option value="storekeeper">${esc(L(lang, 'أمين مخزن', 'Storekeeper'))}</option>
+          <option value="viewer" selected>${esc(L(lang, 'مشاهد', 'Viewer'))}</option>
+        </select></label>
+      <div class="field"><button class="btn ghost" type="submit">${esc(L(lang, 'إنشاء رابط دعوة', 'Create an invitation link'))}</button></div>
+    </form>
   </div>` : `<div class="card"><p class="small muted">${esc(L(lang,
     'تستطيع رؤية من في الشركة وما يستطيعه كل واحد منهم. تغيير الصلاحيات من حق المالك.',
     'You can see who is in the company and what each of them may do. Changing permissions belongs to the owner.'))}</p></div>`;
   return `
+  ${inviteCard}
   ${addCard}
   ${personCards || `<div class="card"><p class="muted">${esc(L(lang, 'لا يوجد أحد غيرك بعد.', 'Nobody but you yet.'))}</p></div>`}
   <div class="card">

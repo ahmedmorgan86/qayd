@@ -25,6 +25,7 @@ import * as Inv from './inventory.js';
 import * as Pay from './payroll.js';
 import * as Perm from './permissions.js';
 import { peoplePage } from './pages-people.js';
+import * as Invites from './invites.js';
 import { AREAS, ACTIONS } from './permissions.js';
 
 // A refused page names the area the way the app names it, in the reader's language, taken
@@ -306,6 +307,42 @@ async function handleAuth(req, res, url, lang, cookies) {
     send(res, 200, pricingPage({ lang, theme: authTheme }));
     return true;
   }
+  // An invitation link works without a session: the person has no account yet, which is the
+  // whole point. The token names the company, the role and the switches.
+  if (url.pathname.startsWith('/invite/')) {
+    const token = url.pathname.slice('/invite/'.length);
+    const invite = await withConnection(db, () => Invites.inviteByToken(db, token));
+    if (!invite || invite.used || invite.expired) {
+      send(res, invite && invite.used ? 410 : 404, authPage({
+        lang, mode: 'signin', theme: authTheme,
+        err: invite && invite.used ? 'invite_used' : invite && invite.expired ? 'invite_expired' : 'invite_not_found',
+      }));
+      return true;
+    }
+    if (req.method === 'GET') {
+      const company = await withConnection(db, async () => {
+        await L.setTenant ? null : null;
+        return await db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(invite.company_id);
+      });
+      send(res, 200, authPage({
+        lang, mode: 'invite', theme: authTheme, token, email: invite.email,
+        company: company ? (lang === 'en' ? company.name_en : company.name_ar) : '',
+        role: (Perm.ROLE_LABEL[invite.role] || [invite.role, invite.role])[lang === 'en' ? 1 : 0],
+      }));
+      return true;
+    }
+    const body = await readBody(req);
+    try {
+      const out = await withConnection(db, () => Invites.acceptInvite(db, token, { password: body.password, name: body.name }));
+      const { token: sessionToken, expiresAt } = await withConnection(db, () => Auth.createSession(db, out.user.id));
+      const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+      redirect(res, '/', [sessionCookie(sessionToken, maxAge)]);
+    } catch (err) {
+      send(res, 400, authPage({ lang, mode: 'invite', theme: authTheme, token, email: invite.email, err: err && err.code ? err.code : 'invite_failed' }));
+    }
+    return true;
+  }
+
   if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
   if (req.method === 'GET' && isSignup) {
     const wanted = planByCode(url.searchParams.get('plan')) || defaultPlan();
@@ -1301,9 +1338,28 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
       peoplePage({
         lang, members, me: session ? session.user.id : 0, audit,
+        inviteToken: url.searchParams.get('invite') || '',
+        origin: `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || ''}`,
         canManage: role === 'owner'
           || (session && Perm.can((await Perm.permsFor(db, session.user.id, companyId) || {}).perms, 'people', 'edit')),
       }), flash);
+    return;
+  }
+  if (url.pathname === '/people/invite' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await withConnection(db, () => Invites.createInvite(db, companyId, {
+        email: body.email, role: String(body.role || 'viewer'),
+      }, session && session.user ? session.user.id : 0));
+      redirect(res, `/people?invite=${encodeURIComponent(made.token)}&ok=` + encodeURIComponent(t(lang,
+        'تم إنشاء رابط الدعوة. أرسله إلى الشخص، وسيضع كلمة مروره ويدخل مباشرة.',
+        'The invitation link is ready. Send it to them; they set a password and go straight in.')));
+    } catch (err) {
+      const msg = err && err.code === 'email_invalid'
+        ? t(lang, 'البريد غير صحيح', 'That email address is not valid')
+        : t(lang, 'تعذر إنشاء الدعوة', 'That invitation was not created');
+      redirect(res, '/people?err=' + encodeURIComponent(msg));
+    }
     return;
   }
   if (url.pathname === '/people/perm' && req.method === 'POST') {

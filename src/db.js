@@ -25,7 +25,7 @@ export const TENANT_TABLES = [
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
-  'employees', 'payroll_runs', 'payroll_lines',
+  'employees', 'payroll_runs', 'payroll_lines', 'invitations',
 ];
 
 const SCHEMA = `
@@ -260,6 +260,21 @@ CREATE TABLE IF NOT EXISTS payroll_lines (
   tax_cents       INTEGER NOT NULL DEFAULT 0,
   net_cents       INTEGER NOT NULL,
   note            TEXT
+);
+
+-- An invitation is a link the owner can hand to someone who has no account yet: it names
+-- the company, the role and the switches, and it stops working once it is used or expired.
+CREATE TABLE IF NOT EXISTS invitations (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  email       TEXT NOT NULL,
+  role        TEXT NOT NULL,
+  perms       TEXT,
+  token_hash  TEXT NOT NULL UNIQUE,
+  expires_at  TEXT NOT NULL,
+  invited_by  INTEGER,
+  accepted_at TEXT,
+  created_at  TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS number_sequences (

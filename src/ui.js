@@ -1043,20 +1043,25 @@ export function peopleBody({ lang, members, me }) {
 }
 
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
-export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '' } = {}) {
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '', token = '', company = '', role = '' } = {}) {
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
+  const invite = mode === 'invite';
   // The person clicked one plan; the page says which one, at what price, with what trial,
   // before they type anything. The same code travels in the hidden field to the server.
   const chosen = signup ? planByCode(plan) : null;
-  const title = signup
-    ? (ar ? 'إنشاء حساب' : 'Create an account')
-    : (ar ? 'تسجيل الدخول' : 'Sign in');
-  const submit = signup
-    ? (ar ? 'إنشاء الحساب' : 'Create account')
-    : (ar ? 'دخول' : 'Sign in');
-  const other = signup
+  const title = invite
+    ? (ar ? `الانضمام إلى ${company}` : `Join ${company}`)
+    : signup
+      ? (ar ? 'إنشاء حساب' : 'Create an account')
+      : (ar ? 'تسجيل الدخول' : 'Sign in');
+  const submit = invite
+    ? (ar ? 'الدخول إلى الشركة' : 'Enter the company')
+    : signup
+      ? (ar ? 'إنشاء الحساب' : 'Create account')
+      : (ar ? 'دخول' : 'Sign in');
+  const other = invite ? '' : signup
     ? `<p class="muted">${esc(ar ? 'لديك حساب؟' : 'Already have an account?')} <a href="/signin">${esc(ar ? 'تسجيل الدخول' : 'Sign in')}</a></p>`
     : `<p class="muted">${esc(ar ? 'ليس لديك حساب؟' : 'No account yet?')} <a href="/signup">${esc(ar ? 'إنشاء حساب' : 'Create one')}</a></p>`;
   // The sentences come from one place, so the page cannot promise a rule the server does
@@ -1089,10 +1094,13 @@ ${HEAD_ICONS}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 .auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
 </style></head>
-<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
 <div class="auth-brand"><span class="mark" aria-hidden="true"></span><b class="wm">${esc(ar ? 'قيد' : 'Qayd')}</b></div>
 <h1 class="h1">${esc(title)}</h1>
-<p class="muted" style="margin-bottom:var(--s2)">${esc(signup
+<p class="muted" style="margin-bottom:var(--s2)">${esc(invite
+  ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
+        : `An invitation from ${company} as ${role}. Choose a password and you go straight in with the permissions the owner set.`)
+  : signup
   ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة أول من يدخل، ثم يضيف محاسبه من صفحة الأشخاص.'
         : 'A new company account: its owner is the first user, and adds their accountant from the People page afterwards.')
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
@@ -1102,12 +1110,16 @@ ${signup && chosen ? `<p class="auth-plan" data-plan="${esc(chosen.code)}">${esc
   ? `الخطة: ${chosen.nameAr} · ${chosen.egpPerMonth.toLocaleString('en-US')} جنيه / شهر · تجربة ${TRIAL_DAYS} يومًا بلا بطاقة`
   : `${chosen.nameEn} plan · ${chosen.egpPerMonth.toLocaleString('en-US')} EGP / month · a ${TRIAL_DAYS}-day trial with no card`)}</p>` : ''}
 ${signup && plan ? `<input type="hidden" name="plan" value="${esc(plan)}">` : ''}
+${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
+<input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
+<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
+<input type="email" value="${esc(email)}" readonly dir="ltr" style="opacity:.75"></label>` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
 <input type="text" name="company" required autocomplete="organization"></label>` : ''}
-<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
-<input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>
+${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
+<input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>`}
 <label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
 <input type="password" name="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>${signup
   ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
