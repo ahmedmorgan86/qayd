@@ -411,6 +411,10 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .topbar .co b{color:var(--ink);font-size:var(--fs-sm);font-weight:var(--w-label)}
 .topbar .co .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .topbar .co a{color:var(--brand)}
+.topbar .co-lbl,.side .who-lbl{color:var(--muted);font-size:var(--fs-xs)}
+.topbar .co-switch{display:inline-flex;align-items:center;gap:var(--s1);margin-inline-start:var(--s1);padding-inline-start:var(--s1);border-inline-start:1px solid var(--line)}
+.topbar .co .rin{font-family:var(--mono);font-size:var(--fs-xs)}
+.side .who-other{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1)}
 .topbar .tb-right{display:flex;align-items:center;gap:var(--s1);font-size:var(--fs-xs)}
 .topbar .tb-right a{color:var(--muted)}
 .topbar .tb-right a:hover{color:var(--ink)}
@@ -823,14 +827,19 @@ export function layout({ lang, company, companies, active, title, subtitle, body
   const navHtml = nav.map(([href, label]) =>
     `<a href="${href}" class="${active === href ? 'on' : ''}" title="${esc(label)}">${icon(href)}<span class="nl">${esc(label)}</span></a>`).join('');
   const others = (companies || []).filter((c) => !company || c.id !== company.id);
+  const nameOf = (c) => esc(lang === 'en' ? c.name_en : c.name_ar);
+  // A wrong company is the most expensive mistake this app can make, so the current one is
+  // said out loud ("you are in: …") and the rest are a labelled switch, never a second name
+  // sitting beside it as if both were open.
   const switcher = company ? `
     <div class="who">
       <div class="who-cur">
-        <b>${esc(lang === 'en' ? company.name_en : company.name_ar)}</b>
+        <span class="who-lbl">${esc(L(lang, 'أنت داخل:', 'You are in:'))}</span>
+        <b>${nameOf(company)}</b>
         <span class="rin">RIN ${esc(company.rin)}</span>
       </div>
-      ${others.length ? `<div class="who-other">${others.map((c) =>
-        `<a href="/switch?company=${c.id}">${esc(lang === 'en' ? c.name_en : c.name_ar)}</a>`).join('</div><div class="who-other">')}</div>` : ''}
+      ${others.length ? `<div class="who-other"><span class="who-lbl">${esc(L(lang, 'تبديل الشركة:', 'Switch company:'))}</span>${others.map((c) =>
+        `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</div>` : ''}
     </div>` : '';
   const otherLang = lang === 'en' ? 'ar' : 'en';
   return `<!doctype html>
@@ -854,8 +863,11 @@ ${HEAD_ICONS}
   </aside>
   <main class="main">
     <div class="topbar">
-      <div class="co"><span class="dot"></span><b>${esc(company ? (lang === 'en' ? company.name_en : company.name_ar) : '')}</b><span>RIN ${esc(company ? company.rin : '')}</span>
-        ${others.map((c) => `<a href="/switch?company=${c.id}">${esc(lang === 'en' ? c.name_en : c.name_ar)}</a>`).join('')}</div>
+      <div class="co"><span class="dot"></span>
+        <span class="co-lbl">${esc(L(lang, 'أنت داخل:', 'You are in:'))}</span>
+        <b>${esc(company ? (lang === 'en' ? company.name_en : company.name_ar) : '')}</b>
+        <span class="rin">RIN ${esc(company ? company.rin : '')}</span>
+        ${others.length ? `<span class="co-switch"><span class="co-lbl">${esc(L(lang, 'تبديل الشركة:', 'Switch company:'))}</span>${others.map((c) => `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</span>` : ''}</div>
       <div class="tb-right"><a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a><a href="/settings">${esc(L(lang, 'الإعدادات', 'Settings'))}</a></div>
     </div>
     ${navSkeleton()}
