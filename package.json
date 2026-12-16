@@ -5,10 +5,10 @@
   "type": "module",
   "description": "Qayd — Egyptian accounting and e-invoicing core (multi-tenant).",
   "scripts": {
-    "start": "NODE_NO_WARNINGS=1 node src/server.js",
     "test": "NODE_NO_WARNINGS=1 node --test test/app.test.js test/spacing.test.js test/tokens.test.js",
     "migrate": "node scripts/migrate.mjs",
-    "seed": "node scripts/seed.mjs"
+    "seed": "node scripts/seed.mjs",
+    "serve": "NODE_NO_WARNINGS=1 node src/server.js"
   },
   "engines": {
     "node": ">=22.5"
