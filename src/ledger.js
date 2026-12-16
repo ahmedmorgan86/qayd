@@ -1061,6 +1061,31 @@ export async function balanceSheet(db, companyId, asOf) {
   };
 }
 
+// What the bar's bell counts: issued documents the tax authority has not received yet.
+export async function countUnsubmitted(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'issued' AND eta_state = 'not_submitted'").get();
+  return Number((row && row.n) || 0);
+}
+
+// One search across the three things a person types into the bar looking for: a document
+// number, a party's name, or a memo on an entry. Each list is capped; a search is a way
+// to reach a record, not a way to read the ledger.
+export async function search(db, companyId, q) {
+  await setTenant(db, companyId);
+  const like = `%${q}%`;
+  const docs = await db.prepare(`SELECT d.id, d.doc_type, d.doc_no, d.total_cents, d.issue_datetime, d.status, d.eta_state,
+      p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
+    FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
+    WHERE d.doc_no LIKE ? OR p.name_ar LIKE ? OR p.name_en LIKE ?
+    ORDER BY d.issue_datetime DESC, d.id DESC LIMIT 20`).all(like, like, like);
+  const partners = await db.prepare(`SELECT id, kind, name_ar, name_en, rin FROM v_partners
+    WHERE name_ar LIKE ? OR name_en LIKE ? OR COALESCE(rin, '') LIKE ? ORDER BY name_ar LIMIT 20`).all(like, like, like);
+  const entries = await db.prepare(`SELECT id, year, entry_no, entry_date, memo FROM v_journal_entries
+    WHERE COALESCE(memo, '') LIKE ? OR CAST(entry_no AS TEXT) LIKE ? ORDER BY entry_date DESC LIMIT 15`).all(like, like);
+  return { docs, partners, entries };
+}
+
 export async function dashboard(db, companyId, period) {
   await setTenant(db, companyId);
   const vat = await vatReport(db, companyId, period);

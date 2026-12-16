@@ -130,6 +130,9 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     err: flash.err,
     info: flash.info,
     platform: ctx.platform,
+    me: ctx.me,
+    notif: ctx.notif,
+    hideTop: ctx.hideTop,
   }));
 }
 
@@ -247,7 +250,7 @@ async function handleAuth(req, res, url, lang, cookies) {
   const themeParam = url.searchParams.get('theme');
   const authTheme = THEMES.includes(themeParam)
     ? themeParam
-    : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
+    : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console');
   const isSignin = url.pathname === '/signin' || url.searchParams.get('auth') === '1' && url.pathname.endsWith('/signin');
   const isSignup = url.pathname === '/signup';
   const isSignout = url.pathname === '/signout';
@@ -335,7 +338,7 @@ async function handle(req, res) {
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam
-    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
+    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console');
   // Fonts and static files are served without a session: the sign-in page is set in them,
   // and a font file is not data.
   if (serveFont(url, res)) return;
@@ -523,7 +526,11 @@ async function handle(req, res) {
   await setTenant(db, companyId);
   const company = await L.getCompany(db, companyId);
   const canManagePeople = !!session && Auth.atLeast(role, 'owner');
-  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner };
+  // The bar names who is signed in, so it needs the person as well as the company.
+  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
+    me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null };
+  // One count for the bell, on every page, so the number is the same everywhere it shows.
+  ctx.notif = company ? await L.countUnsubmitted(db, companyId) : 0;
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const flash = { ok, err };
@@ -587,9 +594,14 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/' && req.method === 'GET') {
     const period = url.searchParams.get('period') || currentPeriod();
     const data = await L.dashboard(db, companyId, period);
-    page(res, ctx, t(lang, 'لوحة التحكم', 'Dashboard'),
-      t(lang, 'شركة واحدة، دورة كاملة: قيد، فاتورة، ضريبة', 'One company, one complete cycle: entry, invoice, VAT'),
-      C.dashboardBody({ lang, data, company, demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }), flash);
+    // The integration card states the configuration that actually exists: which credentials
+    // are saved and which are missing. It never claims a connection nobody has made.
+    const cfg = await etaConfig(db, companyId);
+    const missing = await missingCredentials(cfg);
+    ctx.hideTop = true;
+    page(res, ctx, t(lang, 'لوحة التحكم', 'Dashboard'), null,
+      C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
+        demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }), flash);
     return;
   }
 
@@ -995,6 +1007,37 @@ document.getElementById('f').addEventListener('load', function () {
       if (body[key] !== undefined) await L.setSetting(db, companyId, key, body[key]);
     }
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم حفظ إعدادات التكامل', 'Integration settings saved')));
+    return;
+  }
+
+  // ---- partners: the parties invoices are issued to and bought from
+  if (url.pathname === '/partners' && req.method === 'GET') {
+    const kind = url.searchParams.get('kind') === 'supplier' ? 'supplier' : 'customer';
+    page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
+      t(lang, 'الأطراف التي تُصدر لها الفواتير وتشتري منها', 'The parties you invoice and buy from'),
+      C.partnersBody({ lang, partners: await L.listPartners(db, companyId), kind }), flash);
+    return;
+  }
+  if (url.pathname === '/partners' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await L.createPartner(db, companyId, body, 'owner');
+      redirect(res, '/partners?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الطرف', 'Party added')));
+    } catch (err) {
+      const known = err && REASONS[err.message] ? REASONS[err.message] : null;
+      redirect(res, '/partners?err=' + encodeURIComponent(known
+        ? (lang === 'en' ? known.en : known.ar)
+        : t(lang, 'لم يُضف الطرف. راجع البيانات.', 'The party was not added. Check the details.')));
+    }
+    return;
+  }
+
+  // ---- search: the bar's field, answered from the documents, the parties and the entries
+  if (url.pathname === '/search' && req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    const found = q ? await L.search(db, companyId, q) : { docs: [], partners: [], entries: [] };
+    page(res, ctx, t(lang, 'البحث', 'Search'), q ? t(lang, `عن «${q}»`, `for “${q}”`) : null,
+      C.searchBody({ lang, q, ...found }), flash);
     return;
   }
 

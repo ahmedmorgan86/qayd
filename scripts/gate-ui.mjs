@@ -17,7 +17,7 @@ import path from 'node:path';
 
 const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
-const THEMES = themesArg ? themesArg.split(',') : ['clean', 'words', 'ledger', 'console', 'console-light'];
+const THEMES = themesArg ? themesArg.split(',') : ['console', 'console-light'];
 const LANGS = ['ar', 'en'];
 const WIDTHS = [390, 1280];
 
@@ -30,7 +30,7 @@ const ROUTES = [
   '/people', '/people/add', '/partners/1',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
   '/reports/trial-balance', '/reports/vat', '/reports/account/4100',
-  '/settings', '/settings/company', '/settings/eta',
+  '/partners', '/search?q=INV', '/settings', '/settings/company', '/settings/eta',
   '/platform', '/platform/new', '/signin', '/signup',
 ];
 
@@ -47,7 +47,7 @@ function checkRouteCoverage() {
     '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter']);
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
-    .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/')));
+    .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/') || x.startsWith(r + '?')));
   return missing;
 }
 
@@ -188,7 +188,8 @@ async function check(route, lang, theme, width) {
   const where = `${route} ${lang} ${theme} ${width}`;
   // A page that redirected was never measured. Landing on the sign-in page means the gate
   // is looking at one screen 30 times and calling it a pass.
-  if (at !== route) {
+  // A route may carry a query string; what must match is the page it names.
+  if (at !== route.split('?')[0]) {
     failures.push(`${where}: landed on ${at}, so this page was not checked`);
     return;
   }

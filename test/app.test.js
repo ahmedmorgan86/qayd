@@ -904,8 +904,11 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
 test('the dashboard plots twelve months and every label fits', async () => {
   const html = await (await get('/')).text();
-  const bars = [...html.matchAll(/<rect class="bar([^"]*)" x="([\d.]+)"/g)];
-  assert.equal(bars.length, 12, `the chart drew ${bars.length} bars, not twelve`);
+  // Two series per month: the revenue bar and the VAT bar. Twelve of each, no more.
+  const bars = [...html.matchAll(/<rect class="bar-a([^"]*)" x="([\d.]+)"/g)];
+  assert.equal(bars.length, 12, `the chart drew ${bars.length} revenue bars, not twelve`);
+  const vatBars = [...html.matchAll(/<rect class="bar-b([^"]*)" x="([\d.]+)"/g)];
+  assert.equal(vatBars.length, 12, `the chart drew ${vatBars.length} VAT bars, not twelve`);
   const block = html.match(/<div class="chart-x" data-periods="([^"]*)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(block, 'no chart axis');
   const periods = block[1].split(',');

@@ -18,10 +18,12 @@ export function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
+// The product ships one design in two modes. The older names stay in the stylesheet so a
+// stored value never renders unstyled, but nothing offers them any more.
+export const THEMES = ['console', 'console-light'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
-export const THEME_CHOICES = ['console-light', 'console', 'clean', 'glassy'];
+export const THEME_CHOICES = ['console', 'console-light'];
 
 export const THEME_LABEL = {
   clean: ['فاتح', 'Light'],
@@ -29,8 +31,8 @@ export const THEME_LABEL = {
   neutral: ['فاتح', 'Light'],
   dark: ['داكن', 'Dark'],
   editorial: ['تحريري', 'Editorial'],
-  console: ['غرفة التحكم · داكن', 'Control room · Dark'],
-  'console-light': ['غرفة التحكم · فاتح', 'Control room · Light'],
+  console: ['داكن', 'Dark'],
+  'console-light': ['فاتح', 'Light'],
 };
 
 // Line icons, 24x24, stroke currentColor. No icon font, no network.
@@ -47,6 +49,7 @@ const ICONS = {
   '/reports/balance-sheet': '<path d="M6 2.5h8L18 6.5v15H6z"/><path d="M9 11h6M9 15h4"/><path d="M13.5 2.5V7H18"/>',
   '/settings': '<path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
   '/platform': '<path d="M4 20h16M6 20V9l6-4 6 4v11"/><path d="M10 20v-5h4v5"/>',
+  '/partners': '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20c0-3.4 2.8-5.4 6.2-5.4s6.2 2 6.2 5.4"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.4 14.8c2.3.6 3.8 2.3 3.8 5.2"/>',
 };
 
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
@@ -405,6 +408,13 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --nav-radius:8px; --ic-op:.95;
   --ring:#8f8aff; --ring-soft:rgba(143,138,255,.30); --row-hover:rgba(143,138,255,.10);
   --sk-base:#1a2233; --sk-hi:rgba(255,255,255,.05);
+  --tint-violet:rgba(143,138,255,.16); --tint-pink:rgba(255,138,180,.14);
+  --tint-green:rgba(95,211,163,.13); --tint-teal:rgba(110,205,235,.13);
+  --tile-violet:#bcb8ff; --tile-violet-soft:rgba(143,138,255,.18);
+  --tile-pink:#ff9dc0; --tile-pink-soft:rgba(255,138,180,.16);
+  --tile-green:#6fdcaa; --tile-green-soft:rgba(95,211,163,.15);
+  --tile-teal:#8fd8ea; --tile-teal-soft:rgba(110,205,235,.15);
+  --chart-a:#8f8aff; --chart-b:#5fd3a3;
 }
 [data-theme="console-light"]{
   --bg:#f2f4fa; --card:#ffffff; --surface-2:#eef1f8;
@@ -419,6 +429,13 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --nav-radius:8px; --ic-op:.95;
   --ring:#433cd6; --ring-soft:rgba(67,60,214,.16); --row-hover:rgba(67,60,214,.05);
   --sk-base:#e9edf6; --sk-hi:rgba(255,255,255,.7);
+  --tint-violet:rgba(67,60,214,.10); --tint-pink:rgba(194,37,92,.08);
+  --tint-green:rgba(31,107,77,.09); --tint-teal:rgba(15,107,122,.09);
+  --tile-violet:#4b43d9; --tile-violet-soft:rgba(67,60,214,.12);
+  --tile-pink:#b3225a; --tile-pink-soft:rgba(194,37,92,.10);
+  --tile-green:#1c6b4c; --tile-green-soft:rgba(31,107,77,.11);
+  --tile-teal:#0d6b7a; --tile-teal-soft:rgba(15,107,122,.11);
+  --chart-a:#433cd6; --chart-b:#1f8f68;
 }
 
 /* ---------- icon rail (clean + glassy) ---------- */
@@ -484,43 +501,6 @@ body[data-menu="open"] .menu-sheet{display:block}
 .menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
 .menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
-/* Direction C: control room. One surface, the four figures as a single strip divided by
-   hairlines instead of four floating cards, a dense table, and the company pinned at the top
-   of the sidebar so it is the first thing read. Every colour here comes from the theme
-   tokens, so the same rules draw the light mode and the dark mode and neither can drift. */
-.console .kpis{gap:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.console .kpis>.card{border:0;border-radius:0;background:transparent;box-shadow:none;border-inline-start:1px solid var(--line)}
-.console .kpis>.card:first-child{border-inline-start:0}
-.console .card{background:var(--card);border:1px solid var(--line);box-shadow:none}
-.console table{font-variant-numeric:tabular-nums}
-.console td,.console th{padding-top:var(--s1);padding-bottom:var(--s1);font-size:var(--fs-sm)}
-.console th{background:var(--surface-2);color:var(--muted)}
-.console tbody tr{border-bottom:1px solid var(--line)}
-.console tbody tr:hover{background:var(--row-hover)}
-.console .side{background:var(--side-bg);border-inline-end:1px solid var(--side-line);display:flex;flex-direction:column}
-.console .nav a{color:var(--side-ink);border-radius:var(--nav-radius)}
-.console .nav a.on{background:var(--side-active-bg);color:var(--side-active-ink)}
-.console .brand b{color:var(--side-strong)}
-.console .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1);
-  padding:var(--s1) 0;border-bottom:1px solid var(--line);margin-bottom:var(--s1);color:var(--muted)}
-.console .topbar .co{flex-wrap:wrap;row-gap:var(--s1);min-width:0;color:var(--muted)}
-.console .topbar .co b{color:var(--ink)}
-.console .topbar a{color:var(--brand)}
-.console .main{min-width:0}
-.console .btn{background:var(--brand);color:var(--brand-ink);border:0}
-.console .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong)}
-/* the company is the first thing read in this direction: it goes to the top of the panel */
-.console .side .who{order:-1;margin-top:0;margin-bottom:var(--s2);padding-bottom:var(--s2);
-  border-top:0;border-bottom:1px solid var(--side-line);color:var(--side-ink)}
-.console .side .who b,.console .side .who-cur b{color:var(--side-strong)}
-.console .side .who a{color:var(--side-ink)}
-.console .delta.up{background:var(--ok-soft);color:var(--ok)}
-.console .delta.down{background:var(--bad-soft);color:var(--bad)}
-.console .kc-ic{background:var(--surface-2);color:var(--muted)}
-.console .chart .bar{fill:var(--brand);opacity:.34}
-.console .chart .bar.now{opacity:1}
-.console .chart-legend i{background:var(--brand)}
-@media (max-width:900px){ .console .side{display:none} .console .main{width:100%} }
 /* Direction B: ledger. Warm paper, near-black ink, ruled lines, the table as the centrepiece.
    Cairo at a heavy weight carries the headings; no second typeface is borrowed. */
 .ledger{--bg:#f6f2ea;--card:#fffdf8;--ink:#191510;--muted:#6b6154;--line:#e0d7c7;--side-bg:#efe9dd;--side-ink:#191510;--brand:#3730a3}
@@ -743,6 +723,220 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   body{background:#fff}
 }
 
+
+
+/* ============ the console: Qayd's design ============
+   One geometry, two modes. Everything here is scoped to .console and takes its colour
+   from tokens, so the dark mode and the light mode are the same layout drawn with
+   different values and neither can drift from the other. */
+.console{--tb-h:64px;--side-w:248px}
+.console .shell{flex:1;min-width:0;display:flex;flex-direction:column;max-width:1560px;margin-inline:auto;width:100%}
+.console .card{background:var(--card);border:1px solid var(--line);box-shadow:none;border-radius:var(--radius)}
+.console .main{max-width:none;width:100%;padding:var(--s3) var(--s3) var(--s4)}
+.console table{font-variant-numeric:tabular-nums;border-collapse:collapse;width:100%}
+.console th{background:transparent;color:var(--muted);font-size:var(--fs-xs);font-weight:var(--w-label);
+  text-align:start;padding:var(--s1)}
+.console td{padding:var(--s1);font-size:var(--fs-sm)}
+.console tbody tr{border-top:1px solid var(--line)}
+.console tbody tr:hover{background:var(--row-hover)}
+.console .num{text-align:end}
+.console .btn{background:var(--brand);color:var(--brand-ink);border:1px solid transparent;border-radius:10px;font-weight:var(--w-label)}
+.console .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong)}
+.console .card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s1);margin-bottom:var(--s2)}
+.console .card-head h2{margin:0;font-size:var(--fs-md);color:var(--ink)}
+.console .more{font-size:var(--fs-xs);color:var(--brand);white-space:nowrap}
+
+/* ---------- sidebar: brand, then grouped sections ---------- */
+.console .side{width:var(--side-w);flex:0 0 var(--side-w);padding:var(--s2) var(--s2) var(--s3);
+  background:var(--side-bg);border-inline-end:1px solid var(--side-line);display:flex;flex-direction:column;gap:var(--s2)}
+.console .brand{display:flex;align-items:center;gap:var(--s1);padding:0 var(--s1);margin:0}
+.console .brand .mark{width:34px;height:34px;flex:0 0 34px;background:currentColor;color:var(--brand);border-radius:0;
+  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
+  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+.console .brand b{color:var(--side-strong);font-size:var(--fs-md);line-height:var(--lh-1);letter-spacing:var(--ls-label)}
+.console .brand span{display:block;color:var(--muted);font-size:var(--fs-2xs);margin-top:var(--s1)}
+.console .nav{display:flex;flex-direction:column;gap:var(--s2);min-width:0}
+.console .nav-grp{display:flex;flex-direction:column;min-width:0}
+.console .nav-grp .gl{font-size:var(--fs-2xs);color:var(--muted);padding:0 var(--s1) var(--s1);letter-spacing:var(--ls-label)}
+.console .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:var(--nav-radius);
+  color:var(--side-ink);font-size:var(--fs-sm);line-height:var(--lh-2)}
+.console .nav a .ic{width:17px;height:17px;flex:0 0 17px;opacity:.9}
+.console .nav a:hover{background:var(--side-active-bg);color:var(--side-strong);text-decoration:none}
+.console .nav a.on{background:var(--side-active-bg);color:var(--side-active-ink);font-weight:var(--w-label)}
+
+/* ---------- top bar ---------- */
+.console .topbar{display:flex;align-items:center;gap:var(--s2);padding:var(--s1) var(--s3);min-height:var(--tb-h);
+  background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.console .brand-mini{display:flex;align-items:center;gap:var(--s1);color:var(--brand)}
+.console .brand-mini .mark{width:26px;height:26px;flex:0 0 26px;background:currentColor;border-radius:0;
+  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
+  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+.console .brand-mini b{color:var(--ink);font-size:var(--fs-sm)}
+.console .co-sw{position:relative;flex:0 1 auto;min-width:0}
+.console .co-sw>summary{display:flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:10px;cursor:pointer;
+  list-style:none;color:var(--ink);border:1px solid var(--line);background:transparent}
+.console .co-sw>summary::-webkit-details-marker{display:none}
+.console .co-sw>summary:hover{border-color:var(--line-strong)}
+.console .co-txt{display:flex;flex-direction:column;min-width:0;line-height:var(--lh-1);text-align:start}
+.console .co-nm{font-weight:var(--w-label);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}
+.console .rin{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted);display:block;margin-top:var(--s1)}
+.console .co-sw .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 8px}
+.console .co-chev{color:var(--muted);font-size:var(--fs-2xs)}
+.console .co-menu{position:absolute;inset-block-start:calc(100% + var(--s1));inset-inline-start:0;z-index:30;min-width:264px;
+  background:var(--card);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--sh-2);padding:var(--s1)}
+.console .cm-lbl{font-size:var(--fs-2xs);color:var(--muted);padding:var(--s1);letter-spacing:var(--ls-label)}
+.console .cm-cur{padding:0 var(--s1) var(--s1);color:var(--ink);font-size:var(--fs-sm)}
+.console .cm-cur .rin,.console .co-menu a .rin{display:inline;margin-inline-start:var(--s1)}
+.console .co-menu a{display:block;padding:var(--s1);border-radius:8px;color:var(--ink);font-size:var(--fs-sm)}
+.console .co-menu a:hover{background:var(--row-hover);text-decoration:none}
+.console .tb-search{flex:1 1 auto;min-width:0;max-width:520px;display:flex;align-items:center;gap:var(--s1);
+  padding:var(--s1) var(--s2);background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
+.console .tb-search .ic{width:16px;height:16px;color:var(--muted);flex:0 0 16px}
+.console .tb-search input{flex:1 1 auto;min-width:0;background:transparent;border:0;color:var(--ink);
+  font:inherit;font-size:var(--fs-sm);padding:0}
+.console .tb-search input:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:6px}
+.console .tb-search input::placeholder{color:var(--muted)}
+.console .tb-end{display:flex;align-items:center;gap:var(--s1);margin-inline-start:auto}
+.console .tb-ic{position:relative;width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:10px;
+  border:1px solid var(--line);color:var(--muted)}
+.console .tb-ic:hover{color:var(--ink);background:var(--row-hover);text-decoration:none}
+.console .tb-ic .ic{width:18px;height:18px}
+.console .tb-badge{position:absolute;inset-block-start:-6px;inset-inline-end:-6px;min-width:18px;height:18px;border-radius:999px;
+  background:var(--brand);color:var(--brand-ink);font-size:var(--fs-2xs);font-weight:var(--w-bold);
+  display:grid;place-items:center;padding:0 var(--s1);font-variant-numeric:tabular-nums}
+.console .tb-user{position:relative}
+.console .tb-user>summary{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;cursor:pointer;
+  list-style:none;background:var(--brand);color:var(--brand-ink);font-weight:var(--w-bold);font-size:var(--fs-sm)}
+.console .tb-user>summary::-webkit-details-marker{display:none}
+.console .tb-menu{position:absolute;inset-block-start:calc(100% + var(--s1));inset-inline-end:0;z-index:30;min-width:224px;
+  background:var(--card);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--sh-2);padding:var(--s1)}
+.console .um-name{padding:var(--s1) var(--s1) 0;font-size:var(--fs-sm);font-weight:var(--w-label);color:var(--ink)}
+.console .um-mail{padding:0 var(--s1) var(--s1);font-size:var(--fs-2xs);color:var(--muted);word-break:break-all}
+.console .tb-menu a{display:block;padding:var(--s1);border-radius:8px;color:var(--ink);font-size:var(--fs-sm)}
+.console .tb-menu a:hover{background:var(--row-hover);text-decoration:none}
+.console .menu-btn{display:none;flex-direction:column;justify-content:center;gap:var(--s1);width:36px;height:36px;
+  padding:0 var(--s1);border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer}
+.console .menu-btn span{display:block;height:2px;border-radius:2px;background:var(--ink)}
+.console .menu-nav{display:grid;grid-template-columns:1fr;gap:var(--s2)}
+.console .menu-nav .nav-grp{display:flex;flex-direction:column}
+.console .menu-nav .gl{font-size:var(--fs-2xs);color:var(--muted);padding:0 var(--s1) var(--s1)}
+.console .menu-nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:10px;color:var(--ink);font-size:var(--fs-sm)}
+.console .menu-nav a .ic{width:18px;height:18px;flex:0 0 18px;color:var(--muted)}
+.console .menu-nav a.on{background:var(--side-active-bg);color:var(--side-active-ink);font-weight:var(--w-label)}
+.console .menu-foot{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s3);padding-top:var(--s2);border-top:1px solid var(--line)}
+
+/* ---------- greeting ---------- */
+.console .hero{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--gap)}
+.console .hero h1{margin:0;font-size:var(--fs-xl);font-weight:var(--w-display);color:var(--ink);letter-spacing:var(--ls-title)}
+.console .hero-sub{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--s1)}
+.console .hero-act{display:flex;gap:var(--s1);flex-wrap:wrap}
+.console .wave{font-size:var(--fs-lg)}
+
+/* ---------- demo notice ---------- */
+.console .notice{display:flex;align-items:flex-start;gap:var(--s1);padding:var(--s2);margin-bottom:var(--gap);
+  border:1px solid var(--warn);border-radius:var(--radius);background:var(--warn-soft);color:var(--ink)}
+.console .notice-ic{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;color:var(--warn)}
+.console .notice-ic svg{width:18px;height:18px}
+.console .notice-t{display:flex;flex-direction:column;gap:var(--s1);min-width:0;font-size:var(--fs-sm);line-height:var(--lh-2)}
+
+/* ---------- the four figures: own tile, own tint, one number each ---------- */
+.console .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+.console .kcard{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:var(--s1);
+  padding:var(--s2);background:var(--kpi-bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:none}
+.console .kcard::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(130% 110% at 100% 0,var(--tint) 0%,transparent 62%)}
+.console .kcard>*{position:relative;z-index:1}
+.console .kcard[data-accent="violet"]{--tint:var(--tint-violet);--tile:var(--tile-violet);--tile-bg:var(--tile-violet-soft)}
+.console .kcard[data-accent="pink"]{--tint:var(--tint-pink);--tile:var(--tile-pink);--tile-bg:var(--tile-pink-soft)}
+.console .kcard[data-accent="green"]{--tint:var(--tint-green);--tile:var(--tile-green);--tile-bg:var(--tile-green-soft)}
+.console .kcard[data-accent="teal"]{--tint:var(--tint-teal);--tile:var(--tile-teal);--tile-bg:var(--tile-teal-soft)}
+.console .kcard .kc-head{display:flex;align-items:center;gap:var(--s1);min-width:0}
+.console .kcard .kc-ic{position:static;width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;
+  background:var(--tile-bg);color:var(--tile)}
+.console .kcard .kc-ic svg{width:18px;height:18px}
+.console .kcard .kc-k{font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-2);padding-inline-end:0}
+.console .kcard .kc-v{color:var(--ink);font-size:var(--kpi);font-weight:var(--w-bold);letter-spacing:var(--ls-num);
+  line-height:var(--lh-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.console .kcard .kc-foot{margin-top:0;font-size:var(--fs-xs);color:var(--muted);gap:var(--s1)}
+
+/* ---------- the two columns ---------- */
+.console .dash2{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--gap);align-items:start}
+.console .dash2>.chart-card{grid-column:1;grid-row:1}
+.console .dash2>.quick{grid-column:2;grid-row:1}
+.console .dash2>.docs{grid-column:1;grid-row:2}
+.console .dash2>.integ{grid-column:2;grid-row:2}
+.console .stack{display:flex;flex-direction:column;gap:var(--gap)}
+.console .chip{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:8px;
+  border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
+
+/* ---------- chart: two series, a value axis, a legend ---------- */
+.console .chart-body{display:flex;align-items:flex-start;gap:var(--s1)}
+.console .chart-plot{flex:1 1 auto;min-width:0}
+.console .chart-plot svg.chart{width:100%;height:180px;display:block}
+.console .chart-y{flex:0 0 auto;display:grid;grid-template-rows:repeat(5,36px);height:180px;
+  font-size:var(--fs-2xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.console .chart-y span{display:flex;align-items:center;justify-content:flex-end;padding-inline-end:var(--s1);line-height:var(--lh-1)}
+.console .chart .bar-a{fill:var(--chart-a)}
+.console .chart .bar-b{fill:var(--chart-b)}
+.console .chart .bar-a.zero,.console .chart .bar-b.zero{opacity:.3}
+.console .chart .bar-a.now{fill:var(--brand-deep)}
+.console .chart .grid-soft{stroke:var(--line);stroke-width:1;opacity:.8}
+.console .chart .grid-base{stroke:var(--line-strong);stroke-width:1}
+.console .chart-legend{display:flex;gap:var(--s2);flex-wrap:wrap;font-size:var(--fs-xs);color:var(--muted);margin-top:var(--s2)}
+.console .chart-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-inline-end:var(--s1);vertical-align:middle}
+.console .chart-legend i.lg-a{background:var(--chart-a)}
+.console .chart-legend i.lg-b{background:var(--chart-b)}
+
+/* ---------- quick actions ---------- */
+.console .quick-list{display:flex;flex-direction:column;gap:var(--s1)}
+.console .quick-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s1);padding:var(--s1);border-radius:10px;
+  border:1px solid var(--line);color:var(--ink);font-size:var(--fs-sm)}
+.console .quick-row:hover{background:var(--row-hover);border-color:var(--line-strong);text-decoration:none}
+.console .quick-row .qi{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border-radius:8px;
+  background:var(--surface-2);color:var(--muted)}
+.console .quick-row .qi svg{width:15px;height:15px}
+
+/* ---------- documents ---------- */
+.console .doc-t td{vertical-align:middle}
+.console .docno{display:inline-flex;align-items:center;gap:var(--s1);color:var(--ink)}
+.console .docno:hover{text-decoration:none;color:var(--brand)}
+.console .docno .di{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border-radius:8px;
+  background:var(--surface-2);color:var(--muted)}
+.console .docno .di svg{width:14px;height:14px}
+
+/* ---------- tax integration ---------- */
+.console .integ-ic{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border-radius:8px;
+  background:var(--surface-2);color:var(--muted)}
+.console .integ-ic svg{width:16px;height:16px}
+.console .integ-state{margin-bottom:var(--s1)}
+.console .integ .btn{margin-top:var(--s2)}
+
+@media (max-width:1100px){
+  .console .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .console .dash2{grid-template-columns:minmax(0,1fr) 288px}
+}
+@media (max-width:900px){
+  .console .side{display:none}
+  .console .shell{max-width:none}
+  .console .main{padding:var(--s2) var(--s2) var(--s4)}
+  .console .topbar{flex-wrap:wrap;padding:var(--s1) var(--s2);row-gap:var(--s1)}
+  .console .tb-search{order:3;flex:1 0 100%;max-width:none}
+  .console .co-nm{max-width:46vw}
+  .console .menu-btn{display:inline-flex}
+  .console .dash2{grid-template-columns:1fr}
+  .console .dash2>.quick,.console .dash2>.chart-card,.console .dash2>.docs,.console .dash2>.integ{grid-column:auto;grid-row:auto}
+  .console .dash2>.quick{order:1}
+  .console .dash2>.chart-card{order:2}
+  .console .dash2>.integ{order:3}
+  .console .dash2>.docs{order:4}
+  .console .hero h1{font-size:var(--fs-lg)}
+}
+@media (max-width:600px){
+  .console .kpis{grid-template-columns:1fr 1fr;gap:var(--s1)}
+  .console .kcard{padding:var(--s1)}
+  .console .kcard .kc-ic{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
+  .console .main{padding:var(--s2) var(--s2) var(--s3)}
+}
 `;
 
 
@@ -948,60 +1142,93 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#3730a3">`;
 
-export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
+export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {
   const d = dir(lang);
-  const th = THEMES.includes(theme) ? theme : 'clean';
-  // Each direction that has its own palette names it; words and ledger are layout variants
-  // drawn on the clean palette, so they keep clean's tokens.
-  const themeAttr = (th === 'words' || th === 'ledger') ? 'clean' : th;
-  const words = th === 'words' || th === 'ledger' || th === 'console';
-  const ledger = th === 'ledger';
-  const console_ = th === 'console' || th === 'console-light';
-  const nav = [
-    ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
-    ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
-    ['/accounts', L(lang, 'دليل الحسابات', 'Chart of accounts')],
-    ['/cost-centers', L(lang, 'مراكز التكلفة', 'Cost centres')],
-    ['/entries', L(lang, 'القيود اليومية', 'Journal entries')],
-    ['/invoices', L(lang, 'فواتير البيع', 'Sales invoices')],
-    ['/purchases', L(lang, 'فواتير الشراء', 'Purchase invoices')],
-    ['/reports/vat', L(lang, 'الإقرار الضريبي', 'VAT summary')],
-    ['/reports/trial-balance', L(lang, 'ميزان المراجعة', 'Trial balance')],
-    ['/reports/income', L(lang, 'قائمة الدخل', 'Income statement')],
-    ['/reports/balance-sheet', L(lang, 'الميزانية العمومية', 'Balance sheet')],
-    ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],
-    ...(people ? [['/people', L(lang, 'الأشخاص', 'People')]] : []),
+  const th = THEMES.includes(theme) ? theme : 'console';
+  // One navigation, grouped: a label above each set, an icon on every item. The groups
+  // hold the routes that exist; nothing here promises a screen that is not built.
+  const groups = [
+    { label: null, items: [
+      ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
+      ['/accounts', L(lang, 'دليل الحسابات', 'Chart of accounts')],
+      ['/cost-centers', L(lang, 'مراكز التكلفة', 'Cost centres')],
+      ['/entries', L(lang, 'القيود اليومية', 'Journal entries')],
+    ] },
+    { label: L(lang, 'الفواتير والضريبة', 'Invoices and VAT'), items: [
+      ['/invoices', L(lang, 'فواتير البيع', 'Sales invoices')],
+      ['/purchases', L(lang, 'فواتير الشراء', 'Purchase invoices')],
+      ['/partners', L(lang, 'العملاء والموردون', 'Customers and suppliers')],
+      ['/reports/vat', L(lang, 'الإقرار الضريبي', 'VAT summary')],
+    ] },
+    { label: L(lang, 'التقارير', 'Reports'), items: [
+      ['/reports/trial-balance', L(lang, 'ميزان المراجعة', 'Trial balance')],
+      ['/reports/income', L(lang, 'قائمة الدخل', 'Income statement')],
+      ['/reports/balance-sheet', L(lang, 'الميزانية العمومية', 'Balance sheet')],
+    ] },
+    { label: L(lang, 'الإعدادات', 'Settings'), items: [
+      ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],
+      ...(people ? [['/people', L(lang, 'الأشخاص', 'People')]] : []),
+      ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
+    ] },
   ];
-  const navHtml = nav.map(([href, label]) =>
-    `<a href="${href}" class="${active === href ? 'on' : ''}" title="${esc(label)}">${icon(href)}<span class="nl">${esc(label)}</span></a>`).join('');
+  const on = (href) => (href === '/' ? active === '/' : active === href || active.startsWith(href + '/'));
+  const navHtml = groups.map((g) => `<div class="nav-grp">${g.label ? `<div class="gl">${esc(g.label)}</div>` : ''}${g.items.map(([href, label]) =>
+    `<a href="${href}" class="${on(href) ? 'on' : ''}"${on(href) ? ' aria-current="page"' : ''} title="${esc(label)}">${icon(href)}<span class="nl">${esc(label)}</span></a>`).join('')}</div>`).join('');
   const others = (companies || []).filter((c) => !company || c.id !== company.id);
   const nameOf = (c) => esc(lang === 'en' ? c.name_en : c.name_ar);
-  // A wrong company is the most expensive mistake this app can make, so the current one is
-  // said out loud ("you are in: …") and the rest are a labelled switch, never a second name
-  // sitting beside it as if both were open.
-  const switcher = company ? `
-    <div class="who">
-      <div class="who-cur">
-        <span class="who-lbl">${esc(L(lang, 'أنت داخل:', 'You are in:'))}</span>
-        <b>${nameOf(company)}</b>
-        <span class="rin">RIN ${esc(company.rin)}</span>
+  const curName = company ? (lang === 'en' ? company.name_en : company.name_ar) : '';
+  // The company is the most expensive thing to get wrong, so it is named in the bar with
+  // its registration number beside it, and the others are one click away in the same control.
+  const coSwitcher = `
+    <details class="co-sw">
+      <summary aria-label="${esc(L(lang, 'الشركة الحالية', 'Current company'))}">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="co-txt"><b class="co-nm">${esc(curName)}</b><span class="rin">RIN ${esc(company ? company.rin : '')}</span></span>
+        <span class="co-chev" aria-hidden="true">▾</span>
+      </summary>
+      <div class="co-menu">
+        <div class="cm-lbl">${esc(L(lang, 'أنت داخل', 'You are in'))}</div>
+        <div class="cm-cur"><b>${esc(curName)}</b><span class="rin">RIN ${esc(company ? company.rin : '')}</span></div>
+        ${others.length ? `<div class="cm-lbl">${esc(L(lang, 'تبديل الشركة', 'Switch company'))}</div>${others.map((c) =>
+          `<a href="/switch?company=${c.id}">${nameOf(c)}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
       </div>
-      ${others.length ? `<div class="who-other"><span class="who-lbl">${esc(L(lang, 'تبديل الشركة:', 'Switch company:'))}</span>${others.map((c) =>
-        `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</div>` : ''}
-    </div>` : '';
+    </details>`;
   const otherLang = lang === 'en' ? 'ar' : 'en';
-  // On a phone the words come back as a sheet over the page, opened from the top bar. One
-  // control, one list, so the three directions behave the same way there.
-  const menuButton = words ? `<button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false"
-      aria-label="${esc(L(lang, 'القائمة', 'Menu'))}"><span></span><span></span><span></span></button>` : '';
-  const menuSheet = words ? `<div class="menu-sheet" id="menu" role="dialog" aria-modal="true" aria-label="${esc(L(lang, 'القائمة', 'Menu'))}">
+  const menuButton = `<button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false"
+      aria-label="${esc(L(lang, 'القائمة', 'Menu'))}"><span></span><span></span><span></span></button>`;
+  const menuSheet = `<div class="menu-sheet" id="menu" role="dialog" aria-modal="true" aria-label="${esc(L(lang, 'القائمة', 'Menu'))}">
     <div class="menu-head"><b>${esc(L(lang, 'القائمة', 'Menu'))}</b>
       <button class="menu-x" type="button" aria-label="${esc(L(lang, 'إغلاق', 'Close'))}">×</button></div>
-    <nav class="menu-nav">${nav.map(([href, label]) =>
-      `<a href="${href}" class="${active === href ? 'on' : ''}">${icon(href)}<span>${esc(label)}</span></a>`).join('')}</nav>
-  </div>` : '';
+    <nav class="menu-nav">${navHtml}</nav>
+    <div class="menu-foot">${me ? `<span class="small muted">${esc(me.email || '')}</span>` : ''}
+      <a class="small" href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
+      <a class="small" href="/signout">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</a></div>
+  </div>`;
+  const initial = (me && (me.name || me.email) ? String(me.name || me.email).trim().charAt(0) : '').toUpperCase();
+  const topbar = `
+    <div class="topbar">
+      ${company ? coSwitcher : `<div class="brand-mini"><span class="mark" aria-hidden="true"></span><b>${esc(L(lang, 'قيد', 'Qayd'))}</b></div>`}
+      ${company ? `<form class="tb-search" method="get" action="/search" role="search">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+        <input type="search" name="q" placeholder="${esc(L(lang, 'بحث عن فاتورة، عميل، مورد…', 'Search an invoice, customer, supplier…'))}" aria-label="${esc(L(lang, 'بحث', 'Search'))}">
+      </form>` : ''}
+      <div class="tb-end">
+        ${company && notif ? `<a class="tb-ic" href="/reports/vat" title="${esc(L(lang, 'فواتير لم تُرسل للمصلحة', 'Invoices not yet submitted'))}" aria-label="${esc(L(lang, 'تنبيهات', 'Alerts'))}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a1.8 1.8 0 0 0 3 0"/></svg><span class="tb-badge">${notif}</span></a>` : ''}
+        ${me ? `<details class="tb-user">
+          <summary aria-label="${esc(L(lang, 'الحساب', 'Account'))}">${esc(initial || '•')}</summary>
+          <div class="tb-menu">
+            <div class="um-name">${esc(me.name || '')}</div>
+            <div class="um-mail">${esc(me.email || '')}</div>
+            <a href="/settings">${esc(L(lang, 'الإعدادات والمظهر', 'Settings and appearance'))}</a>
+            <a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
+            <a href="/signout">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</a>
+          </div>
+        </details>` : ''}
+        ${menuButton}
+      </div>
+    </div>`;
   return `<!doctype html>
-<html lang="${lang}" dir="${d}" data-theme="${themeAttr}" class="${words ? 'words' : ''}${ledger ? ' ledger' : ''}${console_ ? ' console' : ''}">
+<html lang="${lang}" dir="${d}" data-theme="${th}" class="console">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1015,28 +1242,19 @@ ${HEAD_ICONS}
 <div class="app">
   <aside class="side">
     <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>${esc(L(lang, 'قيد', 'Qayd'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
-    <div class="nav">${navHtml}</div>
-    ${switcher}
-    <div class="who"><a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a></div>
+    <nav class="nav">${navHtml}</nav>
   </aside>
-  <main class="main">
-    <div class="topbar">
-      <div class="co"><span class="mark tb-mark" aria-hidden="true"></span><span class="dot"></span>
-        <span class="co-lbl">${esc(L(lang, 'أنت داخل:', 'You are in:'))}</span>
-        <b>${esc(company ? (lang === 'en' ? company.name_en : company.name_ar) : '')}</b>
-        <span class="rin">RIN ${esc(company ? company.rin : '')}</span>
-        ${others.length ? `<span class="co-switch"><span class="co-lbl">${esc(L(lang, 'تبديل الشركة:', 'Switch company:'))}</span>${others.map((c) => `<a href="/switch?company=${c.id}">${nameOf(c)}</a>`).join('')}</span>` : ''}</div>
-      <div class="tb-right">${menuButton}<a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a><a href="/settings">${esc(L(lang, 'الإعدادات', 'Settings'))}</a></div>
-    </div>
-    ${navSkeleton()}
-    <div class="top">
-      <div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div>
-    </div>
-    ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
-    ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
-    ${info ? `<div class="msg info">${esc(info)}</div>` : ''}
-    ${body}
-  </main>
+  <div class="shell">
+    ${topbar}
+    <main class="main">
+      ${navSkeleton()}
+      ${hideTop ? '' : `<div class="top"><div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div></div>`}
+      ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
+      ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+      ${info ? `<div class="msg info">${esc(info)}</div>` : ''}
+      ${body}
+    </main>
+  </div>
   ${menuSheet}
 </div>
 <script>
@@ -1057,6 +1275,13 @@ ${HEAD_ICONS}
     document.addEventListener('keydown',function(e){ if(e.key==='Escape') setMenu(false); });
     if(location.hash==='#menu') setMenu(true);
   }
+  // Two disclosures in the bar (company, account). One open at a time, and a click
+  // anywhere else closes it, so a menu can never sit over the page it belongs to.
+  var discs=Array.prototype.slice.call(document.querySelectorAll('.co-sw,.tb-user'));
+  discs.forEach(function(x){ x.addEventListener('toggle',function(){ if(x.open) discs.forEach(function(y){ if(y!==x) y.open=false; }); }); });
+  document.addEventListener('click',function(e){
+    discs.forEach(function(x){ if(x.open && !x.contains(e.target)) x.open=false; });
+  });
   var b=document.body;
   function busy(){b.setAttribute('data-loading','1')}
   document.addEventListener('click',function(e){
