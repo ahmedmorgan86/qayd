@@ -316,7 +316,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const name = String(body.name || '');
     const companyName = String(body.company || '').trim();
-    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name })); return true; }
+    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name, plan: String(body.plan || '') })); return true; }
     let created;
     try {
       created = await withConnection(db, async () => {
@@ -340,7 +340,7 @@ async function handleAuth(req, res, url, lang, cookies) {
       // A refusal we did not anticipate says so. Blaming the email address for a failure it
       // did not cause sends the person to fix the wrong field.
       const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
-      send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: known, email, name }));
+      send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: known, email, name, plan: String(body.plan || '') }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, created.id));

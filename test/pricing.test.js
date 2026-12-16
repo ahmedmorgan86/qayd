@@ -15,6 +15,9 @@ const mod = await import('../src/server.js');
 const { PLANS, TRIAL_DAYS } = await import('../src/plans.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
+// The server this file starts has to be closed, or the test process never exits and the
+// suite hangs instead of reporting.
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
 const form = (fields) => {
@@ -28,7 +31,9 @@ test('the prices are three plans in one place, at the agreed numbers', () => {
   assert.equal(TRIAL_DAYS, 30);
   for (const p of PLANS) {
     assert.ok(p.nameAr && p.nameEn, `${p.code} has both names`);
-    assert.ok(p.featuresAr.length >= 3, `${p.code} says what it is for`);
+    // Two live bullets is the honest floor: Pro's third and fourth are not built yet, so
+    // they sit in the coming list rather than being invented for the card.
+    assert.ok(p.featuresAr.length >= 2, `${p.code} says what it is for`);
   }
 });
 
@@ -71,4 +76,40 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
   const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة الفجر'").get();
   const plan = await mod.db.prepare("SELECT value FROM company_settings WHERE company_id = ? AND key = 'plan'").get(company.id);
   assert.equal(plan.value, PLANS[0].code);
+});
+
+// What a plan sells is what works on the site today. A feature that has not shipped yet can
+// only appear under the page's own "coming" label, never inside a card's feature list, so the
+// page cannot promise a customer something the site will not do.
+const UNBUILT = [
+  { ar: 'المخزون', en: 'stock' },
+  { ar: 'نقطة البيع', en: 'point of sale' },
+  { ar: 'الرواتب', en: 'payroll' },
+  { ar: 'المصلحة', en: 'eta' },
+];
+
+test('no plan card sells a feature that is not built yet', async () => {
+  for (const p of PLANS) {
+    for (const word of UNBUILT) {
+      for (const f of p.featuresAr) {
+        assert.ok(!f.includes(word.ar), `${p.code} sells "${f}" but ${word.ar} is not built`);
+      }
+      for (const f of p.featuresEn) {
+        assert.ok(!f.toLowerCase().includes(word.en), `${p.code} sells "${f}" but ${word.en} is not built`);
+      }
+    }
+  }
+  const html = await (await fetch(base + '/pricing')).text();
+  assert.match(html, /قادم/, 'the page marks the not-yet-built list as coming');
+  // Compare the markup, not the stylesheet: both class names appear in the CSS too.
+  const lastCard = html.lastIndexOf('class="card price-card"');
+  const comingAt = html.indexOf('class="pub-coming"');
+  assert.ok(lastCard > -1 && comingAt > lastCard, 'the coming list sits outside the cards, after them');
+});
+
+test('the signup page names the plan, its price and the trial before anything is typed', async () => {
+  const html = await (await fetch(base + '/signup?plan=growth')).text();
+  assert.match(html, /الخطة: النمو/, 'the chosen plan is named on the form');
+  assert.match(html, /950/, 'its price is on the form');
+  assert.match(html, /تجربة 30 يومًا بلا بطاقة/, 'the trial is stated on the form');
 });

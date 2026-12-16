@@ -12,7 +12,7 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
-import { PLANS, TRIAL_DAYS } from './plans.js';
+import { PLANS, TRIAL_DAYS, planByCode } from './plans.js';
 
 export function esc(v) {
   return String(v == null ? '' : v)
@@ -1012,6 +1012,9 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
+  // The person clicked one plan; the page says which one, at what price, with what trial,
+  // before they type anything. The same code travels in the hidden field to the server.
+  const chosen = signup ? planByCode(plan) : null;
   const title = signup
     ? (ar ? 'إنشاء حساب' : 'Create an account')
     : (ar ? 'تسجيل الدخول' : 'Sign in');
@@ -1049,6 +1052,7 @@ ${HEAD_ICONS}
 .auth .field input{display:block;width:100%;margin-top:var(--s1)}
 .auth .btn{width:100%}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
+.auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
 </style></head>
 <body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
 <div class="auth-brand"><span class="mark" aria-hidden="true"></span><b class="wm">${esc(ar ? 'قيد' : 'Qayd')}</b></div>
@@ -1059,6 +1063,9 @@ ${HEAD_ICONS}
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
+${signup && chosen ? `<p class="auth-plan" data-plan="${esc(chosen.code)}">${esc(ar
+  ? `الخطة: ${chosen.nameAr} · ${chosen.egpPerMonth.toLocaleString('en-US')} جنيه / شهر · تجربة ${TRIAL_DAYS} يومًا بلا بطاقة`
+  : `${chosen.nameEn} plan · ${chosen.egpPerMonth.toLocaleString('en-US')} EGP / month · a ${TRIAL_DAYS}-day trial with no card`)}</p>` : ''}
 ${signup && plan ? `<input type="hidden" name="plan" value="${esc(plan)}">` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
@@ -1184,6 +1191,11 @@ export function pricingPage({ lang, theme }) {
   const ar = lang === 'ar';
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
+  // A card sells only what works on the site today. The not-yet-built list is printed once,
+  // under the grid, under its own label, with the plan each item will land in: nothing on
+  // this page reads as part of what a plan buys, and every card ends at the same place.
+  const comingAll = PLANS.flatMap((plan) => (ar ? plan.comingAr : plan.comingEn)
+    .map((f) => `${f} — ${ar ? 'خطة' : 'plan'} ${ar ? plan.nameAr : plan.nameEn}`));
   const cards = PLANS.map((plan) => `<div class="card price-card">
       <div class="pc-name">${esc(ar ? plan.nameAr : plan.nameEn)}</div>
       <div class="pc-blurb">${esc(ar ? plan.blurbAr : plan.blurbEn)}</div>
@@ -1213,9 +1225,15 @@ ${HEAD_ICONS}
 .pc-price{display:flex;align-items:baseline;gap:var(--s1);margin:var(--s1) 0}
 .pc-price b{font-size:var(--fs-2xl);font-weight:var(--w-display);color:var(--ink)}
 .pc-price span{color:var(--muted);font-size:var(--fs-sm)}
-.pc-list{margin:0 0 var(--s2);padding-inline-start:var(--s3);color:var(--ink);font-size:var(--fs-sm)}
+.pc-list{flex:1;margin:0 0 var(--s2);padding-inline-start:var(--s3);color:var(--ink);font-size:var(--fs-sm)}
 .pc-list li{margin-bottom:var(--s1)}
-.price-card .btn{width:100%;margin-top:auto}
+/* Not yet built: its own labelled box under the button, dashed and muted, never inside the
+   list of what the plan buys. */
+.pub-coming{margin-top:var(--s2);padding:var(--s2);border:1px dashed var(--line);border-radius:var(--s1);color:var(--muted);font-size:var(--fs-sm)}
+.pc-coming-tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 var(--s1);margin-bottom:var(--s1);font-weight:var(--w-bold);color:var(--ink)}
+.pc-coming-list{margin:0;padding-inline-start:var(--s3)}
+.pub-note{margin:var(--s3) 0 0;color:var(--muted);font-size:var(--fs-sm);max-width:60ch}
+.price-card .btn{width:100%}
 .pub-foot{margin-top:var(--s4);color:var(--muted);font-size:var(--fs-sm);display:flex;gap:var(--s2);flex-wrap:wrap;justify-content:space-between}
 </style>
 </head>
@@ -1224,6 +1242,10 @@ ${HEAD_ICONS}
   <h1>${esc(ar ? 'دفاتر شركتك، والفاتورة الضريبية، في مكان واحد' : 'Your books and your tax invoice, in one place')}</h1>
   <p class="lead">${esc(ar ? `ثلاث خطط. تجربة ${TRIAL_DAYS} يومًا بلا بطاقة.` : `Three plans. A ${TRIAL_DAYS}-day trial with no card.`)}</p>
   <div class="plans">${cards}</div>
+  <p class="pub-note">${esc(ar
+    ? 'ما يظهر داخل كل خطة هو ما يعمل على الموقع اليوم.'
+    : 'What each plan lists is what works on the site today.')}</p>
+  <div class="pub-coming"><span class="pc-coming-tag">${esc(ar ? 'قادم' : 'Coming')}</span><ul class="pc-coming-list">${comingAll.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
   <div class="pub-foot">
     <span>${esc(ar ? 'الأسعار بالجنيه المصري، تُدفع شهريًا.' : 'Prices in Egyptian pounds, billed monthly.')}</span>
     <span><a href="/signin">${esc(ar ? 'لديك حساب؟ الدخول' : 'Already have an account? Sign in')}</a></span>
