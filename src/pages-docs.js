@@ -709,35 +709,35 @@ export function printDocumentPage({ lang, detail, company }) {
   unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC}
 @font-face{font-family:'Cairo';font-weight:100 900;font-display:swap;src:url('/fonts/cairo-latin.woff2') format('woff2');
   unicode-range:U+0000-00FF}
-@page{size:A4;margin:16mm}
+@page{size:A4;margin:64px}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Cairo',sans-serif;color:#101828;font-size:12pt;line-height:1.5;background:#fff}
-.sheet{max-width:180mm;margin:0 auto}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:8mm;border-bottom:2px solid #3730a3;padding-bottom:4mm}
-.who{display:flex;align-items:center;gap:3mm}
-.mark{width:12mm;height:12mm;background:#3730a3;
+.sheet{max-width:680px;margin:0 auto}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:32px;border-bottom:2px solid #3730a3;padding-bottom:16px}
+.who{display:flex;align-items:center;gap:8px}
+.mark{width:48px;height:48px;background:#3730a3;
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .co b{display:block;font-size:15pt;font-weight:800}
 .co span{display:block;font-size:9pt;color:#475467}
 .doc{text-align:end}
 .doc b{display:block;font-size:15pt;font-weight:800}
 .doc span{display:block;font-size:9pt;color:#475467}
-.meta{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin:6mm 0}
-.meta h3{margin:0 0 1mm;font-size:9pt;color:#667085;font-weight:500}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:24px 0}
+.meta h3{margin:0 0 8px;font-size:9pt;color:#667085;font-weight:500}
 .meta p{margin:0;font-size:11pt}
 .mono{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{padding:2mm 2mm;border-bottom:1px solid #e7eaf0;text-align:start;font-size:10.5pt}
+th,td{padding:8px 8px;border-bottom:1px solid #e7eaf0;text-align:start;font-size:10.5pt}
 th{background:#f5f6f8;font-size:9pt;color:#475467;font-weight:500}
 td.n,th.n{text-align:end;white-space:nowrap}
-.totals{margin-top:4mm;margin-inline-start:auto;width:70mm}
-.totals td{border:0;padding:1mm 2mm}
+.totals{margin-top:16px;margin-inline-start:auto;width:264px}
+.totals td{border:0;padding:8px 8px}
 .totals tr.total td{border-top:2px solid #101828;font-weight:800;font-size:12pt}
-.qr{margin-top:6mm;display:flex;gap:4mm;align-items:center}
-.qr svg{width:28mm;height:28mm}
-.foot{margin-top:8mm;padding-top:3mm;border-top:1px solid #e7eaf0;font-size:8.5pt;color:#667085;display:flex;justify-content:space-between;gap:4mm}
-.draft{margin-top:4mm;padding:3mm;border:1px solid #b54708;background:#fffaeb;color:#b54708;font-size:10pt;border-radius:2mm}
-@media screen{body{background:#eef0f5;padding:8mm}.sheet{background:#fff;padding:12mm;box-shadow:0 2px 12px rgba(16,24,40,.12)}}
+.qr{margin-top:24px;display:flex;gap:16px;align-items:center}
+.qr svg{width:112px;height:112px}
+.foot{margin-top:32px;padding-top:16px;border-top:1px solid #e7eaf0;font-size:8.5pt;color:#667085;display:flex;justify-content:space-between;gap:16px}
+.draft{margin-top:16px;padding:16px;border:1px solid #b54708;background:#fffaeb;color:#b54708;font-size:10pt;border-radius:8px}
+@media screen{body{background:#eef0f5;padding:32px}.sheet{background:#fff;padding:48px;box-shadow:0 2px 12px rgba(16,24,40,.12)}}
 </style>
 </head>
 <body><div class="sheet">

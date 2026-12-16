@@ -37,6 +37,10 @@ function offScale(value) {
   const bad = [];
   for (const part of value.split(/\s+/).filter(Boolean)) {
     if (/%$/.test(part)) continue;
+    // A literal pixel value is on the scale when it is a whole multiple of 8. The print
+    // sheet cannot use the tokens (it carries no app stylesheet), so it writes them out.
+    const px = part.match(/^(\d+)px$/);
+    if (px && Number(px[1]) % 8 === 0) continue;
     if (!OK_TOKEN.test(part)) bad.push(part);
   }
   return bad;
