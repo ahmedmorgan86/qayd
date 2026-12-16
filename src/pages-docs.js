@@ -379,8 +379,11 @@ export function settingsBody({ lang, company, etaCfg, periods }) {
         <td>${p.status === 'closed' ? pill(L(lang, 'مقفلة', 'Closed'), 'info') : pill(L(lang, 'مفتوحة', 'Open'), 'ok')}</td>
         <td>${p.status !== 'closed' ? ''
           : p.closing_entry_id
-            ? `<a class="btn ghost sm" href="/entries/${esc(String(p.closing_entry_id))}">${esc(L(lang, 'قيد الإقفال', 'Closing entry'))}</a>
-               <div class="small muted">${esc(L(lang, 'الإعادة تحتاج قيدًا عكسيًا', 'Reopening needs a reversing entry'))}</div>`
+            ? `<div class="actions" style="gap:var(--s1)">
+                 <a class="btn ghost sm" href="/entries/${esc(String(p.closing_entry_id))}">${esc(L(lang, 'قيد الإقفال', 'Closing entry'))}</a>
+                 <form method="post" action="/periods/reopen" style="margin:0"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>
+               </div>
+               <div class="small muted">${esc(L(lang, 'الإعادة تُرحّل قيدًا عكسيًا، والقيدان يبقيان في اليومية', 'Reopening posts a reversing entry; both entries stay in the journal'))}</div>`
             : `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>`}</td></tr>`).join('')}</tbody></table>
     </div>
   </div>

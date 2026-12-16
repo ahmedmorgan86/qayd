@@ -326,6 +326,12 @@ CREATE TRIGGER IF NOT EXISTS immut_docline_upd BEFORE UPDATE ON document_lines
 WHEN (SELECT status FROM documents WHERE id = OLD.document_id) <> 'draft'
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: issued document lines cannot be changed'); END;
 
+CREATE TRIGGER IF NOT EXISTS company_guard BEFORE DELETE ON companies
+WHEN EXISTS (SELECT 1 FROM accounts WHERE company_id = OLD.id)
+  OR EXISTS (SELECT 1 FROM documents WHERE company_id = OLD.id)
+  OR EXISTS (SELECT 1 FROM journal_entries WHERE company_id = OLD.id)
+BEGIN SELECT RAISE(ABORT, 'GUARDED: company has accounts, documents or entries and cannot be deleted'); END;
+
 CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);
 CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);
 CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);

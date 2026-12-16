@@ -178,9 +178,10 @@ export async function listPeriods(db, companyId) {
   // A closed period carries the closing entry that closed it; the screens link to it, and
   // the reopen button only appears where there is nothing posted to reverse.
   return await db.prepare(`SELECT p.*, c.id AS closing_entry_id, c.entry_no AS closing_entry_no,
-      c.entry_date AS closing_entry_date
+      c.entry_date AS closing_entry_date, r.id AS reopen_entry_id, r.entry_no AS reopen_entry_no
     FROM v_periods p
     LEFT JOIN v_journal_entries c ON c.period = p.period AND c.source = 'closing'
+    LEFT JOIN v_journal_entries r ON r.reversal_of = c.id AND r.source = 'reopen'
     ORDER BY p.period DESC`).all();
 }
 
@@ -248,7 +249,7 @@ export async function closingEntryFor(db, companyId, period) {
     FROM v_journal_lines l
     JOIN v_journal_entries e ON e.id = l.entry_id
     JOIN v_accounts a ON a.code = l.account_code
-    WHERE e.period = ? AND a.type IN ('revenue','expense') AND e.source <> 'closing'
+    WHERE e.period = ? AND a.type IN ('revenue','expense') AND e.source NOT IN ('closing','reopen')
     GROUP BY l.account_code, a.type
     HAVING COALESCE(SUM(l.debit_cents - l.credit_cents), 0) <> 0
     ORDER BY l.account_code`).all(period);
@@ -286,23 +287,47 @@ export async function closingEntryFor(db, companyId, period) {
   };
 }
 
+// Reopening is an accounting act, not a flag: a posted entry cannot be removed, so the
+// close is undone by a reversing entry that mirrors it, referencing the entry it reverses.
+// Both entries stay in the journal, which is the only version an auditor accepts.
 export async function reopenPeriod(db, companyId, period, actor) {
   await setTenant(db, companyId);
-  // A closed period carries a posted closing entry, and a posted entry cannot be removed.
-  // Reopening therefore has to be an accounting decision (a reversing entry, or nothing),
-  // not a flag flip, so it refuses rather than leaving the books quietly wrong.
-  const closing = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
+  const closing = await db.prepare("SELECT id, entry_no, entry_date FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
     .get(companyId, period);
+
+  let reversal = null;
   if (closing) {
-    throw new DomainError('reopen_needs_reversal',
-      `الفترة ${period} مقفلة بقيد رقم ${closing.entry_no}؛ إعادة فتحها تحتاج قرارًا محاسبيًا (قيد عكسي)`,
-      `Period ${period} was closed by entry ${closing.entry_no}; reopening it needs an accounting decision (a reversing entry)`, 409);
+    const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents, description FROM v_journal_lines WHERE entry_id = ? ORDER BY line_no')
+      .all(closing.id);
+    // The reversal is dated the reopening day. If that day is still inside the closed
+    // period, it cannot be posted there, so it takes the first day of the next period:
+    // an entry can only live in an open period.
+    const [y, m] = String(period).split('-').map(Number);
+    const lastDay = `${period}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const firstOfNext = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const date = today > lastDay ? today : firstOfNext;
+    reversal = await postEntry(db, companyId, {
+      date,
+      memo: `عكس قيد إقفال الفترة ${period} / Reversal of the closing entry for ${period}`,
+      source: 'reopen',
+      source_id: closing.id,
+      reversal_of: closing.id,
+      lines: lines.map((l) => ({
+        account_code: l.account_code,
+        debit_cents: Number(l.credit_cents) || 0,
+        credit_cents: Number(l.debit_cents) || 0,
+        description: `عكس ${l.description || ''}`.trim(),
+      })),
+    }, actor);
   }
+
   await tx(db, async () => {
     await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
       .run(companyId, period);
-    await audit(db, companyId, 'period', period, 'reopen', actor, {});
+    await audit(db, companyId, 'period', period, 'reopen', actor, { reversal_entry: reversal ? reversal.id : null });
   });
+  return { reversal };
 }
 
 // ---------- journal ----------

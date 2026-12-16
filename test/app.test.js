@@ -318,12 +318,9 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
     /period_closed/,
   );
 
-  // Closing the same period twice is refused, and so is reopening it by flipping a flag:
-  // the period carries a posted entry, so reopening is an accounting decision.
+  // Closing the same period twice is refused.
   await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
-  await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2026-12', 'test'), /reopen_needs_reversal/);
-  const still = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
-  assert.equal(still.status, 'closed', 'a refused reopen left the period open');
+
 
   // The screens show the close as an entry, not as a dead button.
   const vat = await (await get('/reports/vat?period=2026-12')).text();
@@ -334,6 +331,38 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   assert.match(journal, /إقفال فترة/, 'the journal does not name the closing entry as a period close');
   const settings = await (await get('/settings')).text();
   assert.ok(settings.includes(`/entries/${closing.id}`), 'settings does not link the closing entry');
+
+  // Reopening is a reversal, not a flag flip: the close stays in the journal and a
+  // mirror entry undoes it, referencing the entry it reverses.
+  const reopened = await L.reopenPeriod(db, COMPANY, '2026-12', 'test');
+  assert.ok(reopened.reversal && reopened.reversal.id > 0, 'reopening posted no reversal');
+  const rev = await db.prepare('SELECT * FROM v_journal_entries WHERE id = ?').get(reopened.reversal.id);
+  assert.equal(rev.source, 'reopen');
+  assert.equal(rev.reversal_of, closing.id, 'the reversal does not reference the closing entry');
+  const rlines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(rev.id);
+  assert.equal(rlines.reduce((n, l) => n + l.debit_cents, 0), rlines.reduce((n, l) => n + l.credit_cents, 0), 'the reversal does not balance');
+  assert.deepEqual(
+    rlines.map((l) => `${l.account_code}:${l.debit_cents}:${l.credit_cents}`).sort(),
+    clines.map((l) => `${l.account_code}:${l.credit_cents}:${l.debit_cents}`).sort(),
+    'the reversal is not the mirror of the closing entry');
+  const open = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
+  assert.equal(open.status, 'open', 'the period is still closed after a reopen');
+  // Both entries are still in the journal, and the income statement still reads once.
+  const journalNow = await db.prepare("SELECT COUNT(*) AS n FROM v_journal_entries WHERE source IN ('closing','reopen')").get();
+  assert.equal(journalNow.n, 2, 'the close and its reversal are not both in the journal');
+  // The reversal cannot live in the period it reopens, so it is dated the first open day.
+  assert.ok(rev.entry_date > '2026-12-31', 'the reversal was dated inside the period it reopens');
+  const afterReopen = await L.incomeStatement(db, COMPANY, range.from, range.to);
+  assert.equal(afterReopen.net, before.net, 'the reversal changed the period income statement');
+});
+
+test('a company that has books cannot be deleted', async () => {
+  await setTenant(db, COMPANY);
+  await assert.rejects(async () => db.prepare('DELETE FROM companies WHERE id = ?').run(COMPANY), /GUARDED/);
+  // An empty company can go: the guard is about books, not about companies as such.
+  const empty = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('فارغة', 'Empty', '999', '0000', '2026-12-01') RETURNING id").get();
+  const gone = await db.prepare('DELETE FROM companies WHERE id = ?').run(empty.id);
+  assert.equal(gone.changes, 1, 'an empty company could not be deleted');
 });
 
 test('tenant isolation is enforced by the database', async () => {

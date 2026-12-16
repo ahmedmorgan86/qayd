@@ -261,6 +261,30 @@ BEGIN
   END LOOP;
 END $$;
 
+-- A company is only removable while it is empty. Deleting one that has a chart, a
+-- document or an entry would take books with it, so the database refuses: cleanup scripts
+-- and consoles meet the same wall as the app. row_security is off inside this function
+-- because the tables it looks at are tenant-scoped, and the guard has to see every row.
+CREATE OR REPLACE FUNCTION qayd_company_has_books(cid bigint) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET row_security = off AS $$
+BEGIN
+  RETURN EXISTS (SELECT 1 FROM accounts WHERE company_id = cid)
+      OR EXISTS (SELECT 1 FROM documents WHERE company_id = cid)
+      OR EXISTS (SELECT 1 FROM journal_entries WHERE company_id = cid);
+END $$;
+
+CREATE OR REPLACE FUNCTION qayd_company_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF qayd_company_has_books(OLD.id) THEN
+    RAISE EXCEPTION 'GUARDED: company % has accounts, documents or entries and cannot be deleted', OLD.id;
+  END IF;
+  RETURN OLD;
+END $$;
+
+DROP TRIGGER IF EXISTS company_guard ON companies;
+CREATE TRIGGER company_guard BEFORE DELETE ON companies
+  FOR EACH ROW EXECUTE FUNCTION qayd_company_guard();
+
 -- ---------- the ledger's hard rules, in the database ----------
 CREATE OR REPLACE FUNCTION qayd_entry_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

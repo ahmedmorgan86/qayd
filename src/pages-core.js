@@ -186,6 +186,7 @@ export function sourceLabel(source, lang) {
   const map = {
     manual: L(lang, 'يدوي', 'Manual'),
     closing: L(lang, 'إقفال فترة', 'Period close'),
+    reopen: L(lang, 'عكس إقفال', 'Reversal of a close'),
     invoice: L(lang, 'فاتورة بيع', 'Sales invoice'),
     credit_note: L(lang, 'إشعار دائن', 'Credit note'),
     purchase_invoice: L(lang, 'فاتورة شراء', 'Purchase invoice'),
