@@ -247,7 +247,7 @@ async function handleAuth(req, res, url, lang, cookies) {
   const themeParam = url.searchParams.get('theme');
   const authTheme = THEMES.includes(themeParam)
     ? themeParam
-    : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
+    : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
   const isSignin = url.pathname === '/signin' || url.searchParams.get('auth') === '1' && url.pathname.endsWith('/signin');
   const isSignup = url.pathname === '/signup';
   const isSignout = url.pathname === '/signout';
@@ -335,7 +335,7 @@ async function handle(req, res) {
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam
-    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
+    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
   // Fonts and static files are served without a session: the sign-in page is set in them,
   // and a font file is not data.
   if (serveFont(url, res)) return;
@@ -979,7 +979,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, company, etaCfg, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
     }
     return;
   }

@@ -497,8 +497,8 @@ export function accountBody({ lang, mv, periods }) {
   </div>`;
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing }) {
-  return `<div class="two">
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, theme = 'console-light' }) {
+  return `${themeCard({ lang, theme })}<div class="two">
   <div class="card">
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
     <form method="post" action="/settings/company">
