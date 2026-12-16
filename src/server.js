@@ -191,6 +191,48 @@ function passwordMatches(password, stored) {
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
+// The icon set and the manifest come before the gate for the same reason the fonts do: the
+// tab icon and the password page itself need them, and an icon is not data.
+const STATIC_TYPES = {
+  '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function serveStatic(url, res) {
+  if (!url.pathname.startsWith('/static/')) return false;
+  const name = url.pathname.slice('/static/'.length);
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) { send(res, 404, 'not found'); return true; }
+  const file = path.join(__dirname, '..', 'public', 'static', name);
+  try {
+    const buf = fs.readFileSync(file);
+    res.writeHead(200, {
+      'Content-Type': STATIC_TYPES[path.extname(name)] || 'application/octet-stream',
+      'Content-Length': buf.length,
+      'Cache-Control': 'public, max-age=604800',
+    });
+    res.end(buf);
+  } catch {
+    send(res, 404, 'not found');
+  }
+  return true;
+}
+
+const MANIFEST = {
+  name: 'Qayd — قيد',
+  short_name: 'قيد',
+  start_url: '/',
+  display: 'standalone',
+  background_color: '#f6f5f2',
+  theme_color: '#3730a3',
+  dir: 'rtl',
+  lang: 'ar',
+  icons: [
+    { src: '/static/qayd-pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/static/qayd-pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/static/qayd-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+};
+
 function serveFont(url, res) {
   if (!url.pathname.startsWith('/fonts/')) return false;
   const name = url.pathname.slice('/fonts/'.length);
@@ -324,6 +366,13 @@ async function handle(req, res) {
   // Static fonts come before the gate: the gate page itself is set in them, and a font
   // file is not data.
   if (serveFont(url, res)) return;
+  if (serveStatic(url, res)) return;
+  if (url.pathname === '/manifest.webmanifest') {
+    const body = JSON.stringify(MANIFEST, null, 2);
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+    return;
+  }
 
   // ETA's callbacks come before the gate. The authority has no session with us, so the
   // token in the path is what names the company; a wrong or missing token is a 404 and

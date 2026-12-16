@@ -672,6 +672,7 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+${HEAD_ICONS}
 <title>${esc(signup ? (ar ? 'قيد · حساب جديد' : 'Qayd · Create account') : (ar ? 'قيد · الدخول' : 'Qayd · Sign in'))}</title>
 <style>${CSS}
 .auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
@@ -684,7 +685,7 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 </style></head>
 <body data-theme="clean"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><span class="auth-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="auth-brand"><img src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"></div>
 <h1 class="h1">${esc(title)}</h1>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
@@ -709,19 +710,20 @@ export function gatePage({ lang = 'ar', err = false } = {}) {
   return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+${HEAD_ICONS}
 <title>${esc(ar ? 'قيد · كلمة المرور' : 'Qayd · Password')}</title>
 <style>${CSS}
 .gate-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
 .gate{width:100%;max-width:420px;padding:var(--card-pad)}
 .gate-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
-.gate-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
+.brand-mark{display:block;width:56px;height:56px}
 .gate-err{color:var(--bad);margin-bottom:var(--s2)}
 .gate .field{display:block;margin-bottom:var(--s2)}
 .gate .field input{display:block;width:100%;margin-top:var(--s1)}
 .gate .btn{width:100%}
 </style></head>
 <body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate?g=1">
-<div class="gate-brand"><span class="gate-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="gate-brand"><img src="/static/qayd-app-icon-1024.png" width="56" height="56" alt="${esc(ar ? 'قيد' : 'Qayd')}" class="brand-mark"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
 <p class="muted">${esc(ar ? 'هذه النسخة محمية بكلمة مرور مؤقتة. أدخلها للمتابعة.' : 'This deployment is behind a temporary password. Enter it to continue.')}</p>
 ${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غير صحيحة' : 'Wrong password')}</p>` : ''}
 <label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
@@ -729,6 +731,15 @@ ${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غي
 <button class="btn" type="submit">${esc(ar ? 'دخول' : 'Continue')}</button>
 </form></main></body></html>`;
 }
+
+// The icon set, in the order the integration sheet lists it. One constant so the app shell,
+// the sign-in page and the password gate cannot drift apart.
+const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/qayd-ios-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#3730a3">`;
 
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people }) {
   const d = dir(lang);
@@ -767,6 +778,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
+${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <style>${CSS}</style>
 </head>

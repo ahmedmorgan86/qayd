@@ -582,6 +582,39 @@ test('the ETA callbacks answer the ping and store a notification once', async ()
   assert.equal(bad.status, 404);
 });
 
+test('the icon set is served before the gate, at the sizes the sheet names', async () => {
+  const want = {
+    'favicon.ico': null, 'favicon-32.png': 32, 'favicon-16.png': 16, 'qayd-ios-180.png': 180,
+    'qayd-pwa-192.png': 192, 'qayd-pwa-512.png': 512, 'qayd-maskable-512.png': 512,
+    'qayd-app-icon-1024.png': 1024, 'qayd-lockup-ar-horizontal.png': null,
+  };
+  for (const [name, size] of Object.entries(want)) {
+    const r = await get(`/static/${name}`);
+    assert.equal(r.status, 200, `${name} was not served`);
+    if (size) {
+      // PNG width and height sit in the IHDR, bytes 16 and 20.
+      const buf = Buffer.from(await r.arrayBuffer());
+      assert.equal(buf.toString('ascii', 1, 4), 'PNG', `${name} is not a png`);
+      assert.equal(buf.readUInt32BE(16), size, `${name} is ${buf.readUInt32BE(16)}px wide, not ${size}`);
+      assert.equal(buf.readUInt32BE(20), size, `${name} is ${buf.readUInt32BE(20)}px tall, not ${size}`);
+    }
+  }
+  const m = await get('/manifest.webmanifest');
+  assert.equal(m.status, 200);
+  const j = await m.json();
+  assert.equal(j.icons.length, 3, 'the manifest does not point at three icons');
+  assert.ok(j.icons.some((i) => i.purpose === 'maskable'), 'the manifest has no maskable icon');
+  for (const i of j.icons) assert.equal((await get(i.src)).status, 200, `${i.src} from the manifest is missing`);
+
+  const shell = await (await get('/accounts')).text();
+  assert.ok(shell.includes('/static/favicon.ico'), 'the app shell has no favicon');
+  assert.ok(shell.includes('/manifest.webmanifest'), 'the app shell has no manifest');
+  assert.ok(shell.includes('theme-color'), 'the app shell has no theme colour');
+  const signin = await (await get('/signin')).text();
+  assert.ok(signin.includes('qayd-lockup-ar-horizontal.png'), 'the sign-in header is not the lockup');
+  assert.ok(signin.includes('/static/favicon-32.png'), 'the sign-in page has no tab icon');
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');
