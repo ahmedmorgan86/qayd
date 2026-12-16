@@ -659,12 +659,13 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   .invtot .li-total{grid-area:total;display:block;justify-self:end}
 }
 @media (max-width:600px){
-  [data-theme="clean"] .side,[data-theme="glassy"] .side{flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1)}
+  /* The rail used to scroll sideways, which left the last icon half cut off at the edge of
+     the screen. A row of icons wraps into two even rows instead: everything stays whole. */
+  [data-theme="clean"] .side,[data-theme="glassy"] .side{flex-wrap:wrap;align-items:center;gap:0;padding:var(--s1) var(--s1)}
   [data-theme="clean"] .brand,[data-theme="glassy"] .brand{margin:0;flex:0 0 auto}
-  [data-theme="clean"] .nav,[data-theme="glassy"] .nav{width:auto;flex:1 1 auto;min-width:0;overflow-x:auto;
-    overflow-y:hidden;justify-content:flex-start;gap:var(--s1);scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  [data-theme="clean"] .nav::-webkit-scrollbar,[data-theme="glassy"] .nav::-webkit-scrollbar{display:none}
-  [data-theme="clean"] .nav a,[data-theme="glassy"] .nav a{padding:var(--s1) var(--s1);gap:0;justify-content:center}
+  [data-theme="clean"] .nav,[data-theme="glassy"] .nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+    width:100%;overflow:visible;gap:0}
+  [data-theme="clean"] .nav a,[data-theme="glassy"] .nav a{padding:var(--s1) 0;gap:0;justify-content:center;width:auto}
   [data-theme="clean"] .nav a .nl,[data-theme="glassy"] .nav a .nl{display:none}
   [data-theme="clean"] .nav a .ic,[data-theme="glassy"] .nav a .ic{width:19px;height:19px;flex:0 0 19px}
   [data-theme="clean"] .topbar,[data-theme="glassy"] .topbar{flex-wrap:nowrap;gap:var(--s1);padding:var(--s1) 0}
