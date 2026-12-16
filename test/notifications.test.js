@@ -66,6 +66,12 @@ test('a new invoice writes a notification record for the other people in the com
   // the actor is never notified of their own action
   const mine = await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = ?)').get('owner@nile.example');
   assert.equal(Number(mine.n), 0, 'the person who did it is not notified of it');
+  // The list escapes what it shows, so a body carrying markup would appear as markup.
+  const bodies = await mod.db.prepare('SELECT body_ar, body_en FROM notifications WHERE company_id = ?').all(company.id);
+  for (const b of bodies) {
+    assert.doesNotMatch(b.body_ar, /[<>]/, 'an Arabic body carries no markup');
+    assert.doesNotMatch(b.body_en, /[<>]/, 'an English body carries no markup');
+  }
 });
 
 test('a new member joining is a notification, and one event never notifies twice', async () => {
