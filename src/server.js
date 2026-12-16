@@ -51,11 +51,13 @@ function parseCookies(header) {
 function readBody(req) {
   // On Vercel the platform parses the body before the handler runs and hands it over as
   // req.body; reading the stream there yields nothing. Use it when it is already there.
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
-    return Promise.resolve(req.body);
+  const pre = req.body;
+  if (pre && typeof pre === 'object' && !Buffer.isBuffer(pre)) {
+    return Promise.resolve(pre);
   }
-  if (typeof req.body === 'string' && req.body) {
-    const parsed = new URLSearchParams(req.body);
+  const preText = Buffer.isBuffer(pre) ? pre.toString('utf8') : (typeof pre === 'string' ? pre : '');
+  if (preText) {
+    const parsed = new URLSearchParams(preText);
     const out = {};
     for (const key of new Set(parsed.keys())) {
       const all = parsed.getAll(key);
@@ -214,6 +216,7 @@ async function handle(req, res) {
         redirect(res, next, [`${GATE_COOKIE}=${gateCookieFor(gate)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`]);
         return;
       }
+      console.log(`gate: refused a password (body keys: ${Object.keys(body || {}).join(',') || 'none'}, platform body: ${req.body ? typeof req.body : 'none'})`);
       send(res, 401, gatePage({ lang, err: true }));
       return;
     }
