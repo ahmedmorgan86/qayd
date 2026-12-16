@@ -1,7 +1,7 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
 import { L, fmtDate, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
-import { fmtMoney, etaDecimal } from './money.js';
+import { fmtMoney, fmtQty, etaDecimal } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck } from './eta-schema.js';
 
@@ -158,6 +158,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       </div>
       ${qr ? `<div class="qrbox">${qr.svg}</div>` : ''}
       <div class="actions">${statePill}
+        <a class="btn ghost sm" href="/invoices/${doc.id}/print" target="_blank" rel="noopener">${esc(L(lang, 'طباعة أو PDF', 'Print or PDF'))}</a>
         ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
       </div>
     </div>
@@ -684,4 +685,110 @@ export function balanceSheetBody({ lang, bs }) {
       <span class="mono">${money(bs.totalAssets)} ${esc(L(lang, 'مقابل', 'vs'))} ${money(bs.totalLiabilities + bs.totalEquityAndProfit)}</span>
     </div>
   </div>`;
+}
+
+// The printed invoice: one A4 page, its own stylesheet, nothing from the app shell. The
+// browser's own print-to-PDF turns this into the PDF a customer receives, so the paper and
+// the screen cannot disagree about a number.
+export function printDocumentPage({ lang, detail, company }) {
+  const ar = lang === 'ar';
+  const { doc, lines } = detail;
+  const qr = documentQr(doc, { size: 96 });
+  const byRate = new Map();
+  for (const l of lines) byRate.set(l.tax_rate_bp, (byRate.get(l.tax_rate_bp) || 0) + l.tax_cents);
+  const rateRows = [...byRate.entries()].map(([bp, cents]) => `<tr>
+      <td>${esc(ar ? `ضريبة ${(bp / 100).toFixed(0)}%` : `VAT ${(bp / 100).toFixed(0)}%`)}</td>
+      <td class="n">${esc(fmtMoney(cents))}</td></tr>`).join('');
+  return `<!doctype html>
+<html lang="${lang}" dir="${ar ? 'rtl' : 'ltr'}">
+<head>
+<meta charset="utf-8">
+<title>${esc(doc.doc_no || (ar ? 'مسودة' : 'Draft'))}</title>
+<style>
+@font-face{font-family:'Cairo';font-weight:100 900;font-display:swap;src:url('/fonts/cairo-arabic.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC}
+@font-face{font-family:'Cairo';font-weight:100 900;font-display:swap;src:url('/fonts/cairo-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF}
+@page{size:A4;margin:16mm}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Cairo',sans-serif;color:#101828;font-size:12pt;line-height:1.5;background:#fff}
+.sheet{max-width:180mm;margin:0 auto}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:8mm;border-bottom:2px solid #3730a3;padding-bottom:4mm}
+.who{display:flex;align-items:center;gap:3mm}
+.mark{width:12mm;height:12mm;background:#3730a3;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
+.co b{display:block;font-size:15pt;font-weight:800}
+.co span{display:block;font-size:9pt;color:#475467}
+.doc{text-align:end}
+.doc b{display:block;font-size:15pt;font-weight:800}
+.doc span{display:block;font-size:9pt;color:#475467}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin:6mm 0}
+.meta h3{margin:0 0 1mm;font-size:9pt;color:#667085;font-weight:500}
+.meta p{margin:0;font-size:11pt}
+.mono{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:2mm 2mm;border-bottom:1px solid #e7eaf0;text-align:start;font-size:10.5pt}
+th{background:#f5f6f8;font-size:9pt;color:#475467;font-weight:500}
+td.n,th.n{text-align:end;white-space:nowrap}
+.totals{margin-top:4mm;margin-inline-start:auto;width:70mm}
+.totals td{border:0;padding:1mm 2mm}
+.totals tr.total td{border-top:2px solid #101828;font-weight:800;font-size:12pt}
+.qr{margin-top:6mm;display:flex;gap:4mm;align-items:center}
+.qr svg{width:28mm;height:28mm}
+.foot{margin-top:8mm;padding-top:3mm;border-top:1px solid #e7eaf0;font-size:8.5pt;color:#667085;display:flex;justify-content:space-between;gap:4mm}
+.draft{margin-top:4mm;padding:3mm;border:1px solid #b54708;background:#fffaeb;color:#b54708;font-size:10pt;border-radius:2mm}
+@media screen{body{background:#eef0f5;padding:8mm}.sheet{background:#fff;padding:12mm;box-shadow:0 2px 12px rgba(16,24,40,.12)}}
+</style>
+</head>
+<body><div class="sheet">
+  <div class="head">
+    <div class="who">
+      <span class="mark" aria-hidden="true"></span>
+      <div class="co"><b>${esc(ar ? company.name_ar : company.name_en)}</b>
+        <span>RIN ${esc(company.rin)} · ${esc(company.activity_code || '')}</span></div>
+    </div>
+    <div class="doc"><b>${esc(ar ? (doc.doc_type === 'purchase_invoice' ? 'فاتورة شراء' : doc.doc_type === 'credit_note' ? 'إشعار دائن' : 'فاتورة ضريبية') : (doc.doc_type === 'purchase_invoice' ? 'Purchase invoice' : doc.doc_type === 'credit_note' ? 'Credit note' : 'Tax invoice'))}</b>
+      <span class="mono">${esc(doc.doc_no || (ar ? 'مسودة بدون رقم' : 'Draft, not numbered'))}</span>
+      <span class="mono">${esc(String(doc.issue_datetime).slice(0, 10))}</span></div>
+  </div>
+  ${doc.status === 'draft' ? `<div class="draft">${esc(ar ? 'مسودة: لم تُصدر بعد، ولا رقم ضريبي لها ولا QR.' : 'Draft: not issued yet, with no tax number and no QR.')}</div>` : ''}
+  <div class="meta">
+    <div><h3>${esc(ar ? 'إلى' : 'To')}</h3>
+      <p>${esc(ar ? doc.partner_name_ar : doc.partner_name_en)}</p>
+      <p class="mono" style="font-size:9pt;color:#475467">RIN ${esc(doc.partner_rin || '—')}</p></div>
+    <div><h3>${esc(ar ? 'بيانات المستند' : 'Document')}</h3>
+      <p class="mono" style="font-size:9pt">internalId ${esc(doc.internal_id || '—')}</p>
+      <p class="mono" style="font-size:9pt">${esc(String(doc.issue_datetime))}</p></div>
+  </div>
+  <table>
+    <thead><tr>
+      <th>${esc(ar ? 'الوصف' : 'Description')}</th>
+      <th class="n">${esc(ar ? 'الكمية' : 'Qty')}</th>
+      <th class="n">${esc(ar ? 'سعر الوحدة' : 'Unit price')}</th>
+      <th class="n">${esc(ar ? 'الضريبة' : 'VAT')}</th>
+      <th class="n">${esc(ar ? 'الإجمالي' : 'Total')}</th>
+    </tr></thead>
+    <tbody>
+    ${lines.map((l) => `<tr>
+      <td>${esc(l.description)}</td>
+      <td class="n mono">${esc(fmtQty(l.quantity_milli))}</td>
+      <td class="n mono">${esc(fmtMoney(l.unit_price_cents))}</td>
+      <td class="n mono">${esc(fmtMoney(l.tax_cents))}</td>
+      <td class="n mono">${esc(fmtMoney(l.total_cents))}</td>
+    </tr>`).join('')}
+    </tbody>
+  </table>
+  <table class="totals">
+    <tr><td>${esc(ar ? 'الصافي' : 'Net')}</td><td class="n mono">${esc(fmtMoney(doc.net_cents))}</td></tr>
+    ${rateRows}
+    <tr class="total"><td>${esc(ar ? 'الإجمالي' : 'Total')}</td><td class="n mono">${esc(fmtMoney(doc.total_cents))}</td></tr>
+  </table>
+  ${qr ? `<div class="qr">${qr.svg}
+    <div><div style="font-size:9pt;color:#475467">${esc(ar ? 'معرّف المصلحة' : 'ETA identifier')}</div>
+      <div class="mono" style="font-size:9pt">${esc(qr.uuid)}</div></div></div>` : ''}
+  <div class="foot">
+    <span>${esc(ar ? 'قيد · محاسبة وفوترة إلكترونية' : 'Qayd · accounting and e-invoicing')}</span>
+    <span class="mono">${esc(ar ? 'طُبعت في' : 'Printed')} ${esc(new Date().toISOString().slice(0, 10))}</span>
+  </div>
+</div></body></html>`;
 }

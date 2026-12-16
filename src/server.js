@@ -704,6 +704,15 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- documents: lists and forms
+  // The printed invoice: a page of its own, sized for A4, which the browser turns into a PDF.
+  m = url.pathname.match(/^\/invoices\/(\d+)\/print$/);
+  if (m && req.method === 'GET') {
+    const detail = await L.getDocument(db, companyId, Number(m[1]));
+    if (!detail) { send(res, 404, 'not found'); return; }
+    send(res, 200, D.printDocumentPage({ lang, detail, company }));
+    return;
+  }
+
   if ((url.pathname === '/invoices' || url.pathname === '/purchases') && req.method === 'GET') {
     // Paginated: the list used to ship every document in one 1 MB page.
     const isPurchase = url.pathname === '/purchases';
