@@ -205,6 +205,32 @@ test('the people page: an owner adds an accountant, who can read but not manage'
   assert.notEqual(after.status, 200, 'and the company is no longer theirs to read');
 });
 
+test('the settings page says what is still missing before anything can be submitted', async () => {
+  // Sign in fresh: earlier tests in this file revoke cookies on purpose.
+  const signedIn = await fetch(base + '/signin', form({ email: 'owner@nile.example', password: 'a-long-password' }));
+  assert.equal(signedIn.status, 302, 'signs in');
+  const cookie = cookieOf(signedIn);
+  const res = await fetch(base + '/settings', { headers: { cookie } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /الإعدادات والتكامل/);
+  // ETA credentials start empty on a new company, and the page must say so itself,
+  // not wait for a submission to bounce back with a redirect. This caught an
+  // un-awaited missingCredentials(), which made the whole block silently absent.
+  assert.match(html, /غير مهيأ للإرسال/, 'the not-configured block is on the page');
+  assert.match(html, /Client ID/);
+  assert.match(html, /Client Secret/);
+  assert.match(html, /عنوان وكيل التوقيع/);
+  // and it goes away once the credentials are saved through the page's own form
+  const saved = await fetch(base + '/settings/eta', { ...form({
+    eta_env: 'preprod', eta_client_id: 'client-1', eta_client_secret: 'secret-1', eta_signer_url: 'http://localhost:7070',
+  }), headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie } });
+  assert.equal(saved.status, 302, 'the form saves');
+  const after = await fetch(base + '/settings', { headers: { cookie } });
+  assert.equal(after.status, 200);
+  assert.doesNotMatch(await after.text(), /غير مهيأ للإرسال/, 'and the warning is gone');
+});
+
 test('the lock is stored, so emptying the users table does not open the app', async () => {
   const flag = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
   assert.equal(flag && flag.value, '1', 'the first sign-up set the lock');

@@ -914,7 +914,7 @@ document.getElementById('f').addEventListener('load', function () {
           ping: `${origin}/eta/callback/${token}/ping`,
           notifications: `${origin}/eta/callback/${token}/notifications`,
         };
-        const missing = missingCredentials(etaCfg);
+        const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
           D.settingsBody({ lang, company, etaCfg, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
