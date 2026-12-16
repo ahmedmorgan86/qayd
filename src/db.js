@@ -519,6 +519,12 @@ export async function withConnection(db, fn) {
   if (db.driver !== 'postgres') {
     return als.run({ client: null }, fn);
   }
+  // Re-entrant: a request that already owns a connection owns a transaction on it, so a
+  // nested call has to reuse that connection instead of taking a second one. Taking a
+  // second connection per nested call halves the concurrency the pool can serve, and
+  // under load the pool starves and requests are dropped with a connect timeout.
+  const open = als.getStore();
+  if (open && open.client) return await fn();
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');

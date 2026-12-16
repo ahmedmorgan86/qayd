@@ -202,7 +202,14 @@ test('parallel issuance yields unique, gapless numbers', async () => {
     assert.equal(res.status, 302);
     ids.push((await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get()).id);
   }
-  await Promise.all(ids.map((id) => post(`/documents/${id}/issue`, {})));
+  // Twelve issues at once: every one of them has to land. A pool that hands a second
+  // connection to a request that already holds one starves under this load and drops
+  // documents, so a silent failure here is the defect, not the numbers.
+  const issuedAt = await Promise.all(ids.map((id) => post(`/documents/${id}/issue`, {}).then((r) => r.headers.get('location') || '')));
+  const dropped = issuedAt.filter((loc) => !/ok=/.test(loc));
+  assert.deepEqual(dropped, [], 'issuing under load dropped a document');
+  const draftsLeft = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft'").get();
+  assert.equal(draftsLeft.n, 0, 'a document stayed a draft after issue');
   const nos = (await db.prepare("SELECT seq FROM v_documents WHERE doc_type = 'invoice' AND year = 2026 ORDER BY seq").all()).map((r) => r.seq);
   assert.equal(new Set(nos).size, nos.length);
   for (let i = 1; i < nos.length; i += 1) assert.equal(nos[i], nos[i - 1] + 1);
@@ -261,10 +268,46 @@ test('a credit note reduces output VAT and cannot exceed the invoice', async () 
   assert.match(again.headers.get('location'), /err=/);
 });
 
-test('the ledger refuses to post into a closed period', async () => {
+test('closing a period posts a closing entry and nothing lands in it afterwards', async () => {
   await setTenant(db, COMPANY);
+  const range = L.periodRange('2026-12');
+  const before = await L.incomeStatement(db, COMPANY, range.from, range.to);
+  assert.ok(before.totalRevenue > 0, 'the period has revenue to close');
+
   const closed = await post('/periods/close', { period: '2026-12' });
   assert.equal(closed.status, 302);
+  const period = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
+  assert.equal(period.status, 'closed', 'the period is not marked closed');
+
+  // The close is an entry, dated the last day of the period it closes, and it balances.
+  const closing = await db.prepare("SELECT * FROM v_journal_entries WHERE period = ? AND source = 'closing'").get('2026-12');
+  assert.ok(closing, 'closing the period posted no closing entry');
+  assert.equal(closing.entry_date, '2026-12-31', 'the closing entry is not dated the last day of the period');
+  const clines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(closing.id);
+  const debit = clines.reduce((s, l) => s + Number(l.debit_cents), 0);
+  const credit = clines.reduce((s, l) => s + Number(l.credit_cents), 0);
+  assert.equal(debit, credit, 'the closing entry does not balance');
+  const retained = clines.find((l) => l.account_code === '3200');
+  assert.ok(retained, 'the closing entry does not touch retained earnings');
+  assert.equal(Number(retained.credit_cents) - Number(retained.debit_cents), before.net,
+    'retained earnings did not take the profit of the period');
+
+  // Every revenue and expense account in that period is emptied by the closing entry.
+  const left = await db.prepare(`SELECT COALESCE(SUM(ABS(bal)), 0) AS n FROM (
+      SELECT l.account_code, SUM(l.debit_cents - l.credit_cents) AS bal
+      FROM v_journal_lines l
+      JOIN v_journal_entries e ON e.id = l.entry_id
+      JOIN v_accounts a ON a.code = l.account_code
+      WHERE e.period = ? AND a.type IN ('revenue','expense')
+      GROUP BY l.account_code)`).get('2026-12');
+  assert.equal(Number(left.n), 0, 'a revenue or expense account still has a balance after the close');
+
+  // The income statement still reports the business in that period; the close is not a movement.
+  const after = await L.incomeStatement(db, COMPANY, range.from, range.to);
+  assert.equal(after.net, before.net, 'closing the period changed its income statement');
+  assert.ok((await L.balanceSheet(db, COMPANY, '9999-12-31')).balanced, 'the balance sheet stops balancing after a close');
+
+  // Nothing posts into the closed period.
   await assert.rejects(async () => L.postEntry(db, COMPANY, {
       date: '2026-12-20', memo: 'بعد الإقفال',
       lines: [
@@ -274,15 +317,23 @@ test('the ledger refuses to post into a closed period', async () => {
     }, 'test'),
     /period_closed/,
   );
-  await post('/periods/reopen', { period: '2026-12' });
-  const ok = await L.postEntry(db, COMPANY, {
-    date: '2026-12-20', memo: 'بعد إعادة الفتح',
-    lines: [
-      { account_code: '5500', debit_cents: 100, credit_cents: 0 },
-      { account_code: '1110', debit_cents: 0, credit_cents: 100 },
-    ],
-  }, 'test');
-  assert.ok(ok.entry_no > 0);
+
+  // Closing the same period twice is refused, and so is reopening it by flipping a flag:
+  // the period carries a posted entry, so reopening is an accounting decision.
+  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
+  await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2026-12', 'test'), /reopen_needs_reversal/);
+  const still = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
+  assert.equal(still.status, 'closed', 'a refused reopen left the period open');
+
+  // The screens show the close as an entry, not as a dead button.
+  const vat = await (await get('/reports/vat?period=2026-12')).text();
+  assert.match(vat, /الفترة مقفلة/, 'the VAT page does not say the period is closed');
+  assert.ok(vat.includes(`/entries/${closing.id}`), 'the VAT page does not link the closing entry');
+  assert.ok(!vat.includes('action="/periods/close"'), 'the VAT page still offers to close a closed period');
+  const journal = await (await get('/entries')).text();
+  assert.match(journal, /إقفال فترة/, 'the journal does not name the closing entry as a period close');
+  const settings = await (await get('/settings')).text();
+  assert.ok(settings.includes(`/entries/${closing.id}`), 'settings does not link the closing entry');
 });
 
 test('tenant isolation is enforced by the database', async () => {
@@ -524,7 +575,9 @@ test('the balance sheet balances against the ledger itself', async () => {
   const bs = await L.balanceSheet(db, COMPANY, '9999-12-31');
   assert.equal(bs.totalAssets, by.asset, 'assets do not match the ledger');
   assert.equal(bs.totalLiabilities, -by.liability, 'liabilities do not match the ledger');
-  assert.equal(bs.profit, -by.revenue - by.expense, 'profit does not match revenue less expenses');
+  // profit + revenue + expense is zero whether or not a period has been closed, and it avoids
+  // the signed-zero trap of writing the same equation as profit = -revenue - expense.
+  assert.equal(bs.profit + by.revenue + by.expense, 0, 'profit does not match revenue less expenses');
   assert.ok(bs.balanced, 'the balance sheet does not balance');
   assert.equal(bs.totalAssets, bs.totalLiabilities + bs.totalEquityAndProfit);
 
@@ -547,7 +600,10 @@ test('the income statement is the period movement of the same entries', async ()
   const rows = await db.prepare(`SELECT a.type AS type,
       COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
     FROM v_accounts a JOIN v_journal_lines l ON l.account_code = a.code
-    WHERE l.entry_id IN (SELECT id FROM v_journal_entries WHERE entry_date >= ? AND entry_date <= ?)
+    -- The closing entry is not a movement of the business: the income statement reports the
+    -- period as it was traded, so its own close is excluded from the reference sum too.
+    WHERE l.entry_id IN (SELECT id FROM v_journal_entries
+                          WHERE entry_date >= ? AND entry_date <= ? AND source <> 'closing')
     GROUP BY a.type`).all(range.from, range.to);
   const by = Object.fromEntries(rows.map((r) => [r.type, Number(r.net)]));
 

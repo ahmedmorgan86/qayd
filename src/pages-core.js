@@ -180,6 +180,19 @@ export function accountsBody({ lang, accounts }) {
   </div>`;
 }
 
+// Where an entry came from, in words. "closing" is the period close: an ordinary posted
+// entry that emptied the period's revenue and expense accounts into retained earnings.
+export function sourceLabel(source, lang) {
+  const map = {
+    manual: L(lang, 'يدوي', 'Manual'),
+    closing: L(lang, 'إقفال فترة', 'Period close'),
+    invoice: L(lang, 'فاتورة بيع', 'Sales invoice'),
+    credit_note: L(lang, 'إشعار دائن', 'Credit note'),
+    purchase_invoice: L(lang, 'فاتورة شراء', 'Purchase invoice'),
+  };
+  return map[source] || String(source || '');
+}
+
 export function entriesBody({ lang, entries }) {
   return `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
@@ -196,7 +209,7 @@ export function entriesBody({ lang, entries }) {
       <td>${esc(fmtDate(e.entry_date, lang))}</td>
       <td>${esc(e.memo || '')}</td>
       <td class="num">${money(e.amount_cents)}</td>
-      <td class="small muted">${esc(e.source)}</td>
+      <td class="small muted">${esc(sourceLabel(e.source, lang))}</td>
     </tr>`).join('')}
     </tbody></table></div>` : emptyState({
       icon: '/entries',
@@ -244,7 +257,7 @@ export function entryViewBody({ lang, entry, lines }) {
         <h2 style="margin:0" class="mono">JE-${esc(entry.year)}-${String(entry.entry_no).padStart(4, '0')}</h2>
         ${pill(L(lang, 'مُرحَّل', 'Posted'), 'ok')}
       </div>
-      <div class="small muted" style="margin:var(--s1) 0 var(--s2)">${esc(fmtDate(entry.entry_date, lang))} · ${esc(entry.memo || '')} · ${esc(entry.source)}</div>
+      <div class="small muted" style="margin:var(--s1) 0 var(--s2)">${esc(fmtDate(entry.entry_date, lang))} · ${esc(entry.memo || '')} · ${esc(sourceLabel(entry.source, lang))}</div>
       <div class="tscroll"><table><thead><tr>
         <th>${esc(L(lang, 'الحساب', 'Account'))}</th><th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
       </tr></thead><tbody>

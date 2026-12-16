@@ -175,7 +175,13 @@ export async function docNoFor(docType, year, seq) {
 
 export async function listPeriods(db, companyId) {
   await setTenant(db, companyId);
-  return await db.prepare('SELECT * FROM v_periods ORDER BY period DESC').all();
+  // A closed period carries the closing entry that closed it; the screens link to it, and
+  // the reopen button only appears where there is nothing posted to reverse.
+  return await db.prepare(`SELECT p.*, c.id AS closing_entry_id, c.entry_no AS closing_entry_no,
+      c.entry_date AS closing_entry_date
+    FROM v_periods p
+    LEFT JOIN v_journal_entries c ON c.period = p.period AND c.source = 'closing'
+    ORDER BY p.period DESC`).all();
 }
 
 export async function ensurePeriodOpen(db, companyId, period) {
@@ -199,17 +205,99 @@ export async function closePeriod(db, companyId, period, actor) {
   const unsubmitted = (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents
                                   WHERE status = 'issued' AND doc_type IN ('invoice','credit_note')
                                     AND eta_state = 'not_submitted' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
+
+  const already = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
+    .get(companyId, period);
+  if (already) {
+    throw new DomainError('already_closed',
+      `الفترة ${period} مقفلة بقيد إقفال رقم ${already.entry_no}`,
+      `Period ${period} is already closed by entry ${already.entry_no}`, 409);
+  }
+
+  const closing = await closingEntryFor(db, companyId, period);
+  if (!closing) {
+    // Nothing earned or spent in the period: there is no entry to post, and the period can
+    // still be closed so nothing lands in it later.
+    await tx(db, async () => {
+      await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
+                  ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by`)
+        .run(companyId, period, await nowIso(), actor || 'system');
+      await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: null });
+    });
+    return { unsubmitted, entry: null };
+  }
+
+  const posted = await postEntry(db, companyId, closing, actor);
   await tx(db, async () => {
     await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
                 ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by`)
       .run(companyId, period, await nowIso(), actor || 'system');
-    await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted });
+    await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: posted.id, entry_no: posted.entry_no });
   });
-  return { unsubmitted };
+  return { unsubmitted, entry: posted };
+}
+
+// The closing entry: every revenue and expense account in the period is emptied into
+// retained earnings (3200). The period's last day is the date, so the entry belongs to the
+// period it closes. It is an ordinary posted entry: the ledger's rules apply to it, and it
+// cannot be edited afterwards.
+export async function closingEntryFor(db, companyId, period) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare(`SELECT l.account_code, a.type,
+      COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
+    FROM v_journal_lines l
+    JOIN v_journal_entries e ON e.id = l.entry_id
+    JOIN v_accounts a ON a.code = l.account_code
+    WHERE e.period = ? AND a.type IN ('revenue','expense') AND e.source <> 'closing'
+    GROUP BY l.account_code, a.type
+    HAVING COALESCE(SUM(l.debit_cents - l.credit_cents), 0) <> 0
+    ORDER BY l.account_code`).all(period);
+
+  const lines = [];
+  let debit = 0;
+  let credit = 0;
+  for (const r of rows) {
+    const net = Number(r.net);
+    if (net > 0) {
+      // a debit balance (an expense): credit it away
+      lines.push({ account_code: r.account_code, credit_cents: net, description: 'إقفال الفترة' });
+      credit += net;
+    } else {
+      // a credit balance (revenue): debit it away
+      lines.push({ account_code: r.account_code, debit_cents: -net, description: 'إقفال الفترة' });
+      debit += -net;
+    }
+  }
+  if (!lines.length) return null;
+
+  const RETAINED = '3200';
+  if (debit > credit) {
+    lines.push({ account_code: RETAINED, credit_cents: debit - credit, description: 'الأرباح المحتجزة — إقفال الفترة' });
+  } else if (credit > debit) {
+    lines.push({ account_code: RETAINED, debit_cents: credit - debit, description: 'الأرباح المحتجزة — إقفال الفترة' });
+  }
+  const [y, m] = String(period).split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    date: `${period}-${String(lastDay).padStart(2, '0')}`,
+    memo: `إقفال الفترة ${period} / Closing entry for ${period}`,
+    source: 'closing',
+    lines,
+  };
 }
 
 export async function reopenPeriod(db, companyId, period, actor) {
   await setTenant(db, companyId);
+  // A closed period carries a posted closing entry, and a posted entry cannot be removed.
+  // Reopening therefore has to be an accounting decision (a reversing entry, or nothing),
+  // not a flag flip, so it refuses rather than leaving the books quietly wrong.
+  const closing = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
+    .get(companyId, period);
+  if (closing) {
+    throw new DomainError('reopen_needs_reversal',
+      `الفترة ${period} مقفلة بقيد رقم ${closing.entry_no}؛ إعادة فتحها تحتاج قرارًا محاسبيًا (قيد عكسي)`,
+      `Period ${period} was closed by entry ${closing.entry_no}; reopening it needs an accounting decision (a reversing entry)`, 409);
+  }
   await tx(db, async () => {
     await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
       .run(companyId, period);
@@ -660,11 +748,15 @@ export function periodRange(period) {
   return { from: `${period}-01`, to: `${period}-${String(last).padStart(2, '0')}` };
 }
 
-async function accountBalances(db, from, to) {
+async function accountBalances(db, from, to, { withoutClosing = false } = {}) {
+  // A closing entry zeroes revenue and expense on purpose. The income statement still has
+  // to report what the period earned, so it asks for the balances without it.
+  const sourceFilter = withoutClosing ? " AND source <> 'closing'" : '';
   const rows = await db.prepare(`SELECT a.code, a.name_ar, a.name_en, a.type,
       COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
     FROM v_accounts a LEFT JOIN v_journal_lines l ON l.account_code = a.code
-      AND l.entry_id IN (SELECT id FROM v_journal_entries WHERE entry_date >= ? AND entry_date <= ?)
+      AND l.entry_id IN (SELECT id FROM v_journal_entries
+                          WHERE entry_date >= ? AND entry_date <= ?${sourceFilter})
     GROUP BY a.code, a.name_ar, a.name_en, a.type
     ORDER BY a.code`).all(from, to);
   // An asset or an expense reads positive when debits exceed credits; a liability, an
@@ -683,7 +775,7 @@ export async function latestEntryDate(db, companyId) {
 
 export async function incomeStatement(db, companyId, from, to) {
   await setTenant(db, companyId);
-  const rows = await accountBalances(db, from, to);
+  const rows = await accountBalances(db, from, to, { withoutClosing: true });
   const revenue = rows.filter((r) => r.type === 'revenue' && r.balance !== 0);
   const expense = rows.filter((r) => r.type === 'expense' && r.balance !== 0);
   const totalRevenue = revenue.reduce((s, r) => s + r.balance, 0);

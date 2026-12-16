@@ -236,6 +236,8 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload }) {
 
 export function vatBody({ lang, report, periods }) {
   const recon = report.reconciles;
+  const periodRow = periods.find((p) => p.period === report.period) || null;
+  const closed = periodRow && periodRow.status === 'closed';
   return `
   <div class="card noprint">
     <div class="actions" style="justify-content:space-between">
@@ -244,8 +246,11 @@ export function vatBody({ lang, report, periods }) {
         <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
         <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
       </form>
-      <form method="post" action="/periods/close" style="margin:0"><input type="hidden" name="period" value="${esc(report.period)}">
-        <button class="btn ghost sm">${esc(L(lang, 'إقفال الفترة', 'Close period'))}</button></form>
+      ${closed ? `<div class="actions" style="margin:0;gap:var(--s1)">
+        ${pill(L(lang, 'الفترة مقفلة', 'Period closed'), 'info')}
+        ${periodRow.closing_entry_id ? `<a class="btn ghost sm" href="/entries/${esc(String(periodRow.closing_entry_id))}">${esc(L(lang, 'قيد الإقفال', 'Closing entry'))}</a>` : ''}
+      </div>` : `<form method="post" action="/periods/close" style="margin:0"><input type="hidden" name="period" value="${esc(report.period)}">
+        <button class="btn ghost sm">${esc(L(lang, 'إقفال الفترة', 'Close period'))}</button></form>`}
     </div>
   </div>
   <div class="grid" style="margin-bottom:var(--s2)">
@@ -372,7 +377,11 @@ export function settingsBody({ lang, company, etaCfg, periods }) {
       <h2>${esc(L(lang, 'الفترات', 'Periods'))}</h2>
       <table><tbody>${periods.map((p) => `<tr><td class="mono">${esc(p.period)}</td>
         <td>${p.status === 'closed' ? pill(L(lang, 'مقفلة', 'Closed'), 'info') : pill(L(lang, 'مفتوحة', 'Open'), 'ok')}</td>
-        <td>${p.status === 'closed' ? `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>` : ''}</td></tr>`).join('')}</tbody></table>
+        <td>${p.status !== 'closed' ? ''
+          : p.closing_entry_id
+            ? `<a class="btn ghost sm" href="/entries/${esc(String(p.closing_entry_id))}">${esc(L(lang, 'قيد الإقفال', 'Closing entry'))}</a>
+               <div class="small muted">${esc(L(lang, 'الإعادة تحتاج قيدًا عكسيًا', 'Reopening needs a reversing entry'))}</div>`
+            : `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>`}</td></tr>`).join('')}</tbody></table>
     </div>
   </div>
 </div>`;
