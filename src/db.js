@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   revoked_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS app_state (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_access (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   password_hash TEXT NOT NULL,

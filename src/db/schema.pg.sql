@@ -285,6 +285,7 @@ BEGIN
   RETURN NULL;
 END $$;
 
+DROP TRIGGER IF EXISTS balance_entry ON journal_lines;
 CREATE CONSTRAINT TRIGGER balance_entry AFTER INSERT OR UPDATE ON journal_lines
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION qayd_entry_balanced();
 
@@ -381,3 +382,12 @@ CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON users, memberships, sessions TO qayd_app;
 GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO qayd_app;
+
+-- A small key/value row for facts about this installation. auth_required is set the first
+-- time anybody signs up and is never cleared: once the app has accounts it stays locked,
+-- even if the users table were emptied by hand.
+CREATE TABLE IF NOT EXISTS app_state (
+  name text PRIMARY KEY,
+  value text NOT NULL
+);
+GRANT SELECT, INSERT, UPDATE ON app_state TO qayd_app;

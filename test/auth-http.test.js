@@ -137,6 +137,36 @@ test('a viewer may read but may not write', async () => {
   assert.equal(admin.status, 403, 'and cannot change the company');
 });
 
+test('a sign-up can only create its own company, never attach to an existing one', async () => {
+  const existing = await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const before = Number((await db.prepare('SELECT count(*) AS n FROM companies').get()).n);
+  const res = await fetch(base + '/signup', form({
+    name: 'طرف ثالث', company: 'شركة ثالثة', company_id: String(existing.id), companyId: String(existing.id),
+    email: 'third@example.com', password: 'third-long-password',
+  }));
+  assert.equal(res.status, 302, 'sign-up succeeds');
+  const after = Number((await db.prepare('SELECT count(*) AS n FROM companies').get()).n);
+  assert.equal(after, before + 1, 'exactly one company was created, none was joined');
+  const user = await db.prepare('SELECT id FROM users WHERE email = ?').get('third@example.com');
+  const mems = await db.prepare('SELECT company_id, role FROM memberships WHERE user_id = ?').all(user.id);
+  assert.equal(mems.length, 1, 'one membership only');
+  assert.notEqual(Number(mems[0].company_id), Number(existing.id), 'and it is not the existing company');
+  assert.equal(mems[0].role, 'owner');
+});
+
+test('the lock is stored, so emptying the users table does not open the app', async () => {
+  const flag = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
+  assert.equal(flag && flag.value, '1', 'the first sign-up set the lock');
+  await db.prepare('DELETE FROM memberships').run();
+  await db.prepare('DELETE FROM sessions').run();
+  await db.prepare('DELETE FROM users').run();
+  const users = await db.prepare('SELECT count(*) AS n FROM users').get();
+  assert.equal(Number(users.n), 0, 'no accounts left');
+  const anon = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(anon.status, 302);
+  assert.equal(anon.headers.get('location'), '/signin', 'and it is still locked');
+});
+
 test.after(async () => {
   await new Promise((r) => mod.server.close(r));
   await db.close();

@@ -201,11 +201,14 @@ async function readSession(cookies) {
   }
 }
 
+// The lock is a stored flag, not a count of users: set at the first sign-up, never cleared.
+// If the table is missing the app refuses to open rather than serving the books unguarded.
 async function authConfigured() {
+  if (process.env.QAYD_AUTH === '1') return true;
   try {
-    return (await withConnection(db, () => Auth.countUsers(db))) > 0;
+    return await withConnection(db, () => Auth.authRequired(db));
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -257,6 +260,8 @@ async function handleAuth(req, res, url, lang, cookies) {
           .run(companyName, companyName, '', '6201', new Date().toISOString());
         const companyId = Number(res2.lastInsertRowid);
         await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
+        // The lock goes on with the first account and stays on.
+        await Auth.lockAuth(db);
         return user;
       });
     } catch (err) {

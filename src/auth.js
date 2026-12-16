@@ -162,3 +162,17 @@ export function roleIn(session, companyId) {
 export function atLeast(role, needed) {
   return (ROLE_RANK[role] || 0) >= (ROLE_RANK[needed] || 99);
 }
+
+// ---------- the lock ----------
+
+// Set once, at the first sign-up, and never cleared. It is a stored fact rather than a
+// count of users, so emptying the users table cannot quietly open the app again.
+export async function authRequired(db) {
+  const row = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
+  return !!row && row.value === '1';
+}
+
+export async function lockAuth(db) {
+  await db.prepare("INSERT INTO app_state (name, value) VALUES ('auth_required', '1') ON CONFLICT (name) DO UPDATE SET value = '1'")
+    .run();
+}
