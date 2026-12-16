@@ -540,9 +540,9 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
           <div class="mono small">${esc(etaCfg.hosts.api)}</div></div>
         <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
       </form>
-      ${missing && missing.length ? `<div class="card" style="margin-top:var(--s1);background:var(--warn-bg,#fff8e1)">
+      ${missing && missing.length ? `<div class="card" style="margin-top:var(--s1);background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink)">
         <b>${esc(L(lang, 'غير مهيأ للإرسال', 'Not configured to submit'))}</b>
-        <div class="small muted">${esc(L(lang, 'لن يُرسل أي مستند قبل توفير:', 'Nothing is submitted until these are provided:'))}</div>
+        <div class="small">${esc(L(lang, 'لن يُرسل أي مستند قبل توفير:', 'Nothing is submitted until these are provided:'))}</div>
         <ul class="small">${missing.map((m) => `<li>${esc(lang === 'en' ? m.en : m.ar)}</li>`).join('')}</ul>
       </div>` : ''}
       ${callback ? `<div class="hr"></div>

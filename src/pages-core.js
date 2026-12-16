@@ -77,9 +77,12 @@ export function dashboardBody({ lang, data, company, demo }) {
   const hi = L(lang, 'من الفواتير الصادرة', 'From issued invoices');
   // The numbers below are invented. Saying so on the screen he lands on is the only honest
   // way to show a demo company to someone who will read the figures as real.
-  const demoNotice = demo ? `<div class="card" style="margin-bottom:var(--card-gap);border:1px solid var(--warn,#e9b949);background:var(--warn-bg,#fff8e1)">
+  // The notice uses the theme's own warning pair. It used a token that does not exist and a
+  // cream fallback, which left light text on a light box in the dark mode: unreadable, and
+  // invisible to anyone checking the light mode only.
+  const demoNotice = demo ? `<div class="card" style="margin-bottom:var(--card-gap);border:1px solid var(--warn);background:var(--warn-soft);color:var(--ink)">
     <b>${esc(L(lang, 'هذه بيانات تجريبية', 'This is demo data'))}</b>
-    <div class="small muted">${esc(L(lang,
+    <div class="small">${esc(L(lang,
       'الشركة والأرقام والفواتير في هذه الشاشة مثال جاهز لتجربة البرنامج، وليست دفاتر شركة حقيقية. أي شركة تنشئها من صفحة حساب جديد تبدأ بدفاترها الفارغة.',
       "The company, the figures and the invoices on this screen are a worked example for trying the product, not a real company's books. A company you create from the sign-up page starts with its own empty ledger."))}</div>
   </div>` : '';
