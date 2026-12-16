@@ -491,6 +491,38 @@ test('the report by cost centre ties to the ledger, and a close empties each cen
   assert.equal(after.totalNet, report.totalNet, 'closing changed the net by cost centre');
 });
 
+test('the invoice payload is checked against ETA\'s published structure, and a gap is visible', async () => {
+  const { validateInvoicePayload } = await import('../src/eta-schema.js');
+  const payload = await eta.buildDocumentPayload(db, COMPANY, {
+    doc_type: 'invoice', doc_no: 'INV-TEST', issue_datetime: '2026-12-12T09:00:00.000Z',
+    currency: 'EGP', net_cents: 250000, tax_cents: 35000, total_cents: 285000,
+  }, [{
+    description: 'كرتونة ورق', item_type: 'EGS', item_code: 'EG-1000001', unit: 'EA',
+    quantity_milli: 10000, unit_price_cents: 25000, discount_cents: 0,
+    total_cents: 285000, net_cents: 250000, tax_cents: 35000, tax_rate_bp: 1400, item_id: 1,
+  }], await db.prepare('SELECT * FROM companies WHERE id = ?').get(COMPANY),
+  await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer'));
+
+  const check = validateInvoicePayload(payload);
+  // The payload carries every required field except the issuer signature, which only a
+  // signer holding the taxpayer's certificate can produce.
+  assert.equal(check.rejected.length, 0, `unexpected rejects: ${JSON.stringify(check.rejected)}`);
+  const paths = check.missing.map((m) => m.path);
+  assert.deepEqual(paths, ['signatures'], `unexpected gaps: ${JSON.stringify(paths)}`);
+
+  // The page shows it rather than hiding it, and the submit is refused for the same reason.
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'issued' AND doc_type = 'invoice' LIMIT 1").get();
+  const html = await (await get(`/invoices/${doc.id}`)).text();
+  assert.match(html, /التحقق من بنية المصلحة/, 'the page does not show the structure check');
+  assert.ok(html.includes('signatures'), 'the missing field is not named on the page');
+  const before = await db.prepare('SELECT COUNT(*) AS n FROM v_eta_submissions').get();
+  const submit = await post(`/documents/${doc.id}/submit`, {});
+  assert.equal(submit.status, 302);
+  assert.match(submit.headers.get('location'), /err=/, 'an incomplete payload was submitted');
+  const after = await db.prepare('SELECT COUNT(*) AS n FROM v_eta_submissions').get();
+  assert.equal(after.n, before.n, 'a refused submission still wrote an attempt');
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');

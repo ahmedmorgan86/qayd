@@ -86,7 +86,10 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
       taxableItems.push({
         taxType: 'T1',
         subType: 'V009',
-        rate: etaDecimal(l.tax_rate_bp * 100), // rate is a percentage: 1400 bp -> 14.00
+        // etaDecimal takes hundredths, and a basis point is a hundredth of a percent, so the
+        // rate goes in as it is: 1400 bp -> 14.00. Multiplying by 100 sent 1400.00, which the
+        // published structure rejects, because the rate must be between 0 and 999.
+        rate: etaDecimal(l.tax_rate_bp),
         amount: etaDecimal(l.tax_cents),
       });
     } else {

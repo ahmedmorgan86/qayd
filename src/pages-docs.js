@@ -128,7 +128,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   </script>`;
 }
 
-export function documentViewBody({ lang, detail, company, etaCfg, payload }) {
+export function documentViewBody({ lang, detail, company, etaCfg, payload, check }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
   const statePill = doc.status === 'draft'
@@ -226,6 +226,21 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload }) {
     <div class="card">
       <h2>${esc(L(lang, 'الحمولة كما ستُرسل', 'Payload as it will be sent'))}</h2>
       <div class="pre"><code>${esc(JSON.stringify(payload, null, 2))}</code></div>
+    </div>
+    <div class="card">
+      <h2>${esc(L(lang, 'التحقق من بنية المصلحة (Invoice v1.0)', 'Check against ETA structure (Invoice v1.0)'))}</h2>
+      ${check && check.ok
+        ? pill(L(lang, 'كل الحقول المطلوبة موجودة', 'Every required field is present'), 'ok')
+        : `<div class="small muted" style="margin-bottom:var(--s1)">${esc(L(lang,
+            'هذه فحوص على بنية Invoice v1.0 كما تنشرها المصلحة. ليست المخطط الرسمي: القبول النهائي من بيئة الاختبار.',
+            'These are checks against the Invoice v1.0 structure ETA publishes. They are not the official schema: only acceptance in the test environment settles it.'))}</div>
+          <div class="tscroll"><table><thead><tr>
+            <th>${esc(L(lang, 'الحقل', 'Field'))}</th><th>${esc(L(lang, 'المشكلة', 'Problem'))}</th><th>${esc(L(lang, 'النوع', 'Kind'))}</th>
+          </tr></thead><tbody>
+          ${[...(check ? check.missing : []).map((m) => ({ ...m, kind: L(lang, 'ناقص', 'Missing') })),
+             ...(check ? check.rejected : []).map((r) => ({ ...r, kind: L(lang, 'مرفوض', 'Rejected') }))]
+            .map((p) => `<tr><td class="mono">${esc(p.path)}</td><td>${esc(p.why)}</td><td>${esc(p.kind)}</td></tr>`).join('')}
+          </tbody></table></div>`}
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'هذه بنية Invoice v1.0 كما تنشرها المصلحة. التوقيع (CAdES-BES) يضيفه وكيل التوقيع على جهاز العميل، لأن الشهادة مرتبطة برقم تسجيله.',
         'This is the Invoice v1.0 structure as ETA publishes it. The CAdES-BES signature is added by the signer on the customer side, because the certificate is bound to their registration number.'))}</p>

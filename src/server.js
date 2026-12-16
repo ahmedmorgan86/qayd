@@ -9,6 +9,7 @@ import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
+import { validateInvoicePayload } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { layout, esc, gatePage, authPage, peopleBody } from './ui.js';
 import * as C from './pages-core.js';
@@ -600,7 +601,8 @@ document.getElementById('f').addEventListener('load', function () {
     if (!detail) { send(res, 404, 'not found'); return; }
     const cfg = etaConfig(db, companyId);
     const partner = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
-    const payload = buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
+    const payload = await buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
+    const check = validateInvoicePayload(payload);
     const typeLabel = detail.doc.doc_type === 'credit_note'
       ? t(lang, 'إشعار دائن', 'Credit note')
       : detail.doc.doc_type === 'purchase_invoice'
@@ -608,7 +610,7 @@ document.getElementById('f').addEventListener('load', function () {
         : t(lang, 'فاتورة بيع', 'Sales invoice');
     page(res, ctx, typeLabel,
       `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${detail.doc.issue_datetime.slice(0, 10)}`,
-      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload }), flash);
+      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check }), flash);
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
@@ -619,6 +621,17 @@ document.getElementById('f').addEventListener('load', function () {
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/submit$/);
   if (m && req.method === 'POST') {
+    const detailForCheck = await L.getDocument(db, companyId, Number(m[1]));
+    const partnerForCheck = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detailForCheck.doc.partner_id);
+    const checkForSubmit = validateInvoicePayload(
+      await buildDocumentPayload(db, companyId, detailForCheck.doc, detailForCheck.lines, company, partnerForCheck));
+    if (!checkForSubmit.ok) {
+      const first = [...checkForSubmit.missing, ...checkForSubmit.rejected][0];
+      redirect(res, `/invoices/${m[1]}?err=` + encodeURIComponent(t(lang,
+        `المستند لا يطابق بنية المصلحة: ${first.path} — ${first.why}`,
+        `The document does not match ETA's structure: ${first.path} — ${first.why}`)));
+      return;
+    }
     const result = await submitDocument(db, companyId, Number(m[1]));
     if (result.state === 'pending_credentials') {
       const names = (result.missing || []).map((x) => (lang === 'en' ? x.en : x.ar)).join(' · ');
