@@ -1051,9 +1051,12 @@ document.getElementById('f').addEventListener('load', function () {
   const receiptMv = url.pathname.match(/^\/invoices\/(\d+)\/receipt$/);
   if (receiptMv && req.method === 'GET') {
     const id = Number(receiptMv[1]);
-    const doc = await withConnection(db, () => db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id));
-    if (!doc) { send(res, 404, refusalPage({ lang, title: t(lang, 'الإيصال غير موجود', 'Receipt not found'), body: t(lang, 'لا يوجد مستند بهذا الرقم.', 'There is no document with that number.'), href: '/pos', cta: t(lang, 'إلى نقطة البيع', 'To the point of sale') })); return; }
-    const lines = await withConnection(db, () => db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(id));
+    // The receipt needs the buyer as well as the document: the registration number of a
+    // registered business, or the plain statement that the buyer is an individual.
+    const detail = await withConnection(db, () => L.getDocument(db, companyId, id));
+    if (!detail) { send(res, 404, refusalPage({ lang, title: t(lang, 'الإيصال غير موجود', 'Receipt not found'), body: t(lang, 'لا يوجد مستند بهذا الرقم.', 'There is no document with that number.'), href: '/pos', cta: t(lang, 'إلى نقطة البيع', 'To the point of sale') })); return; }
+    const doc = detail.doc;
+    const lines = detail.lines;
     const payment = await withConnection(db, () => db.prepare('SELECT * FROM v_payments WHERE document_id = ? ORDER BY id DESC LIMIT 1').get(id));
     const company = await L.getCompany(db, companyId);
     send(res, 200, layout({

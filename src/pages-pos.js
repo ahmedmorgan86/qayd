@@ -121,9 +121,15 @@ export function receiptBody({ lang, company, doc, lines, payment }) {
     <div class="r-small">${esc(ar ? 'فاتورة ضريبية' : 'Tax invoice')}</div>
   </div>
   <div class="r-meta mono"><span>${esc(doc.doc_no || '')}</span><span>${esc(String(doc.issue_datetime).slice(0, 10))}</span></div>
+  <div class="r-small">${esc(ar ? 'العميل: ' : 'Customer: ')}${esc((ar ? doc.partner_name_ar : doc.partner_name_en) || '')}</div>
+  <div class="r-small">${doc.partner_rin
+    ? esc((ar ? 'س.ت العميل ' : 'Customer RIN ') + doc.partner_rin)
+    : esc(ar ? 'عميل غير مسجل بالضريبة (فرد)' : 'Individual customer, not VAT-registered')}</div>
   <table class="r-lines"><tbody>
     ${lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="mono">${esc(String(Number(l.quantity_milli) / 1000))}</td><td class="mono">${esc(fmtMoney(l.net_cents + l.tax_cents, ar ? 'ar' : 'en'))}</td></tr>`).join('')}
   </tbody></table>
+  <div class="r-tot"><span>${esc(ar ? 'الإجمالي قبل الضريبة' : 'Total before VAT')}</span><b class="mono">${esc(fmtMoney(doc.net_cents, ar ? 'ar' : 'en'))}</b></div>
+  <div class="r-tot"><span>${esc(ar ? 'الضريبة' : 'VAT')}</span><b class="mono">${esc(fmtMoney(doc.tax_cents, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-tot"><span>${esc(ar ? 'الإجمالي' : 'Total')}</span><b class="mono">${esc(fmtMoney(doc.total_cents, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-tot"><span>${esc(ar ? 'المدفوع' : 'Paid')}</span><b class="mono">${esc(fmtMoney(payment ? payment.amount_cents : 0, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-small">${esc(payment ? (ar ? 'طريقة الدفع: ' + METHOD_AR[payment.method] || payment.method : 'Paid by ' + payment.method) : '')}</div>

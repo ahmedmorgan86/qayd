@@ -252,3 +252,36 @@ test('a counter sale that fails leaves no invoice and no stock movement', async 
   assert.equal(docsAfter, docsBefore, 'no invoice was left behind');
   assert.equal(await stockOf(seeded.id, main.id), before, 'no stock left the shelf');
 });
+
+test('the receipt shows the amount before VAT, the VAT, then the total, and says who the buyer is', async () => {
+  const { receiptBody } = await import('../src/pages-pos.js');
+  const html = receiptBody({
+    lang: 'ar',
+    company: { name_ar: 'شركة النيل', name_en: 'Nile', rin: '100200300' },
+    doc: { doc_no: 'INV-2026-0006', issue_datetime: '2026-12-16T09:00:00.000Z', net_cents: 50000, tax_cents: 7000, total_cents: 57000, partner_name_ar: 'شركة الأمل', partner_rin: '' },
+    lines: [],
+    payment: { amount_cents: 57000, method: 'cash' },
+  });
+  const before = html.indexOf('قبل الضريبة');
+  const vat = html.indexOf('>الضريبة<', before);
+  const total = html.indexOf('>الإجمالي<', vat);
+  assert.ok(before > -1, 'the amount before VAT is on the receipt');
+  assert.ok(vat > before, 'the VAT line comes after it');
+  assert.ok(total > vat, 'the total comes after the VAT');
+  assert.match(html, /عميل غير مسجل بالضريبة/, 'a buyer with no registration is said plainly, not left blank');
+  assert.match(html, /نقدي/, 'the payment method is in Arabic');
+  assert.doesNotMatch(html, /Paid by cash/, 'and not in English on an Arabic document');
+});
+
+test('a registered buyer shows their registration number on the receipt', async () => {
+  const { receiptBody } = await import('../src/pages-pos.js');
+  const html = receiptBody({
+    lang: 'ar',
+    company: { name_ar: 'شركة النيل', name_en: 'Nile', rin: '100200300' },
+    doc: { doc_no: 'INV-2026-0007', issue_datetime: '2026-12-16T09:00:00.000Z', net_cents: 50000, tax_cents: 7000, total_cents: 57000, partner_name_ar: 'شركة الأمل', partner_rin: '200300400' },
+    lines: [],
+    payment: { amount_cents: 57000, method: 'card' },
+  });
+  assert.match(html, /200300400/, 'the buyer RIN is printed');
+  assert.match(html, /بطاقة/, 'a card payment reads بطاقة');
+});

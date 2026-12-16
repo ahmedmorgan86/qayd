@@ -178,7 +178,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     <div class="row2">
       <div><dl class="dl">
         <dt>${esc(L(lang, 'المُصدر', 'Issuer'))}</dt><dd>${esc(lang === 'en' ? company.name_en : company.name_ar)}<div class="mono small">RIN ${esc(company.rin)} · ${esc(company.activity_code)}</div></dd>
-        <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">RIN ${esc(doc.partner_rin || '—')}</div></dd>
+        <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">${doc.partner_rin ? 'RIN ' + esc(doc.partner_rin) : esc(L(lang, 'عميل غير مسجل بالضريبة (فرد)', 'Individual customer, not VAT-registered'))}</div></dd>
       </dl></div>
       <div><dl class="dl">
         <dt>${esc(L(lang, 'تاريخ الإصدار (UTC)', 'Issued (UTC)'))}</dt><dd class="mono">${esc(doc.issue_datetime)}</dd>
@@ -766,7 +766,9 @@ td.n,th.n{text-align:end;white-space:nowrap}
   <div class="meta">
     <div><h3>${esc(ar ? 'إلى' : 'To')}</h3>
       <p>${esc(ar ? doc.partner_name_ar : doc.partner_name_en)}</p>
-      <p class="mono" style="font-size:9pt;color:#475467">RIN ${esc(doc.partner_rin || '—')}</p></div>
+      <p class="mono" style="font-size:9pt;color:#475467">${doc.partner_rin
+        ? 'RIN ' + esc(doc.partner_rin)
+        : esc(ar ? 'عميل غير مسجل بالضريبة (فرد)' : 'Individual customer, not VAT-registered')}</p></div>
     <div><h3>${esc(ar ? 'بيانات المستند' : 'Document')}</h3>
       <p>${esc(ar ? 'تاريخ الإصدار' : 'Issue date')}: <span class="mono">${esc(fmtDate(doc.issue_datetime, lang))}</span></p>
       ${qr ? `<p>${esc(ar ? 'معرّف المصلحة' : 'ETA identifier')}: <span class="mono" style="font-size:8.5pt">${esc(qr.uuid)}</span></p>` : ''}</div>
@@ -790,7 +792,7 @@ td.n,th.n{text-align:end;white-space:nowrap}
     </tbody>
   </table>
   <table class="totals">
-    <tr><td>${esc(ar ? 'الصافي' : 'Net')}</td><td class="n mono">${esc(fmtMoney(doc.net_cents))}</td></tr>
+    <tr><td>${esc(ar ? 'الإجمالي قبل الضريبة' : 'Total before VAT')}</td><td class="n mono">${esc(fmtMoney(doc.net_cents))}</td></tr>
     ${rateRows}
     <tr class="total"><td>${esc(ar ? 'الإجمالي' : 'Total')}</td><td class="n mono">${esc(fmtMoney(doc.total_cents))}</td></tr>
   </table>
