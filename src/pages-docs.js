@@ -611,13 +611,13 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
 // One shape for both: a heading, the lines, a total. Amounts are tabular and right
 // aligned, so a column of them reads down the decimal like the ledger does.
 function statementCard({ lang, title, rows, total, totalLabel, empty }) {
-  const line = (r) => `<tr><td class="mono">${esc(r.code)}</td>
-      <td>${esc(lang === 'en' ? r.name_en : r.name_ar)}</td>
-      <td class="num">${money(r.balance)}</td></tr>`;
+  const line = (r) => `<tr><td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(r.code)}</td>
+      <td data-label="${esc(L(lang, 'الحساب', 'Account'))}">${esc(lang === 'en' ? r.name_en : r.name_ar)}</td>
+      <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.balance)}</td></tr>`;
   return `<div class="card">
     <h2>${esc(title)}</h2>
     ${rows.length
-      ? `<div class="tscroll"><table><thead><tr>
+      ? `<div class="tscroll"><table class="stack"><thead><tr>
           <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
           <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
         </tr></thead><tbody>${rows.map(line).join('')}</tbody>
@@ -662,11 +662,11 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
   </div>
   ${cmp ? `<div class="card">
     <h2>${esc(L(lang, `مقارنة مع ${cmpLabel}`, `Compared with ${cmpLabel}`))}</h2>
-    <div class="tscroll"><table><thead><tr>
+    <div class="tscroll"><table class="stack"><thead><tr>
       <th></th><th class="num">${esc(periodLabel)}</th><th class="num">${esc(cmpLabel)}</th><th class="num">${esc(L(lang, 'الفرق', 'Change'))}</th>
     </tr></thead><tbody>
-      <tr><td>${esc(L(lang, 'الإيرادات', 'Revenue'))}</td><td class="num"><bdi>${money(stmt.totalRevenue)}</bdi></td><td class="num"><bdi>${money(cmp.totalRevenue)}</bdi></td><td class="num"><bdi>${money(stmt.totalRevenue - cmp.totalRevenue)}</bdi></td></tr>
-      <tr><td>${esc(L(lang, 'المصروفات', 'Expenses'))}</td><td class="num"><bdi>${money(stmt.totalExpense)}</bdi></td><td class="num"><bdi>${money(cmp.totalExpense)}</bdi></td><td class="num"><bdi>${money(stmt.totalExpense - cmp.totalExpense)}</bdi></td></tr>
+      <tr><td data-label="${esc(L(lang, 'البند', 'Line'))}">${esc(L(lang, 'الإيرادات', 'Revenue'))}</td><td class="num" data-label="${esc(periodLabel)}"><bdi>${money(stmt.totalRevenue)}</bdi></td><td class="num" data-label="${esc(cmpLabel)}"><bdi>${money(cmp.totalRevenue)}</bdi></td><td class="num" data-label="${esc(L(lang, 'الفرق', 'Change'))}"><bdi>${money(stmt.totalRevenue - cmp.totalRevenue)}</bdi></td></tr>
+      <tr><td data-label="${esc(L(lang, 'البند', 'Line'))}">${esc(L(lang, 'المصروفات', 'Expenses'))}</td><td class="num" data-label="${esc(periodLabel)}"><bdi>${money(stmt.totalExpense)}</bdi></td><td class="num" data-label="${esc(cmpLabel)}"><bdi>${money(cmp.totalExpense)}</bdi></td><td class="num" data-label="${esc(L(lang, 'الفرق', 'Change'))}"><bdi>${money(stmt.totalExpense - cmp.totalExpense)}</bdi></td></tr>
     </tbody><tfoot><tr><th>${esc(L(lang, 'صافي الربح', 'Net profit'))}</th>
       <th class="num"><bdi>${money(stmt.net)}</bdi></th><th class="num"><bdi>${money(cmp.net)}</bdi></th><th class="num"><bdi>${money(stmt.net - cmp.net)}</bdi></th></tr></tfoot></table></div>
   </div>` : ''}
