@@ -154,6 +154,57 @@ test('a sign-up can only create its own company, never attach to an existing one
   assert.equal(mems[0].role, 'owner');
 });
 
+test('the people page: an owner adds an accountant, who can read but not manage', async () => {
+  const { hashPassword } = await import('../src/auth.js');
+  const owner = await fetch(base + '/signin', form({ email: 'owner@nile.example', password: 'a-long-password' }));
+  assert.equal(owner.status, 302);
+  const ownerCookie2 = cookieOf(owner);
+
+  const people = await fetch(base + '/people', { headers: { cookie: ownerCookie2 } });
+  assert.equal(people.status, 200);
+  const peopleHtml = await people.text();
+  assert.match(peopleHtml, /owner@nile\.example/);
+
+  // The person must already have an account.
+  const made = await db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)')
+    .run('acc2@nile.example', 'محاسب', hashPassword('accountant-long-pw'), new Date().toISOString());
+  assert.ok(made.lastInsertRowid);
+
+  const added = await fetch(base + '/people/add', {
+    ...form({ email: 'acc2@nile.example', role: 'accountant' }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: ownerCookie2 },
+  });
+  assert.equal(added.status, 302);
+
+  const signin = await fetch(base + '/signin', form({ email: 'acc2@nile.example', password: 'accountant-long-pw' }));
+  assert.equal(signin.status, 302);
+  const accCookie = cookieOf(signin);
+
+  const report = await fetch(base + '/reports/vat', { headers: { cookie: accCookie } });
+  assert.equal(report.status, 200, 'an accountant reads the books');
+
+  const manage = await fetch(base + '/people', { headers: { cookie: accCookie } });
+  assert.equal(manage.status, 403, 'but cannot open the people page');
+
+  const addSelf = await fetch(base + '/people/add', {
+    ...form({ email: 'acc2@nile.example', role: 'owner' }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: accCookie },
+  });
+  assert.equal(addSelf.status, 403, 'and cannot promote anybody');
+
+  // The owner takes the membership away; the accountant's session survives but sees nothing.
+  const row = await db.prepare('SELECT id FROM users WHERE email = ?').get('acc2@nile.example');
+  const removed = await fetch(base + '/people/remove', {
+    ...form({ user_id: String(row.id) }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: ownerCookie2 },
+  });
+  assert.equal(removed.status, 302);
+  const membership = await db.prepare('SELECT count(*) AS n FROM memberships WHERE user_id = ?').get(row.id);
+  assert.equal(Number(membership.n), 0);
+  const after = await fetch(base + '/reports/vat', { headers: { cookie: accCookie } });
+  assert.notEqual(after.status, 200, 'and the company is no longer theirs to read');
+});
+
 test('the lock is stored, so emptying the users table does not open the app', async () => {
   const flag = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
   assert.equal(flag && flag.value, '1', 'the first sign-up set the lock');

@@ -599,6 +599,51 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 `;
 
 
+// Who can get into this company. Owner-only: the route refuses everybody else before it
+// gets here, so this page never has to hide anything.
+export function peopleBody({ lang, members, me }) {
+  const ROLES = { owner: [L(lang, 'مالك', 'Owner')], accountant: [L(lang, 'محاسب', 'Accountant')], viewer: [L(lang, 'مطالع', 'Viewer')] };
+  const rows = members.map((m) => `
+    <tr>
+      <td>${esc(m.name)}</td>
+      <td dir="ltr" class="mono">${esc(m.email)}</td>
+      <td>${esc((ROLES[m.role] || [m.role])[0])}</td>
+      <td>${Number(m.user_id) === Number(me) ? `<span class="muted">${esc(L(lang, 'أنت', 'You'))}</span>`
+        : `<form method="post" action="/people/remove">
+             <input type="hidden" name="user_id" value="${Number(m.user_id)}">
+             <button class="btn ghost sm" type="submit">${esc(L(lang, 'إزالة', 'Remove'))}</button>
+           </form>`}</td>
+    </tr>`).join('');
+  return `
+  <div class="card">
+    <h2 class="h2">${esc(L(lang, 'الأعضاء', 'Members'))}</h2>
+    <table>
+      <thead><tr>
+        <th>${esc(L(lang, 'الاسم', 'Name'))}</th>
+        <th>${esc(L(lang, 'البريد', 'Email'))}</th>
+        <th>${esc(L(lang, 'الدور', 'Role'))}</th>
+        <th></th>
+      </tr></thead>
+      <tbody>${rows || `<tr><td colspan="4" class="muted">${esc(L(lang, 'لا يوجد أعضاء', 'No members yet'))}</td></tr>`}</tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2 class="h2">${esc(L(lang, 'إضافة عضو', 'Add a member'))}</h2>
+    <p class="muted">${esc(L(lang, 'يجب أن يكون له حساب في قيد أولًا.', 'They need a Qayd account first.'))}</p>
+    <form method="post" action="/people/add" class="row3">
+      <label class="field">${esc(L(lang, 'البريد الإلكتروني', 'Email'))}
+        <input type="email" name="email" required dir="ltr"></label>
+      <label class="field">${esc(L(lang, 'الدور', 'Role'))}
+        <select name="role">
+          <option value="accountant">${esc(L(lang, 'محاسب', 'Accountant'))}</option>
+          <option value="viewer">${esc(L(lang, 'مطالع', 'Viewer'))}</option>
+          <option value="owner">${esc(L(lang, 'مالك', 'Owner'))}</option>
+        </select></label>
+      <div class="field"><button class="btn" type="submit">${esc(L(lang, 'إضافة', 'Add'))}</button></div>
+    </form>
+  </div>`;
+}
+
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
 export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '' } = {}) {
   const d = dir(lang);
@@ -624,7 +669,7 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>${esc(ar ? 'قيد · الدخول' : 'Qayd · Sign in')}</title>
+<title>${esc(signup ? (ar ? 'قيد · حساب جديد' : 'Qayd · Create account') : (ar ? 'قيد · الدخول' : 'Qayd · Sign in'))}</title>
 <style>${CSS}
 .auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
 .auth{width:100%;max-width:440px;padding:var(--card-pad)}
@@ -682,7 +727,7 @@ ${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غي
 </form></main></body></html>`;
 }
 
-export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme }) {
+export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
   const nav = [
@@ -696,6 +741,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
     ['/reports/income', L(lang, 'قائمة الدخل', 'Income statement')],
     ['/reports/balance-sheet', L(lang, 'الميزانية العمومية', 'Balance sheet')],
     ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],
+    ...(people ? [['/people', L(lang, 'الأشخاص', 'People')]] : []),
   ];
   const navHtml = nav.map(([href, label]) =>
     `<a href="${href}" class="${active === href ? 'on' : ''}" title="${esc(label)}">${icon(href)}<span class="nl">${esc(label)}</span></a>`).join('');

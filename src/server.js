@@ -10,7 +10,7 @@ import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { L as t, fmtPeriod } from './i18n.js';
-import { layout, esc, gatePage, authPage } from './ui.js';
+import { layout, esc, gatePage, authPage, peopleBody } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -378,7 +378,8 @@ async function handle(req, res) {
   }
   await setTenant(db, companyId);
   const company = await L.getCompany(db, companyId);
-  const ctx = { lang, theme, company, companies, path: url.pathname };
+  const canManagePeople = !!session && Auth.atLeast(role, 'owner');
+  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople };
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const flash = { ok, err };
@@ -675,6 +676,56 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- settings
+  // The three names a person naturally types. They are not routes in this app, so they
+  // go to the page that does the job instead of answering 404.
+  if (req.method === 'GET') {
+    const ALIASES = { '/companies': '/accounts', '/journal': '/entries', '/reports': '/reports/vat' };
+    const to = ALIASES[url.pathname];
+    if (to) { redirect(res, to); return; }
+  }
+
+  if (url.pathname === '/people' && req.method === 'GET') {
+    const members = await withConnection(db, () => db.prepare(`SELECT m.user_id, m.role, u.email, u.name
+        FROM memberships m JOIN users u ON u.id = m.user_id
+       WHERE m.company_id = ? ORDER BY m.role DESC, u.email`).all(companyId));
+    page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول إلى هذه الشركة', 'Who can get into this company'),
+      peopleBody({ lang, members, me: session ? session.user.id : 0 }), flash);
+    return;
+  }
+  if (url.pathname === '/people/add' && req.method === 'POST') {
+    const body = await readBody(req);
+    const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
+    if (!person) {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang,
+        'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب أولًا.', 'No account with that email. Ask them to sign up first.')));
+      return;
+    }
+    try {
+      await withConnection(db, () => Auth.addMember(db, { userId: person.id, companyId, role: String(body.role || 'viewer') }));
+    } catch {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'دور غير معروف', 'Unknown role')));
+      return;
+    }
+    redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'تمت الإضافة', 'Added')));
+    return;
+  }
+  if (url.pathname === '/people/remove' && req.method === 'POST') {
+    const body = await readBody(req);
+    const userId = Number(body.user_id);
+    if (session && userId === Number(session.user.id)) {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'لا يمكنك إزالة نفسك', 'You cannot remove yourself')));
+      return;
+    }
+    try {
+      await withConnection(db, () => Auth.removeMember(db, { userId, companyId }));
+    } catch {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'لا يمكن إزالة آخر مالك للشركة', 'The last owner cannot be removed')));
+      return;
+    }
+    redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'تمت الإزالة', 'Removed')));
+    return;
+  }
+
   if (url.pathname === '/settings' && req.method === 'GET') {
     page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'), null,
       D.settingsBody({ lang, company, etaCfg: etaConfig(db, companyId), periods: await L.listPeriods(db, companyId) }), flash);
