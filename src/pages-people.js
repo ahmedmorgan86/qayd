@@ -5,6 +5,34 @@ import { L, fmtDate } from './i18n.js';
 import { esc } from './ui.js';
 import { AREAS, ACTIONS, ROLES, ROLE_LABEL, can, summarise } from './permissions.js';
 
+// The audit rows are read by a person, in their language: an Arabic phrase for what
+// happened, the person's own name, and "النظام" when the system did it by itself.
+const ENTITY_AR = {
+  document: ['مستند', 'document'], journal_entry: ['قيد يومية', 'journal entry'],
+  membership: ['عضوية', 'membership'], account: ['حساب', 'account'],
+  item: ['صنف', 'item'], partner: ['طرف', 'partner'], company: ['بيانات الشركة', 'company'],
+  period: ['فترة', 'period'], payment: ['دفعة', 'payment'], stock_movement: ['حركة مخزون', 'stock movement'],
+  employee: ['موظف', 'employee'], payroll_run: ['مرتب شهر', 'payroll run'],
+};
+const VERB_AR = {
+  create: ['إنشاء', 'created'], issue: ['إصدار', 'issued'], post: ['ترحيل', 'posted'],
+  update: ['تعديل', 'updated'], delete: ['حذف', 'deleted'], remove: ['إزالة', 'removed'],
+  permissions: ['تعديل صلاحيات', 'changed permissions'], close: ['إقفال', 'closed'],
+  reopen: ['إعادة فتح', 'reopened'], pay: ['سداد', 'paid'],
+};
+
+function auditLine(a, lang) {
+  const ar = lang !== 'en';
+  const entity = ENTITY_AR[a.entity] || [a.entity || '', a.entity || ''];
+  const verb = VERB_AR[a.action] || [a.action || '', a.action || ''];
+  if (!ar) return `${verb[1]} ${entity[1]}${a.entity_id ? ' #' + a.entity_id : ''}`;
+  // A document's issue reads as one phrase, the way a person would say it.
+  if (a.entity === 'document' && a.action === 'issue') return 'إصدار فاتورة';
+  if (a.entity === 'document' && a.action === 'create') return 'إنشاء مستند';
+  if (a.entity === 'journal_entry' && a.action === 'post') return 'ترحيل قيد';
+  return `${verb[0]} ${entity[0]}`;
+}
+
 const ACTION_LABEL = {
   view: ['عرض', 'View'],
   create: ['إضافة', 'Create'],
@@ -56,12 +84,16 @@ export function peoplePage({ lang, members, me, audit, canManage = false }) {
     </div>`;
   }).join('');
 
-  const auditRows = (audit || []).map((a) => `<tr>
+  const SYSTEM = L(lang, 'النظام', 'System');
+  const auditRows = (audit || []).map((a) => {
+    const who = a.actor_name && !['seed', 'system'].includes(String(a.actor_name)) ? a.actor_name : SYSTEM;
+    return `<tr>
       <td class="mono small">${esc(fmtDate(String(a.at || '').slice(0, 10), lang))}</td>
-      <td>${esc(a.actor_name || a.actor || '—')}</td>
-      <td>${esc(a.entity || '')}${a.entity_id ? ' #' + esc(String(a.entity_id)) : ''}</td>
-      <td>${esc(a.action || '')}</td>
-    </tr>`).join('');
+      <td>${esc(who)}</td>
+      <td>${esc(auditLine(a, lang))}</td>
+      <td class="mono small muted">${esc(String(a.entity_id || ''))}</td>
+    </tr>`;
+  }).join('');
 
   // A person who may only look sees the list and the summary sentence, not switches they
   // would be refused. The server refuses either way; the screen does not offer what it
@@ -93,7 +125,7 @@ export function peoplePage({ lang, members, me, audit, canManage = false }) {
     <p class="small muted">${esc(L(lang, 'من فعل ماذا ومتى. يُكتب تلقائيًا مع كل حفظ.', 'Who did what and when. Written automatically on every save.'))}</p>
     ${auditRows ? `<div class="tscroll"><table><thead><tr>
       <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الشخص', 'Who'))}</th>
-      <th>${esc(L(lang, 'الشيء', 'What'))}</th><th>${esc(L(lang, 'الفعل', 'Action'))}</th>
+      <th>${esc(L(lang, 'ما حدث', 'What happened'))}</th><th>${esc(L(lang, 'الرقم', 'Ref'))}</th>
     </tr></thead><tbody>${auditRows}</tbody></table></div>` : `<p class="muted small">${esc(L(lang, 'لا سجل بعد.', 'Nothing recorded yet.'))}</p>`}
   </div>`;
 }
