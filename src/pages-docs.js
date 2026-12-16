@@ -2,6 +2,7 @@
 import { L, fmtDate, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, etaDecimal } from './money.js';
+import { documentQr } from './qr.js';
 
 export function documentsBody({ lang, docs, kind, page, pages, total }) {
   const isPurchase = kind === 'purchase';
@@ -140,13 +141,21 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     const cur = taxTotals.get(k) || 0;
     taxTotals.set(k, cur + l.tax_cents);
   }
+  // The printed document carries the authority's UUID and a QR for the lookup, which ETA's
+  // own FAQ for the receipt solution requires. Before acceptance there is no UUID, so the
+  // page says that instead of printing a code that points at nothing.
+  const qr = documentQr(doc, { size: 112 });
   return `<div class="two">
   <div class="card">
     <div class="actions" style="justify-content:space-between">
       <div>
         <h2 style="margin:0" class="mono">${esc(doc.doc_no || L(lang, 'مسودة بدون رقم', 'Draft, not numbered'))}</h2>
         <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(fmtDate(doc.issue_datetime, lang))}</div>
+        <div class="small muted" style="margin-top:var(--s1)">${qr
+          ? `<span>${esc(L(lang, 'معرّف المصلحة', 'ETA identifier'))}</span> <span class="mono">${esc(qr.uuid)}</span>`
+          : esc(L(lang, 'لا QR ولا معرّف قبل قبول المصلحة', 'No QR and no identifier until ETA accepts it'))}</div>
       </div>
+      ${qr ? `<div class="qrbox">${qr.svg}</div>` : ''}
       <div class="actions">${statePill}
         ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
       </div>

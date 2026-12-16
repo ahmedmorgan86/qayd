@@ -297,6 +297,8 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   font-weight:var(--w-label);display:flex;align-items:center;justify-content:flex-start;gap:var(--s1)}
 .dl dt:last-of-type,.dl dd:last-of-type{border-bottom:none}
 .dl dt.span2{grid-column:1 / -1;display:flex;align-items:center;gap:var(--s1)}
+.qrbox{background:#fff;padding:var(--s1);border-radius:8px;border:1px solid var(--line)}
+.qrbox svg{display:block}
 .pre{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:var(--s1);
   overflow:auto;max-height:340px;direction:ltr;text-align:left}
 [data-theme="editorial"] .pre{border-radius:0}

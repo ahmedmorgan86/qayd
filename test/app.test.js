@@ -523,6 +523,27 @@ test('the invoice payload is checked against ETA\'s published structure, and a g
   assert.equal(after.n, before.n, 'a refused submission still wrote an attempt');
 });
 
+test('the QR appears only once ETA has given the document an identifier', async () => {
+  const { qrSvg, documentQr } = await import('../src/qr.js');
+  const svg = qrSvg('a-uuid-value');
+  assert.match(svg, /^<svg /, 'no svg was produced');
+  assert.ok(svg.includes('<rect'), 'the code has no modules');
+  assert.equal(documentQr({ eta_uuid: null }), null, 'a document without a UUID produced a code');
+  assert.equal(documentQr({ eta_uuid: 'x' }).uuid, 'x');
+
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'issued' AND doc_type = 'invoice' LIMIT 1").get();
+  const withoutUuid = await (await get(`/invoices/${doc.id}`)).text();
+  assert.match(withoutUuid, /لا QR ولا معرّف قبل قبول المصلحة/, 'the page does not say the code is missing');
+  assert.ok(!withoutUuid.includes('class="qrbox"'), 'a QR was printed for a document ETA has not accepted');
+
+  await setTenant(db, COMPANY);
+  await db.prepare("UPDATE documents SET eta_uuid = ?, eta_state = 'valid' WHERE id = ?").run('8f3c2b1a-uuid', doc.id);
+  const withUuid = await (await get(`/invoices/${doc.id}`)).text();
+  assert.ok(withUuid.includes('class="qrbox"'), 'no QR once the identifier exists');
+  assert.ok(withUuid.includes('8f3c2b1a-uuid'), 'the identifier is not printed');
+  await db.prepare("UPDATE documents SET eta_uuid = NULL, eta_state = 'not_submitted' WHERE id = ?").run(doc.id);
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');
