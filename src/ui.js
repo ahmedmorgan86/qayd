@@ -598,6 +598,34 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 }
 `;
 
+
+// The stand-in for a login: one password, checked on the server, before any page or
+// route is served. It reuses the app stylesheet so it looks like the product, and it
+// carries no link that would leak a route to someone who has not passed it.
+export function gatePage({ lang = 'ar', err = false } = {}) {
+  const d = dir(lang);
+  const ar = lang === 'ar';
+  return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${esc(ar ? 'قيد · كلمة المرور' : 'Qayd · Password')}</title>
+<style>${CSS}
+.gate-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
+.gate{width:100%;max-width:420px;padding:var(--card-pad)}
+.gate-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
+.gate-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
+.gate-err{color:var(--bad);margin-bottom:var(--s2)}
+</style></head>
+<body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate">
+<div class="gate-brand"><span class="gate-mark">ق</span><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<p class="muted">${esc(ar ? 'هذه النسخة محمية بكلمة مرور مؤقتة. أدخلها للمتابعة.' : 'This deployment is behind a temporary password. Enter it to continue.')}</p>
+${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غير صحيحة' : 'Wrong password')}</p>` : ''}
+<label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
+<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+<button class="btn" type="submit">${esc(ar ? 'دخول' : 'Continue')}</button>
+</form></main></body></html>`;
+}
+
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';

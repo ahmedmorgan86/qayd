@@ -1,6 +1,7 @@
 // Qayd server: zero dependencies, server-rendered, bilingual.
 import http from 'node:http';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
@@ -9,7 +10,7 @@ import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { L as t, fmtPeriod } from './i18n.js';
-import { layout, esc } from './ui.js';
+import { layout, esc, gatePage } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -117,6 +118,60 @@ function listLines(body) {
   return out;
 }
 
+// ---------- the password gate ----------
+// One password stands in for a login until the product has accounts of its own. It is
+// checked here, on the server, before any page, form or route is served; the cookie it
+// sets is httpOnly (page scripts cannot read it) and signed with the stored hash, so
+// changing the password invalidates every session already handed out.
+const GATE_COOKIE = 'qayd_gate';
+const GATE_MSG = 'qayd-gate-v1';
+
+async function gateHash() {
+  try {
+    const row = await withConnection(db, () => db.prepare('SELECT password_hash FROM app_access WHERE id = 1').get());
+    return row && row.password_hash ? String(row.password_hash) : null;
+  } catch {
+    // No table (an older database): the gate stays off rather than locking the app out.
+    return null;
+  }
+}
+
+const gateCookieFor = (hash) => crypto.createHmac('sha256', hash).update(GATE_MSG).digest('hex');
+
+function gateCookieOk(cookies, hash) {
+  const want = Buffer.from(gateCookieFor(hash), 'utf8');
+  const got = Buffer.from(String(cookies[GATE_COOKIE] || ''), 'utf8');
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
+function passwordMatches(password, stored) {
+  const parts = String(stored).split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const salt = Buffer.from(parts[1], 'hex');
+  const want = Buffer.from(parts[2], 'hex');
+  if (!salt.length || !want.length) return false;
+  const got = crypto.scryptSync(String(password == null ? '' : password), salt, want.length);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
+function serveFont(url, res) {
+  if (!url.pathname.startsWith('/fonts/')) return false;
+  const name = url.pathname.slice('/fonts/'.length);
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) { send(res, 404, 'not found'); return true; }
+  const file = path.join(__dirname, '..', 'public', 'fonts', name);
+  try {
+    const buf = fs.readFileSync(file);
+    res.writeHead(200, {
+      'Content-Type': name.endsWith('.woff2') ? 'font/woff2' : 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    res.end(buf);
+  } catch {
+    send(res, 404, 'not found');
+  }
+  return true;
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const cookies = parseCookies(req.headers.cookie);
@@ -132,6 +187,35 @@ async function handle(req, res) {
   const theme = ALL.includes(themeParam)
     ? themeParam
     : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
+  // Static fonts come before the gate: the gate page itself is set in them, and a font
+  // file is not data.
+  if (serveFont(url, res)) return;
+
+  const gate = await gateHash();
+  if (gate && !gateCookieOk(cookies, gate)) {
+    if (url.pathname === '/gate' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (passwordMatches(body.password, gate)) {
+        const next = typeof body.next === 'string' && body.next.startsWith('/') ? body.next : '/';
+        redirect(res, next, [`${GATE_COOKIE}=${gateCookieFor(gate)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`]);
+        return;
+      }
+      send(res, 401, gatePage({ lang, err: true }));
+      return;
+    }
+    // Anything that is not a page read (a form post, an api path) is answered with JSON
+    // so a script cannot mistake the gate page for a result.
+    const wantsJson = url.pathname.startsWith('/api') || !['GET', 'HEAD'].includes(req.method);
+    if (wantsJson) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'password_required' }));
+      return;
+    }
+    send(res, 401, gatePage({ lang }));
+    return;
+  }
+  if (url.pathname === '/gate') { redirect(res, '/'); return; }
+
   const companies = await L.listCompanies(db);
   if (!companies.length) {
     send(res, 500, 'no company seeded');
@@ -145,24 +229,6 @@ async function handle(req, res) {
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const flash = { ok, err };
-
-  // ---- static: self-hosted fonts (no network needed at runtime)
-  if (url.pathname.startsWith('/fonts/')) {
-    const name = url.pathname.slice('/fonts/'.length);
-    if (!/^[A-Za-z0-9._-]+$/.test(name)) { send(res, 404, 'not found'); return; }
-    const file = path.join(__dirname, '..', 'public', 'fonts', name);
-    try {
-      const buf = fs.readFileSync(file);
-      res.writeHead(200, {
-        'Content-Type': name.endsWith('.woff2') ? 'font/woff2' : 'text/plain; charset=utf-8',
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      });
-      res.end(buf);
-    } catch {
-      send(res, 404, 'not found');
-    }
-    return;
-  }
 
   // ---- language and company switching
   if (url.pathname === '/lang/ar' || url.pathname === '/lang/en') {

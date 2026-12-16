@@ -341,3 +341,12 @@ END $$;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO qayd_app;
 
 COMMIT;
+
+-- The single app password. Deliberately not a tenant table: it belongs to the whole
+-- deployment, not to a company, so it carries no company_id and no RLS policy.
+CREATE TABLE IF NOT EXISTS app_access (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  password_hash text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE ON app_access TO qayd_app;
