@@ -1054,7 +1054,7 @@ ${HEAD_ICONS}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 .auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
 </style></head>
-<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
 <div class="auth-brand"><span class="mark" aria-hidden="true"></span><b class="wm">${esc(ar ? 'قيد' : 'Qayd')}</b></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(signup
@@ -1078,7 +1078,52 @@ ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
   ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
-</form></main></body></html>`;
+</form></main>
+${signup ? `<script>
+// A signup that reaches the server but loses its answer is the worst case: the account
+// exists and the person is looking at an error. So the form posts with fetch, and if the
+// answer never arrives it tries once more. A second attempt either completes the signup or
+// comes back saying the email is taken, which means the first one worked; the same email and
+// password then sign the person in. If none of that works, the plain form submit takes over.
+(function () {
+  var f = document.getElementById('auth-form');
+  if (!f || !window.fetch || !window.URLSearchParams) return;
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = f.querySelector('button[type=submit]');
+    var body = new URLSearchParams(new FormData(f));
+    var email = body.get('email'), password = body.get('password');
+    var post = function (url, data) {
+      return fetch(url, { method: 'POST', body: data, credentials: 'same-origin', redirect: 'follow' });
+    };
+    var landed = function (r) { return !!r && (r.redirected || r.ok); };
+    if (btn) { btn.disabled = true; }
+    post(f.action, body).then(function (r) {
+      if (landed(r)) { window.location.href = '/'; return null; }
+      return post(f.action, body).then(function (r2) {
+        if (landed(r2)) { window.location.href = '/'; return null; }
+        // The account may already be ours: prove it with the same credentials.
+        return post('/signin?auth=1', new URLSearchParams({ email: email, password: password })).then(function (r3) {
+          if (landed(r3)) { window.location.href = '/'; return null; }
+          return 'retry';
+        });
+      });
+    }).catch(function () {
+      // The response was cut. One more try before giving the person an error they cannot act on.
+      return post(f.action, body).then(function (r) {
+        if (landed(r)) { window.location.href = '/'; }
+        else { return 'retry'; }
+      }).catch(function () { return 'retry'; });
+    }).then(function (outcome) {
+      if (outcome === 'retry') {
+        if (btn) { btn.disabled = false; }
+        f.submit();
+      }
+    });
+  });
+})();
+</script>` : ''}
+</body></html>`;
 }
 
 // The platform: every company on this installation, in one place. Only the platform

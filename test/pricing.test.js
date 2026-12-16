@@ -113,3 +113,29 @@ test('the signup page names the plan, its price and the trial before anything is
   assert.match(html, /950/, 'its price is on the form');
   assert.match(html, /تجربة 30 يومًا بلا بطاقة/, 'the trial is stated on the form');
 });
+
+// A signup whose answer never reaches the browser is retried by the page. The retry must not
+// leave the person on "that email is taken" when the account is theirs: the same password
+// that made the account signs them in.
+test('a retried signup with the same credentials lands signed in, not on an error', async () => {
+  const fields = { name: 'هدى', company: 'شركة المدى', email: 'huda@mada.example', password: 'a-long-password', plan: 'growth' };
+  const first = await fetch(base + '/signup?auth=1', form(fields));
+  assert.equal(first.status, 302, 'the first signup works');
+
+  const retry = await fetch(base + '/signup?auth=1', form(fields));
+  assert.equal(retry.status, 302, 'the retry signs in instead of failing');
+  assert.match(cookieOf(retry), /^qayd_session=/, 'the retry leaves a session');
+
+  // The same email with a password that is not the account's stays a refusal.
+  const wrong = await fetch(base + '/signup?auth=1', form({ ...fields, password: 'not-the-password' }));
+  assert.equal(wrong.status, 400, 'a wrong password is still refused');
+  assert.doesNotMatch(cookieOf(wrong), /^qayd_session=/, 'and leaves no session');
+});
+
+test('the signup page carries the retry that survives a cut response', async () => {
+  const html = await (await fetch(base + '/signup?plan=pro')).text();
+  assert.match(html, /id="auth-form"/, 'the form can be found by the script');
+  assert.match(html, /URLSearchParams/, 'the page posts with fetch so a lost answer can be retried');
+  const signin = await (await fetch(base + '/signin')).text();
+  assert.doesNotMatch(signin, /URLSearchParams/, 'the sign-in page is left alone');
+});

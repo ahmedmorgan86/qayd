@@ -337,6 +337,18 @@ async function handleAuth(req, res, url, lang, cookies) {
         return user;
       });
     } catch (err) {
+      // A signup whose answer was lost in transit is retried by the browser. The retry finds
+      // the account it already made, so the same email and password that just created it are
+      // the proof that it is theirs: sign them in instead of telling them the email is taken.
+      if (err.message === 'email_taken') {
+        const existing = await withConnection(db, () => Auth.findUserByEmail(db, email));
+        if (existing && Auth.verifyPassword(password, existing.password_hash)) {
+          const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, existing.id));
+          const age = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+          redirect(res, '/', [sessionCookie(token, age)]);
+          return true;
+        }
+      }
       // A refusal we did not anticipate says so. Blaming the email address for a failure it
       // did not cause sends the person to fix the wrong field.
       const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
