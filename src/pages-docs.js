@@ -31,7 +31,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
   </div>`;
 }
 
-export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference }) {
+export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches }) {
   const isPurchase = kind === 'purchase';
   const isCredit = kind === 'credit';
   const action = isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
@@ -58,6 +58,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
           <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
         <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="date" name="issue_date" value="${esc(today)}" required></div>
+        ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
       </div>
       ${isCredit && reference ? `<div class="msg info">${esc(L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
@@ -108,6 +109,17 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       document.getElementById('tTotal').textContent=fmt(net+tax);
     }
     box.addEventListener('input',recalc);
+    // Choosing an item fills the line's description when it is still empty. The server takes
+    // a line by its description, so an empty one means the line does not exist and the form
+    // comes back saying the invoice needs a line - which reads as a fault, not as a missing
+    // description.
+    box.addEventListener('change',(e)=>{
+      if(!e.target.matches('select[name="item_id"]')) return;
+      const tr=e.target.closest('tr, .line'); if(!tr) return;
+      const desc=tr.querySelector('input[name="description"]');
+      const opt=e.target.options[e.target.selectedIndex];
+      if(desc && !desc.value.trim() && opt && opt.textContent.trim()) desc.value=opt.textContent.split('—')[0].trim();
+    });
     box.addEventListener('change',function(e){
       const tr=e.target.closest('.entryline');
       if(e.target.name==='item_id'){

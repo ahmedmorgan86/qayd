@@ -789,6 +789,7 @@ document.getElementById('f').addEventListener('load', function () {
         items: await L.listItems(db, companyId),
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),
+        branches: await Inv.ensureInventory(db, companyId),
       }), flash);
     return;
   }
@@ -809,6 +810,7 @@ document.getElementById('f').addEventListener('load', function () {
       partner_id: partnerId,
       issue_datetime: issueDatetime,
       notes: body.notes,
+      branch_id: body.branch_id,
       lines: listLines(body),
     }, 'owner');
     // The event is the draft itself: it exists in the database, so the notification names it.
@@ -857,6 +859,7 @@ document.getElementById('f').addEventListener('load', function () {
       reference_document_id: Number(body.reference_document_id),
       issue_datetime: issueDatetime,
       notes: body.notes,
+      branch_id: body.branch_id,
       lines: listLines(body),
     }, 'owner');
     redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ الإشعار كمسودة', 'Credit note saved as draft')));

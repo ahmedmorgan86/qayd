@@ -111,3 +111,43 @@ test('issuing a sales invoice takes the goods out and posts cost of goods sold',
   assert.equal(Number(out[0].quantity_milli), 3000);
   assert.equal(Number(out[0].journal_entry_id), issued.journal_entry_id, 'the movement carries the entry it belongs to');
 });
+
+test('a document names its branch, and the stock moves there', async () => {
+  const branches = await Inv.listBranches(db, COMPANY);
+  const main = branches.find((b) => b.code === 'MAIN');
+  const alex = branches.find((b) => b.code === 'ALX') || { id: await Inv.addBranch(db, COMPANY, { code: 'ALX2', name_ar: 'فرع ثانٍ', name_en: 'Second branch' }) };
+  // Put five in the second branch so the invoice there has something to take.
+  await Inv.recordMovement(db, COMPANY, {
+    item_id: seeded.id, kind: 'in', quantity: 5, unit_cost_cents: 4000, ref_type: 'opening', moved_on: '2026-12-06', branch_id: alex.id,
+  }, 'test');
+  const alexBefore = await stockOf(seeded.id, alex.id);
+  const mainBefore = await stockOf(seeded.id, main.id);
+
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const id = await L.createDocument(db, COMPANY, {
+    doc_type: 'invoice',
+    partner_id: partner.id,
+    issue_datetime: '2026-12-12',
+    branch_id: alex.id,
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 2000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+  }, 'test');
+  await L.issueDocument(db, COMPANY, id, 'test');
+
+  const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
+  assert.equal(Number(doc.branch_id), Number(alex.id), 'the document keeps the branch it was made for');
+  assert.equal(await stockOf(seeded.id, alex.id), alexBefore - 2000, 'the second branch lost the goods');
+  assert.equal(await stockOf(seeded.id, main.id), mainBefore, 'the main branch did not move');
+});
+
+test('a sale at a branch that does not hold the goods is refused with the quantity', async () => {
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const empty = await Inv.addBranch(db, COMPANY, { code: 'EMPTY', name_ar: 'فرع بلا رصيد', name_en: 'Empty branch' });
+  const id = await L.createDocument(db, COMPANY, {
+    doc_type: 'invoice',
+    partner_id: partner.id,
+    issue_datetime: '2026-12-13',
+    branch_id: empty,
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+  }, 'test');
+  await assert.rejects(() => L.issueDocument(db, COMPANY, id, 'test'), /no_stock/);
+});
