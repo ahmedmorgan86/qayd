@@ -186,8 +186,8 @@ a:hover{text-decoration:underline}
 .brand .mark{width:32px;height:32px;border-radius:9px;background:var(--brand);color:var(--brand-ink);
   display:grid;place-items:center;font-weight:var(--w-bold);font-size:var(--fs-lg)}
 .brand .mark{background:currentColor;color:var(--brand);border-radius:0;display:block;
-  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
-  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 [data-theme="editorial"] .brand .mark{border-radius:0;background:var(--ink);color:#fff}
 .brand b{font-size:var(--fs-md);letter-spacing:var(--ls-label);display:block;line-height:var(--lh-1)}
 .brand span{display:block;font-size:var(--fs-2xs);color:var(--muted);font-weight:var(--w-body);margin-top:var(--s1)}
@@ -487,8 +487,8 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 /* The sidebar is off the page under 900px, and the mark lived in it, so the phone had no
    logo at all. It rides in the top bar there, in the brand colour, on every theme. */
 .topbar .tb-mark{display:none;width:24px;height:24px;flex:0 0 24px;background:currentColor;color:var(--brand);
-  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
-  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 @media (max-width:900px){.topbar .tb-mark{display:block}}
 .topbar .co b{color:var(--ink);font-size:var(--fs-sm);font-weight:var(--w-label)}
 .topbar .co .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
@@ -757,8 +757,8 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   background:var(--side-bg);border-inline-end:1px solid var(--side-line);display:flex;flex-direction:column;gap:var(--s2)}
 .console .brand{display:flex;align-items:center;gap:var(--s1);padding:0 var(--s1);margin:0}
 .console .brand .mark{width:34px;height:34px;flex:0 0 34px;background:currentColor;color:var(--brand);border-radius:0;
-  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
-  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .console .brand b{color:var(--side-strong);font-size:var(--fs-md);line-height:var(--lh-1);letter-spacing:var(--ls-label)}
 .console .brand span{display:block;color:var(--muted);font-size:var(--fs-2xs);margin-top:var(--s1)}
 .console .nav{display:flex;flex-direction:column;gap:var(--s2);min-width:0}
@@ -775,8 +775,8 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
   background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
 .console .brand-mini{display:flex;align-items:center;gap:var(--s1);color:var(--brand)}
 .console .brand-mini .mark{width:26px;height:26px;flex:0 0 26px;background:currentColor;border-radius:0;
-  -webkit-mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat;
-  mask:url('/static/qayd-glyph-transparent-1024.png') center/contain no-repeat}
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .console .brand-mini b{color:var(--ink);font-size:var(--fs-sm)}
 .console .co-sw{position:relative;flex:0 1 auto;min-width:0}
 .console .co-sw>summary{display:flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:10px;cursor:pointer;
@@ -1025,15 +1025,17 @@ ${HEAD_ICONS}
 .auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
 .auth{width:100%;max-width:440px;padding:var(--card-pad)}
 .auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
-.auth-brand img{display:block}
+/* The mark is the vector, drawn as a mask so it takes the theme's colour and stays sharp at
+   any size on any screen. The wordmark is Cairo text for the same reason: no small picture
+   is ever scaled up. */
+.auth-brand .mark{width:34px;height:34px;background:currentColor;color:var(--brand);display:block;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
+.auth-brand .wm{font-size:var(--fs-2xl);font-weight:var(--w-display);letter-spacing:var(--ls-title);color:var(--ink)}
 /* The approved lockup is indigo on cream. On a dark surface the same artwork is shown in
    its light cut: the same shapes, the palette swapped, so the word still reads and the mark
    is still the mark. */
-.auth-brand .logo-on-dark{display:none}
-[data-theme="glassy"] .auth-brand .logo-on-dark,[data-theme="dark"] .auth-brand .logo-on-dark,
-[data-theme="console"] .auth-brand .logo-on-dark{display:block}
-[data-theme="glassy"] .auth-brand .logo-on-light,[data-theme="dark"] .auth-brand .logo-on-light,
-[data-theme="console"] .auth-brand .logo-on-light{display:none}
+
 .auth-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .auth .field{display:block;margin-bottom:var(--s2)}
 .auth .field input{display:block;width:100%;margin-top:var(--s1)}
@@ -1041,7 +1043,7 @@ ${HEAD_ICONS}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 </style></head>
 <body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><img class="logo-on-light" src="/static/qayd-lockup-ar-132.png" srcset="/static/qayd-lockup-ar-264.png 2x, /static/qayd-lockup-ar-396.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"><img class="logo-on-dark" src="/static/qayd-lockup-ar-132-on-dark.png" srcset="/static/qayd-lockup-ar-264-on-dark.png 2x, /static/qayd-lockup-ar-396-on-dark.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"></div>
+<div class="auth-brand"><span class="mark" aria-hidden="true"></span><b class="wm">${esc(ar ? 'قيد' : 'Qayd')}</b></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(signup
   ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة أول من يدخل، ثم يضيف محاسبه من صفحة الأشخاص.'
@@ -1092,7 +1094,7 @@ ${HEAD_ICONS}
 </style></head>
 <body><main class="pf">
 <div class="pf-head">
-  <div class="pf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
+  <div class="pf-brand"><img src="/static/qayd-mark-tile.svg" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
   <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <form class="inline-form" method="post" action="/signout"><button class="linkbtn" type="submit">${esc(ar ? 'خروج' : 'Sign out')}</button></form></div>
 </div>
 <p class="muted small">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
@@ -1137,7 +1139,7 @@ ${HEAD_ICONS}
 .rf-brand img{display:block;width:32px;height:32px}
 </style></head>
 <body><main class="rf">
-<div class="rf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="rf-brand"><img src="/static/qayd-mark-tile.svg" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
 <div class="card">
   <h2>${esc(title)}</h2>
   <p class="muted">${esc(body)}</p>
@@ -1169,7 +1171,7 @@ ${HEAD_ICONS}
 </style>
 </head>
 <body class="${th}"><main class="so">
-<div class="so-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="so-brand"><img src="/static/qayd-mark-tile.svg" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
 <div class="card">
   <h2>${esc(ar ? 'تسجيل الخروج؟' : 'Sign out?')}</h2>
   <p class="muted">${esc(ar ? 'الجلسة تنتهي هنا. لا بد من كلمة المرور للدخول من جديد.' : 'This ends the session. Signing back in needs your password.')}</p>
@@ -1181,7 +1183,8 @@ ${HEAD_ICONS}
 
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
 // the app shell and the sign-in page cannot drift apart.
-const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
+const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/qayd-icon-white-on-dark-1024.png" media="(prefers-color-scheme: dark)">
