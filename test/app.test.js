@@ -582,7 +582,7 @@ test('the ETA callbacks answer the ping and store a notification once', async ()
   assert.equal(bad.status, 404);
 });
 
-test('the icon set is served before the gate, at the sizes the sheet names', async () => {
+test('the icon set is served without a session, at the sizes the sheet names', async () => {
   const want = {
     'favicon.ico': null, 'favicon-32.png': 32, 'favicon-16.png': 16, 'qayd-ios-180.png': 180,
     'qayd-pwa-192.png': 192, 'qayd-pwa-512.png': 512, 'qayd-maskable-512.png': 512,

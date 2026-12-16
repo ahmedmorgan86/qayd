@@ -1,7 +1,6 @@
 // Qayd server: zero dependencies, server-rendered, bilingual.
 import http from 'node:http';
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
@@ -11,7 +10,7 @@ import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
-import { layout, esc, gatePage, authPage, peopleBody } from './ui.js';
+import { layout, esc, authPage, peopleBody } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -155,44 +154,8 @@ function listLines(body) {
   return out;
 }
 
-// ---------- the password gate ----------
-// One password stands in for a login until the product has accounts of its own. It is
-// checked here, on the server, before any page, form or route is served; the cookie it
-// sets is httpOnly (page scripts cannot read it) and signed with the stored hash, so
-// changing the password invalidates every session already handed out.
-const GATE_COOKIE = 'qayd_gate';
-const GATE_MSG = 'qayd-gate-v1';
-
-async function gateHash() {
-  try {
-    const row = await withConnection(db, () => db.prepare('SELECT password_hash FROM app_access WHERE id = 1').get());
-    return row && row.password_hash ? String(row.password_hash) : null;
-  } catch {
-    // No table (an older database): the gate stays off rather than locking the app out.
-    return null;
-  }
-}
-
-const gateCookieFor = (hash) => crypto.createHmac('sha256', hash).update(GATE_MSG).digest('hex');
-
-function gateCookieOk(cookies, hash) {
-  const want = Buffer.from(gateCookieFor(hash), 'utf8');
-  const got = Buffer.from(String(cookies[GATE_COOKIE] || ''), 'utf8');
-  return got.length === want.length && crypto.timingSafeEqual(got, want);
-}
-
-function passwordMatches(password, stored) {
-  const parts = String(stored).split('$');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
-  const salt = Buffer.from(parts[1], 'hex');
-  const want = Buffer.from(parts[2], 'hex');
-  if (!salt.length || !want.length) return false;
-  const got = crypto.scryptSync(String(password == null ? '' : password), salt, want.length);
-  return got.length === want.length && crypto.timingSafeEqual(got, want);
-}
-
-// The icon set and the manifest come before the gate for the same reason the fonts do: the
-// tab icon and the password page itself need them, and an icon is not data.
+// The icon set and the manifest are served without a session: the tab icon and the sign-in
+// page itself need them, and an icon is not data.
 const STATIC_TYPES = {
   '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
@@ -365,8 +328,8 @@ async function handle(req, res) {
   const theme = ALL.includes(themeParam)
     ? themeParam
     : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
-  // Static fonts come before the gate: the gate page itself is set in them, and a font
-  // file is not data.
+  // Fonts and static files are served without a session: the sign-in page is set in them,
+  // and a font file is not data.
   if (serveFont(url, res)) return;
   if (serveStatic(url, res)) return;
   if (url.pathname === '/manifest.webmanifest') {
@@ -376,7 +339,7 @@ async function handle(req, res) {
     return;
   }
 
-  // ETA's callbacks come before the gate. The authority has no session with us, so the
+  // ETA's callbacks are served without a session. The authority has no session with us, so the
   // token in the path is what names the company; a wrong or missing token is a 404 and
   // never another company's data.
   const cb = url.pathname.match(/^\/eta\/callback\/([A-Za-z0-9]+)\/(ping|notifications)$/);
@@ -403,33 +366,6 @@ async function handle(req, res) {
     sendJson(res, 200, { received: stored.length, stored });
     return;
   }
-
-  const gate = await gateHash();
-  if (gate && !gateCookieOk(cookies, gate)) {
-    // The marker in the query survives a platform rewrite; the path does not always.
-    if (req.method === 'POST' && url.searchParams.get('g') === '1') {
-      const body = await readBody(req);
-      if (passwordMatches(body.password, gate)) {
-        const next = typeof body.next === 'string' && body.next.startsWith('/') ? body.next : '/';
-        redirect(res, next, [`${GATE_COOKIE}=${gateCookieFor(gate)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`]);
-        return;
-      }
-      console.log(`gate: refused a password (body keys: ${Object.keys(body || {}).join(',') || 'none'}, platform body: ${req.body ? typeof req.body : 'none'})`);
-      send(res, 401, gatePage({ lang, err: true }));
-      return;
-    }
-    // Anything that is not a page read (a form post, an api path) is answered with JSON
-    // so a script cannot mistake the gate page for a result.
-    const wantsJson = url.pathname.startsWith('/api') || !['GET', 'HEAD'].includes(req.method);
-    if (wantsJson) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ error: 'password_required' }));
-      return;
-    }
-    send(res, 401, gatePage({ lang }));
-    return;
-  }
-  if (url.searchParams.get('g') === '1') { redirect(res, '/'); return; }
 
   // ---- accounts and sessions
   if (await handleAuth(req, res, url, lang, cookies)) return;

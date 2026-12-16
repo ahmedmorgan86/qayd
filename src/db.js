@@ -76,12 +76,6 @@ CREATE TABLE IF NOT EXISTS app_state (
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS app_access (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  password_hash TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
 CREATE TABLE IF NOT EXISTS tenant_ctx (
   id         INTEGER PRIMARY KEY CHECK (id = 1),
   company_id INTEGER

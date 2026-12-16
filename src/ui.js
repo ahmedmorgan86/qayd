@@ -708,39 +708,8 @@ ${other}
 </form></main></body></html>`;
 }
 
-// The stand-in for a login: one password, checked on the server, before any page or
-// route is served. It reuses the app stylesheet so it looks like the product, and it
-// carries no link that would leak a route to someone who has not passed it.
-export function gatePage({ lang = 'ar', err = false } = {}) {
-  const d = dir(lang);
-  const ar = lang === 'ar';
-  return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-${HEAD_ICONS}
-<title>${esc(ar ? 'قيد · كلمة المرور' : 'Qayd · Password')}</title>
-<style>${CSS}
-.gate-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
-.gate{width:100%;max-width:420px;padding:var(--card-pad)}
-.gate-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
-.brand-mark{display:block;width:56px;height:56px}
-.gate-err{color:var(--bad);margin-bottom:var(--s2)}
-.gate .field{display:block;margin-bottom:var(--s2)}
-.gate .field input{display:block;width:100%;margin-top:var(--s1)}
-.gate .btn{width:100%}
-</style></head>
-<body data-theme="clean"><main class="gate-shell"><form class="card gate" method="post" action="/gate?g=1">
-<div class="gate-brand"><img src="/static/qayd-app-icon-1024.png" width="56" height="56" alt="${esc(ar ? 'قيد' : 'Qayd')}" class="brand-mark"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
-<p class="muted">${esc(ar ? 'هذه النسخة محمية بكلمة مرور مؤقتة. أدخلها للمتابعة.' : 'This deployment is behind a temporary password. Enter it to continue.')}</p>
-${err ? `<p class="gate-err" role="alert">${esc(ar ? 'كلمة المرور غير صحيحة' : 'Wrong password')}</p>` : ''}
-<label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
-<input type="password" name="password" autocomplete="current-password" required autofocus></label>
-<button class="btn" type="submit">${esc(ar ? 'دخول' : 'Continue')}</button>
-</form></main></body></html>`;
-}
-
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
-// the sign-in page and the password gate cannot drift apart.
+// the app shell and the sign-in page cannot drift apart.
 const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">

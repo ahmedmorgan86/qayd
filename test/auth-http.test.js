@@ -231,6 +231,28 @@ test('the settings page says what is still missing before anything can be submit
   assert.doesNotMatch(await after.text(), /غير مهيأ للإرسال/, 'and the warning is gone');
 });
 
+test('no shared password stands in front of the sign-in page', async () => {
+  // There used to be one deployment-wide password in front of everything. Real accounts
+  // replaced it, so the only door is the sign-in page, and every page behind it needs a
+  // session of its own.
+  const home = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(home.status, 302);
+  assert.equal(home.headers.get('location'), '/signin');
+  const signin = await fetch(base + '/signin');
+  assert.equal(signin.status, 200, 'the sign-in page is reachable directly');
+  const html = await signin.text();
+  assert.doesNotMatch(html, /كلمة مرور مؤقتة/, 'no temporary password page is in front of it');
+  assert.match(html, /name="email"/);
+  assert.match(html, /name="password"/);
+  for (const path of ['/accounts', '/entries', '/settings', '/invoices', '/reports/trial-balance']) {
+    const r = await fetch(base + path, { redirect: 'manual' });
+    assert.equal(r.status, 302, `${path} without a session`);
+    assert.equal(r.headers.get('location'), '/signin');
+  }
+  const post = await fetch(base + '/settings/eta', { ...form({ eta_client_id: 'x' }), cookie: '' });
+  assert.equal(post.status, 401, 'a form post without a session is refused');
+});
+
 test('the lock is stored, so emptying the users table does not open the app', async () => {
   const flag = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
   assert.equal(flag && flag.value, '1', 'the first sign-up set the lock');
