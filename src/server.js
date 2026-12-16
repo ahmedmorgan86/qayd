@@ -1270,9 +1270,13 @@ document.getElementById('f').addEventListener('load', function () {
         FROM memberships m JOIN users u ON u.id = m.user_id
        WHERE m.company_id = ? ORDER BY m.role DESC, u.email`).all(companyId));
     const members = rows.map((m) => ({ ...m, perms: Perm.resolvePerms(m.role, m.perms) }));
-    const audit = await withConnection(db, () => db.prepare(`SELECT a.at, a.entity, a.entity_id, a.action, a.actor, u.name AS actor_name
-        FROM audit_log a LEFT JOIN users u ON u.id = a.actor
-       WHERE a.company_id = ? ORDER BY a.at DESC, a.id DESC LIMIT 40`).all(companyId));
+    // The actor is stored as text on the audit row, so the name is looked up here rather
+    // than joined: a join across the two types is not the same comparison on every driver.
+    const rawAudit = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor
+        FROM audit_log WHERE company_id = ? ORDER BY at DESC, id DESC LIMIT 40`).all(companyId));
+    const actors = await withConnection(db, () => db.prepare('SELECT id, name, email FROM users').all());
+    const nameById = new Map(actors.map((u) => [String(u.id), u.name || u.email]));
+    const audit = rawAudit.map((a) => ({ ...a, actor_name: nameById.get(String(a.actor)) || a.actor }));
     page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
       peoplePage({ lang, members, me: session ? session.user.id : 0, audit }), flash);
     return;
