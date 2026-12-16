@@ -280,6 +280,14 @@ async function handleAuth(req, res, url, lang, cookies) {
 
 async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // The platform rewrite carries the original path in __path, because a rewrite does not
+  // always leave req.url alone. Setting it back here means every route below matches the
+  // path the person actually asked for, on a server and on Vercel alike.
+  const carried = url.searchParams.get('__path');
+  if (carried && carried !== url.pathname) {
+    const clean = carried.split('?')[0];
+    if (clean.startsWith('/')) url.pathname = clean;
+  }
   const cookies = parseCookies(req.headers.cookie);
   const langParam = url.searchParams.get('lang');
   const lang = langParam === 'en' || langParam === 'ar'
