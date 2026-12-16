@@ -18,7 +18,7 @@ export function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words'];
+export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
 export const THEME_CHOICES = ['clean', 'glassy'];
@@ -443,6 +443,23 @@ body[data-menu="open"] .menu-sheet{display:block}
 .menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
 .menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
+/* Direction B: ledger. Warm paper, near-black ink, ruled lines, the table as the centrepiece.
+   Cairo at a heavy weight carries the headings; no second typeface is borrowed. */
+.ledger{--bg:#f6f2ea;--card:#fffdf8;--ink:#191510;--muted:#6b6154;--line:#e0d7c7;--side-bg:#efe9dd;--side-ink:#191510;--brand:#3730a3}
+.ledger body,.ledger .app{background:#f6f2ea}
+.ledger .side{background:#efe9dd;border-inline-end:1px solid #d9cfbd}
+.ledger .nav a{border-radius:0;border-inline-start:3px solid transparent}
+.ledger .nav a.on{background:transparent;border-inline-start-color:#3730a3;color:#191510;font-weight:700}
+.ledger .brand b{font-weight:800;letter-spacing:-0.01em}
+.ledger h1,.ledger .h1,.ledger h2{font-weight:800;letter-spacing:-0.015em}
+.ledger .card{border:1px solid #e0d7c7;border-radius:2px;background:#fffdf8;box-shadow:none}
+.ledger table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ledger thead th{border-bottom:2px solid #191510;font-weight:800;letter-spacing:0}
+.ledger tbody tr{border-bottom:1px solid #e8e0d2}
+.ledger tbody tr:nth-child(even){background:#faf6ee}
+.ledger td,.ledger th{padding-top:12px;padding-bottom:12px}
+.ledger .num{text-align:end;font-weight:700}
+.ledger .topbar{border-bottom:1px solid #d9cfbd}
 .side .who-other{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1)}
 .topbar .tb-right{display:flex;align-items:center;gap:var(--s1);font-size:var(--fs-xs)}
 .topbar .tb-right a{color:var(--muted)}
@@ -483,7 +500,11 @@ body[data-menu="open"] .menu-sheet{display:block}
 .chart .bar.zero{opacity:.16}
 .chart-x{display:flex;justify-content:space-between;gap:var(--s1);margin-top:var(--s1);font-size:var(--fs-xs);color:var(--muted)}
 @media (max-width:600px){.chart-x{font-size:var(--fs-2xs);gap:0}}
-.chart-x span{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart-x span{flex:1;text-align:center;white-space:nowrap}
+/* A label is never cut: when the axis runs out of room, whole months are dropped and the
+   rest share the space. Truncating the word would leave it saying something it does not. */
+@media (max-width:760px){.chart-x span:nth-child(2n){display:none}}
+@media (max-width:430px){.chart-x span:nth-child(3n-2){display:none}.chart-x span:nth-child(2n){display:none}}
 .chart .grid-line{stroke:var(--line-strong);stroke-width:1;opacity:.9}
 .chart .grid-soft{stroke:var(--line);stroke-width:1;opacity:.7}
 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -845,8 +866,9 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
-  const themeAttr = th === 'words' ? 'clean' : th;
-  const words = th === 'words';
+  const themeAttr = (th === 'words' || th === 'ledger') ? 'clean' : th;
+  const words = th === 'words' || th === 'ledger';
+  const ledger = th === 'ledger';
   const nav = [
     ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
@@ -891,7 +913,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
       `<a href="${href}" class="${active === href ? 'on' : ''}">${icon(href)}<span>${esc(label)}</span></a>`).join('')}</nav>
   </div>` : '';
   return `<!doctype html>
-<html lang="${lang}" dir="${d}" data-theme="${themeAttr}"${words ? ' class="words"' : ''}>
+<html lang="${lang}" dir="${d}" data-theme="${themeAttr}" class="${words ? 'words' : ''}${ledger ? ' ledger' : ''}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
