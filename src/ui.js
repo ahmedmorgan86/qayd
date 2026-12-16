@@ -18,7 +18,7 @@ export function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial'];
+export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
 export const THEME_CHOICES = ['clean', 'glassy'];
@@ -399,6 +399,20 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="clean"] .nav a,[data-theme="glassy"] .nav a{flex-direction:row;justify-content:center;gap:0;
   width:100%;padding:var(--s1) 0;font-size:var(--fs-2xs);text-align:center;line-height:var(--lh-2);border-radius:var(--nav-radius)}
 [data-theme="clean"] .nav a .nl,[data-theme="glassy"] .nav a .nl{display:none}
+/* Direction A: the same clean palette, but the sidebar says the words and the rail is gone. */
+.words .side,.words .side .nav{width:232px;flex:0 0 232px}
+.words .side{align-items:stretch;padding:var(--s2) var(--s1)}
+.words .side .nav{display:flex;flex-direction:column;gap:2px;overflow:visible;padding:0}
+.words .nav a{display:flex;align-items:center;gap:var(--s1);justify-content:flex-start;padding:10px var(--s1);border-radius:10px;width:100%}
+.words .nav a .nl{display:inline;font-size:var(--fs-sm)}
+.words .nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
+.words .brand{justify-content:flex-start;padding:var(--s1);margin-bottom:var(--s1)}
+.words .who{display:block;margin-top:auto;padding:var(--s1);border-top:1px solid var(--line)}
+@media (max-width:900px){
+  .words .side,.words .side .nav{width:100%;flex:none}
+  .words .side .nav{flex-direction:row;overflow-x:auto}
+  .words .nav a .nl{display:none}
+}
 [data-theme="clean"] .nav a .ic,[data-theme="glassy"] .nav a .ic{width:20px;height:20px;flex:0 0 20px}
 [data-theme="clean"] .side .who,[data-theme="glassy"] .side .who{display:none}
 [data-theme="clean"] .themes,[data-theme="glassy"] .themes{display:none}
@@ -809,6 +823,8 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
+  const themeAttr = th === 'words' ? 'clean' : th;
+  const words = th === 'words';
   const nav = [
     ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
@@ -843,7 +859,7 @@ export function layout({ lang, company, companies, active, title, subtitle, body
     </div>` : '';
   const otherLang = lang === 'en' ? 'ar' : 'en';
   return `<!doctype html>
-<html lang="${lang}" dir="${d}" data-theme="${th}">
+<html lang="${lang}" dir="${d}" data-theme="${themeAttr}"${words ? ' class="words"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

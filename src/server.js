@@ -325,7 +325,7 @@ async function handle(req, res) {
   // The two offered themes are clean (light, the default) and glassy (night). The three
   // earlier ones still resolve so an old cookie does not break, but a first visit gets
   // the light theme, and ?theme= can name either of the offered two.
-  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial'];
+  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words'];
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam
