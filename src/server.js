@@ -532,3 +532,5 @@ if (server) {
 }
 
 export { server, db, handler };
+// Vercel's Node builder also accepts a module default export as the request entry.
+export default handler;
