@@ -855,8 +855,19 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   if (url.pathname === '/settings' && req.method === 'GET') {
-    page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'), null,
-      D.settingsBody({ lang, company, etaCfg: etaConfig(db, companyId), periods: await L.listPeriods(db, companyId) }), flash);
+    {
+        const etaCfg = await etaConfig(db, companyId);
+        const token = await L.etaCallbackToken(db, companyId);
+        const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || 'localhost'}`;
+        const callback = {
+          ping: `${origin}/eta/callback/${token}/ping`,
+          notifications: `${origin}/eta/callback/${token}/notifications`,
+        };
+        const missing = missingCredentials(etaCfg);
+        page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
+          t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
+          D.settingsBody({ lang, company, etaCfg, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
+    }
     return;
   }
   if (url.pathname === '/settings/company' && req.method === 'POST') {

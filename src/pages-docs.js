@@ -468,7 +468,7 @@ export function accountBody({ lang, mv, periods }) {
   </div>`;
 }
 
-export function settingsBody({ lang, company, etaCfg, periods }) {
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing }) {
   return `<div class="two">
   <div class="card">
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
@@ -507,8 +507,22 @@ export function settingsBody({ lang, company, etaCfg, periods }) {
         <div class="field"><label>Client ID</label><input name="eta_client_id" value="${esc(etaCfg.clientId)}" dir="ltr"></div>
         <div class="field"><label>Client Secret</label><input name="eta_client_secret" type="password" value="${esc(etaCfg.clientSecret)}" dir="ltr"></div>
         <div class="field"><label>${esc(L(lang, 'عنوان وكيل التوقيع', 'Signer endpoint'))}</label><input name="eta_signer_url" value="${esc(etaCfg.signerUrl)}" dir="ltr" placeholder="http://localhost:7070"></div>
+        <div class="field"><label>${esc(L(lang, 'البيئة', 'Environment'))}</label>
+          <div class="mono small">${esc(etaCfg.hosts.api)}</div></div>
         <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
       </form>
+      ${missing && missing.length ? `<div class="card" style="margin-top:var(--s1);background:var(--warn-bg,#fff8e1)">
+        <b>${esc(L(lang, 'غير مهيأ للإرسال', 'Not configured to submit'))}</b>
+        <div class="small muted">${esc(L(lang, 'لن يُرسل أي مستند قبل توفير:', 'Nothing is submitted until these are provided:'))}</div>
+        <ul class="small">${missing.map((m) => `<li>${esc(lang === 'en' ? m.en : m.ar)}</li>`).join('')}</ul>
+      </div>` : ''}
+      ${callback ? `<div class="hr"></div>
+      <h2>${esc(L(lang, 'عناوين الإشعارات لتسجيلها عند المصلحة', 'Callback URLs to register with ETA'))}</h2>
+      <div class="field"><label>${esc(L(lang, 'فحص الاتصال (Ping)', 'ERP ping'))}</label><input value="${esc(callback.ping)}" dir="ltr" readonly></div>
+      <div class="field"><label>${esc(L(lang, 'إشعارات المستندات', 'Document notifications'))}</label><input value="${esc(callback.notifications)}" dir="ltr" readonly></div>
+      <p class="small muted">${esc(L(lang,
+        'هذان العنوانان يجب أن يكونا متاحين للجمهور عبر HTTPS عند التسجيل في المصلحة. المفتاح داخل العنوان هو ما يعرّف الشركة، لأن المصلحة لا تحمل جلسة معنا.',
+        'Both must be reachable publicly over HTTPS at registration. The token in the URL is what identifies the company, because ETA holds no session with us.'))}</p>` : ''}
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'السر محفوظ كما هو في قاعدة البيانات في هذه النسخة؛ في النسخة التجارية يُشفَّر بمفتاح خارجي. وكيل التوقيع هو الذي يحمل الختم الإلكتروني، ولا يخرج منه شيء غير التوقيع.',
         'In this slice the secret is stored as-is in the database; the commercial build encrypts it with an external key. The signer holds the eSeal and returns nothing but the signature.'))}</p>
