@@ -696,5 +696,8 @@ export async function seedCompany(db, cfg) {
       .run(companyId, code, ar, en, now);
   }
   await db.prepare('INSERT INTO periods (company_id, period, status) VALUES (?, ?, ?)').run(companyId, '2026-12', 'open');
+  // A seeded company says so on every screen that shows its numbers, not in a footnote.
+  await db.prepare('INSERT INTO company_settings (company_id, key, value) VALUES (?, ?, ?)')
+    .run(companyId, 'demo_data', '1');
   return companyId;
 }

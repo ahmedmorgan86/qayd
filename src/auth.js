@@ -7,6 +7,7 @@
 //     from the membership rows, never from a value the browser sends;
 //   - every company a person can see is a membership row with a role.
 import crypto from 'node:crypto';
+import { passwordProblem } from './password-rule.js';
 
 export const ROLES = ['owner', 'accountant', 'viewer'];
 
@@ -48,7 +49,8 @@ export async function countUsers(db) {
 export async function createUser(db, { email, password, name }) {
   const clean = normaliseEmail(email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('email_invalid');
-  if (String(password || '').length < 10) throw new Error('password_too_short');
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
   const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(clean);
   if (existing) throw new Error('email_taken');
   const now = new Date().toISOString();

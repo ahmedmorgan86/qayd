@@ -8,6 +8,9 @@
 // and every number are the same in all three.
 import { L, dir, fmtDate, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { fmtMoney } from './money.js';
+import { RULE, REASONS, reason } from './password-rule.js';
+
+const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
 export function esc(v) {
   return String(v == null ? '' : v)
@@ -664,14 +667,9 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   const other = signup
     ? `<p class="muted">${esc(ar ? 'لديك حساب؟' : 'Already have an account?')} <a href="/signin">${esc(ar ? 'تسجيل الدخول' : 'Sign in')}</a></p>`
     : `<p class="muted">${esc(ar ? 'ليس لديك حساب؟' : 'No account yet?')} <a href="/signup">${esc(ar ? 'إنشاء حساب' : 'Create one')}</a></p>`;
-  const ERRORS = {
-    bad_credentials: ar ? 'البريد أو كلمة المرور غير صحيحة' : 'Wrong email or password',
-    email_taken: ar ? 'هذا البريد مسجل بالفعل' : 'That email is already registered',
-    password_too_short: ar ? 'كلمة المرور يجب أن تكون 10 أحرف على الأقل' : 'Use at least 10 characters',
-    email_invalid: ar ? 'أدخل بريدًا صحيحًا' : 'Enter a valid email address',
-    company_name: ar ? 'أدخل اسم الشركة' : 'Enter the company name',
-    session_required: ar ? 'سجّل الدخول للمتابعة' : 'Sign in to continue',
-  };
+  // The sentences come from one place, so the page cannot promise a rule the server does
+  // not keep, and a failure it cannot explain does not blame a field the person got right.
+  const ERRORS = Object.fromEntries(Object.keys(REASONS).map((k) => [k, reason(k, ar ? 'ar' : 'en')]));
   return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -690,6 +688,11 @@ ${HEAD_ICONS}
 <body data-theme="clean"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
 <div class="auth-brand"><img src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"></div>
 <h1 class="h1">${esc(title)}</h1>
+<p class="muted" style="margin-bottom:var(--s2)">${esc(signup
+  ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة هو أول مستخدم، ويضيف محاسبه بعد ذلك من صفحة الأشخاص.'
+        : 'A new company account: its owner is the first user, and adds their accountant from the People page afterwards.')
+  : (ar ? 'لصاحب الشركة والمحاسب. المدعو من الشركة يدخل من هنا بنفس بريده وكلمة المرور.'
+        : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
@@ -698,7 +701,8 @@ ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>
 <label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
-<input type="password" name="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" dir="ltr"></label>
+<input type="password" name="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>${signup
+  ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
 </form></main></body></html>`;

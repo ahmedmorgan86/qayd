@@ -297,7 +297,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
-      send(res, 401, authPage({ lang, mode: 'signin', err: 'bad_credentials', email }));
+      send(res, 401, authPage({ lang, mode: 'signin', err: 'bad_credentials', email, lang2: lang }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
@@ -327,7 +327,9 @@ async function handleAuth(req, res, url, lang, cookies) {
         return user;
       });
     } catch (err) {
-      const known = ['email_taken', 'password_too_short', 'email_invalid'].includes(err.message) ? err.message : 'email_invalid';
+      // A refusal we did not anticipate says so. Blaming the email address for a failure it
+      // did not cause sends the person to fix the wrong field.
+      const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
       send(res, 400, authPage({ lang, mode: 'signup', err: known, email, name }));
       return true;
     }
@@ -542,7 +544,7 @@ document.getElementById('f').addEventListener('load', function () {
     const data = await L.dashboard(db, companyId, period);
     page(res, ctx, t(lang, 'لوحة التحكم', 'Dashboard'),
       t(lang, 'شركة واحدة، دورة كاملة: قيد، فاتورة، ضريبة', 'One company, one complete cycle: entry, invoice, VAT'),
-      C.dashboardBody({ lang, data, company }), flash);
+      C.dashboardBody({ lang, data, company, demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }), flash);
     return;
   }
 

@@ -615,6 +615,17 @@ test('the icon set is served before the gate, at the sizes the sheet names', asy
   assert.ok(signin.includes('/static/favicon-32.png'), 'the sign-in page has no tab icon');
 });
 
+test('the demo company says it is demo data on the screen you land on', async () => {
+  const html = await (await get('/')).text();
+  assert.match(html, /هذه بيانات تجريبية/, 'the dashboard does not say the data is a demo');
+  assert.match(html, /ليست دفاتر شركة حقيقية/, 'the notice does not say the numbers are not real books');
+  // A company that was not seeded carries no notice.
+  const id = await (await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('حقيقية', 'Real', '999', '0000', '2026-12-01') RETURNING id").get()).id;
+  const before = await db.prepare("SELECT COUNT(*) AS n FROM company_settings WHERE company_id = ? AND key = 'demo_data'").get(id);
+  assert.equal(before.n, 0, 'a new company was marked as demo data');
+  await db.prepare('DELETE FROM companies WHERE id = ?').run(id);
+});
+
 test('the income statement can be read against another period', async () => {
   assert.equal(L.previousPeriod('2026-01'), '2025-12');
   assert.equal(L.previousPeriod('2026-12'), '2026-11');

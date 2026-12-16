@@ -44,7 +44,9 @@ test('email is normalised, duplicates are refused, weak passwords are refused', 
   await run(async () => {
     assert.equal((await A.findUserByEmail(db, 'OWNER@example.com')).id, owner.id);
     await assert.rejects(() => A.createUser(db, { email: 'owner@example.com', password: 'another-long-one' }), /email_taken/);
-    await assert.rejects(() => A.createUser(db, { email: 'short@example.com', password: 'short' }), /password_too_short/);
+    // The reason code is the shared rule's own, so the sentence the page shows cannot drift
+    // away from what the server actually refused.
+    await assert.rejects(() => A.createUser(db, { email: 'short@example.com', password: 'short' }), /password_rule/);
     await assert.rejects(() => A.createUser(db, { email: 'not-an-email', password: 'a-long-password' }), /email_invalid/);
   });
 });

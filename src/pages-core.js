@@ -62,14 +62,23 @@ function trendChart({ lang, series }) {
   </svg>${labels}</div>`;
 }
 
-export function dashboardBody({ lang, data, company }) {
+export function dashboardBody({ lang, data, company, demo }) {
   const { vat, docs, entries, tb, period, series } = data;
   const recent = docs.slice(0, 6);
   const revNow = series && series.length ? series[series.length - 1].revenue : 0;
   const revPrev = series && series.length > 1 ? series[series.length - 2].revenue : 0;
   const pct = revPrev > 0 ? ((revNow - revPrev) / revPrev) * 100 : null;
   const hi = L(lang, 'من الفواتير الصادرة', 'From issued invoices');
+  // The numbers below are invented. Saying so on the screen he lands on is the only honest
+  // way to show a demo company to someone who will read the figures as real.
+  const demoNotice = demo ? `<div class="card" style="margin-bottom:var(--card-gap);border:1px solid var(--warn,#e9b949);background:var(--warn-bg,#fff8e1)">
+    <b>${esc(L(lang, 'هذه بيانات تجريبية', 'This is demo data'))}</b>
+    <div class="small muted">${esc(L(lang,
+      'الشركة والأرقام والفواتير في هذه الشاشة مثال جاهز لتجربة البرنامج، وليست دفاتر شركة حقيقية. أي شركة تنشئها من صفحة حساب جديد تبدأ بدفاترها الفارغة.',
+      "The company, the figures and the invoices on this screen are a worked example for trying the product, not a real company's books. A company you create from the sign-up page starts with its own empty ledger."))}</div>
+  </div>` : '';
   return `
+  ${demoNotice}
   <div class="hero">
     <div class="actions">
       <a class="btn" href="/invoices/new">${esc(L(lang, 'فاتورة بيع جديدة', 'New sales invoice'))}</a>
