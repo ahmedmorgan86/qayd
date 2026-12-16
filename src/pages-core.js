@@ -280,7 +280,8 @@ export function entryFormBody({ lang, accounts, today, values, costCenters }) {
       </div>
       <div class="entrylines">
         <div class="entryhead"><span>${esc(L(lang, 'الحساب', 'Account'))}</span><span>${esc(L(lang, 'مدين', 'Debit'))}</span>
-          <span>${esc(L(lang, 'دائن', 'Credit'))}</span><span>${esc(L(lang, 'الوصف', 'Description'))}</span></div>
+          <span>${esc(L(lang, 'دائن', 'Credit'))}</span><span>${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span>
+          <span>${esc(L(lang, 'الوصف', 'Description'))}</span></div>
         ${rows.map(rowHtml).join('')}
       </div>
       <div class="actions" style="margin-top:var(--s2)">
