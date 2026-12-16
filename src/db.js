@@ -20,7 +20,7 @@ import path from 'node:path';
 const als = new AsyncLocalStorage();
 
 
-const TENANT_TABLES = [
+export const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
