@@ -100,6 +100,10 @@ test('a cashier is refused a settings write and an accounts write when calling t
     body: new URLSearchParams({ name_ar: 'اختراق' }), redirect: 'manual',
   });
   assert.equal(settings.status, 403, 'settings write refused');
+  const refusal = await settings.text();
+  assert.match(refusal, /لا تملك صلاحية لهذا/, 'the refusal is the app\'s own page');
+  assert.match(refusal, /الإعدادات/, 'and it names the area in Arabic');
+  assert.ok(!/settings · |settings ·/.test(refusal), 'no internal area codes on the page');
 
   const entry = await fetch(url('/entries'), {
     method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },

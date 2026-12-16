@@ -27,6 +27,25 @@ import * as Perm from './permissions.js';
 import { peoplePage } from './pages-people.js';
 import { AREAS, ACTIONS } from './permissions.js';
 
+// A refused page names the area the way the app names it, in the reader's language, taken
+// from the same list the switches use. Nothing here may throw: a refusal is always a 403
+// with a readable page, never a 500 because a label was missing.
+function refusalAreaName(lang, area, action) {
+  try {
+    const ar = lang !== 'en';
+    const found = AREAS.find((a) => a[0] === area);
+    const name = found ? (ar ? found[1] : found[2]) : '';
+    const verbs = ar
+      ? { view: 'العرض', create: 'الإضافة', edit: 'التعديل', delete: 'الحذف' }
+      : { view: 'viewing', create: 'adding', edit: 'editing', delete: 'deleting' };
+    const verb = verbs[action] || '';
+    if (!name) return ar ? 'هذه الصفحة' : 'this page';
+    return ar ? `${verb} في ${name}` : `${verb} in ${name}`;
+  } catch {
+    return lang === 'en' ? 'this page' : 'هذه الصفحة';
+  }
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
 try {
@@ -518,7 +537,7 @@ async function handle(req, res) {
           <p class="muted">${esc(t(lang,
             'صاحب الشركة هو من يمنح الصلاحيات. اطلب منه فتحها لك من صفحة الأشخاص.',
             'The company owner grants permissions. Ask them to turn this on for you from the People screen.'))}</p>
-          <p class="small muted mono">${esc(verdict.area || '')} · ${esc(verdict.action || '')}</p></div>`,
+          <p class="small muted">${esc(refusalAreaName(lang, verdict.area, verdict.action))}</p></div>`,
         theme, people: false, platform: false,
         me: { name: session.user.name || '', email: session.user.email || '' }, notif: 0,
       }));
