@@ -17,7 +17,7 @@ import path from 'node:path';
 
 const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
-const THEMES = themesArg ? themesArg.split(',') : ['clean', 'words', 'ledger', 'console'];
+const THEMES = themesArg ? themesArg.split(',') : ['clean', 'words', 'ledger', 'console', 'console-light'];
 const LANGS = ['ar', 'en'];
 const WIDTHS = [390, 1280];
 
@@ -114,7 +114,47 @@ const MEASURE = `(() => {
       cut.push(el.textContent.trim().slice(0, 24) + ' (' + el.scrollWidth + '>' + el.clientWidth + ')');
     }
   }
-  return { scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8), cut: [...new Set(cut)].slice(0, 8) };
+  // Contrast, measured on the text that is actually drawn: the colour of the glyphs against
+  // the nearest surface behind them, at the size it is drawn. WCAG AA is 4.5:1, or 3:1 for
+  // large text. Eyeballing a palette is how a label ends up unreadable in one mode only.
+  const chan = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = (c) => 0.2126 * chan(c[0]) + 0.7152 * chan(c[1]) + 0.0722 * chan(c[2]);
+  // No regular expressions here on purpose: a colour is read by stripping everything that is
+  // not a number, which cannot be broken by quoting or escaping on the way into the page.
+  const parse = (v) => {
+    const t = String(v);
+    if (!t || t === 'transparent') return null;
+    const p = t.replace(/[^0-9.,]/g, '').split(',').map(Number).filter((n) => !Number.isNaN(n));
+    if (p.length < 3) return null;
+    return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
+  };
+  const surfaceOf = (el) => {
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor);
+      if (c && c.a > 0.9) return c.rgb;
+    }
+    return parse(getComputedStyle(document.body).backgroundColor)?.rgb || [255, 255, 255];
+  };
+  const low = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.children.length) continue;
+    const text = el.textContent.trim();
+    if (!text) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) < 1) continue;
+    if (s.webkitTextFillColor === 'transparent') continue;
+    const fg = parse(s.color);
+    if (!fg || fg.a < 0.9) continue;
+    const bg = surfaceOf(el);
+    const a = lum(fg.rgb); const b = lum(bg);
+    const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(s.fontSize);
+    const bold = Number(s.fontWeight) >= 700;
+    const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+    if (r < need) low.push(text.slice(0, 24) + ' ' + r.toFixed(2) + ':1 <' + need + ':1');
+  }
+  return { theme: document.documentElement.dataset.theme, lowCount: low.length, scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+    cut: [...new Set(cut)].slice(0, 8), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
 async function cookiesFor(lang, theme) {
@@ -122,6 +162,11 @@ async function cookiesFor(lang, theme) {
   await send('Network.setCookie', { name: 'qayd_lang', value: lang, domain: u.hostname, path: '/' });
   await send('Network.setCookie', { name: 'qayd_theme', value: theme, domain: u.hostname, path: '/' });
 }
+
+// A cached response would hand back the page as another theme drew it, and the gate would
+// pass while measuring the wrong thing. Nothing here may come from the cache.
+await send('Network.enable');
+await send('Network.setCacheDisabled', { cacheDisabled: true });
 
 const failures = [];
 let checked = 0;
@@ -150,6 +195,7 @@ async function check(route, lang, theme, width) {
   if (v.scrollWidth > width) failures.push(`${where}: the page is ${v.scrollWidth} wide, wider than the ${width} screen`);
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
+  if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
 }
 
 const missing = checkRouteCoverage();

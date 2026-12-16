@@ -11,7 +11,7 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformPage, refusalPage } from './ui.js';
+import { layout, esc, authPage, peopleBody, platformPage, refusalPage, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -242,12 +242,18 @@ async function authConfigured() {
 // Sign in, sign up and sign out. They are answered before the session check, and they are
 // found by a query marker because a platform rewrite does not always keep the path.
 async function handleAuth(req, res, url, lang, cookies) {
+  // The sign-in page wears the same mode as the app, so a person who works in the dark mode
+  // does not get a white flash on the way in, and the lockup is drawn for that surface.
+  const themeParam = url.searchParams.get('theme');
+  const authTheme = THEMES.includes(themeParam)
+    ? themeParam
+    : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'clean');
   const isSignin = url.pathname === '/signin' || url.searchParams.get('auth') === '1' && url.pathname.endsWith('/signin');
   const isSignup = url.pathname === '/signup';
   const isSignout = url.pathname === '/signout';
 
-  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin' })); return true; }
-  if (req.method === 'GET' && isSignup) { send(res, 200, authPage({ lang, mode: 'signup' })); return true; }
+  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
+  if (req.method === 'GET' && isSignup) { send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme })); return true; }
   if (req.method === 'GET' && isSignout) { send(res, 405, 'sign out is a post'); return true; }
 
   if (req.method === 'POST' && isSignout) {
@@ -262,7 +268,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
-      send(res, 401, authPage({ lang, mode: 'signin', err: 'bad_credentials', email, lang2: lang }));
+      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, lang2: lang }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
@@ -277,7 +283,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const name = String(body.name || '');
     const companyName = String(body.company || '').trim();
-    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', err: 'company_name', email, name })); return true; }
+    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name })); return true; }
     let created;
     try {
       created = await withConnection(db, async () => {
@@ -295,7 +301,7 @@ async function handleAuth(req, res, url, lang, cookies) {
       // A refusal we did not anticipate says so. Blaming the email address for a failure it
       // did not cause sends the person to fix the wrong field.
       const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
-      send(res, 400, authPage({ lang, mode: 'signup', err: known, email, name }));
+      send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: known, email, name }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, created.id));
@@ -325,7 +331,7 @@ async function handle(req, res) {
   // The two offered themes are clean (light, the default) and glassy (night). The three
   // earlier ones still resolve so an old cookie does not break, but a first visit gets
   // the light theme, and ?theme= can name either of the offered two.
-  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console'];
+  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam

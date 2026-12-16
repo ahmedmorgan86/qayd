@@ -18,7 +18,7 @@ export function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console'];
+export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
 export const THEME_CHOICES = ['clean', 'glassy'];
@@ -386,6 +386,39 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --nav-radius:12px; --ic-op:.9;
 }
 
+/* ---------- direction C: control room, one layout in two modes ----------
+   Same components, same geometry; only these tokens change between light and dark, so a
+   screen can never be right in one mode and broken in the other. Every pair below is
+   measured by test/contrast.test.js rather than judged by eye. */
+[data-theme="console"]{
+  --bg:#0b0f19; --card:#131a29; --surface-2:#1a2233;
+  --ink:#e9edf7; --muted:#9fabbf; --line:#242e44; --line-strong:#35415a;
+  --brand:#8f8aff; --brand-ink:#0b0f19; --brand-soft:#211f47; --brand-deep:#b3afff;
+  --ok:#5fd3a3; --ok-soft:#102a22; --warn:#f0b45e; --warn-soft:#2b2213; --bad:#ff8a80; --bad-soft:#2c1717;
+  --info:#8fb8ff; --info-soft:#131f36;
+  --side-bg:#0e1421; --side-ink:#a6b1c7; --side-strong:#eef2fb; --side-active-bg:#1b2340; --side-active-ink:#b9b5ff; --side-line:#1e2740;
+  --card-border:1px solid var(--line); --card-shadow:none;
+  --radius:14px; --pad:var(--card-pad); --side-w:236px; --gap:var(--card-gap);
+  --kpi-bg:#131a29; --kpi-border:1px solid var(--line); --kpi-shadow:none;
+  --nav-radius:8px; --ic-op:.95;
+  --ring:#8f8aff; --ring-soft:rgba(143,138,255,.30); --row-hover:rgba(143,138,255,.10);
+  --sk-base:#1a2233; --sk-hi:rgba(255,255,255,.05);
+}
+[data-theme="console-light"]{
+  --bg:#f2f4fa; --card:#ffffff; --surface-2:#eef1f8;
+  --ink:#101728; --muted:#55617b; --line:#dde3ee; --line-strong:#bfc8d9;
+  --brand:#433cd6; --brand-ink:#ffffff; --brand-soft:#ecebfc; --brand-deep:#2f2aa6;
+  --ok:#1f6b4d; --ok-soft:#e7f3ec; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
+  --info:#2b4fb8; --info-soft:#eaf0fd;
+  --side-bg:#ffffff; --side-ink:#55617b; --side-strong:#101728; --side-active-bg:#ecebfc; --side-active-ink:#3a34c4; --side-line:#dde3ee;
+  --card-border:1px solid var(--line); --card-shadow:var(--sh-1);
+  --radius:14px; --pad:var(--card-pad); --side-w:236px; --gap:var(--card-gap);
+  --kpi-bg:#ffffff; --kpi-border:1px solid var(--line); --kpi-shadow:var(--sh-1);
+  --nav-radius:8px; --ic-op:.95;
+  --ring:#433cd6; --ring-soft:rgba(67,60,214,.16); --row-hover:rgba(67,60,214,.05);
+  --sk-base:#e9edf6; --sk-hi:rgba(255,255,255,.7);
+}
+
 /* ---------- icon rail (clean + glassy) ---------- */
 [data-theme="clean"] .side,[data-theme="glassy"] .side{width:var(--side-w);flex:0 0 var(--side-w);
   padding:var(--s2) var(--s1);display:flex;flex-direction:column;align-items:center;border-inline-end:none}
@@ -443,29 +476,42 @@ body[data-menu="open"] .menu-sheet{display:block}
 .menu-nav a .ic{width:20px;height:20px;flex:0 0 20px}
 .menu-nav a.on{background:var(--brand-soft, rgba(55,48,163,.10));color:var(--brand)}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
-/* Direction C: control room. One dark surface, the four figures as a single strip divided by
+/* Direction C: control room. One surface, the four figures as a single strip divided by
    hairlines instead of four floating cards, a dense table, and the company pinned at the top
-   of the sidebar so it is the first thing read. */
-.console .kpis{gap:0;background:var(--card,#151827);border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden}
-.console .kpis>.card{border:0;border-radius:0;background:transparent;box-shadow:none;border-inline-start:1px solid rgba(255,255,255,.08)}
+   of the sidebar so it is the first thing read. Every colour here comes from the theme
+   tokens, so the same rules draw the light mode and the dark mode and neither can drift. */
+.console .kpis{gap:0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.console .kpis>.card{border:0;border-radius:0;background:transparent;box-shadow:none;border-inline-start:1px solid var(--line)}
 .console .kpis>.card:first-child{border-inline-start:0}
-.console .card{background:var(--card,#151827);border:1px solid rgba(255,255,255,.08);box-shadow:none}
+.console .card{background:var(--card);border:1px solid var(--line);box-shadow:none}
 .console table{font-variant-numeric:tabular-nums}
 .console td,.console th{padding-top:var(--s1);padding-bottom:var(--s1);font-size:var(--fs-sm)}
-.console tbody tr{border-bottom:1px solid rgba(255,255,255,.06)}
-.console .side{background:#0f1220;border-inline-end:1px solid rgba(255,255,255,.08)}
-.console .nav a{border-radius:8px}
-.console .nav a.on{background:rgba(99,91,255,.18);color:#c7c3ff}
-.console .who-cur b{color:#fff}
-.console .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1);padding:var(--s1) 0;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:var(--s1)}
-.console .topbar .co{flex-wrap:wrap;row-gap:var(--s1);min-width:0}
+.console th{background:var(--surface-2);color:var(--muted)}
+.console tbody tr{border-bottom:1px solid var(--line)}
+.console tbody tr:hover{background:var(--row-hover)}
+.console .side{background:var(--side-bg);border-inline-end:1px solid var(--side-line);display:flex;flex-direction:column}
+.console .nav a{color:var(--side-ink);border-radius:var(--nav-radius)}
+.console .nav a.on{background:var(--side-active-bg);color:var(--side-active-ink)}
+.console .brand b{color:var(--side-strong)}
+.console .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1);
+  padding:var(--s1) 0;border-bottom:1px solid var(--line);margin-bottom:var(--s1);color:var(--muted)}
+.console .topbar .co{flex-wrap:wrap;row-gap:var(--s1);min-width:0;color:var(--muted)}
+.console .topbar .co b{color:var(--ink)}
+.console .topbar a{color:var(--brand)}
 .console .main{min-width:0}
-.console .topbar .co{color:#a9aec2}
-.console .topbar .co b{color:#fff}
-.console .topbar a{color:#c7c3ff}
+.console .btn{background:var(--brand);color:var(--brand-ink);border:0}
+.console .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong)}
 /* the company is the first thing read in this direction: it goes to the top of the panel */
-.console .side{display:flex;flex-direction:column}
-.console .side .who{order:-1;margin-top:0;margin-bottom:var(--s2);padding-bottom:var(--s2);border-top:0;border-bottom:1px solid rgba(255,255,255,.10)}
+.console .side .who{order:-1;margin-top:0;margin-bottom:var(--s2);padding-bottom:var(--s2);
+  border-top:0;border-bottom:1px solid var(--side-line);color:var(--side-ink)}
+.console .side .who b,.console .side .who-cur b{color:var(--side-strong)}
+.console .side .who a{color:var(--side-ink)}
+.console .delta.up{background:var(--ok-soft);color:var(--ok)}
+.console .delta.down{background:var(--bad-soft);color:var(--bad)}
+.console .kc-ic{background:var(--surface-2);color:var(--muted)}
+.console .chart .bar{fill:var(--brand);opacity:.34}
+.console .chart .bar.now{opacity:1}
+.console .chart-legend i{background:var(--brand)}
 @media (max-width:900px){ .console .side{display:none} .console .main{width:100%} }
 /* Direction B: ledger. Warm paper, near-black ink, ruled lines, the table as the centrepiece.
    Cairo at a heavy weight carries the headings; no second typeface is borrowed. */
@@ -738,7 +784,7 @@ export function peopleBody({ lang, members, me }) {
 }
 
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
-export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '' } = {}) {
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean' } = {}) {
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
@@ -764,14 +810,22 @@ ${HEAD_ICONS}
 .auth{width:100%;max-width:440px;padding:var(--card-pad)}
 .auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
 .auth-brand img{display:block}
+/* The approved lockup is indigo on cream. On a dark surface the same artwork is shown in
+   its light cut: the same shapes, the palette swapped, so the word still reads and the mark
+   is still the mark. */
+.auth-brand .logo-on-dark{display:none}
+[data-theme="glassy"] .auth-brand .logo-on-dark,[data-theme="dark"] .auth-brand .logo-on-dark,
+[data-theme="console"] .auth-brand .logo-on-dark{display:block}
+[data-theme="glassy"] .auth-brand .logo-on-light,[data-theme="dark"] .auth-brand .logo-on-light,
+[data-theme="console"] .auth-brand .logo-on-light{display:none}
 .auth-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .auth .field{display:block;margin-bottom:var(--s2)}
 .auth .field input{display:block;width:100%;margin-top:var(--s1)}
 .auth .btn{width:100%}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 </style></head>
-<body data-theme="clean"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><img src="/static/qayd-lockup-ar-132.png" srcset="/static/qayd-lockup-ar-264.png 2x, /static/qayd-lockup-ar-396.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"></div>
+<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<div class="auth-brand"><img class="logo-on-light" src="/static/qayd-lockup-ar-132.png" srcset="/static/qayd-lockup-ar-264.png 2x, /static/qayd-lockup-ar-396.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"><img class="logo-on-dark" src="/static/qayd-lockup-ar-132-on-dark.png" srcset="/static/qayd-lockup-ar-264-on-dark.png 2x, /static/qayd-lockup-ar-396-on-dark.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(signup
   ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة أول من يدخل، ثم يضيف محاسبه من صفحة الأشخاص.'
@@ -888,10 +942,12 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
-  const themeAttr = th === 'console' ? 'dark' : ((th === 'words' || th === 'ledger') ? 'clean' : th);
+  // Each direction that has its own palette names it; words and ledger are layout variants
+  // drawn on the clean palette, so they keep clean's tokens.
+  const themeAttr = (th === 'words' || th === 'ledger') ? 'clean' : th;
   const words = th === 'words' || th === 'ledger' || th === 'console';
   const ledger = th === 'ledger';
-  const console_ = th === 'console';
+  const console_ = th === 'console' || th === 'console-light';
   const nav = [
     ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
