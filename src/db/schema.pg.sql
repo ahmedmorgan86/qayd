@@ -422,6 +422,9 @@ CREATE TABLE IF NOT EXISTS users (
   email text NOT NULL UNIQUE,
   name text NOT NULL,
   password_hash text NOT NULL,
+  -- One flag, one person: the platform owner stands above every company. It is read in
+  -- exactly one place (Auth.isPlatformOwner) and checked at exactly one door (/platform).
+  is_platform_owner smallint NOT NULL DEFAULT 0 CHECK (is_platform_owner IN (0, 1)),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 

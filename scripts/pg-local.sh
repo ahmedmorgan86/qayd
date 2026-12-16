@@ -54,7 +54,7 @@ if [ "${QAYD_PG_TLS:-0}" = "1" ]; then
 fi
 
 DATABASE_URL="$URL" NODE_NO_WARNINGS=1 node --test --test-timeout=20000 \
-  test/app.test.js test/spacing.test.js test/tokens.test.js
+  test/app.test.js test/platform.test.js test/spacing.test.js test/tokens.test.js
 
 # The database-level promises, proved against the running server. This runs after the
 # suite on purpose: check.pg.sql inserts fixtures and rolls them back, but identity

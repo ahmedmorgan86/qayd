@@ -107,6 +107,14 @@ export async function revokeAllSessions(db, userId) {
   return res.changes;
 }
 
+// ---------- the platform ----------
+
+// The one place the flag is read. Everything that decides "is this person above the
+// companies" asks this function, so there is a single answer to audit.
+export function isPlatformOwner(session) {
+  return !!(session && session.user && Number(session.user.is_platform_owner) === 1);
+}
+
 // ---------- membership ----------
 
 export async function listMemberships(db, userId) {

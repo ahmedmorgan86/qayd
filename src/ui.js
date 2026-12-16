@@ -44,6 +44,7 @@ const ICONS = {
   '/reports/income': '<path d="M4 4v16h16"/><path d="M7.5 14.5l3.5-4 3 2.5 4-5.5"/>',
   '/reports/balance-sheet': '<path d="M6 2.5h8L18 6.5v15H6z"/><path d="M9 11h6M9 15h4"/><path d="M13.5 2.5V7H18"/>',
   '/settings': '<path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  '/platform': '<path d="M4 20h16M6 20V9l6-4 6 4v11"/><path d="M10 20v-5h4v5"/>',
 };
 
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
@@ -708,6 +709,89 @@ ${other}
 </form></main></body></html>`;
 }
 
+// The platform: every company on this installation, in one place. Only the platform
+// owner sees it; a company owner is refused at the door, before this page is built.
+export function platformPage({ lang, companies, ok, err }) {
+  const d = dir(lang);
+  const ar = lang === 'ar';
+  const rows = companies.map((c) => `<div class="card co-card">
+      <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
+        <span class="rin">RIN ${esc(c.rin)}</span></div>
+      <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
+      <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
+        <button class="btn">${esc(ar ? 'ادخل الشركة' : 'Open the company')}</button></form>
+    </div>`).join('');
+  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="clean"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+${HEAD_ICONS}
+<title>${esc(ar ? 'المنصّة' : 'Platform')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
+<style>${CSS}
+.pf{max-width:1000px;margin:0 auto;padding:var(--s4) var(--s3)}
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
+.pf-brand{display:flex;align-items:center;gap:var(--s1)}
+.pf-brand img{display:block;width:32px;height:32px}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s2)}
+.co-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
+.co-card form{margin-top:var(--s2)}
+.co-card .btn{width:100%}
+</style></head>
+<body><main class="pf">
+<div class="pf-head">
+  <div class="pf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
+  <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <a href="/signout">${esc(ar ? 'خروج' : 'Sign out')}</a></div>
+</div>
+<p class="muted small">${esc(ar ? 'كل الشركات على هذا التنصيب. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
+${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
+${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+<div class="pf-grid">${rows}</div>
+<div class="card" style="margin-top:var(--s3)">
+  <h2>${esc(ar ? 'شركة جديدة' : 'New company')}</h2>
+  <form method="post" action="/platform/new">
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input name="name_ar" required></div>
+      <div class="field"><label>${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input name="name_en"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input name="rin" maxlength="9" required></div>
+      <div class="field"><label>${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input name="activity_code" placeholder="6201"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>${esc(ar ? 'بريد مالك الشركة' : "The company owner's email")}</label><input name="owner_email" type="email" dir="ltr"></div>
+      <div class="field"><label>${esc(ar ? 'اسمه' : 'Their name')}</label><input name="owner_name"></div>
+    </div>
+    <div class="field"><label>${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input name="owner_password" type="password" dir="ltr">
+      <span class="small muted">${esc(ar ? 'تُستخدم فقط إن لم يكن لهذا البريد حساب. إن كان له حساب، يبقى بكلمة مروره.' : 'Used only if that email has no account yet. If it has one, they keep their own password.')}</span></div>
+    <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
+  </form>
+</div>
+</main></body></html>`;
+}
+
+// The honest refusal: says what happened, and where the person can go instead.
+export function refusalPage({ lang, title, body, href, cta }) {
+  const d = dir(lang);
+  const ar = lang === 'ar';
+  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="clean"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+${HEAD_ICONS}
+<title>${esc(title)} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
+<style>${CSS}
+.rf{max-width:560px;margin:0 auto;padding:var(--s4) var(--s3)}
+.rf-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
+.rf-brand img{display:block;width:32px;height:32px}
+</style></head>
+<body><main class="rf">
+<div class="rf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
+<div class="card">
+  <h2>${esc(title)}</h2>
+  <p class="muted">${esc(body)}</p>
+  <a class="btn" href="${esc(href)}">${esc(cta)}</a>
+</div>
+</main></body></html>`;
+}
+
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
 // the app shell and the sign-in page cannot drift apart.
 const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
@@ -717,10 +801,11 @@ const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#3730a3">`;
 
-export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people }) {
+export function layout({ lang, company, companies, active, title, subtitle, body, ok, err, info, theme, people, platform }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'clean';
   const nav = [
+    ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
     ['/accounts', L(lang, 'دليل الحسابات', 'Chart of accounts')],
     ['/cost-centers', L(lang, 'مراكز التكلفة', 'Cost centres')],

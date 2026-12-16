@@ -10,7 +10,8 @@ import { DomainError } from './ledger.js';
 import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
-import { layout, esc, authPage, peopleBody } from './ui.js';
+import { REASONS, MIN_PASSWORD } from './password-rule.js';
+import { layout, esc, authPage, peopleBody, platformPage, refusalPage } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -128,6 +129,7 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     ok: flash.ok,
     err: flash.err,
     info: flash.info,
+    platform: ctx.platform,
   }));
 }
 
@@ -384,12 +386,23 @@ async function handle(req, res) {
   let companies;
   let companyId;
   let role = null;
+  const platformOwner = Auth.isPlatformOwner(session);
   if (session) {
-    companies = session.memberships.map((m) => ({
-      id: Number(m.company_id), name_ar: m.name_ar, name_en: m.name_en, rin: m.rin,
-    }));
-    companyId = Auth.pickCompany(session, url.searchParams.get('company') || cookies.qayd_company);
-    role = Auth.roleIn(session, companyId);
+    // The platform owner stands above the companies, so the set of companies a request can
+    // reach is every company on the installation. Everyone else reaches only their own
+    // memberships. Both branches end in the same place: one company id, checked below.
+    companies = platformOwner
+      ? (await L.listCompanies(db)).map((c) => ({
+        id: Number(c.id), name_ar: c.name_ar, name_en: c.name_en, rin: c.rin,
+      }))
+      : session.memberships.map((m) => ({
+        id: Number(m.company_id), name_ar: m.name_ar, name_en: m.name_en, rin: m.rin,
+      }));
+    const wanted = Number(url.searchParams.get('company') || cookies.qayd_company);
+    companyId = platformOwner
+      ? (companies.some((c) => c.id === wanted) ? wanted : (companies[0] && companies[0].id))
+      : Auth.pickCompany(session, wanted);
+    role = Auth.roleIn(session, companyId) || (platformOwner ? 'owner' : null);
   } else {
     companies = await L.listCompanies(db);
     companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
@@ -411,10 +424,100 @@ async function handle(req, res) {
       return;
     }
   }
+  // ---- the platform: one person above every company
+  // One flag on the user, read in one place, checked at this one door. A company owner is
+  // refused whether they type the address, follow a link, or post a form to it.
+  if (url.pathname === '/platform' || url.pathname.startsWith('/platform/')) {
+    if (!platformOwner) {
+      send(res, 403, refusalPage({
+        lang,
+        title: t(lang, 'هذه الصفحة ليست لك', 'This page is not yours'),
+        body: t(lang,
+          'صفحة المنصّة لمالك المنصّة وحده. حسابك يدير شركتك، ولا يرى الشركات الأخرى ولا هذه الصفحة.',
+          'The platform page belongs to the platform owner alone. Your account runs your company, and sees neither the other companies nor this page.'),
+        href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
+      }));
+      return;
+    }
+    if (url.pathname === '/platform' && req.method === 'GET') {
+      const all = await withConnection(db, () => L.listCompanies(db));
+      const counts = await withConnection(db, () =>
+        db.prepare('SELECT company_id, count(*) AS n FROM memberships GROUP BY company_id').all());
+      const byId = new Map(counts.map((r) => [Number(r.company_id), Number(r.n)]));
+      send(res, 200, platformPage({
+        lang,
+        companies: all.map((c) => ({ ...c, members: byId.get(Number(c.id)) || 0 })),
+        ok: url.searchParams.get('ok'),
+        err: url.searchParams.get('err'),
+      }));
+      return;
+    }
+    if (url.pathname === '/platform/enter' && req.method === 'POST') {
+      const body = await readBody(req);
+      const id = Number(body.company_id);
+      const exists = await withConnection(db, () => L.getCompany(db, id));
+      if (!exists) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
+        return;
+      }
+      // The choice is a cookie, and every later request re-checks it against the flag.
+      redirect(res, '/', [`qayd_company=${id}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+      return;
+    }
+    if (url.pathname === '/platform/new' && req.method === 'POST') {
+      const body = await readBody(req);
+      const nameAr = String(body.name_ar || '').trim();
+      const nameEn = String(body.name_en || '').trim() || nameAr;
+      const rin = String(body.rin || '').trim();
+      if (!nameAr || !rin) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          'اسم الشركة ورقم التسجيل الضريبي مطلوبان.', 'The company name and tax number are required.')));
+        return;
+      }
+      const ownerEmail = Auth.normaliseEmail(body.owner_email);
+      const ownerName = String(body.owner_name || '').trim();
+      const ownerPassword = String(body.owner_password || '');
+      try {
+        const made = await withConnection(db, async () => {
+          const r = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
+                                      VALUES (?, ?, ?, ?, ?)`)
+            .run(nameAr, nameEn, rin, String(body.activity_code || '6201'), new Date().toISOString());
+          const newId = Number(r.lastInsertRowid);
+          let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
+          let created = false;
+          if (ownerEmail && !owner) {
+            owner = await Auth.createUser(db, { email: ownerEmail, password: ownerPassword, name: ownerName || ownerEmail });
+            created = true;
+          }
+          if (owner) await Auth.addMember(db, { userId: owner.id, companyId: newId, role: 'owner' });
+          return { created, hasOwner: !!owner, email: ownerEmail };
+        });
+        const msg = !made.hasOwner
+          ? t(lang, 'أُنشئت الشركة بلا مالك. ادخلها وأضف مالكها من صفحة الأشخاص.',
+            'The company is created with no owner. Open it and add one from the People page.')
+          : made.created
+            ? t(lang, `أُنشئت الشركة، وأنشأنا حساب ${made.email} مالكًا لها. سلّمه كلمة المرور التي كتبتها.`,
+              `The company is created, and ${made.email} now has an owner account. Hand over the password you typed.`)
+            : t(lang, `أُنشئت الشركة، و${made.email} صار مالكها بحسابه الحالي.`,
+              `The company is created, and ${made.email} is its owner with the account they already have.`);
+        redirect(res, '/platform?ok=' + encodeURIComponent(msg));
+        return;
+      } catch (err) {
+        const known = err && REASONS[err.message] ? REASONS[err.message] : null;
+        redirect(res, '/platform?err=' + encodeURIComponent(known
+          ? (lang === 'en' ? known.en : known.ar)
+          : t(lang, 'لم تُنشأ الشركة. راجع البيانات.', 'The company was not created. Check the details.')));
+        return;
+      }
+    }
+    send(res, 404, 'not found');
+    return;
+  }
+
   await setTenant(db, companyId);
   const company = await L.getCompany(db, companyId);
   const canManagePeople = !!session && Auth.atLeast(role, 'owner');
-  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople };
+  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner };
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const flash = { ok, err };
