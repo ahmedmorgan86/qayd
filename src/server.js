@@ -536,7 +536,7 @@ async function handle(req, res) {
   }
   if (url.pathname === '/switch') {
     const themeWanted = url.searchParams.get('theme');
-    if (['neutral', 'dark', 'editorial'].includes(themeWanted)) {
+    if (THEMES.includes(themeWanted)) {
       // Stay on the page the user was looking at so the switch shows the same data.
       redirect(res, req.headers.referer || '/', [`qayd_theme=${themeWanted}; Path=/; Max-Age=31536000; SameSite=Lax`]);
       return;

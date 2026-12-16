@@ -21,7 +21,7 @@ export function esc(v) {
 export const THEMES = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
-export const THEME_CHOICES = ['clean', 'glassy'];
+export const THEME_CHOICES = ['console-light', 'console', 'clean', 'glassy'];
 
 export const THEME_LABEL = {
   clean: ['فاتح', 'Light'],
@@ -29,6 +29,8 @@ export const THEME_LABEL = {
   neutral: ['فاتح', 'Light'],
   dark: ['داكن', 'Dark'],
   editorial: ['تحريري', 'Editorial'],
+  console: ['غرفة التحكم · داكن', 'Control room · Dark'],
+  'console-light': ['غرفة التحكم · فاتح', 'Control room · Light'],
 };
 
 // Line icons, 24x24, stroke currentColor. No icon font, no network.
