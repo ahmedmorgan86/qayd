@@ -647,7 +647,7 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- dashboard
   if (url.pathname === '/' && req.method === 'GET') {
     await ensureDeadlines(companyId, session && session.user ? session.user.id : 0);
-    ctx.notif = company ? await N.unreadCount(db, companyId, session.user.id) : 0;
+    ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
     const period = url.searchParams.get('period') || currentPeriod();
     const data = await L.dashboard(db, companyId, period);
     // The integration card states the configuration that actually exists: which credentials
