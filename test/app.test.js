@@ -611,7 +611,19 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   assert.ok(shell.includes('/manifest.webmanifest'), 'the app shell has no manifest');
   assert.ok(shell.includes('theme-color'), 'the app shell has no theme colour');
   const signin = await (await get('/signin')).text();
-  assert.ok(signin.includes('qayd-lockup-ar-horizontal.png'), 'the sign-in header is not the lockup');
+  // The header is the approved lockup, cropped to its ink and sized so the two dots on the
+  // ق survive: at 73x32 they merged and the word read as "جيد". It ships at 1x, 2x and 3x so
+  // a dense screen gets real pixels instead of an upscale.
+  assert.ok(signin.includes('/static/qayd-lockup-ar-132.png'), 'the sign-in header is not the lockup');
+  assert.ok(signin.includes('/static/qayd-lockup-ar-264.png 2x'), 'the lockup has no 2x');
+  assert.ok(signin.includes('/static/qayd-lockup-ar-396.png 3x'), 'the lockup has no 3x');
+  for (const [name, w, h] of [['qayd-lockup-ar-132.png', 132, 48], ['qayd-lockup-ar-264.png', 264, 96], ['qayd-lockup-ar-396.png', 396, 144]]) {
+    const r = await get('/static/' + name);
+    assert.equal(r.status, 200, `${name} is missing`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.equal(buf.readUInt32BE(16), w, `${name} is ${buf.readUInt32BE(16)}px wide, not ${w}`);
+    assert.equal(buf.readUInt32BE(20), h, `${name} is ${buf.readUInt32BE(20)}px tall, not ${h}`);
+  }
   assert.ok(signin.includes('/static/favicon-32.png'), 'the sign-in page has no tab icon');
 });
 

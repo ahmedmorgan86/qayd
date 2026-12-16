@@ -431,10 +431,10 @@ async function handle(req, res) {
     if (!platformOwner) {
       send(res, 403, refusalPage({
         lang,
-        title: t(lang, 'هذه الصفحة ليست لك', 'This page is not yours'),
+        title: t(lang, 'هذه الصفحة لمالك المنصّة وحده', 'This page belongs to the platform owner alone'),
         body: t(lang,
-          'صفحة المنصّة لمالك المنصّة وحده. حسابك يدير شركتك، ولا يرى الشركات الأخرى ولا هذه الصفحة.',
-          'The platform page belongs to the platform owner alone. Your account runs your company, and sees neither the other companies nor this page.'),
+          'حسابك يدير شركتك وحدها. لا يرى الشركات الأخرى، ولا يفتح هذه الصفحة.',
+          'Your account runs your own company. It does not see the other companies, and it does not open this page.'),
         href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
       }));
       return;

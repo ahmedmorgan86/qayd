@@ -680,6 +680,7 @@ ${HEAD_ICONS}
 .auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
 .auth{width:100%;max-width:440px;padding:var(--card-pad)}
 .auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
+.auth-brand img{display:block}
 .auth-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .auth .field{display:block;margin-bottom:var(--s2)}
 .auth .field input{display:block;width:100%;margin-top:var(--s1)}
@@ -687,12 +688,12 @@ ${HEAD_ICONS}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 </style></head>
 <body data-theme="clean"><main class="auth-shell"><form class="card auth" method="post" action="${signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><img src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"></div>
+<div class="auth-brand"><img src="/static/qayd-lockup-ar-132.png" srcset="/static/qayd-lockup-ar-264.png 2x, /static/qayd-lockup-ar-396.png 3x" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="48" width="132"></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(signup
-  ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة هو أول مستخدم، ويضيف محاسبه بعد ذلك من صفحة الأشخاص.'
+  ? (ar ? 'حساب جديد لشركة جديدة: صاحب الشركة أول من يدخل، ثم يضيف محاسبه من صفحة الأشخاص.'
         : 'A new company account: its owner is the first user, and adds their accountant from the People page afterwards.')
-  : (ar ? 'لصاحب الشركة والمحاسب. المدعو من الشركة يدخل من هنا بنفس بريده وكلمة المرور.'
+  : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
@@ -719,7 +720,7 @@ export function platformPage({ lang, companies, ok, err }) {
         <span class="rin">RIN ${esc(c.rin)}</span></div>
       <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
       <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
-        <button class="btn">${esc(ar ? 'ادخل الشركة' : 'Open the company')}</button></form>
+        <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
     </div>`).join('');
   return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="clean"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -741,7 +742,7 @@ ${HEAD_ICONS}
   <div class="pf-brand"><img src="/static/qayd-pwa-192.png" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'المنصّة' : 'Platform')}</span></div>
   <div class="small"><a href="/">${esc(ar ? 'إلى الشركة المفتوحة' : 'To the open company')}</a> · <a href="/signout">${esc(ar ? 'خروج' : 'Sign out')}</a></div>
 </div>
-<p class="muted small">${esc(ar ? 'كل الشركات على هذا التنصيب. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
+<p class="muted small">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
 ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
 ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
 <div class="pf-grid">${rows}</div>

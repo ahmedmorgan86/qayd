@@ -50,7 +50,7 @@ const markPlatform = (email, on) => db.prepare('UPDATE users SET is_platform_own
 test('before the flag, the first owner has no platform page', async () => {
   const r = await get('/platform', cookieA);
   assert.equal(r.status, 403);
-  assert.match(await r.text(), /ليست لك/);
+  assert.match(await r.text(), /لمالك المنصّة وحده/);
 });
 
 test('with the flag, the platform page lists every company and offers to open any of them', async () => {
@@ -126,7 +126,7 @@ test('the flag is the whole switch: clearing it closes the door on the next requ
   await markPlatform('a@nile.example', false);
   const closed = await get('/platform', cookieA);
   assert.equal(closed.status, 403);
-  assert.match(await closed.text(), /ليست لك/);
+  assert.match(await closed.text(), /لمالك المنصّة وحده/);
 });
 
 test.after(async () => {
