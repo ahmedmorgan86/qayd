@@ -11,12 +11,13 @@ import { etaConfig, submitDocument, buildDocumentPayload, missingCredentials } f
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
-import { layout, esc, authPage, peopleBody, platformBody, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
+import { layout, esc, authPage, peopleBody, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
 import * as N from './notifications.js';
+import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -273,8 +274,17 @@ async function handleAuth(req, res, url, lang, cookies) {
   const isSignup = url.pathname === '/signup';
   const isSignout = url.pathname === '/signout';
 
+  // The pricing page is public: it is how someone who is not a customer yet decides.
+  if (req.method === 'GET' && (url.pathname === '/pricing' || url.pathname === '/plans')) {
+    send(res, 200, pricingPage({ lang, theme: authTheme }));
+    return true;
+  }
   if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
-  if (req.method === 'GET' && isSignup) { send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme })); return true; }
+  if (req.method === 'GET' && isSignup) {
+    const wanted = planByCode(url.searchParams.get('plan')) || defaultPlan();
+    send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme, plan: wanted.code }));
+    return true;
+  }
   // Signing out is a POST, because a GET that ends a session can be fired by a prefetch,
   // a crawler or an <img src>. A GET here changes nothing and shows the button instead.
   if (req.method === 'GET' && isSignout) { send(res, 200, signOutPage({ lang, theme: authTheme })); return true; }
@@ -315,6 +325,12 @@ async function handleAuth(req, res, url, lang, cookies) {
                                        VALUES (?, ?, ?, ?, ?)`)
           .run(companyName, companyName, '', '6201', new Date().toISOString());
         const companyId = Number(res2.lastInsertRowid);
+        // The plan and the trial are records on the company, not a banner: the trial ends on
+        // a date that is written down, and no card is taken to start it.
+        const chosen = planByCode(String(body.plan || '')) || defaultPlan();
+        const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
+        await L.setSetting(db, companyId, 'plan', chosen.code);
+        await L.setSetting(db, companyId, 'trial_ends_at', trialEnds);
         await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
         // The lock goes on with the first account and stays on.
         await Auth.lockAuth(db);

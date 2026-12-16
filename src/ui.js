@@ -12,6 +12,8 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
+import { PLANS, TRIAL_DAYS } from './plans.js';
+
 export function esc(v) {
   return String(v == null ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1006,7 +1008,7 @@ export function peopleBody({ lang, members, me }) {
 }
 
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
-export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean' } = {}) {
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '' } = {}) {
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
@@ -1057,6 +1059,7 @@ ${HEAD_ICONS}
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
+${signup && plan ? `<input type="hidden" name="plan" value="${esc(plan)}">` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
@@ -1173,6 +1176,58 @@ ${HEAD_ICONS}
   <form method="post" action="/signout"><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
   <a class="so-back" href="/">${esc(ar ? 'العودة إلى لوحة التحكم' : 'Back to the dashboard')}</a>
 </div>
+</main></body></html>`;
+}
+
+// The public pricing page: no session, no sidebar, the three plans and one way in.
+export function pricingPage({ lang, theme }) {
+  const ar = lang === 'ar';
+  const d = dir(lang);
+  const th = THEMES.includes(theme) ? theme : 'console';
+  const cards = PLANS.map((plan) => `<div class="card price-card">
+      <div class="pc-name">${esc(ar ? plan.nameAr : plan.nameEn)}</div>
+      <div class="pc-blurb">${esc(ar ? plan.blurbAr : plan.blurbEn)}</div>
+      <div class="pc-price"><b class="mono">${plan.egpPerMonth.toLocaleString('en-US')}</b><span>${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</span></div>
+      <ul class="pc-list">${(ar ? plan.featuresAr : plan.featuresEn).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+      <a class="btn" href="/signup?plan=${esc(plan.code)}">${esc(ar ? 'ابدأ التجربة' : 'Start the trial')}</a>
+    </div>`).join('');
+  return `<!doctype html>
+<html lang="${lang}" dir="${d}" data-theme="${th}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+${HEAD_ICONS}
+<title>${esc(ar ? 'الأسعار' : 'Pricing')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
+<style>${CSS}
+.pub{max-width:1040px;margin:0 auto;padding:var(--s4) var(--s3)}
+.pub-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
+.pub-brand .mark{width:34px;height:34px;background:currentColor;color:var(--brand);display:block;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
+.pub-brand b{font-size:var(--fs-2xl);font-weight:var(--w-display);color:var(--ink)}
+.pub h1{margin:0 0 var(--s1);font-size:var(--fs-2xl);font-weight:var(--w-display);letter-spacing:var(--ls-title)}
+.pub .lead{margin:0 0 var(--s3);color:var(--muted);font-size:var(--fs-md)}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--gap);align-items:stretch}
+.price-card{display:flex;flex-direction:column;gap:var(--s1)}
+.pc-name{font-size:var(--fs-md);font-weight:var(--w-bold);color:var(--ink)}
+.pc-blurb{color:var(--muted);font-size:var(--fs-sm)}
+.pc-price{display:flex;align-items:baseline;gap:var(--s1);margin:var(--s1) 0}
+.pc-price b{font-size:var(--fs-2xl);font-weight:var(--w-display);color:var(--ink)}
+.pc-price span{color:var(--muted);font-size:var(--fs-sm)}
+.pc-list{margin:0 0 var(--s2);padding-inline-start:var(--s3);color:var(--ink);font-size:var(--fs-sm)}
+.pc-list li{margin-bottom:var(--s1)}
+.price-card .btn{width:100%;margin-top:auto}
+.pub-foot{margin-top:var(--s4);color:var(--muted);font-size:var(--fs-sm);display:flex;gap:var(--s2);flex-wrap:wrap;justify-content:space-between}
+</style>
+</head>
+<body class="${th}"><main class="pub">
+  <div class="pub-brand"><span class="mark" aria-hidden="true"></span><b>${esc(ar ? 'قيد' : 'Qayd')}</b></div>
+  <h1>${esc(ar ? 'دفاتر شركتك، والفاتورة الضريبية، في مكان واحد' : 'Your books and your tax invoice, in one place')}</h1>
+  <p class="lead">${esc(ar ? `ثلاث خطط. تجربة ${TRIAL_DAYS} يومًا بلا بطاقة.` : `Three plans. A ${TRIAL_DAYS}-day trial with no card.`)}</p>
+  <div class="plans">${cards}</div>
+  <div class="pub-foot">
+    <span>${esc(ar ? 'الأسعار بالجنيه المصري، تُدفع شهريًا.' : 'Prices in Egyptian pounds, billed monthly.')}</span>
+    <span><a href="/signin">${esc(ar ? 'لديك حساب؟ الدخول' : 'Already have an account? Sign in')}</a></span>
+  </div>
 </main></body></html>`;
 }
 
