@@ -81,7 +81,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         </div>
       </div>
       <div class="actions" style="margin-top:var(--s2)">
-        <button class="btn">${esc(isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
+        <button class="btn form-primary">${esc(isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
         <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
       </div>
     </form>
