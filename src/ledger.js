@@ -1215,6 +1215,13 @@ export async function recordPayment(db, companyId, input, actor) {
 // what was collected - so a day's cash can be counted against the payments alone.
 export async function posSale(db, companyId, input, actor) {
   await setTenant(db, companyId);
+  // One unit of work. The invoice, its issue and the payment either all happen or none do:
+  // a counter sale that half-succeeded would leave an issued invoice with no money against
+  // it and goods gone from the shelf.
+  return await tx(db, () => posSaleInner(db, companyId, input, actor));
+}
+
+async function posSaleInner(db, companyId, input, actor) {
   const docId = await createDocument(db, companyId, {
     doc_type: 'invoice',
     partner_id: input.partner_id,

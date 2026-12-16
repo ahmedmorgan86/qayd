@@ -515,7 +515,10 @@ const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'it
   'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
   // accounts slice: a new user needs its id back on Postgres too, or the row it just
   // wrote cannot be read back and the sign-up fails with a misleading error.
-  'users']);
+  'users',
+  // inventory and payments: a movement, a branch, a unit and a payment all need their id
+  // back on Postgres, or the row that was just written cannot be referenced by the entry.
+  'stock_movements', 'branches', 'units', 'payments']);
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.

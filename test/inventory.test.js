@@ -232,3 +232,23 @@ test('a service can be sold at the counter without any stock', async () => {
   assert.ok(sale.doc_no);
   assert.equal(await stockOf(service.id), before, 'no stock moved for a service');
 });
+
+test('a counter sale that fails leaves no invoice and no stock movement', async () => {
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const branches = await Inv.listBranches(db, COMPANY);
+  const main = branches.find((b) => b.code === 'MAIN');
+  const before = await stockOf(seeded.id, main.id);
+  const docsBefore = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
+
+  // A tax code that does not exist makes the sale fail after it has started writing. The
+  // whole sale is one unit of work, so nothing of it may survive.
+  await assert.rejects(() => L.posSale(db, COMPANY, {
+    partner_id: partner.id, branch_id: main.id, method: 'cash',
+    issue_datetime: '2026-12-17T09:00:00.000Z',
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: 999999, account_code: '4100' }],
+  }, 'test'));
+
+  const docsAfter = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
+  assert.equal(docsAfter, docsBefore, 'no invoice was left behind');
+  assert.equal(await stockOf(seeded.id, main.id), before, 'no stock left the shelf');
+});
