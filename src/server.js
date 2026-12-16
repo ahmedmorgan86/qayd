@@ -494,7 +494,9 @@ async function handle(req, res) {
   // refused whether it was clicked in the browser or called straight at the API. The owner
   // always passes: a company cannot lock itself out of its own books.
   if (session) {
-    const OWNER_ONLY = ['/settings/company', '/people', '/periods/close', '/periods/reopen'];
+    // Closing a period stays with the owner. Everything else is decided by the switches, so
+    // a refusal shows the app's own page instead of a bare "forbidden".
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     if (writing && !Auth.atLeast(role, 'accountant')) {
       send(res, 403, 'forbidden');
