@@ -19,7 +19,7 @@ const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
 const THEMES = themesArg ? themesArg.split(',') : ['console', 'console-light'];
 const LANGS = ['ar', 'en'];
-const WIDTHS = [390, 1280];
+const WIDTHS = (process.env.GATE_WIDTHS || '390,1280').split(',').map(Number);
 
 // Every page a signed-in person can open. The check below refuses a list that misses a
 // route in the server, so a new page cannot quietly stay out of the gate.
@@ -197,6 +197,44 @@ async function check(route, lang, theme, width) {
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
+}
+
+
+// The phone menu is a fixed sheet, so the page measurement above never sees it. It is the
+// only place the navigation exists below 900px, and a sideways scrollbar there is the same
+// defect as one on the page: a control the thumb has to chase.
+async function checkSheet(route, lang, theme, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, theme);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  await send('Runtime.evaluate', { expression: "document.body.setAttribute('data-menu','open')" });
+  await sleep(150);
+  const r = await send('Runtime.evaluate', { expression: `(() => {
+    const s = document.getElementById('menu');
+    if (!s) return { missing: true };
+    const wide = [...s.querySelectorAll('a,div,span,b')]
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); })
+      .map((e) => e.textContent.trim().slice(0, 20));
+    return { scroll: s.scrollWidth, client: s.clientWidth, doc: document.documentElement.scrollWidth, wide: [...new Set(wide)].slice(0, 5) };
+  })()`, returnByValue: true });
+  const v = r.result.result.value;
+  const where = `menu ${route} ${lang} ${theme} ${width}`;
+  checked += 1;
+  if (v.missing) { failures.push(`${where}: no menu sheet`); return; }
+  if (v.doc > width) failures.push(`${where}: page is ${v.doc} wide with the menu open`);
+  if (v.scroll > v.client + 1) failures.push(`${where}: the sheet scrolls sideways ${v.scroll}>${v.client}`);
+  if (v.wide.length) failures.push(`${where}: items off the edge -> ${v.wide.join(', ')}`);
+}
+
+for (const theme of THEMES) {
+  for (const route of ['/', '/settings', '/invoices']) {
+    await checkSheet(route, 'ar', theme, 390);
+  }
 }
 
 const missing = checkRouteCoverage();

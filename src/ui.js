@@ -88,14 +88,14 @@ export const CSS = `
 
   /* type: one size ramp, one weight scale, one line-height scale, one tracking scale.
      Nothing outside these is allowed; test/tokens.test.js fails the build otherwise. */
-  --fs-2xs:10.5px;   /* meta, chips, chart axis */
-  --fs-xs:11.5px;    /* labels, table heads, pills */
-  --fs-sm:12.5px;    /* secondary text, controls */
-  --fs-base:13.5px;  /* body */
-  --fs-md:15px;      /* card titles */
-  --fs-lg:17px;      /* section and phone page titles */
-  --fs-xl:22px;      /* page titles */
-  --fs-2xl:30px;     /* KPI values, document totals */
+  --fs-2xs:11.5px;   /* meta, chips, chart axis */
+  --fs-xs:12.5px;    /* labels, table heads, pills */
+  --fs-sm:13.5px;    /* secondary text, controls */
+  --fs-base:14.5px;  /* body */
+  --fs-md:16px;      /* card titles */
+  --fs-lg:18px;      /* section and phone page titles */
+  --fs-xl:24px;      /* page titles */
+  --fs-2xl:32px;     /* KPI values, document totals */
   --w-body:400; --w-label:500; --w-bold:700; --w-display:800; /* display only: Cairo at 800 carries the ledger headings */
   --lh-1:1.1; --lh-2:1.3; --lh-3:1.55; --lh-4:1.7;
   --ls-num:-.02em;   /* the big numbers only */
