@@ -215,6 +215,16 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
   a.mobile-action{display:flex;margin-bottom:var(--s1)}
 }
 @media (min-width:718px){ a.mobile-action{display:none} }
+
+/* A screen whose job is one commit (take payment, save the form) keeps that commit on screen
+   at the bottom on a phone, so it is never below the fold. It is the same button, not a copy:
+   the form around it submits exactly as before. */
+@media (max-width:717px){
+  /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
+  .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);bottom:calc(var(--s1) + env(safe-area-inset-bottom,0px));
+    z-index:6;width:auto;margin:0;box-shadow:0 -8px 24px rgba(0,0,0,.34)}
+  body{padding-bottom:calc(var(--s5,72px))}
+}
 .nav{display:flex;flex-direction:column;gap:var(--s1)}
 .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1);border-radius:var(--nav-radius);
   color:var(--side-ink);font-size:var(--fs-base);line-height:var(--lh-2)}
