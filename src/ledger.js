@@ -24,6 +24,8 @@ const ACCOUNTS = {
   vatOutput: '2200',
   vatInput: '1400',
   payable: '2100',
+  inventory: '1300',
+  cogs: '5100',
 };
 
 export async function nowIso() {
@@ -165,11 +167,12 @@ export async function createItem(db, companyId, input, actor) {
   if (!nameAr) throw new DomainError('bad_name', 'اسم الصنف مطلوب', 'Item name is required');
   const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE code = ?').get(input.tax_code || 'VAT14');
   if (!tax) throw new DomainError('bad_tax', 'فئة الضريبة غير موجودة', 'Tax code not found');
-  const info = await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const info = await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(companyId, code, String(input.egs_code || code).trim(), input.item_type === 'GS1' ? 'GS1' : 'EGS',
          nameAr, String(input.name_en || '').trim() || nameAr, String(input.unit || 'EA').trim(),
-         tax.id, input.account_code || '4100', Number(input.unit_price_cents) || 0);
+         tax.id, input.account_code || '4100', Number(input.unit_price_cents) || 0,
+         Math.max(0, Number(input.unit_cost_cents) || 0), input.track_stock === false || input.track_stock === '0' ? 0 : 1);
   await audit(db, companyId, 'item', code, 'create', actor, { code });
   return Number(info.lastInsertRowid);
 }
@@ -733,6 +736,49 @@ export async function issueDocument(db, companyId, id, actor) {
       jlines.push({ account_code: ACCOUNTS.payable, debit_cents: 0, credit_cents: doc.total_cents, description: docNo, partner_id: doc.partner_id });
     }
 
+    // Stock follows the document. A sales invoice takes the goods out of the branch at their
+    // cost and posts that cost to cost of goods sold; a credit note puts them back and
+    // reverses it; a purchase invoice brings them in at what was paid, and its own entry
+    // already debits inventory through the line account. The movements are written with the
+    // document's entry, so the stock report and the ledger point at the same entry.
+    const stockRows = [];
+    if (doc.doc_type === 'invoice' || doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_invoice') {
+      const branchId = await branchForDocument(db, companyId, doc.branch_id);
+      let cogsCents = 0;
+      for (const l of lines) {
+        if (!l.item_id) continue;
+        const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(l.item_id);
+        if (!item) continue;
+        if (!Number(item.track_stock)) continue; // a service is not stocked
+        const isPurchase = doc.doc_type === 'purchase_invoice';
+        const cost = isPurchase
+          ? Math.round(((l.net_cents || 0) * 1000) / Math.max(1, l.quantity_milli))
+          : (item.unit_cost_cents || 0);
+        const value = Math.round((l.quantity_milli * cost) / 1000);
+        const kind = doc.doc_type === 'credit_note' ? 'in' : (isPurchase ? 'in' : 'out');
+        if (kind === 'out') {
+          // Selling more than the branch holds means a purchase invoice is missing. Saying so
+          // is better than posting a sale against stock that is not there.
+          const onHand = (await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
+                                              FROM v_stock_movements WHERE item_id = ? AND branch_id = ?`).get(item.id, branchId)).q;
+          if (l.quantity_milli > Number(onHand)) {
+            throw new DomainError('no_stock',
+              `لا يوجد رصيد كافٍ من ${item.name_ar} في هذا الفرع: المتاح ${Number(onHand) / 1000}`,
+              `Not enough ${item.name_en} in this branch: ${Number(onHand) / 1000} on hand`, 409);
+          }
+        }
+        if (!isPurchase && value) cogsCents += doc.doc_type === 'credit_note' ? -value : value;
+        stockRows.push({ itemId: item.id, branchId, kind, qty: l.quantity_milli, cost, value });
+      }
+      if (cogsCents > 0) {
+        jlines.push({ account_code: ACCOUNTS.cogs, debit_cents: cogsCents, credit_cents: 0, description: docNo });
+        jlines.push({ account_code: ACCOUNTS.inventory, debit_cents: 0, credit_cents: cogsCents, description: docNo });
+      } else if (cogsCents < 0) {
+        jlines.push({ account_code: ACCOUNTS.inventory, debit_cents: -cogsCents, credit_cents: 0, description: docNo });
+        jlines.push({ account_code: ACCOUNTS.cogs, debit_cents: 0, credit_cents: -cogsCents, description: docNo });
+      }
+    }
+
     // Number, then post. The document row is still a draft so the update is allowed.
     await db.prepare(`UPDATE documents SET doc_no = ?, year = ?, seq = ?, status = 'issued', issued_at = ? WHERE id = ?`)
       .run(docNo, year, seq, ts, id);
@@ -751,9 +797,31 @@ export async function issueDocument(db, companyId, id, actor) {
              l.partner_id || null, l.tax_code_id || null);
     }
     await db.prepare('UPDATE documents SET journal_entry_id = ? WHERE id = ?').run(entryId, id);
+    for (const r of stockRows) {
+      await db.prepare(`INSERT INTO stock_movements
+        (company_id, item_id, branch_id, moved_on, kind, ref_type, ref_id, quantity_milli, unit_cost_cents, value_cents, journal_entry_id, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, r.itemId, r.branchId, date, r.kind, doc.doc_type, id, r.qty, r.cost, r.value, entryId, docNo, ts);
+    }
     await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
     return { doc_no: docNo, journal_entry_id: entryId };
   });
+}
+
+// The branch a document belongs to: the one it names, else the company's default branch.
+async function branchForDocument(db, companyId, branchId) {
+  const wanted = Number(branchId) || 0;
+  if (wanted) {
+    const b = await db.prepare('SELECT * FROM v_branches WHERE id = ?').get(wanted);
+    if (b) return b.id;
+  }
+  let b = await db.prepare('SELECT * FROM v_branches ORDER BY is_default DESC, id LIMIT 1').get();
+  if (!b) {
+    await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
+                      VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', 1, ?)`).run(companyId, await nowIso());
+    b = await db.prepare('SELECT * FROM v_branches ORDER BY is_default DESC, id LIMIT 1').get();
+  }
+  return b.id;
 }
 
 export async function cancelDraft(db, companyId, id, actor) {

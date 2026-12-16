@@ -133,11 +133,16 @@ test('an invoice computes VAT per line and posts a balanced entry', async () => 
   const debit = lines.reduce((s, l) => s + l.debit_cents, 0);
   const credit = lines.reduce((s, l) => s + l.credit_cents, 0);
   assert.equal(debit, credit);
-  assert.equal(debit, 285000);
   const ar = lines.find((l) => l.account_code === '1200');
   assert.equal(ar.debit_cents, 285000);
   const vat = lines.find((l) => l.account_code === '2200');
   assert.equal(vat.credit_cents, 35000);
+  // The sale also takes the goods out of stock: ten at cost 200.00 is 2,000.00 to cost of
+  // goods sold against inventory, so the entry's total is the sale plus its own cost.
+  const cogs = lines.find((l) => l.account_code === '5100');
+  assert.equal(cogs.debit_cents, 200000, 'cost of goods sold for ten at cost');
+  assert.equal(lines.find((l) => l.account_code === '1300').credit_cents, 200000, 'the same out of inventory');
+  assert.equal(debit, 285000 + 200000);
 });
 
 test('blank form rows are ignored, only filled lines become document lines', async () => {

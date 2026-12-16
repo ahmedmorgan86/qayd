@@ -24,7 +24,7 @@ export const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
-  'notifications',
+  'notifications', 'units', 'branches', 'stock_movements',
 ];
 
 const SCHEMA = `
@@ -152,9 +152,55 @@ CREATE TABLE IF NOT EXISTS items (
   tax_code_id  INTEGER NOT NULL,
   account_code TEXT NOT NULL DEFAULT '4100',
   unit_price_cents INTEGER NOT NULL DEFAULT 0,
+  unit_cost_cents INTEGER NOT NULL DEFAULT 0,
+  track_stock INTEGER NOT NULL DEFAULT 1,
   UNIQUE (company_id, code),
   UNIQUE (company_id, id),
   FOREIGN KEY (company_id, tax_code_id) REFERENCES tax_codes (company_id, id)
+);
+
+-- Units of measure per company. The code on an item is one of these.
+CREATE TABLE IF NOT EXISTS units (
+  id        INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  code      TEXT NOT NULL,
+  name_ar   TEXT NOT NULL,
+  name_en   TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
+
+-- Branches. Stock is kept per branch, and a document belongs to the branch that issued it.
+CREATE TABLE IF NOT EXISTS branches (
+  id         INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  code       TEXT NOT NULL,
+  name_ar    TEXT NOT NULL,
+  name_en    TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (company_id, code),
+  UNIQUE (company_id, id)
+);
+
+-- Every change to stock is a movement. Quantity is always positive; the direction is in
+-- kind, so a report is a signed sum and never a guess. Value is the movement's cost.
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id              INTEGER PRIMARY KEY,
+  company_id      INTEGER NOT NULL,
+  item_id         INTEGER NOT NULL,
+  branch_id       INTEGER NOT NULL,
+  moved_on        TEXT NOT NULL,
+  kind            TEXT NOT NULL CHECK (kind IN ('in','out')),
+  ref_type        TEXT NOT NULL,
+  ref_id          INTEGER,
+  quantity_milli  INTEGER NOT NULL CHECK (quantity_milli > 0),
+  unit_cost_cents INTEGER NOT NULL DEFAULT 0,
+  value_cents     INTEGER NOT NULL DEFAULT 0,
+  journal_entry_id INTEGER,
+  note            TEXT,
+  created_at      TEXT NOT NULL,
+  FOREIGN KEY (company_id, item_id) REFERENCES items (company_id, id),
+  FOREIGN KEY (company_id, branch_id) REFERENCES branches (company_id, id)
 );
 
 CREATE TABLE IF NOT EXISTS number_sequences (
@@ -255,6 +301,7 @@ CREATE TABLE IF NOT EXISTS documents (
   status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued','cancelled')),
   eta_state     TEXT NOT NULL DEFAULT 'not_submitted',
   internal_id   TEXT,
+  branch_id     INTEGER,
   eta_uuid      TEXT,
   eta_long_id   TEXT,
   eta_submitted_at TEXT,
@@ -403,11 +450,26 @@ function tenantObjects(db) {
 }
 
 // ---------- SQLite driver ----------
+// Columns added after the first release. SQLite has no "ADD COLUMN IF NOT EXISTS", so the
+// table is asked what it already has.
+function addMissingColumns(raw) {
+  const wanted = [
+    ['items', 'unit_cost_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
+    ['documents', 'branch_id', 'INTEGER'],
+  ];
+  for (const [table, column, type] of wanted) {
+    const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+}
+
 function openSqlite(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const raw = new DatabaseSync(file);
   raw.exec('PRAGMA journal_mode = WAL;');
   raw.exec(SCHEMA);
+  addMissingColumns(raw);
   tenantObjects(raw);
   const cache = new Map();
   const stmt = (sql) => {
@@ -592,6 +654,8 @@ export async function setTenant(db, companyId) {
   await db.setTenant(companyId);
 }
 
+const sqliteDepth = new WeakMap();
+
 export async function tx(db, fn) {
   if (db.driver === 'postgres') {
     // Inside a request there is already a transaction, so a unit of work is a savepoint.
@@ -620,14 +684,22 @@ export async function tx(db, fn) {
       throw err;
     }
   }
-  await db.exec('BEGIN IMMEDIATE');
+  // SQLite: the outermost call owns the transaction, a nested one is a savepoint. Without
+  // this a unit of work that calls another unit of work (a stock movement that posts an
+  // entry) fails with "cannot start a transaction within a transaction".
+  const depth = (sqliteDepth.get(db) || 0) + 1;
+  sqliteDepth.set(db, depth);
+  const name = `qayd_tx_${depth}`;
+  await db.exec(depth === 1 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);
   try {
     const out = await fn();
-    await db.exec('COMMIT');
+    await db.exec(depth === 1 ? 'COMMIT' : `RELEASE SAVEPOINT ${name}`);
     return out;
   } catch (err) {
-    try { await db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+    try { await db.exec(depth === 1 ? 'ROLLBACK' : `ROLLBACK TO SAVEPOINT ${name}`); } catch { /* already rolled back */ }
     throw err;
+  } finally {
+    sqliteDepth.set(db, depth - 1);
   }
 }
 
@@ -697,10 +769,11 @@ export async function seedCompany(db, cfg) {
   const taxId = async (code) => (await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? AND code = ?').get(companyId, code)).id;
   const items = cfg.items || [];
   for (const it of items) {
-    await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, it.code, it.egs_code, it.item_type || 'EGS', it.name_ar, it.name_en, it.unit || 'EA',
-           await taxId(it.tax_code), it.account_code || '4100', it.price_cents);
+           await taxId(it.tax_code), it.account_code || '4100', it.price_cents,
+           it.cost_cents || 0, it.track_stock === false ? 0 : 1);
   }
   for (const p of cfg.partners || []) {
     await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)

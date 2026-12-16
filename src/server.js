@@ -18,6 +18,8 @@ import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
+import { inventoryBody, itemsBody } from './pages-inventory.js';
+import * as Inv from './inventory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = process.env.QAYD_DB || path.join(__dirname, '..', 'data', 'qayd.db');
@@ -1004,6 +1006,63 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- cost centres
+  // ---- inventory
+  if (url.pathname === '/inventory' && req.method === 'GET') {
+    const branches = await Inv.ensureInventory(db, companyId);
+    const items = await L.listItems(db, companyId);
+    const units = await Inv.listUnits(db, companyId);
+    const stock = await Inv.stockOnHand(db, companyId, {});
+    const movements = await Inv.listMovements(db, companyId, { limit: 40 });
+    page(res, ctx, t(lang, 'المخزون', 'Stock'),
+      t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: new Date().toISOString().slice(0, 10) }), flash);
+    return;
+  }
+  if (url.pathname === '/items' && req.method === 'GET') {
+    const units = await Inv.listUnits(db, companyId);
+    const stock = await Inv.stockOnHand(db, companyId, {});
+    page(res, ctx, t(lang, 'الأصناف', 'Items'),
+      t(lang, 'ما تبيعه وتشتريه، ووحدته وسعره وتكلفته', 'What you sell and buy, with its unit, price and cost'),
+      itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock }), flash);
+    return;
+  }
+  if (url.pathname === '/items' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await L.createItem(db, companyId, {
+        code: body.code, name_ar: body.name_ar, name_en: body.name_en, unit: body.unit,
+        tax_code: body.tax_code, unit_price_cents: Math.round(Number(String(body.price || '0').replace(/,/g, '')) * 100),
+        unit_cost_cents: Math.round(Number(String(body.cost || '0').replace(/,/g, '')) * 100),
+        track_stock: body.track_stock ? true : false,
+      }, 'owner');
+      redirect(res, '/items?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الصنف', 'Item added')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الصنف', 'That item was not added');
+      redirect(res, '/items?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/inventory/move' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const out = await Inv.recordMovement(db, companyId, {
+        item_id: body.item_id,
+        branch_id: body.branch_id,
+        kind: body.kind,
+        ref_type: body.ref_type,
+        quantity: String(body.quantity || '').replace(/,/g, ''),
+        unit_cost_cents: Math.round(Number(String(body.unit_cost || '0').replace(/,/g, '')) * 100),
+        moved_on: body.moved_on,
+        note: body.note,
+      }, 'owner');
+      redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تم تسجيل الحركة', 'Movement recorded')) + (out.journal_entry_id ? '&entry=' + out.journal_entry_id : ''));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل الحركة', 'That movement did not go through');
+      redirect(res, '/inventory?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+
   if (url.pathname === '/cost-centers' && req.method === 'GET') {
     page(res, ctx, t(lang, 'مراكز التكلفة', 'Cost centres'),
       t(lang, 'أي جزء من النشاط تحمّل المصروف أو حقق الإيراد', 'Which part of the business carried the expense or earned the revenue'),

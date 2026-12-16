@@ -16,9 +16,9 @@ export async function seedIfEmpty(db) {
     activity_code: '4669',
     phone: '+20 100 000 0000',
     items: [
-      { code: 'SKU-001', egs_code: 'EG-1000001', name_ar: 'كرتونة ورق A4', name_en: 'A4 paper box', unit: 'EA', tax_code: 'VAT14', price_cents: 25000, account_code: '4100' },
-      { code: 'SKU-002', egs_code: 'EG-1000002', name_ar: 'ماكينة تغليف', name_en: 'Shrink wrapping machine', unit: 'EA', tax_code: 'VAT5', price_cents: 1200000, account_code: '4100' },
-      { code: 'SRV-001', egs_code: 'EG-2000001', name_ar: 'خدمة تركيب', name_en: 'Installation service', unit: 'EA', tax_code: 'VAT14', price_cents: 80000, account_code: '4200' },
+      { code: 'SKU-001', egs_code: 'EG-1000001', name_ar: 'كرتونة ورق A4', name_en: 'A4 paper box', unit: 'EA', tax_code: 'VAT14', price_cents: 25000, cost_cents: 20000, account_code: '4100' },
+      { code: 'SKU-002', egs_code: 'EG-1000002', name_ar: 'ماكينة تغليف', name_en: 'Shrink wrapping machine', unit: 'EA', tax_code: 'VAT5', price_cents: 1200000, cost_cents: 900000, account_code: '4100' },
+      { code: 'SRV-001', egs_code: 'EG-2000001', name_ar: 'خدمة تركيب', name_en: 'Installation service', unit: 'EA', tax_code: 'VAT14', price_cents: 80000, account_code: '4200', track_stock: false },
     ],
     partners: [
       { kind: 'customer', name_ar: 'شركة الأمل للتجارة', name_en: 'Al Amal Trading', rin: '200300400' },
@@ -34,7 +34,7 @@ export async function seedIfEmpty(db) {
     activity_code: '6201',
     phone: '+20 100 111 1111',
     items: [
-      { code: 'SRV-D1', egs_code: 'EG-3000001', name_ar: 'استشارة شهرية', name_en: 'Monthly consulting', unit: 'EA', tax_code: 'VAT14', price_cents: 500000, account_code: '4200' },
+      { code: 'SRV-D1', egs_code: 'EG-3000001', name_ar: 'استشارة شهرية', name_en: 'Monthly consulting', unit: 'EA', tax_code: 'VAT14', price_cents: 500000, account_code: '4200', track_stock: false },
     ],
     partners: [
       { kind: 'customer', name_ar: 'شركة النخبة', name_en: 'Elite Co', rin: '500600700' },
@@ -51,6 +51,14 @@ export async function seedIfEmpty(db) {
       { account_code: '3100', debit_cents: 0, credit_cents: 10000000, description: 'رأس المال' },
     ],
   }, 'seed');
+
+  // Opening stock: the shelf is not empty on day one, and the opening entry says where the
+  // goods came from (retained earnings) rather than inventing a purchase that never happened.
+  const { recordMovement } = await import('./inventory.js');
+  const openingItem = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const openingMachine = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-002');
+  await recordMovement(db, nil, { item_id: openingItem.id, kind: 'in', quantity: 50, ref_type: 'opening', moved_on: '2026-12-01', note: 'رصيد افتتاحي' }, 'seed');
+  await recordMovement(db, nil, { item_id: openingMachine.id, kind: 'in', quantity: 2, ref_type: 'opening', moved_on: '2026-12-01', note: 'رصيد افتتاحي' }, 'seed');
 
   const supplier = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('supplier');
   const customer = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');

@@ -1,0 +1,113 @@
+// Inventory: every movement posts its own entry, the balance is the signed sum, stock is kept
+// per branch, and issuing a sales invoice takes the goods out and posts the cost of goods sold.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-inventory-${Date.now()}.db`);
+process.env.QAYD_SEED = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+
+const mod = await import('../src/server.js');
+const db = mod.db;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+
+const L = await import('../src/ledger.js');
+const Inv = await import('../src/inventory.js');
+
+const seeded = await db.prepare('SELECT * FROM items ORDER BY id LIMIT 1').get();
+const COMPANY = seeded.company_id;
+
+const stockOf = async (itemId, branchId = null) => {
+  const rows = await Inv.stockOnHand(db, COMPANY, { itemId, branchId });
+  return rows.reduce((s, r) => s + Number(r.quantity_milli), 0);
+};
+
+test('a company gets a default branch and the standard units', async () => {
+  const branches = await Inv.ensureInventory(db, COMPANY);
+  assert.equal(branches.length, 1, 'one default branch');
+  assert.equal(branches[0].code, 'MAIN');
+  assert.equal(branches[0].is_default ? 1 : Number(branches[0].is_default), 1);
+  const units = await Inv.listUnits(db, COMPANY);
+  assert.ok(units.length >= 6, 'the standard units exist');
+  assert.ok(units.some((u) => u.code === 'EA'), 'piece is one of them');
+});
+
+test('opening stock posts inventory against retained earnings and shows on hand', async () => {
+  await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE id = ?').run(4000, seeded.id);
+  const before = await stockOf(seeded.id);
+  const mv = await Inv.recordMovement(db, COMPANY, {
+    item_id: seeded.id, kind: 'in', quantity: 10, unit_cost_cents: 4000, ref_type: 'opening', moved_on: '2026-12-01',
+  }, 'test');
+  assert.ok(mv.journal_entry_id, 'the movement posted an entry');
+  assert.equal(mv.value_cents, 40000, 'ten at 40.00 is 400.00');
+  assert.equal(await stockOf(seeded.id), before + 10000, 'stock went up by ten');
+
+  const entry = await L.getEntry(db, COMPANY, mv.journal_entry_id);
+  const lines = entry.lines.map((l) => `${l.account_code}:${l.debit_cents}/${l.credit_cents}`).sort();
+  assert.deepEqual(lines, ['1300:40000/0', '3200:0/40000'], 'inventory debited, retained earnings credited');
+});
+
+test('stock lost posts cost of goods sold against inventory', async () => {
+  const mv = await Inv.recordMovement(db, COMPANY, {
+    item_id: seeded.id, kind: 'out', quantity: 2, unit_cost_cents: 4000, ref_type: 'adjustment', moved_on: '2026-12-02',
+  }, 'test');
+  const entry = await L.getEntry(db, COMPANY, mv.journal_entry_id);
+  const lines = entry.lines.map((l) => `${l.account_code}:${l.debit_cents}/${l.credit_cents}`).sort();
+  assert.deepEqual(lines, ['1300:0/8000', '5100:8000/0'], 'cost of goods sold debited, inventory credited');
+});
+
+test('stock is kept per branch, and a branch of its own can be added', async () => {
+  const other = await Inv.addBranch(db, COMPANY, { code: 'ALX', name_ar: 'فرع الإسكندرية', name_en: 'Alexandria' });
+  const main = (await Inv.listBranches(db, COMPANY)).find((b) => b.code === 'MAIN');
+  const mainBefore = await stockOf(seeded.id, main.id);
+  await Inv.recordMovement(db, COMPANY, {
+    item_id: seeded.id, kind: 'in', quantity: 5, unit_cost_cents: 4000, ref_type: 'opening', moved_on: '2026-12-03', branch_id: other,
+  }, 'test');
+  assert.equal(await stockOf(seeded.id, other), 5000, 'the new branch holds five');
+  assert.equal(await stockOf(seeded.id, main.id), mainBefore, 'the main branch did not change');
+});
+
+test('a quantity of zero or less is refused, and so is an unknown item', async () => {
+  await assert.rejects(
+    () => Inv.recordMovement(db, COMPANY, { item_id: seeded.id, kind: 'in', quantity: 0, moved_on: '2026-12-04' }, 'test'),
+    /bad_qty/,
+  );
+  await assert.rejects(
+    () => Inv.recordMovement(db, COMPANY, { item_id: 999999, kind: 'in', quantity: 1, moved_on: '2026-12-04' }, 'test'),
+    /no_item/,
+  );
+});
+
+test('issuing a sales invoice takes the goods out and posts cost of goods sold', async () => {
+  await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE id = ?').run(4000, seeded.id);
+  const before = await stockOf(seeded.id);
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const id = await L.createDocument(db, COMPANY, {
+    doc_type: 'invoice',
+    partner_id: partner.id,
+    issue_datetime: '2026-12-11',
+    lines: [{
+      item_id: seeded.id, description: seeded.name_ar, quantity_milli: 3000,
+      unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100',
+    }],
+  }, 'test');
+  const issued = await L.issueDocument(db, COMPANY, id, 'test');
+
+  assert.equal(await stockOf(seeded.id), before - 3000, 'three units left the shelf');
+
+  const entry = await L.getEntry(db, COMPANY, issued.journal_entry_id);
+  const cogs = entry.lines.filter((l) => l.account_code === '5100' || l.account_code === '1300');
+  const debit = cogs.reduce((s, l) => s + l.debit_cents, 0);
+  const credit = cogs.reduce((s, l) => s + l.credit_cents, 0);
+  assert.equal(debit, 12000, 'three at cost 40.00 is 120.00 to cost of goods sold');
+  assert.equal(credit, 12000, 'and the same out of inventory');
+
+  const movements = await db.prepare("SELECT * FROM v_stock_movements WHERE ref_type = 'invoice' AND ref_id = ?").all(issued.id || id);
+  const out = movements.filter((m) => m.kind === 'out');
+  assert.equal(out.length, 1, 'the invoice wrote one movement out');
+  assert.equal(Number(out[0].quantity_milli), 3000);
+  assert.equal(Number(out[0].journal_entry_id), issued.journal_entry_id, 'the movement carries the entry it belongs to');
+});
