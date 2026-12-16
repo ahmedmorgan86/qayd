@@ -385,12 +385,12 @@ export function trialBody({ lang, tb, asOf }) {
     <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
       ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
     </div>
-    <div class="tscroll"><table><thead><tr>
+    <div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
       <th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
     </tr></thead><tbody>
-    ${tb.rows.map((r) => `<tr><td class="mono"><a href="/reports/account/${esc(r.code)}">${esc(r.code)}</a></td><td><a href="/reports/account/${esc(r.code)}">${esc(lang === 'en' ? r.name_en : r.name_ar)}</a></td>
-      <td class="num">${r.debit ? money(r.debit) : ''}</td><td class="num">${r.credit ? money(r.credit) : ''}</td></tr>`).join('')}
+    ${tb.rows.map((r) => `<tr><td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}"><a href="/reports/account/${esc(r.code)}">${esc(r.code)}</a></td><td data-label="${esc(L(lang, 'الحساب', 'Account'))}"><a href="/reports/account/${esc(r.code)}">${esc(lang === 'en' ? r.name_en : r.name_ar)}</a></td>
+      <td class="num" data-label="${esc(L(lang, 'مدين', 'Debit'))}">${r.debit ? money(r.debit) : ''}</td><td class="num" data-label="${esc(L(lang, 'دائن', 'Credit'))}">${r.credit ? money(r.credit) : ''}</td></tr>`).join('')}
     </tbody><tfoot><tr><th colspan="2">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
       <th class="num">${money(tb.totalDebit)}</th><th class="num">${money(tb.totalCredit)}</th></tr></tfoot></table></div>
   </div>`;
