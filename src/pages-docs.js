@@ -6,15 +6,26 @@ import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
 
-export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail }) {
+export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail, filters = {}, partners = [] }) {
   const isPurchase = kind === 'purchase';
   const list = docs;
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
   const base = isPurchase ? '/purchases' : '/invoices';
+  const hasFilters = Object.values(filters).some(Boolean);
+  const pageHref = (target) => {
+    const query = new URLSearchParams({ page: target });
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) query.set(key === 'partnerId' ? 'partner' : key, value);
+    }
+    return esc(`${base}?${query}`);
+  };
+  const option = (value, text, selected) => `<option value="${esc(String(value))}"${String(value) === String(selected) ? ' selected' : ''}>${esc(text)}</option>`;
+  const options = (map, selected) => Object.keys(map).map((key) => option(key, label(map, key, lang), selected)).join('');
+  const all = option('', L(lang, 'الكل', 'All'));
   const nav = (pages > 1) ? `<div class="pager">
-      ${page > 1 ? `<a class="btn ghost sm" href="${base}?page=${page - 1}">${esc(L(lang, 'السابق', 'Previous'))}</a>` : ''}
+      ${page > 1 ? `<a class="btn ghost sm" href="${pageHref(page - 1)}">${esc(L(lang, 'السابق', 'Previous'))}</a>` : ''}
       <span class="small muted">${esc(L(lang, 'صفحة', 'Page'))} ${esc(String(page))} / ${esc(String(pages))}</span>
-      ${page < pages ? `<a class="btn ghost sm" href="${base}?page=${page + 1}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
+      ${page < pages ? `<a class="btn ghost sm" href="${pageHref(page + 1)}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
     </div>` : '';
   // On a tablet the list and the record a person picked sit side by side, in an 8-column grid:
   // the list takes three columns, the record takes five. On a phone each is its own screen.
@@ -24,13 +35,33 @@ export function documentsBody({ lang, docs, kind, page, pages, total, splitDetai
       <span class="small muted">${esc(count(lang, total == null ? list.length : total, COUNT.document))}</span>
       <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
     </div>
+    <form method="get" action="${base}" class="filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
+      <div class="row3">
+        <div class="field"><label for="doc-number">${esc(L(lang, 'رقم المستند', 'Document number'))}</label>
+          <input id="doc-number" name="number" value="${esc(filters.number || '')}" maxlength="80" dir="ltr"></div>
+        <div class="field"><label for="doc-partner">${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
+          <select id="doc-partner" name="partner">${all}${partners.map((p) => option(p.id, lang === 'en' ? p.name_en : p.name_ar, filters.partnerId)).join('')}</select></div>
+        <div class="field"><label for="doc-status">${esc(L(lang, 'حالة المستند', 'Document status'))}</label>
+          <select id="doc-status" name="status">${all}${options(STATUS_LABEL, filters.status)}</select></div>
+        <div class="field"><label for="doc-eta">${esc(L(lang, 'حالة الإرسال', 'Submission status'))}</label>
+          <select id="doc-eta" name="etaState">${all}${options(ETA_STATE_LABEL, filters.etaState)}</select></div>
+        <div class="field"><label for="doc-from">${esc(L(lang, 'من تاريخ', 'From date'))}</label>
+          <input id="doc-from" type="date" name="from" value="${esc(filters.from || '')}"></div>
+        <div class="field"><label for="doc-to">${esc(L(lang, 'إلى تاريخ', 'To date'))}</label>
+          <input id="doc-to" type="date" name="to" value="${esc(filters.to || '')}"></div>
+      </div>
+      <div class="actions" style="margin-bottom:var(--s2)">
+        <button class="btn ghost sm" type="submit">${esc(L(lang, 'تطبيق الفلاتر', 'Apply filters'))}</button>
+        ${hasFilters && list.length ? `<a class="btn ghost sm" href="${base}">${esc(L(lang, 'مسح الفلاتر', 'Clear filters'))}</a>` : ''}
+      </div>
+    </form>
     ${docList({ lang, docs: list, scroll: true,
-      empty: isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
-      emptyBody: isPurchase
+      empty: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
+      emptyBody: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
         : L(lang, 'أصدر أول فاتورة ليبدأ الترقيم والقيد وحساب الضريبة.', 'Issue your first invoice to start the numbering, the entry and the VAT.'),
-      emptyHref: newHref,
-      emptyCta: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
+      emptyHref: hasFilters ? base : newHref,
+      emptyCta: hasFilters ? L(lang, 'مسح الفلاتر', 'Clear filters') : isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
     ${nav}
   </div></div>
     <div class="split-detail">${splitDetail || ''}</div>
@@ -50,12 +81,12 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       data-unit="${esc(i.unit)}">${esc(i.code)} — ${esc(lang === 'en' ? i.name_en : i.name_ar)}</option>`).join('');
   const taxOpts = taxCodes.map((t) => `<option value="${t.id}" data-rate="${t.rate_bp}">${esc(t.code)} · ${esc((t.rate_bp / 100).toString())}%</option>`).join('');
   const row = () => `<div class="entryline ln">
-    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id">${itemOpts}</select></div>
-    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description"></div>
-    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" inputmode="decimal" value="1"></div>
-    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" inputmode="decimal" value="0.00"></div>
-    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" inputmode="decimal" value="0.00"></div>
-    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id">${taxOpts}</select></div>
+    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id" aria-label="${esc(L(lang, 'الصنف', 'Item'))}"><option value="">${esc(L(lang, 'اختر صنفًا أو اكتب وصفًا', 'Select an item or enter a description'))}</option>${itemOpts}</select></div>
+    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}"></div>
+    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" aria-label="${esc(L(lang, 'الكمية', 'Quantity'))}" inputmode="decimal" value="1"></div>
+    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" aria-label="${esc(L(lang, 'سعر الوحدة', 'Unit price'))}" inputmode="decimal" placeholder="0.00"></div>
+    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" aria-label="${esc(L(lang, 'خصم', 'Discount'))}" inputmode="decimal" value="0.00"></div>
+    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id" aria-label="${esc(L(lang, 'الضريبة', 'VAT'))}">${taxOpts}</select></div>
     <div class="c-total"><span class="fl">${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="line-total mono">0.00</span></div>
     <button type="button" class="line-more" aria-expanded="false"><span class="lm-dot" aria-hidden="true"></span>${esc(L(lang, 'تفاصيل', 'Details'))}</button>
   </div>`;
@@ -78,8 +109,9 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
           <span class="h-total">${esc(L(lang, 'الإجمالي', 'Total'))}</span>
           <span class="h-more"></span>
         </div>
-        ${row()}${row()}${row()}
+        ${row()}
       </div>
+      <template id="invoice-line">${row()}</template>
       <div class="actions" style="margin-top:var(--s1)">
         <button type="button" class="btn ghost sm" id="addLine">${esc(L(lang, 'بند آخر', 'Add line'))}</button>
         <div style="flex:1"></div>
@@ -106,7 +138,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         const p=parseFloat(tr.querySelector('[name=price]').value)||0;
         const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
         const sel=tr.querySelector('[name=tax_code_id]');
-        const rate=parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10);
+        const rate=Number(sel.selectedOptions[0]?.dataset.rate || 0);
         const gross=Math.round(q*p*100);
         const netc=Math.max(0,gross-Math.round(d*100));
         const taxc=Math.round(netc*rate/10000);
@@ -118,24 +150,13 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       document.getElementById('tTotal').textContent=fmt(net+tax);
     }
     box.addEventListener('input',function(){recalc();markExtras();});
-    // Choosing an item fills the line's description when it is still empty. The server takes
-    // a line by its description, so an empty one means the line does not exist and the form
-    // comes back saying the invoice needs a line - which reads as a fault, not as a missing
-    // description.
-    box.addEventListener('change',(e)=>{
-      if(!e.target.matches('select[name="item_id"]')) return;
-      const tr=e.target.closest('tr, .line'); if(!tr) return;
-      const desc=tr.querySelector('input[name="description"]');
-      const opt=e.target.options[e.target.selectedIndex];
-      if(desc && !desc.value.trim() && opt && opt.textContent.trim()) desc.value=opt.textContent.split('—')[0].trim();
-    });
     box.addEventListener('change',function(e){
       const tr=e.target.closest('.entryline');
       if(e.target.name==='item_id'){
         const o=e.target.options[e.target.selectedIndex];
-        if(o.dataset.desc) tr.querySelector('[name=description]').value=o.dataset.desc;
-        if(o.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
-        if(o.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
+        if(o?.dataset.desc) tr.querySelector('[name=description]').value=o.dataset.desc;
+        if(o?.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
+        if(o?.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
       }
       recalc();markExtras();
     });
@@ -151,7 +172,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
     });
     function markExtras(){
       const rows=[...box.querySelectorAll('.entryline')];
-      const rates=rows.map(tr=>{const sel=tr.querySelector('[name=tax_code_id]');return sel?parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10):0;});
+      const rates=rows.map(tr=>Number(tr.querySelector('[name=tax_code_id]').selectedOptions[0]?.dataset.rate || 0));
       const counts={}; rates.forEach(r=>{counts[r]=(counts[r]||0)+1;});
       const common=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
       rows.forEach((tr,i)=>{
@@ -162,11 +183,10 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       });
     }
     document.getElementById('addLine').addEventListener('click',function(){
-      const tpl=box.querySelector('.entryline').cloneNode(true);
-      tpl.querySelectorAll('input').forEach(i=>{ if(i.name==='qty') i.value='1'; else if(i.name!=='description') i.value='0.00'; else i.value=''; });
-      tpl.querySelector('.line-total').textContent='0.00';
-      box.appendChild(tpl);
-      recalc();
+      const row=document.getElementById('invoice-line').content.firstElementChild.cloneNode(true);
+      box.appendChild(row);
+      row.querySelector('[name=item_id]').focus();
+      markExtras();
     });
     recalc();
   })();

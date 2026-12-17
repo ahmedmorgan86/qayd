@@ -88,3 +88,7 @@ export const TRIAL_DAYS = 30;
 
 export const planByCode = (code) => PLANS.find((p) => p.code === code) || null;
 export const defaultPlan = () => PLANS[0];
+
+export const subscriptionTerms = (lang) => lang === 'en'
+  ? 'No payment is collected at signup. Paid subscriptions are activated manually.'
+  : 'إنشاء الحساب من غير تحصيل. تفعيل الاشتراك المدفوع يتم يدويًا.';
