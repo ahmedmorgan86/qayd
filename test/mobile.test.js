@@ -70,7 +70,7 @@ const docScreens = async () => {
 
 test('no screen prints an internal field name or a decimal spec', async () => {
   const bad = [];
-  for (const s of ['/', '/inventory', '/items', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/settings']) {
+  for (const s of ['/', '/inventory', '/items', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/reports/balance-sheet', '/reports/income', '/reports/cost-centers', '/accounts', '/cost-centers', '/settings']) {
     const text = visibleText(await (await fetch(url(s))).text());
     for (const m of text.matchAll(/\b\d+dp\b|\btotalAmount\b|\bissueDatetime\b|\bdoc_no\b|\bpartner_id\b|\bbranch_id\b|\btaxTotals\b|\betaDecimal\b|\beta_state\b|\b_cents\b/g)) bad.push(`${s}: ${m[0]}`);
   }
@@ -79,7 +79,7 @@ test('no screen prints an internal field name or a decimal spec', async () => {
 
 test('no screen prints a raw ISO date or timestamp', async () => {
   const bad = [];
-  for (const s of ['/', '/inventory', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/settings']) {
+  for (const s of ['/', '/inventory', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/reports/balance-sheet', '/reports/income', '/reports/cost-centers', '/accounts', '/cost-centers', '/settings']) {
     const text = visibleText(await (await fetch(url(s))).text());
     for (const m of text.matchAll(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g)) bad.push(`${s}: ${m[0]}`);
   }

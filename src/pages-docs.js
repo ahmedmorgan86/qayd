@@ -680,7 +680,7 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
   </div>
   <div class="card">
     <div class="actions" style="justify-content:space-between">
-      <span>${esc(L(lang, 'صافي الدخل من', 'Net income from'))} <span class="mono">${esc(stmt.from)}</span> ${esc(L(lang, 'إلى', 'to'))} <span class="mono">${esc(stmt.to)}</span></span>
+      <span>${esc(L(lang, 'صافي الدخل من', 'Net income from'))} <span class="mono">${esc(fmtDate(stmt.from, lang))}</span> ${esc(L(lang, 'إلى', 'to'))} <span class="mono">${esc(fmtDate(stmt.to, lang))}</span></span>
       <span class="mono" style="font-weight:var(--w-bold)">${money(stmt.net)}</span>
     </div>
   </div>`;
@@ -688,7 +688,7 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
 
 export function balanceSheetBody({ lang, bs }) {
   return `<div class="grid" style="margin-bottom:var(--card-gap)">
-    <div class="kpi"><div class="k">${esc(L(lang, 'إجمالي الأصول', 'Total assets'))}</div><div class="v">${money(bs.totalAssets)}</div><div class="n">${esc(L(lang, 'كما في', 'As of'))} <span class="mono">${esc(bs.asOf)}</span></div></div>
+    <div class="kpi"><div class="k">${esc(L(lang, 'إجمالي الأصول', 'Total assets'))}</div><div class="v">${money(bs.totalAssets)}</div><div class="n">${esc(L(lang, 'كما في', 'As of'))} <span class="mono">${esc(fmtDate(bs.asOf, lang))}</span></div></div>
     <div class="kpi"><div class="k">${esc(L(lang, 'الالتزامات', 'Liabilities'))}</div><div class="v">${money(bs.totalLiabilities)}</div><div class="n">${esc(L(lang, 'حقوق الملكية والأرباح', 'Equity and profit'))} <span class="mono">${money(bs.totalEquityAndProfit)}</span></div></div>
     <div class="kpi"><div class="k">${esc(L(lang, 'المعادلة', 'The equation'))}</div>
       <div class="v">${bs.balanced ? pill(L(lang, 'متوازنة', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازنة', 'Not balanced'), 'bad')}</div>
