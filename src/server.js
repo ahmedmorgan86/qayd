@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
+import * as COMPONENTS from './components-demo.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
@@ -820,6 +821,17 @@ async function handle(req, res) {
   // ---- layout harness (development only): renders a page inside an iframe of a
   // given width so the layout can be measured at real phone widths, which headless
   // Chrome clamps to 500px. Not available unless QAYD_DEV_HARNESS=1.
+  // The component library, rendered on the application's own tokens. Development only: it is how
+  // the components are looked at in both themes and both directions without a screen to hang them
+  // on yet, and it is behind the same switch as the frame harness.
+  if (url.pathname === '/__components' && process.env.QAYD_DEV_HARNESS === '1') {
+    send(res, 200, layout({
+      lang, company, headerCompany: company, companies: [], active: '', theme,
+      title: t(lang, 'مكتبة المكوّنات', 'Component library'),
+      body: `<style>${COMPONENTS.CSS}</style>${COMPONENTS.demo({ lang })}`,
+    }));
+    return true;
+  }
   if (url.pathname === '/__frame' && process.env.QAYD_DEV_HARNESS === '1') {
     const target = url.searchParams.get('u') || '/';
     const w = Number(url.searchParams.get('w')) || 390;
