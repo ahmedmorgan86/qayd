@@ -150,4 +150,11 @@ test('the console action colour is the system green, not the palette it replaced
   assert.match(console_, /--c-brand:#baf4d3/, 'the dark console takes the mint accent');
   assert.match(console_, /--c-brand-ink:#103c2b/, 'and its label ink, so the button text stays readable');
   assert.ok(!/#3730a3|#433cd6|#6366f1/i.test(COMPONENT_CSS), 'none of the old violet survives in the library');
+  // Absence of violet is not enough: a link inside a component inherits the page's own `a` rule
+  // unless the library paints it, which is how violet ids appeared in a green table.
+  assert.match(COMPONENT_CSS, /:where\(\.q-table[^{]*\) a\{color:var\(--c-link\)/, 'the library paints its own links, at element weight');
+  // A link rule written at class weight outranks .q-btn and paints a button's label the colour of
+  // its own background - the same failure as the violet ids, one level deeper. So a button inside
+  // a component must be given its own ink explicitly, whatever any link rule says.
+  assert.match(COMPONENT_CSS, /a\.q-btn\{color:var\(--c-brand-ink\)\}/, 'a button inside a component keeps its own ink');
 });

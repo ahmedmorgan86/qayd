@@ -193,6 +193,7 @@ export const COMPONENT_CSS = `
   --c-ink:#132c30; --c-muted:#586b6b;
   --c-brand:#12684f; --c-brand-deep:#0b503d; --c-brand-soft:#eaf5ec; --c-brand-ink:#fff;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
+  --c-link:#12684f;
   --c-ok:#23724f; --c-ok-bg:#e8f5e8; --c-warn:#8d6517; --c-warn-bg:#fbf0d8;
   --c-error:#b91c1c; --c-error-bg:#fdeaea;
 }
@@ -202,6 +203,7 @@ export const COMPONENT_CSS = `
   --c-ink:#f1f7f3; --c-muted:#a0b5a9;
   --c-brand:#baf4d3; --c-brand-deep:#a3e8c0; --c-brand-soft:#1b3028; --c-brand-ink:#103c2b;
   --c-ring:#baf4d3; --c-tip-bg:#1b3028;
+  --c-link:#baf4d3;
   --c-ok:#6ee7a8; --c-ok-bg:#12281c; --c-warn:#fbbf24; --c-warn-bg:#2a2110;
   --c-error:#fca5a5; --c-error-bg:#2a1414;
 }
@@ -212,9 +214,16 @@ export const COMPONENT_CSS = `
   --c-ink:#132c30; --c-muted:#586b6b;
   --c-brand:#12684f; --c-brand-deep:#0b503d; --c-brand-soft:#eaf5ec; --c-brand-ink:#fff;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
+  --c-link:#12684f;
   --c-ok:#15803d; --c-ok-bg:#e7f6ec; --c-warn:#8d6517; --c-warn-bg:#fdf3dd;
   --c-error:#b91c1c; --c-error-bg:#fdeaea;
 }
+/* Links inside a component, at the weight of the page's own link rule and no more: :where keeps
+   this at element specificity, so it paints a plain link without outranking .q-btn and turning a
+   button's label the colour of its own background. */
+:where(.q-table,.q-card,.q-crumbs,.q-empty,.q-pager) a{color:var(--c-link);text-decoration:none}
+:where(.q-table,.q-card,.q-crumbs,.q-empty,.q-pager) a:hover{text-decoration:underline}
+:where(.q-table,.q-card,.q-crumbs,.q-empty,.q-pager) a.q-btn{color:var(--c-brand-ink)}
 .q-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .q-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2, var(--s1, 8px));border:1px solid transparent;
   background:var(--c-brand);color:var(--c-brand-ink);padding:var(--sp-3, var(--s2, 12px)) var(--sp-5, var(--s3, 20px));border-radius:var(--r,9px);
