@@ -1429,6 +1429,20 @@ const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mar
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#3730a3">`;
 
+// A label that sits beside its control instead of wrapping it names nothing: the browser
+// cannot tell which field it belongs to, and a screen reader announces an unnamed input. The
+// field markup is ours and always the same shape, so the pairing is made once, on the server,
+// for every screen, and it holds with scripting off.
+export function linkFieldLabels(html) {
+  let n = 0;
+  return String(html).replace(
+    /<label>([\s\S]*?)<\/label>(\s*)(<(input|select|textarea)\b)(?![^>]*\bid=)/g,
+    (m, text, space, control, tag) => {
+      const id = `qayd-f${++n}`;
+      return `<label for="${id}">${text}</label>${space}<${tag} id="${id}"`;
+    });
+}
+
 export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
@@ -1471,7 +1485,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
   // its registration number beside it, and the others are one click away in the same control.
   const coSwitcher = `
     <details class="co-sw">
-      <summary aria-label="${esc(L(lang, 'الشركة الحالية', 'Current company'))}">
+      <summary>
         <span class="dot" aria-hidden="true"></span>
         <span class="co-txt"><b class="co-nm">${esc(curName)}</b><span class="rin">RIN ${esc(company ? company.rin : '')}</span></span>
         <span class="co-chev" aria-hidden="true">▾</span>
@@ -1526,6 +1540,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 <link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
+<meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
 <style>${CSS}</style>
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">

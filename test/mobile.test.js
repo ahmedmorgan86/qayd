@@ -50,3 +50,38 @@ test('no source string carries an emoji glyph', () => {
     .map((f) => path.relative(process.cwd(), f));
   assert.deepEqual(offenders, [], 'emoji glyphs render as empty boxes; use an inline SVG instead');
 });
+
+// What a reader sees on a screen is words, numbers and dates: never a variable name, never a
+// decimal specification like 5dp, never a raw ISO timestamp. Tags go first, so a date input's
+// value or a class name cannot trip the check.
+const visibleText = (html) => html
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ');
+
+// The document screen is the one that must never leak internals, so the real document is opened,
+// not a made-up id.
+const docScreens = async () => {
+  const list = await (await fetch(url('/invoices'))).text();
+  const id = (list.match(/href="\/invoices\/(\d+)"/) || [])[1];
+  return id ? `/invoices/${id}` : '/invoices';
+};
+
+test('no screen prints an internal field name or a decimal spec', async () => {
+  const bad = [];
+  for (const s of ['/', '/inventory', '/items', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/settings']) {
+    const text = visibleText(await (await fetch(url(s))).text());
+    for (const m of text.matchAll(/\b\d+dp\b|\btotalAmount\b|\bissueDatetime\b|\bdoc_no\b|\bpartner_id\b|\bbranch_id\b|\btaxTotals\b|\betaDecimal\b|\beta_state\b|\b_cents\b/g)) bad.push(`${s}: ${m[0]}`);
+  }
+  assert.deepEqual(bad, [], 'a screen shows an internal name or a decimal spec');
+});
+
+test('no screen prints a raw ISO date or timestamp', async () => {
+  const bad = [];
+  for (const s of ['/', '/inventory', '/invoices', await docScreens(), '/invoices/new', '/pos', '/entries', '/partners', '/reports/trial-balance', '/reports/vat', '/settings']) {
+    const text = visibleText(await (await fetch(url(s))).text());
+    for (const m of text.matchAll(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g)) bad.push(`${s}: ${m[0]}`);
+  }
+  assert.deepEqual(bad, [], 'a screen shows a raw ISO date instead of the Cairo-formatted one');
+});

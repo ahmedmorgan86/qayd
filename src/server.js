@@ -9,7 +9,8 @@ import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { L as t, fmtPeriod } from './i18n.js';
+import { L as t, fmtPeriod, fmtDateTime } from './i18n.js';
+import { linkFieldLabels } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
@@ -145,7 +146,8 @@ function send(res, status, body, headers = {}) {
     'Pragma': 'no-cache',
     ...headers,
   });
-  res.end(body);
+  // Every page leaves through here, so every label is paired with its control exactly once.
+  res.end(linkFieldLabels(body));
 }
 
 function redirect(res, location, cookies = []) {
@@ -469,6 +471,13 @@ async function handle(req, res) {
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
       'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+    return;
+  }
+  // An accounting book has no business in a search index.
+  if (url.pathname === '/robots.txt') {
+    const body = 'User-agent: *\nDisallow: /\n';
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
     res.end(body);
     return;
   }
@@ -982,8 +991,9 @@ document.getElementById('f').addEventListener('load', function () {
         ? t(lang, 'فاتورة شراء', 'Purchase invoice')
         : t(lang, 'فاتورة بيع', 'Sales invoice');
     page(res, ctx, typeLabel,
-      `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${detail.doc.issue_datetime.slice(0, 10)}`,
-      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner, etaOn: await etaEnabled(db, companyId) }), flash);
+      `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${fmtDateTime(detail.doc.issue_datetime, lang)}`,
+      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner, etaOn: await etaEnabled(db, companyId),
+        showPayload: url.searchParams.get('payload') === '1' }), flash);
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);

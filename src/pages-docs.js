@@ -1,7 +1,7 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
 import { L, fmtDate, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
-import { fmtMoney, fmtQty, etaDecimal } from './money.js';
+import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck } from './eta-schema.js';
 
@@ -142,7 +142,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   </script>`;
 }
 
-export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false }) {
+export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
   const statePill = doc.status === 'draft'
@@ -163,7 +163,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     <div class="actions" style="justify-content:space-between">
       <div>
         <h2 style="margin:0" class="mono">${esc(doc.doc_no || L(lang, 'مسودة بدون رقم', 'Draft, not numbered'))}</h2>
-        <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(fmtDate(doc.issue_datetime, lang))}</div>
+        <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(fmtDateTime(doc.issue_datetime, lang))}</div>
         <div class="small muted" style="margin-top:var(--s1)">${qr
           ? `<span>${esc(L(lang, 'معرّف المصلحة', 'ETA identifier'))}</span> <span class="mono">${esc(qr.uuid)}</span>`
           : esc(L(lang, 'لا QR ولا معرّف قبل قبول المصلحة', 'No QR and no identifier until ETA accepts it'))}</div>
@@ -212,8 +212,8 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       </div>
     </div>
     <div class="small muted" style="margin-top:var(--s1);display:flex;gap:var(--s1);flex-wrap:wrap">
-      ${[...taxTotals.entries()].map(([rate, amt]) => `<span class="chip" style="direction:ltr">T1 ${esc((rate / 100).toString())}% · <span class="mono">${esc(fmtMoney(amt))}</span></span>`).join('')}
-      <span class="chip" style="direction:ltr">totalAmount 5dp · <span class="mono">${esc(etaDecimal(doc.total_cents).toFixed(5))}</span></span>
+      ${[...taxTotals.entries()].map(([rate, amt]) => `<span class="chip">${esc(L(lang, `ضريبة ${(rate / 100).toString()}%`, `VAT ${(rate / 100).toString()}%`))} · <span class="mono">${esc(fmtMoney(amt))}</span></span>`).join('')}
+      <span class="chip">${esc(L(lang, 'الإجمالي', 'Total'))} · <span class="mono">${esc(fmtMoney(doc.total_cents))}</span></span>
     </div>
     ${journal ? `<div class="hr"></div><div class="small">${esc(L(lang, 'القيد المحاسبي', 'Journal entry'))}:
       <a class="mono" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
@@ -247,10 +247,11 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         ${s.response_json ? `<details><summary class="small">${esc(L(lang, 'الرد', 'Response'))}</summary><div class="pre"><code>${esc(s.response_json)}</code></div></details>` : ''}
       </div>`).join('')}
     </div>` : ''}
-    <div class="card">
-      <h2>${esc(L(lang, 'الحمولة كما ستُرسل', 'Payload as it will be sent'))}</h2>
+    ${showPayload ? `<div class="card">
+      <h2>${esc(L(lang, 'بيانات الإرسال كما ستُرسل', 'Submission data as it will be sent'))}</h2>
+      <p class="small muted">${esc(L(lang, 'هذه هي الحقول التي تُرسل إلى المصلحة، للمراجعة فقط. لا تُطبع مع الفاتورة.', 'These are the fields sent to the authority, for review only. They are not printed with the invoice.'))}</p>
       <div class="pre"><code>${esc(JSON.stringify(payload, null, 2))}</code></div>
-    </div>
+    </div>` : `<p class="small"><a href="/invoices/${esc(detail.doc.id)}?payload=1">${esc(L(lang, 'عرض بيانات الإرسال للمراجعة', 'Show the submission data for review'))}</a></p>`}
     <div class="card">
       <h2>${esc(L(lang, 'التحقق من بنية المصلحة (Invoice v1.0)', 'Check against ETA structure (Invoice v1.0)'))}</h2>
       ${check && !check.ok ? (() => {
