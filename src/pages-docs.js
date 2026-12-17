@@ -795,11 +795,11 @@ td.n,th.n{text-align:end;white-space:nowrap}
 .qr svg{width:112px;height:112px}
 .foot{margin-top:32px;padding-top:16px;border-top:1px solid #e7eaf0;font-size:8.5pt;color:#667085;display:flex;justify-content:space-between;gap:16px}
 .draft{margin-top:16px;padding:16px;border:1px solid #b54708;background:#fffaeb;color:#b54708;font-size:10pt;border-radius:8px}
-.eta{margin-top:20px;padding:12px 14px;border-radius:8px;font-size:9pt;line-height:1.5}
+.eta{margin-top:24px;padding:16px;border-radius:8px;font-size:9pt;line-height:1.5}
 .eta.off{border:1px solid #98a2b3;background:#f9fafb;color:#344054}
 .eta.wait{border:1px solid #b54708;background:#fffaeb;color:#93370d}
 .eta.ok{border:1px solid #027a48;background:#ecfdf3;color:#05603a}
-.eta .l{direction:ltr;unicode-bidi:isolate;display:block;margin-top:4px}
+.eta .l{direction:ltr;unicode-bidi:isolate;display:block;margin-top:8px}
 @media screen{body{background:#eef0f5;padding:32px}.sheet{background:#fff;padding:48px;box-shadow:0 2px 12px rgba(16,24,40,.12)}}
 </style>
 </head>

@@ -112,7 +112,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
   ${demoNotice}
   <div class="hero">
     <div class="hero-txt">
-      <h1>${esc(greet)} <span class="wave" aria-hidden="true">👋</span></h1>
+      <h1>${esc(greet)}</h1>
       <div class="hero-sub">${esc(L(lang, 'لوحة تحكم شركتك المالية والضريبية في مكان واحد', 'Your company’s finances and tax in one place'))}</div>
     </div>
     <div class="hero-act">

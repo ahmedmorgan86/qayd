@@ -38,3 +38,15 @@ test('the breakpoint rule exists at 717px, and the action is hidden on wider scr
   assert.match(css, /@media \(min-width:718px\)\{ a\.mobile-action\{display:none\} \}/, 'and the phone-only action is hidden from tablet up');
   assert.match(css, /\.stack td::before\{content:attr\(data-label\)/, 'the stacked cell prints its column name');
 });
+
+// Nothing on a screen may depend on an emoji font: the product ships its own Arabic and Latin
+// faces and no CDN, so an emoji renders as an empty box for the reader. Guard every source file.
+test('no source string carries an emoji glyph', () => {
+  const pattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  const offenders = walk(path.join(process.cwd(), 'src'))
+    .filter((f) => pattern.test(fs.readFileSync(f, 'utf8')))
+    .map((f) => path.relative(process.cwd(), f));
+  assert.deepEqual(offenders, [], 'emoji glyphs render as empty boxes; use an inline SVG instead');
+});

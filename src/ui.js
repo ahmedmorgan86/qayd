@@ -121,8 +121,10 @@ export const CSS = `
   --sh-ring:0 0 0 3px var(--ring-soft);
   --sh-underline:inset 0 -2px 0 currentColor;
 
-  /* motion: one duration, one curve, hover / focus / disclosure only */
-  --dur:150ms; --ease:ease;
+  /* motion: one scale of durations, an ease-out curve for anything that enters or moves,
+     a spring for the release of a press, and never a linear default */
+  --dur-fast:200ms; --dur:240ms; --dur-slow:300ms;
+  --ease:ease-out; --ease-out:cubic-bezier(.16,1,.3,1); --ease-spring:cubic-bezier(.34,1.56,.64,1);
 }
 
 /* ---------- theme: neutral (default) ---------- */
@@ -208,7 +210,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
   .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
     padding:var(--s1);margin-bottom:var(--s1);background:var(--card-2,transparent)}
   .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);
-    border:0;padding:3px 0;text-align:start}
+    border:0;padding:0 0 var(--s1);text-align:start}
   .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
   .stack td:empty{display:none}
   /* The primary action of a screen stays reachable at the top on a phone. */
@@ -231,8 +233,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
 @media (max-width:717px){
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
   .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);bottom:calc(var(--s1) + env(safe-area-inset-bottom,0px));
-    z-index:6;width:auto;margin:0;box-shadow:0 -8px 24px rgba(0,0,0,.34)}
-  body{padding-bottom:calc(var(--s5,72px))}
+    z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}
+  body{padding-bottom:72px}
 }
 .nav{display:flex;flex-direction:column;gap:var(--s1)}
 .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1);border-radius:var(--nav-radius);
@@ -669,6 +671,40 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @keyframes sk-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 
+/* ---------- motion: press, entrance, popover origin, reduced motion ----------
+   Five rules, shared by every screen so they cannot drift apart:
+   ease-out (never linear) for anything that enters or moves; a short stagger for a list;
+   a press that scales to .96 and springs back; 200-300ms for short interactions;
+   a popover that grows out of the control that opened it. The press also changes the
+   surface, and a loading state also says so in words, so motion is never the only signal. */
+.btn,.btn.ghost,.row-act,.chip,.seg a,.seg button,.linkbtn,
+button[type="submit"],button[type="button"]:not(.menu-btn):not(.menu-x){
+  transition:transform var(--dur-slow) var(--ease-spring),
+    background-color var(--dur) var(--ease-out),border-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out),box-shadow var(--dur) var(--ease-out),filter var(--dur) var(--ease-out)}
+.btn:active,.btn.ghost:active,.row-act:active,.chip:active,.seg a:active,.seg button:active,
+.linkbtn:active,button[type="submit"]:active,
+button[type="button"]:not(.menu-btn):not(.menu-x):active{
+  transform:scale(.96);transition-duration:90ms;transition-timing-function:ease-out}
+.btn:active,.btn.ghost:active{filter:brightness(.94)}
+
+@keyframes qayd-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+tbody tr.rise,.docrow.rise,.kcard.rise,.list-item.rise{
+  animation:qayd-rise var(--dur-slow) var(--ease-out) backwards;
+  animation-delay:calc(var(--i,0) * 24ms)}
+
+@keyframes qayd-pop{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+.co-sw .co-menu,.tb-user .tb-menu{transform-origin:top right}
+[dir="ltr"] .co-sw .co-menu,[dir="ltr"] .tb-user .tb-menu{transform-origin:top left}
+details[open]>.co-menu,details[open]>.tb-menu{
+  animation:qayd-pop var(--dur-fast) var(--ease-out);transform-origin:inherit}
+.menu-sheet{transform-origin:top right;animation:qayd-pop var(--dur-fast) var(--ease-out)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;
+    transition-duration:1ms!important;scroll-behavior:auto!important}
+}
+
 /* ---------- empty state: a sentence and one action, never a blank card ---------- */
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s1);padding:var(--s4) var(--s2)}
 .empty .empty-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
@@ -891,7 +927,6 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .console .hero h1{margin:0;font-size:var(--fs-xl);font-weight:var(--w-display);color:var(--ink);letter-spacing:var(--ls-title)}
 .console .hero-sub{color:var(--muted);font-size:var(--fs-sm);margin-top:var(--s1)}
 .console .hero-act{display:flex;gap:var(--s1);flex-wrap:wrap}
-.console .wave{font-size:var(--fs-lg)}
 
 /* ---------- demo notice ---------- */
 .console .notice{display:flex;align-items:flex-start;gap:var(--s1);padding:var(--s2);margin-bottom:var(--gap);
@@ -1513,6 +1548,15 @@ ${HEAD_ICONS}
   ${menuSheet}
 </div>
 <script>
+// List rows rise in order rather than all at once: a short stagger, capped so a long
+// table never keeps the reader waiting. The rows are visible without it if scripting is off.
+(function(){
+  var els=document.querySelectorAll('tbody tr, .docrow, .kcard, .list-item');
+  for(var i=0;i<els.length;i++){
+    els[i].classList.add('rise');
+    els[i].style.setProperty('--i', Math.min(i,8));
+  }
+})();
 // A table marked .stack becomes one card per row on a phone. Its column names come from the
 // header row it already has, so no screen has to repeat them on every cell.
 (function(){

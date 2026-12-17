@@ -49,16 +49,45 @@ test('depth is three steps and a ring, nothing in between', () => {
   assert.ok(steps, 'the three shadow steps must be defined together in :root');
 });
 
-test('motion is one duration and one curve', () => {
-  assert.match(css, /--dur:150ms; --ease:ease;/);
+// Motion, the six rules the owner set for every screen: ease-out rather than linear, a short
+// stagger on a list, a press that scales to .96 and springs back, 200-300ms for short
+// interactions, a popover that grows out of the control that opened it, and reduced motion
+// honoured with the state still readable without movement.
+test('motion follows the six rules and never falls back to linear', () => {
+  const durations = [...css.matchAll(/--dur[a-z-]*:(\d+)ms/g)].map((m) => Number(m[1]));
+  assert.ok(durations.length >= 2, 'a duration scale must exist');
+  for (const d of durations) assert.ok(d >= 200 && d <= 300, `duration out of the 200-300ms band: ${d}ms`);
+
+  const ease = css.match(/--ease:([^;]+);/);
+  assert.ok(ease, '--ease must be defined');
+  assert.ok(!/linear/.test(ease[1]), 'the default curve may not be linear');
+  assert.match(css, /--ease-spring:cubic-bezier\([^)]*\.(4|5|6)/, 'a spring curve must exist for the press release');
+
+  // No transition or animation may name a bare keyword curve; they all come from the tokens.
   for (const v of values('transition')) {
-    assert.match(v, /var\(--dur\)/, `transition without var(--dur): ${v}`);
-    assert.match(v, /var\(--ease\)/, `transition without var(--ease): ${v}`);
+    assert.ok(!/\b(linear|ease-in|ease-out|ease-in-out)\b/.test(v.replace(/var\(--ease[^)]*\)/g, '')),
+      `transition uses a raw curve: ${v}`);
   }
-  // Nothing that draws the eye twice: no scale, no bounce, no transform on hover.
-  assert.ok(!/scale\(/.test(css), 'no scale transforms');
-  assert.ok(!/:hover[^{]*\{[^}]*transform/.test(css), 'no transform on hover');
-  assert.ok(!/cubic-bezier\([^)]*\.(5|6|7|8|9)/.test(css), 'no overshoot curves');
+  for (const v of values('animation')) {
+    const bare = v.replace(/var\(--[a-z-]+\)/g, '');
+    assert.ok(!/\b(linear|ease|ease-in|ease-out)\b/.test(bare), `animation uses a raw curve: ${v}`);
+  }
+
+  // Press: .96, spring back, and the surface changes too so the press reads without motion.
+  const active = [...css.matchAll(/:active\{[^}]*\}/g)].map((m) => m[0]).join('');
+  assert.match(active, /transform:scale\(\.96\)/, 'a press must scale to .96');
+  assert.match(css, /\.btn:active[^{]*\{[^}]*filter:brightness/, 'the press must also change the surface');
+
+  // Stagger: list rows share one small interval.
+  assert.match(css, /animation-delay:calc\(var\(--i,0\) \* 24ms\)/, 'list rows need a stagger');
+  assert.match(css, /tbody tr\.rise/, 'the stagger must reach table rows');
+
+  // A popover grows out of its control, in both directions.
+  assert.match(css, /\.co-sw \.co-menu[^{]*\{[^}]*transform-origin:top right/);
+  assert.match(css, /\[dir="ltr"\] \.co-sw \.co-menu[^{]*\{[^}]*transform-origin:top left/);
+
+  // Reduced motion turns movement off for everything, and no state relies on motion alone.
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\s*\*,\*::before,\*::after\{[^}]*animation-duration:1ms!important/);
 });
 
 test('every interactive element carries the focus ring', () => {
