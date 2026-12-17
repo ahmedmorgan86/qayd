@@ -12,7 +12,7 @@ import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
+import { L as t, fmtPeriod, fmtDateTime, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
@@ -1000,7 +1000,24 @@ document.getElementById('f').addEventListener('load', function () {
     const isPurchase = url.pathname === '/purchases';
     const perPage = 50;
     const wanted = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
-    const filter = isPurchase ? { docType: 'purchase_invoice' } : { excludeType: 'purchase_invoice' };
+    const params = url.searchParams;
+    const allowed = (key, choices) => Object.hasOwn(choices, params.get(key)) ? params.get(key) : '';
+    const dateFilter = (key) => {
+      const value = params.get(key) || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+      const date = new Date(`${value}T00:00:00Z`);
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
+    };
+    const partnerId = Number(params.get('partner'));
+    const filters = {
+      number: (params.get('number') || '').trim().slice(0, 80),
+      status: allowed('status', STATUS_LABEL),
+      etaState: allowed('etaState', ETA_STATE_LABEL),
+      partnerId: Number.isSafeInteger(partnerId) && partnerId > 0 ? partnerId : '',
+      from: dateFilter('from'),
+      to: dateFilter('to'),
+    };
+    const filter = { ...filters, ...(isPurchase ? { docType: 'purchase_invoice' } : { excludeType: 'purchase_invoice' }) };
     const total = await L.countDocuments(db, companyId, filter);
     const pages = Math.max(1, Math.ceil(total / perPage));
     const pageNo = Math.min(wanted, pages);
@@ -1016,7 +1033,8 @@ document.getElementById('f').addEventListener('load', function () {
       body: D.documentsBody({
         lang, kind: isPurchase ? 'purchase' : 'sales',
         docs: await L.listDocuments(db, companyId, { ...filter, limit: perPage, offset: (pageNo - 1) * perPage }),
-        page: pageNo, pages, total,
+        page: pageNo, pages, total, filters,
+        partners: await L.listPartners(db, companyId, isPurchase ? 'supplier' : 'customer'),
       }),
     }));
     return;
@@ -1086,7 +1104,7 @@ document.getElementById('f').addEventListener('load', function () {
       D.documentFormBody({
         lang,
         kind: 'credit',
-        partners: await L.listPartners(db, companyId, 'customer').filter((p) => p.id === detail.doc.partner_id),
+        partners: (await L.listPartners(db, companyId, 'customer')).filter((p) => p.id === detail.doc.partner_id),
         items: await L.listItems(db, companyId),
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),

@@ -9,10 +9,38 @@ import { explainCheck, whyText } from './eta-schema.js';
 // The list of documents, on the component library: one header, one table, one pager. The data
 // is the same rows the old list drew; only the frame changed, so nothing here is a claim the
 // ledger does not already make.
-export function documentsBody({ lang, docs, kind, page, pages, total }) {
+export function documentsBody({ lang, docs, kind, page, pages, total, filters = {}, partners = [] }) {
   const isPurchase = kind === 'purchase';
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
   const base = isPurchase ? '/purchases' : '/invoices';
+  const hasFilters = Object.values(filters).some(Boolean);
+  const pageHref = (target) => {
+    const query = new URLSearchParams({ page: target });
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) query.set(key === 'partnerId' ? 'partner' : key, value);
+    }
+    return `${base}?${query}`;
+  };
+  const all = { value: '', label: L(lang, 'الكل', 'All') };
+  const statuses = (map) => [all, ...Object.keys(map).map((value) => ({ value, label: label(map, value, lang) }))];
+  const filterForm = `<form method="get" action="${base}" class="q-stack" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
+    <div class="q-grid-3">
+      ${C.field({ id: 'doc-number', name: 'number', label: L(lang, 'رقم المستند', 'Document number'), value: filters.number })}
+      ${C.selectField({
+        id: 'doc-partner', name: 'partner', value: filters.partnerId,
+        label: isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'),
+        options: [all, ...partners.map((p) => ({ value: p.id, label: lang === 'en' ? p.name_en : p.name_ar }))],
+      })}
+      ${C.selectField({ id: 'doc-status', name: 'status', value: filters.status, label: L(lang, 'حالة المستند', 'Document status'), options: statuses(STATUS_LABEL) })}
+      ${C.selectField({ id: 'doc-eta', name: 'etaState', value: filters.etaState, label: L(lang, 'حالة الإرسال', 'Submission status'), options: statuses(ETA_STATE_LABEL) })}
+      ${C.field({ id: 'doc-from', name: 'from', type: 'date', value: filters.from, label: L(lang, 'من تاريخ', 'From date') })}
+      ${C.field({ id: 'doc-to', name: 'to', type: 'date', value: filters.to, label: L(lang, 'إلى تاريخ', 'To date') })}
+    </div>
+    <div class="q-page-actions">
+      ${C.button({ type: 'submit', label: L(lang, 'تطبيق الفلاتر', 'Apply filters'), size: 'sm' })}
+      ${hasFilters && docs.length ? C.button({ href: base, label: L(lang, 'مسح الفلاتر', 'Clear filters'), kind: 'ghost', size: 'sm' }) : ''}
+    </div>
+  </form>`;
   const title = isPurchase ? L(lang, 'فواتير الشراء', 'Purchase invoices') : L(lang, 'فواتير البيع', 'Sales invoices');
   const rows = docs.map((d) => [
     `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,
@@ -28,6 +56,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
     subtitle: `${count(lang, total == null ? docs.length : total, COUNT.document)}`,
     actions: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref }),
   })}
+  ${C.card({ body: filterForm })}
   ${C.card({
     body: docs.length ? `${C.table({
       // The page heading already names the list; a caption repeating it is a second title.
@@ -40,12 +69,12 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
         { label: L(lang, 'الحالة', 'Status') },
       ],
       rows,
-    })}${C.pagination({ page, pages, href: (n) => `${base}?page=${n}` })}` : C.emptyState({
-      title: isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
-      body: isPurchase
+    })}${C.pagination({ page, pages, href: pageHref })}` : C.emptyState({
+      title: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
+      body: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
         : L(lang, 'أصدر أول فاتورة ليبدأ الترقيم والقيد وحساب الضريبة.', 'Issue your first invoice to start the numbering, the entry and the VAT.'),
-      action: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref, size: 'sm' }),
+      action: hasFilters ? C.button({ href: base, label: L(lang, 'مسح الفلاتر', 'Clear filters'), size: 'sm' }) : C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref, size: 'sm' }),
     }),
   })}`;
 }
@@ -63,12 +92,12 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       data-unit="${esc(i.unit)}">${esc(i.code)} — ${esc(lang === 'en' ? i.name_en : i.name_ar)}</option>`).join('');
   const taxOpts = taxCodes.map((t) => `<option value="${t.id}" data-rate="${t.rate_bp}">${esc(t.code)} · ${esc((t.rate_bp / 100).toString())}%</option>`).join('');
   const row = () => `<div class="entryline ln">
-    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id">${itemOpts}</select></div>
-    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description"></div>
-    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" inputmode="decimal" value="1"></div>
-    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" inputmode="decimal" value="0.00"></div>
-    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" inputmode="decimal" value="0.00"></div>
-    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id">${taxOpts}</select></div>
+    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id" aria-label="${esc(L(lang, 'الصنف', 'Item'))}"><option value="">${esc(L(lang, 'اختر صنفًا أو اكتب وصفًا', 'Select an item or enter a description'))}</option>${itemOpts}</select></div>
+    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}"></div>
+    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" aria-label="${esc(L(lang, 'الكمية', 'Quantity'))}" inputmode="decimal" value="1"></div>
+    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" aria-label="${esc(L(lang, 'سعر الوحدة', 'Unit price'))}" inputmode="decimal" placeholder="0.00"></div>
+    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" aria-label="${esc(L(lang, 'خصم', 'Discount'))}" inputmode="decimal" value="0.00"></div>
+    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id" aria-label="${esc(L(lang, 'الضريبة', 'VAT'))}">${taxOpts}</select></div>
     <div class="c-total"><span class="fl">${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="line-total mono">0.00</span></div>
     <button type="button" class="line-more" aria-expanded="false"><span class="lm-dot" aria-hidden="true"></span>${esc(L(lang, 'تفاصيل', 'Details'))}</button>
   </div>`;
@@ -91,8 +120,9 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
           <span class="h-total">${esc(L(lang, 'الإجمالي', 'Total'))}</span>
           <span class="h-more"></span>
         </div>
-        ${row()}${row()}${row()}
+        ${row()}
       </div>
+      <template id="invoice-line">${row()}</template>
       <div class="actions" style="margin-top:var(--s1)">
         <button type="button" class="btn ghost sm" id="addLine">${esc(L(lang, 'بند آخر', 'Add line'))}</button>
         <div style="flex:1"></div>
@@ -119,7 +149,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         const p=parseFloat(tr.querySelector('[name=price]').value)||0;
         const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
         const sel=tr.querySelector('[name=tax_code_id]');
-        const rate=parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10);
+        const rate=Number(sel.selectedOptions[0]?.dataset.rate || 0);
         const gross=Math.round(q*p*100);
         const netc=Math.max(0,gross-Math.round(d*100));
         const taxc=Math.round(netc*rate/10000);
@@ -131,24 +161,13 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       document.getElementById('tTotal').textContent=fmt(net+tax);
     }
     box.addEventListener('input',function(){recalc();markExtras();});
-    // Choosing an item fills the line's description when it is still empty. The server takes
-    // a line by its description, so an empty one means the line does not exist and the form
-    // comes back saying the invoice needs a line - which reads as a fault, not as a missing
-    // description.
-    box.addEventListener('change',(e)=>{
-      if(!e.target.matches('select[name="item_id"]')) return;
-      const tr=e.target.closest('tr, .line'); if(!tr) return;
-      const desc=tr.querySelector('input[name="description"]');
-      const opt=e.target.options[e.target.selectedIndex];
-      if(desc && !desc.value.trim() && opt && opt.textContent.trim()) desc.value=opt.textContent.split('—')[0].trim();
-    });
     box.addEventListener('change',function(e){
       const tr=e.target.closest('.entryline');
       if(e.target.name==='item_id'){
         const o=e.target.options[e.target.selectedIndex];
-        if(o.dataset.desc) tr.querySelector('[name=description]').value=o.dataset.desc;
-        if(o.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
-        if(o.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
+        if(o?.dataset.desc) tr.querySelector('[name=description]').value=o.dataset.desc;
+        if(o?.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
+        if(o?.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
       }
       recalc();markExtras();
     });
@@ -164,7 +183,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
     });
     function markExtras(){
       const rows=[...box.querySelectorAll('.entryline')];
-      const rates=rows.map(tr=>{const sel=tr.querySelector('[name=tax_code_id]');return sel?parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10):0;});
+      const rates=rows.map(tr=>Number(tr.querySelector('[name=tax_code_id]').selectedOptions[0]?.dataset.rate || 0));
       const counts={}; rates.forEach(r=>{counts[r]=(counts[r]||0)+1;});
       const common=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
       rows.forEach((tr,i)=>{
@@ -175,11 +194,10 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       });
     }
     document.getElementById('addLine').addEventListener('click',function(){
-      const tpl=box.querySelector('.entryline').cloneNode(true);
-      tpl.querySelectorAll('input').forEach(i=>{ if(i.name==='qty') i.value='1'; else if(i.name!=='description') i.value='0.00'; else i.value=''; });
-      tpl.querySelector('.line-total').textContent='0.00';
-      box.appendChild(tpl);
-      recalc();
+      const row=document.getElementById('invoice-line').content.firstElementChild.cloneNode(true);
+      box.appendChild(row);
+      row.querySelector('[name=item_id]').focus();
+      markExtras();
     });
     recalc();
   })();

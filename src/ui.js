@@ -16,7 +16,7 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
-import { PLANS, planByCode } from './plans.js';
+import { PLANS, planByCode, subscriptionTerms } from './plans.js';
 
 
 // The product ships one design in two modes. The older names stay in the stylesheet so a
@@ -438,7 +438,8 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .entryline:last-child{border-bottom:none}
 .lines7 .entryhead,.lines7 .entryline{grid-template-columns:1.5fr 1.5fr .7fr .9fr .7fr 1fr .8fr}
 /* The details control is only needed where the columns have to be thinned. */
-.line-more{display:none}
+.lines7 .entryline .line-more{display:none;background:var(--surface);color:var(--muted);
+  border:1px solid var(--line);border-radius:8px;padding:var(--s1);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
 /* Between a phone and a wide tablet the seven columns of a line cannot all be typed in: the
    item name - the one field where a mistake costs money - gets squeezed to "د — SKU-001".
    Four columns are kept and the three that are rarely changed open per line. Nothing becomes
@@ -468,9 +469,8 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   .lines7 .entryline.open .c-desc2 .fl,
   .lines7 .entryline.open .c-disc .fl,
   .lines7 .entryline.open .c-tax .fl{display:block;font-size:var(--fs-2xs);color:var(--muted);line-height:var(--lh-1)}
-  .line-more{display:inline-flex;align-items:center;gap:var(--s1);background:none;border:1px solid var(--line);
-    color:var(--muted);border-radius:8px;padding:var(--s1);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
-  .line-more[aria-expanded="true"]{border-color:var(--ring);color:var(--ink)}
+  .lines7 .entryline .line-more{display:inline-flex;align-items:center;gap:var(--s1)}
+  .lines7 .entryline .line-more[aria-expanded="true"]{border-color:var(--ring);color:var(--ink)}
   /* A dot, not a colour change on the whole button: the closed row still has to read as a row. */
   .line-more .lm-dot{width:8px;height:8px;border-radius:50%;background:transparent;display:inline-block}
   .line-more.has-extra .lm-dot{background:var(--warn,#b45309)}
@@ -1440,12 +1440,6 @@ ${HEAD_ICONS}
   .auth-top{margin-bottom:var(--sp-4)}
   .auth{padding:var(--sp-5)}
 }
-@media (max-width:560px){
-  .auth-pane{padding:var(--sp-2) var(--sp-3)}
-  .auth-top{margin-bottom:var(--sp-2)}
-  .auth h1{font-size:var(--t-20)}
-  .auth .muted{font-size:var(--t-13)}
-}
 /* 440px is a measure, not a spacing step: the widest a sign-in card reads well at. */
 .auth{width:100%;max-width:440px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
   border-radius:var(--r-lg);padding:var(--sp-5)}
@@ -1467,6 +1461,13 @@ ${HEAD_ICONS}
   border:1px solid var(--line);border-radius:var(--r-sm);font-family:var(--font);
   font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
 .auth .field input:focus{border-color:var(--green)}
+.auth-password{position:relative}
+.auth-password input{padding-inline-end:var(--sp-10)}
+.auth-password-toggle{position:absolute;inset-inline-end:var(--sp-1);top:50%;transform:translateY(-50%);
+  padding:var(--sp-1);border:0;border-radius:var(--r-sm);background:var(--surface);color:var(--green);
+  font:inherit;font-size:var(--t-13);cursor:pointer}
+[dir="rtl"] .auth-password input{padding-inline-start:var(--sp-10);padding-inline-end:var(--sp-3)}
+.auth-terms{margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--t-13)}
 /* The plan: a label, then a control as wide as the form, and a list that opens over the page
    rather than pushing the fields below it down. */
 .auth .plan-field{border:0;padding:0;margin:0 0 var(--sp-3);min-width:0}
@@ -1489,7 +1490,7 @@ ${HEAD_ICONS}
 .pp-opt input{accent-color:var(--green);margin:0}
 .pp-opt span{white-space:nowrap}
 /* One ring for the whole form: thin, the green of the brand, outside the control. */
-.auth :is(input,select,summary):focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.auth :is(input,select,summary,button):focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .auth .btn{width:100%;margin-top:var(--sp-2)}
 .auth .btn + .muted{margin:var(--sp-3) 0 0;text-align:center}
 .auth-err{margin:0 0 var(--sp-4);padding:var(--sp-3);border-radius:var(--r-sm);
@@ -1506,6 +1507,14 @@ ${HEAD_ICONS}
   .auth .muted{margin-bottom:var(--sp-2)}
   .auth .btn{margin-top:0}
   .auth-home{margin-top:var(--sp-2)}
+}
+@media (max-width:560px){
+  .auth-pane{padding:var(--sp-2) var(--sp-3)}
+  .auth-top{margin-bottom:var(--sp-2)}
+  .auth h1{font-size:var(--t-20)}
+  .auth .muted{font-size:var(--t-13)}
+  .auth .plan-field{margin-bottom:var(--sp-2)}
+  .auth .row2{gap:0}
 }
 </style></head>
 <body>${BRAND_SPRITE}<main class="auth-shell">
@@ -1528,12 +1537,12 @@ ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر �
 ${signup ? `<fieldset class="field plan-field">
 <legend>${esc(ar ? 'الخطة' : 'Plan')}</legend>
 <details class="plan-pick">
-  <summary aria-haspopup="listbox"><span class="pp-val" id="plan-val">${esc(`${(chosen || PLANS[0])[ar ? 'nameAr' : 'nameEn']} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span><span class="pp-chev" aria-hidden="true">▾</span></summary>
-  <div class="pp-menu" role="listbox" aria-label="${esc(ar ? 'الخطة' : 'Plan')}">
-    ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${chosen && chosen.code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${pl.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span></label>`).join('')}
+  <summary><span class="pp-val" id="plan-val">${esc(`${(chosen || PLANS[0])[ar ? 'nameAr' : 'nameEn']} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span><span class="pp-chev" aria-hidden="true">▾</span></summary>
+  <div class="pp-menu">
+    ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${(chosen || PLANS[0]).code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${pl.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span></label>`).join('')}
   </div>
 </details>
-</fieldset>` : ''}
+</fieldset><p class="auth-terms">${esc(subscriptionTerms(lang))}</p>` : ''}
 ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
@@ -1544,14 +1553,18 @@ ${signup ? `<div class="row2"><label class="field">${esc(ar ? 'الاسم' : 'Na
 <input type="text" name="company" required autocomplete="organization"></label></div>` : ''}
 ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>`}
-<label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
-<input type="password" name="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>${signup
-  ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
+<div class="field"><label for="auth-password">${esc(ar ? 'كلمة المرور' : 'Password')}</label>
+<div class="auth-password">
+<input type="password" name="password" id="auth-password" required autocomplete="${signup || invite ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>
+<button type="button" class="auth-password-toggle" aria-controls="auth-password" hidden
+  data-show="${esc(ar ? 'إظهار' : 'Show')}" data-hide="${esc(ar ? 'إخفاء' : 'Hide')}"
+  data-show-label="${esc(ar ? 'إظهار كلمة المرور' : 'Show password')}" data-hide-label="${esc(ar ? 'إخفاء كلمة المرور' : 'Hide password')}">${esc(ar ? 'إظهار' : 'Show')}</button>
+</div>${signup
+  ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</div>
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
-<p class="auth-home"><a href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
-  <span aria-hidden="true">·</span>
-  <a href="/lang/${ar ? 'en' : 'ar'}?next=${encodeURIComponent(invite ? `/invite/${token}` : signup ? `/signup${plan ? `?plan=${plan}` : ''}` : '/signin')}" hreflang="${ar ? 'en' : 'ar'}">${esc(ar ? 'English' : 'العربية')}</a></p>
+<p class="auth-home">
+  <a id="auth-language" href="/lang/${ar ? 'en' : 'ar'}?next=${encodeURIComponent(invite ? `/invite/${token}` : signup ? `/signup?plan=${(chosen || PLANS[0]).code}` : '/signin')}" hreflang="${ar ? 'en' : 'ar'}">${esc(ar ? 'English' : 'العربية')}</a></p>
 </form>
 </section>
 <aside class="auth-art">
@@ -1566,17 +1579,38 @@ ${other}
   </div>
 </aside>
 </main>
+<script>
+(() => {
+  const password = document.getElementById('auth-password');
+  const toggle = document.querySelector('.auth-password-toggle');
+  toggle.hidden = false;
+  toggle.setAttribute('aria-label', toggle.dataset.showLabel);
+  toggle.addEventListener('click', () => {
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    toggle.textContent = show ? toggle.dataset.hide : toggle.dataset.show;
+    toggle.setAttribute('aria-label', show ? toggle.dataset.hideLabel : toggle.dataset.showLabel);
+  });
+})();
+</script>
 ${signup ? `<script>
-// The plan line follows the selector, so what the page says and what the form posts are the
-// same value at every moment. Prices are read from the option's own text, never retyped.
 (function () {
   var pick = document.querySelector('.plan-pick'), val = document.getElementById('plan-val');
-  if (!pick || !val) return;
+  var language = document.getElementById('auth-language');
+  function syncPlan() {
+    var radio = pick.querySelector('input[name="plan"]:checked');
+    if (!radio) return;
+    val.textContent = radio.parentElement.querySelector('span').textContent.trim();
+    var target = new URL(language.href);
+    target.searchParams.set('next', '/signup?plan=' + encodeURIComponent(radio.value));
+    language.href = target.pathname + target.search;
+  }
+  syncPlan();
+  window.addEventListener('pageshow', syncPlan);
   pick.addEventListener('change', function (e) {
     var radio = e.target;
     if (!radio || radio.name !== 'plan') return;
-    var text = radio.parentElement.querySelector('span').textContent.trim();
-    val.textContent = text;
+    syncPlan();
     pick.removeAttribute('open');
     pick.querySelector('summary').focus();
   });
@@ -2217,7 +2251,7 @@ function skeletonFor(body) {
       </div>
     </div>`;
   }
-  if (has('<form') && !has('<table')) {
+  if (has('<form') && !has('<table') && !has('split--list')) {
     // A form that sits in two columns gets two boxes, not one wide one.
     const card = `<div class="sk-card">${skField().repeat(3)}<div class="sk-line sk sk-button"></div></div>`;
     return `<div class="navsk" data-skel="form" aria-hidden="true">
@@ -2225,7 +2259,7 @@ function skeletonFor(body) {
       ${has('class="two"') ? `<div class="sk-two">${card}${card}</div>` : card}
     </div>`;
   }
-  if (has('<table') || has('class="doclist')) {
+  if (has('<table') || has('class="doclist') || has('split--list')) {
     // The action row above the list is part of the shape: without it the first real row lands
     // a row lower than the placeholder promised and the page shifts as it arrives.
     const actions = `<div class="sk-actions">${skLine('w20')}<div class="sk-line sk sk-button sm"></div></div>`;

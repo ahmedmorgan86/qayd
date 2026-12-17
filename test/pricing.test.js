@@ -46,7 +46,8 @@ test('the pricing page is public and shows every plan and price', async () => {
     assert.ok(html.includes(p.egpPerMonth.toLocaleString('en-US')), `${p.code} shows its price`);
     assert.ok(html.includes(`/signup?plan=${p.code}`), `${p.code} links to its own signup`);
   }
-  assert.match(html, /30/, 'the trial length is on the page');
+  assert.match(html, /إنشاء الحساب من غير تحصيل/);
+  assert.match(html, /تفعيل الاشتراك المدفوع يتم يدويًا/);
 });
 
 test('the signup carries the chosen plan, and starting one writes the trial', async () => {
@@ -126,6 +127,8 @@ test('the signup page names the plan and its price before anything is typed', as
   // billing, so the promise described a step that never comes. The date is still recorded;
   // the sentence is gone until the trial is a real feature.
   assert.ok(!/تجربة \d+ يومًا/.test(html), 'no trial is promised on the form');
+  assert.match(html, /إنشاء الحساب من غير تحصيل/);
+  assert.match(html, /تفعيل الاشتراك المدفوع يتم يدويًا/);
 });
 
 // A signup whose answer never reaches the browser is retried by the page. The retry must not
