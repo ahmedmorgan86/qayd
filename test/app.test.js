@@ -919,6 +919,30 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
   assert.equal(far.status, 200);
 });
 
+// A reader orders a list by what they can see: the date, then the number. Documents issued on
+// the same day used to come back in the order they were created, which put 0003 above 0006.
+test('the list reads newest first, by date then by number', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' ORDER BY id LIMIT 1").get();
+  const ins = await db.prepare(`INSERT INTO documents (company_id, doc_type, issue_datetime, partner_id,
+      net_cents, tax_cents, total_cents, status, eta_state, created_at)
+    VALUES (?, 'invoice', ?, ?, 1000, 140, 1140, 'draft', 'not_submitted', ?)`);
+  // Two on the same day (inserted in the wrong order), one older.
+  const same = '2027-10-09T09:00:00.000Z';
+  const a = await ins.run(COMPANY, same, partner.id, '2026-10-01T09:00:00Z');
+  const b = await ins.run(COMPANY, same, partner.id, '2026-10-02T09:00:00Z');
+  const older = await ins.run(COMPANY, '2027-09-01T09:00:00.000Z', partner.id, '2027-10-03T09:00:00Z');
+  const { listDocuments } = await import('../src/ledger.js');
+  const rows = await listDocuments(db, COMPANY, { excludeType: 'purchase_invoice', limit: 50 });
+  const order = rows.map((r) => r.id);
+  assert.ok(order.indexOf(Number(b.lastInsertRowid)) < order.indexOf(Number(a.lastInsertRowid)),
+    'two documents on the same day read newest number first');
+  assert.ok(order.indexOf(Number(a.lastInsertRowid)) < order.indexOf(Number(older.lastInsertRowid)),
+    'a newer date comes before an older one');
+  assert.equal(rows[0].issue_datetime.slice(0, 10) >= rows[1].issue_datetime.slice(0, 10), true,
+    'the first row is the newest date');
+});
+
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.

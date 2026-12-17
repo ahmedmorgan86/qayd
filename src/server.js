@@ -1193,9 +1193,16 @@ document.getElementById('f').addEventListener('load', function () {
     const periods = await L.listPeriods(db, companyId);
     if (!periods.some((p) => p.period === period)) periods.unshift({ period, status: 'open' });
     const report = await L.vatReport(db, companyId, period);
-    page(res, ctx, t(lang, 'الإقرار الضريبي', 'VAT summary'),
-      t(lang, 'يُحسب من نفس القيود ويطابقها', 'Computed from the same entries, and reconciled to them'),
-      D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }), flash);
+    const vatFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
+      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    send(res, 200, shellPage({
+      lang, theme, head: HEAD_ICONS, active: '/reports/vat', skel: 'dashboard',
+      title: t(lang, 'الإقرار الضريبي', 'VAT summary'),
+      company, companies, people: canManagePeople, platform: platformOwner,
+      me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
+      flash: vatFlash,
+      body: D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
+    }));
     return;
   }
   if (url.pathname === '/reports/trial-balance' && req.method === 'GET') {

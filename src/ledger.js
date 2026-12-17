@@ -731,7 +731,10 @@ export async function listDocuments(db, companyId, opts = {}) {
   const rows = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
       FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
       ${f.sql}
-      ORDER BY d.issue_datetime DESC, d.id DESC
+      -- Newest first by the document's own date, then by its number, so two documents issued on
+      -- the same day read in the order the reader expects. A draft has no number yet and takes
+      -- its date's place; the id keeps two drafts of the same day stable.
+      ORDER BY d.issue_datetime DESC, COALESCE(d.doc_no, '') DESC, d.id DESC
       ${opts.limit ? 'LIMIT ?' : ''} ${opts.offset ? 'OFFSET ?' : ''}`)
     .all(...f.params, ...(opts.limit ? [opts.limit] : []), ...(opts.offset ? [opts.offset] : []));
   return rows;

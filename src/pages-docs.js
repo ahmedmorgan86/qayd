@@ -359,68 +359,80 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
 </div>`;
 }
 
+// The VAT return, on the component library. Every figure is the same query result the old screen
+// printed; the period selector is the one control that changes what the page shows.
 export function vatBody({ lang, report, periods }) {
   const recon = report.reconciles;
   const periodRow = periods.find((p) => p.period === report.period) || null;
   const closed = periodRow && periodRow.status === 'closed';
-  return `
-  <div class="card noprint">
-    <div class="actions" style="justify-content:space-between">
-      <form method="get" action="/reports/vat" class="actions filters" style="margin:0;flex-wrap:wrap">
-        <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
-        <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
-        <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
+  const outRows = report.outRate.map((r) => [
+    `<span class="q-num">${esc((r.rate_bp / 100).toString())}%</span>`,
+    `<span class="q-num">${esc(fmtMoney(r.base))}</span>`,
+    `<span class="q-num">${esc(fmtMoney(r.tax))}</span>`,
+  ]);
+  const inRows = report.inRate.map((r) => [
+    `<span class="q-num">${esc((r.rate_bp / 100).toString())}%</span>`,
+    `<span class="q-num">${esc(fmtMoney(r.base))}</span>`,
+    `<span class="q-num">${esc(fmtMoney(r.tax))}</span>`,
+  ]);
+  return `${C.pageHeader({
+    title: L(lang, 'الإقرار الضريبي', 'VAT summary'),
+    subtitle: L(lang, 'يُحسب من نفس القيود ويطابقها', 'Computed from the same entries, and reconciled to them'),
+    actions: `<form method="get" action="/reports/vat" class="q-inline-form">
+        <select id="vat-period" name="period" aria-label="${esc(L(lang, 'الفترة', 'Period'))}">${periods.map((p) => `<option value="${esc(p.period)}"${p.period === report.period ? ' selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+        ${C.button({ label: L(lang, 'عرض', 'Show'), type: 'submit', kind: 'ghost', size: 'sm' })}
       </form>
-      ${closed ? `<div class="actions" style="margin:0;gap:var(--s1);flex-wrap:wrap">
-        ${pill(L(lang, 'الفترة مقفلة', 'Period closed'), 'info')}
-        ${periodRow.closing_entry_id ? `<a class="btn ghost sm" href="/entries/${esc(String(periodRow.closing_entry_id))}">${esc(L(lang, 'قيد الإقفال', 'Closing entry'))}</a>` : ''}
-      </div>` : `<form method="post" action="/periods/close" style="margin:0"><input type="hidden" name="period" value="${esc(report.period)}">
-        <button class="btn ghost sm">${esc(L(lang, 'إقفال الفترة', 'Close period'))}</button></form>`}
-    </div>
+      ${closed
+        ? `${C.badge({ label: L(lang, 'الفترة مقفلة', 'Period closed'), tone: 'neutral' })}
+           ${periodRow.closing_entry_id ? C.button({ label: L(lang, 'قيد الإقفال', 'Closing entry'), href: `/entries/${periodRow.closing_entry_id}`, kind: 'ghost', size: 'sm' }) : ''}`
+        : `<form method="post" action="/periods/close" class="q-inline-form"><input type="hidden" name="period" value="${esc(report.period)}">
+             ${C.button({ label: L(lang, 'إقفال الفترة', 'Close period'), type: 'submit', kind: 'ghost', size: 'sm' })}</form>`}`,
+  })}
+  <div class="q-kpi-row">
+    ${C.kpi({ label: L(lang, 'ضريبة المخرجات', 'Output VAT'), value: fmtMoney(report.outputTax), note: L(lang, 'من الفواتير الصادرة ناقص الإشعارات الدائنة', 'Issued invoices less credit notes') })}
+    ${C.kpi({ label: L(lang, 'ضريبة المدخلات', 'Input VAT'), value: fmtMoney(report.inputTax), note: L(lang, 'من فواتير الشراء', 'From purchase invoices') })}
+    ${C.kpi({ label: L(lang, 'المستحق', 'Net due'), value: fmtMoney(report.net), note: report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : fmtPeriod(report.period, lang) })}
+    ${C.kpi({ label: L(lang, 'المطابقة مع الدفاتر', 'Ties to the ledger'), value: recon ? L(lang, 'مطابق', 'Matches') : L(lang, 'فرق', 'Difference'), note: `${L(lang, 'مخرجات', 'output')} ${fmtMoney(report.ledgerOutput)} · ${L(lang, 'مدخلات', 'input')} ${fmtMoney(report.ledgerInput)}` })}
   </div>
-  <div class="grid" style="margin-bottom:var(--s2)">
-    <div class="kpi"><div class="k">${esc(L(lang, 'ضريبة المخرجات', 'Output VAT'))}</div><div class="v">${money(report.outputTax)}</div><div class="n">${esc(L(lang, 'من الفواتير الصادرة ناقص الإشعارات الدائنة', 'Issued invoices less credit notes'))}</div></div>
-    <div class="kpi"><div class="k">${esc(L(lang, 'ضريبة المدخلات', 'Input VAT'))}</div><div class="v">${money(report.inputTax)}</div><div class="n">${esc(L(lang, 'من فواتير الشراء', 'From purchase invoices'))}</div></div>
-    <div class="kpi"><div class="k">${esc(L(lang, 'المستحق', 'Net due'))}</div><div class="v">${money(report.net)}</div><div class="n">${esc(report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : fmtPeriod(report.period, lang))}</div></div>
-    <div class="kpi"><div class="k">${esc(L(lang, 'المطابقة مع الدفاتر', 'Ties to the ledger'))}</div>
-      <div class="v">${recon ? pill(L(lang, 'مطابق', 'Matches'), 'ok') : pill(L(lang, 'فرق', 'Difference'), 'bad')}</div>
-      <div class="n">${esc(L(lang, 'مخرجات', 'output'))} <span class="mono">${esc(fmtMoney(report.ledgerOutput))}</span> · ${esc(L(lang, 'مدخلات', 'input'))} <span class="mono">${esc(fmtMoney(report.ledgerInput))}</span></div></div>
-  </div>
-  <div class="two">
-    <div class="card">
-      <h2>${esc(L(lang, 'التفصيل بنسبة الضريبة', 'Breakdown by rate'))}</h2>
-      <div class="tscroll"><table class="stack"><thead><tr><th>${esc(L(lang, 'النسبة', 'Rate'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
-      <tbody>
-        ${report.outRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد مبيعات في هذه الفترة', 'No sales in this period'))}</td></tr>`}
-      </tbody>
-      <tfoot><tr><th>${esc(L(lang, 'إجمالي المخرجات', 'Total output'))}</th><th class="num">${money(report.outRate.reduce((s, r) => s + r.base, 0))}</th><th class="num">${money(report.outputTax)}</th></tr></tfoot></table></div>
-      <div class="hr"></div>
-      <div class="tscroll"><table class="stack"><thead><tr><th>${esc(L(lang, 'المدخلات', 'Input'))}</th><th class="num">${esc(L(lang, 'الوعاء', 'Base'))}</th><th class="num">${esc(L(lang, 'الضريبة', 'VAT'))}</th></tr></thead>
-      <tbody>${report.inRate.map((r) => `<tr><td class="mono">${esc((r.rate_bp / 100).toString())}%</td><td class="num">${money(r.base)}</td><td class="num">${money(r.tax)}</td></tr>`).join('') || `<tr><td colspan="3" class="small muted">${esc(L(lang, 'لا توجد حركة في هذه الفترة', 'No activity in this period'))}</td></tr>`}</tbody></table></div>
-    </div>
-    <div class="card">
-      <h2>${esc(L(lang, 'فواتير لم تُرسل للمصلحة', 'Invoices not submitted to ETA'))}</h2>
-      ${report.unsubmitted.length ? `<div class="tscroll"><table class="stack"><tbody>${report.unsubmitted.slice(0, 25).map((d) => `<tr>
-        <td><a class="mono" href="/invoices/${d.id}">${esc(d.doc_no)}</a></td>
-        <td class="num">${money(d.total_cents)}</td>
-        <td>${pill(label(ETA_STATE_LABEL, d.eta_state, lang), 'warn')}</td></tr>`).join('')}</tbody></table></div>
-        ${report.unsubmitted.length > 25 ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
-          `تُعرض 25 من ${report.unsubmitted.length}. القائمة الكاملة في فواتير البيع.`,
-          `Showing 25 of ${report.unsubmitted.length}. The full list is in sales invoices.`))}</p>` : ''}`
-        : emptyState({
-          icon: '/reports/vat',
+  <div class="q-dash">
+    ${C.card({
+      title: L(lang, 'التفصيل بنسبة الضريبة', 'Breakdown by rate'),
+      body: `${C.table({
+        caption: L(lang, 'ضريبة المخرجات بنسبة الضريبة', 'Output VAT by rate'),
+        columns: [{ label: L(lang, 'النسبة', 'Rate') }, { label: L(lang, 'الوعاء', 'Base'), num: true }, { label: L(lang, 'الضريبة', 'VAT'), num: true }],
+        rows: outRows,
+        foot: outRows.length ? `<tr><th>${esc(L(lang, 'إجمالي المخرجات', 'Total output'))}</th><th class="q-num">${esc(fmtMoney(report.outRate.reduce((sum, r) => sum + r.base, 0)))}</th><th class="q-num">${esc(fmtMoney(report.outputTax))}</th></tr>` : '',
+      })}${outRows.length ? '' : `<p class="q-muted">${esc(L(lang, 'لا توجد مبيعات في هذه الفترة', 'No sales in this period'))}</p>`}
+      <div style="margin-top:16px">${C.table({
+        caption: L(lang, 'ضريبة المدخلات بنسبة الضريبة', 'Input VAT by rate'),
+        columns: [{ label: L(lang, 'النسبة', 'Rate') }, { label: L(lang, 'الوعاء', 'Base'), num: true }, { label: L(lang, 'الضريبة', 'VAT'), num: true }],
+        rows: inRows,
+      })}${inRows.length ? '' : `<p class="q-muted">${esc(L(lang, 'لا توجد حركة في هذه الفترة', 'No activity in this period'))}</p>`}</div>`,
+    })}
+    ${C.card({
+      title: L(lang, 'فواتير لم تُرسل للمصلحة', 'Invoices not submitted to ETA'),
+      body: report.unsubmitted.length ? `${C.table({
+        caption: L(lang, 'فواتير بانتظار الإرسال', 'Invoices waiting to be submitted'),
+        columns: [{ label: L(lang, 'المستند', 'Document') }, { label: L(lang, 'الإجمالي', 'Total'), num: true }, { label: L(lang, 'الحالة', 'Status') }],
+        rows: report.unsubmitted.slice(0, 25).map((d) => [
+          `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no)}</span></a>`,
+          `<span class="q-num">${esc(fmtMoney(d.total_cents))}</span>`,
+          C.badge({ label: label(ETA_STATE_LABEL, d.eta_state, lang), tone: 'warn' }),
+        ]),
+      })}${report.unsubmitted.length > 25 ? `<p class="q-muted" style="margin-top:8px">${esc(L(lang,
+        `تُعرض 25 من ${report.unsubmitted.length}. القائمة الكاملة في فواتير البيع.`,
+        `Showing 25 of ${report.unsubmitted.length}. The full list is in sales invoices.`))}</p>` : ''}`
+        : C.emptyState({
           title: L(lang, 'كل الفواتير لها حالة إرسال', 'Every invoice carries a submission state'),
           body: L(lang, 'لا يوجد ما ينتظر الإرسال إلى المصلحة في هذه الفترة.', 'Nothing in this period is waiting to be submitted to the ETA.'),
-          href: '/invoices', cta: L(lang, 'فتح فواتير البيع', 'Open sales invoices'),
-        })}
-      <div class="hr"></div>
-      <div class="small muted">${esc(L(lang,
-        'الإقرار يُحسب من نفس القيود، لا من تصدير منفصل. رقم المطابقة أعلاه هو الفرق بين مجموع المستندات ورصيد حساب الضريبة في الدفاتر.',
-        'The return is computed from the same entries, not a separate export. The reconciliation figure above is the difference between the documents and the VAT account balance in the ledger.'))}</div>
-    </div>
+          action: C.button({ label: L(lang, 'فتح فواتير البيع', 'Open sales invoices'), href: '/invoices', size: 'sm' }),
+        })
+        + `<p class="q-muted" style="margin-top:16px;font-size:13px">${esc(L(lang,
+          'الإقرار يُحسب من نفس القيود، لا من تصدير منفصل. رقم المطابقة أعلاه هو الفرق بين مجموع المستندات ورصيد حساب الضريبة في الدفاتر.',
+          'The return is computed from the same entries, not a separate export. The reconciliation figure above is the difference between the documents and the VAT account balance in the ledger.'))}</p>`,
+    })}
   </div>`;
 }
-
 
 export function themeCard({ lang, theme }) {
   const items = THEME_CHOICES.map((t) => `<a class="theme-opt ${t === theme ? 'on' : ''}" href="/switch?theme=${t}">
