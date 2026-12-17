@@ -423,35 +423,41 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
 }
 
 export function entryViewBody({ lang, entry, lines }) {
-  return `<div class="two">
-    <div class="card">
-      <div class="actions" style="justify-content:space-between">
-        <h2 style="margin:0" class="mono">JE-${esc(entry.year)}-${String(entry.entry_no).padStart(4, '0')}</h2>
-        ${pill(L(lang, 'مُرحَّل', 'Posted'), 'ok')}
-      </div>
-      <div class="small muted" style="margin:var(--s1) 0 var(--s2)">${esc(fmtDate(entry.entry_date, lang))} · ${esc(entry.memo || '')} · ${esc(sourceLabel(entry.source, lang))}</div>
-      <div class="tscroll"><table class="stack"><thead><tr>
-        <th>${esc(L(lang, 'الحساب', 'Account'))}</th><th class="num">${esc(L(lang, 'مدين', 'Debit'))}</th><th class="num">${esc(L(lang, 'دائن', 'Credit'))}</th>
-      </tr></thead><tbody>
-      ${lines.map((l) => `<tr>
-        <td><span class="mono">${esc(l.account_code)}</span> ${esc(lang === 'en' ? (l.name_en || '') : (l.name_ar || ''))}
-          ${l.description ? `<div class="small muted">${esc(l.description)}</div>` : ''}</td>
-        <td class="num">${l.debit_cents ? money(l.debit_cents) : ''}</td>
-        <td class="num">${l.credit_cents ? money(l.credit_cents) : ''}</td>
-      </tr>`).join('')}
-      </tbody><tfoot><tr>
-        <th>${esc(L(lang, 'الإجمالي', 'Total'))}</th>
-        <th class="num">${money(lines.reduce((s, l) => s + l.debit_cents, 0))}</th>
-        <th class="num">${money(lines.reduce((s, l) => s + l.credit_cents, 0))}</th>
-      </tr></tfoot></table></div>
-    </div>
-    <div class="card">
-      <h2>${esc(L(lang, 'لماذا لا يُعدّل', 'Why it cannot be edited'))}</h2>
-      <p class="small">${esc(L(lang,
-        'القيد المُرحَّل مقفول على مستوى قاعدة البيانات نفسها، لا على مستوى الشاشة. أي محاولة تعديل أو حذف تُرفض من محرك التخزين، والتصحيح يكون بقيد عكسي.',
-        'A posted entry is locked by the database itself, not by the screen. Any update or delete is rejected by the storage engine; corrections are made with a reversing entry.'))}</p>
-    </div>
-  </div>`;
+  const totD = lines.reduce((s2, l) => s2 + l.debit_cents, 0);
+  const totC = lines.reduce((s2, l) => s2 + l.credit_cents, 0);
+  const rows = lines.map((l) => [
+    `<span class="mono">${esc(l.account_code)}</span> ${esc(lang === 'en' ? (l.name_en || '') : (l.name_ar || ''))}`
+      + (l.description ? `<div class="small muted">${esc(l.description)}</div>` : ''),
+    l.debit_cents ? money(l.debit_cents) : '',
+    l.credit_cents ? money(l.credit_cents) : '',
+  ]);
+  return C.breadcrumbs({ items: [
+    { label: L(lang, 'الرئيسية', 'Home'), href: '/' },
+    { label: L(lang, 'القيود', 'Journal'), href: '/entries' },
+    { label: `JE-${entry.year}-${String(entry.entry_no).padStart(4, '0')}` },
+  ] })
+  + C.card({
+    title: `JE-${entry.year}-${String(entry.entry_no).padStart(4, '0')}`,
+    actions: C.badge({ label: L(lang, 'مُرحَّل', 'Posted'), tone: 'ok' }),
+    body: `<p class="small muted" style="margin:0 0 var(--s2)">${esc(fmtDate(entry.entry_date, lang))} · ${esc(entry.memo || '')} · ${esc(sourceLabel(entry.source, lang))}</p>`
+      + C.table({
+        caption: L(lang, 'أسطر القيد', 'The lines of this entry'),
+        columns: [
+          { key: 'acc', label: L(lang, 'الحساب', 'Account') },
+          { key: 'debit', label: L(lang, 'مدين', 'Debit'), num: true },
+          { key: 'credit', label: L(lang, 'دائن', 'Credit'), num: true },
+        ],
+        rows,
+        foot: `<tr><th scope="row" colspan="1">${esc(L(lang, 'الإجمالي', 'Total'))}</th>`
+          + `<th class="q-num">${money(totD)}</th><th class="q-num">${money(totC)}</th></tr>`,
+      }),
+  })
+  + C.card({
+    title: L(lang, 'لماذا لا يُعدّل', 'Why it cannot be edited'),
+    body: `<p class="small muted" style="margin:0">${esc(L(lang,
+      'القيد المرحّل مقفول على مستوى قاعدة البيانات نفسها، فأي محاولة تعديل أو حذف تُرفض من محرّك التخزين، والتصحيح يكون بقيد عكسي.',
+      'A posted entry is locked at the database level itself: any attempt to change or delete it is refused by the storage engine, and a correction is made with a reversing entry.'))}</p>`,
+  });
 }
 
 // ---------- customers and suppliers ----------

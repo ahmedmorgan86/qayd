@@ -303,7 +303,7 @@ export const COMPONENT_CSS = `
 .q-table th a{color:inherit;text-decoration:none}
 .q-table th a:hover{color:var(--c-brand)}
 .q-table .q-sort-mark{margin-inline-start:var(--sp-1, var(--s1, 4px));font-size:9px}
-.q-table .q-num{text-align:end;white-space:nowrap}
+.q-table .q-num{text-align:right;white-space:nowrap}
 .q-table tbody tr:hover{background:var(--c-surface-2)}
 .q-table tfoot td{font-weight:700;border-top:2px solid var(--c-border);border-bottom:0}
 @media(max-width:680px){

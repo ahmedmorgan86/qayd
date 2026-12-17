@@ -207,7 +207,30 @@ const MEASURE = `(() => {
       if (it.left < row.left - 1 || it.right > row.right + 1) axisBad.push(it.text + ' off the axis');
     }
   }
-  return { theme: document.documentElement.dataset.theme, lowCount: low.length, scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  // Markup that reaches the screen as text: a value built as HTML and escaped on the way in
+  // shows up as a literal tag where a number should be. It also blows out the width, which is
+  // how this was first caught, but the sentence is worth naming on its own.
+  // No regex escapes here: this code lives inside a template literal, where a backslash before
+  // a slash starts a comment and the whole expression stops parsing.
+  const tagIn = (s) => {
+    const i = s.indexOf('<');
+    if (i < 0) return '';
+    const rest = s.slice(i, i + 40);
+    const close = rest.indexOf('>');
+    if (close < 2) return '';
+    const name = rest.slice(1, close);
+    if (!/^[a-zA-Z][a-zA-Z0-9-]*[ /]?/.test(name + ' ')) return '';
+    return rest.slice(0, close + 1);
+  };
+  const raw = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const host = n.parentElement && n.parentElement.tagName;
+    if (host === 'SCRIPT' || host === 'STYLE' || host === 'TEXTAREA' || host === 'TITLE') continue;
+    const hit = tagIn(n.nodeValue || '');
+    if (hit) raw.push((n.parentElement ? n.parentElement.className.toString().slice(0, 18) + ': ' : '') + hit.slice(0, 24));
+  }
+  return { theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
@@ -239,11 +262,20 @@ async function check(route, lang, theme, width) {
     if (st.result.result.value === 'complete') break;
   }
   const r = await send('Runtime.evaluate', { expression: MEASURE, returnByValue: true });
-  const v = r.result.result.value;
+  if (process.env.QAYD_GATE_DEBUG) console.log('DEBUG raw:', JSON.stringify(r).slice(0, 300));
+  const v = r.result && r.result.result ? r.result.result.value : undefined;
   const landed = await send('Runtime.evaluate', { expression: 'location.pathname', returnByValue: true });
-  const at = landed.result.result.value;
+  const at = landed.result.result ? landed.result.result.value : '';
   checked += 1;
   const where = `${route} ${lang} ${theme} ${width}`;
+  // A page that could not be measured is not a page that passed. Say why, then move on.
+  if (!v || typeof v !== 'object') {
+    const why = r.exceptionDetails
+      ? (r.exceptionDetails.exception && (r.exceptionDetails.exception.description || r.exceptionDetails.exception.value)) || r.exceptionDetails.text
+      : 'the measurement returned nothing';
+    failures.push(`${where}: the page could not be measured -> ${String(why).split('\n')[0].slice(0, 160)}`);
+    return;
+  }
   // A page that redirected was never measured. Landing on the sign-in page means the gate
   // is looking at one screen 30 times and calling it a pass.
   // A route may carry a query string; what must match is the page it names.
@@ -255,6 +287,7 @@ async function check(route, lang, theme, width) {
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
+  if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   // The font has to be the product's own, not a system fallback: every measurement above is about
   // how real glyphs sit in their boxes, and a headless browser that quietly substitutes a default
@@ -281,6 +314,72 @@ async function check(route, lang, theme, width) {
   }
 }
 
+
+// Money columns have to be columns. A journal entry where the two 250.00s do not sit under their
+// own headers is a screen that cannot be read, and no width or contrast check sees it: every cell
+// is inside its own box, the numbers are simply in the wrong place.
+//
+// Two assertions per table: the cell boxes of a column share one right edge across the header, the
+// body and the footer, and the ink of a numeric cell ends on that same edge. One pixel of slack for
+// subpixel layout, nothing more.
+async function checkNumberColumns(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const out = [];
+    let tables = 0, stacked = 0;
+    for (const table of document.querySelectorAll('table.q-table')) {
+      tables += 1;
+      const head = [...table.querySelectorAll('thead th')];
+      // Below the stacking breakpoint the head is hidden and each row becomes its own block,
+      // so there is no column to line up with. Say so instead of measuring against zero.
+      if (!head.length || !head[0].getClientRects().length) { stacked += 1; continue; }
+      const colRight = head.map((th) => Math.round(th.getBoundingClientRect().right));
+      // The amount cells in a column must share one right edge: header, every line, and the total.
+      const byCol = new Map();
+      const push = (i, label) => { if (!byCol.has(i)) byCol.set(i, []); byCol.get(i).push(label); };
+      const inkOf = (el) => {
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        return Math.round(rg.getBoundingClientRect().right);
+      };
+      head.forEach((th, i) => { if (th.classList.contains('q-num')) push(i, 'head:' + inkOf(th)); });
+      for (const tr of table.querySelectorAll('tbody tr')) {
+        [...tr.children].forEach((td, i) => {
+          if (colRight[i] == null) return;
+          const right = Math.round(td.getBoundingClientRect().right);
+          if (Math.abs(right - colRight[i]) > 1) out.push('cell ' + (i + 1) + ' box ' + right + ' vs header ' + colRight[i]);
+          if (td.classList.contains('q-num') && td.textContent.trim()) push(i, 'line:' + inkOf(td));
+        });
+      }
+      for (const tr of table.querySelectorAll('tfoot tr')) {
+        [...tr.children].forEach((th, i) => {
+          if (colRight[i] == null) return;
+          const right = Math.round(th.getBoundingClientRect().right);
+          if (Math.abs(right - colRight[i]) > 1) out.push('footer ' + (i + 1) + ' ' + right + ' vs header ' + colRight[i]);
+          if (th.classList.contains('q-num') && th.textContent.trim()) push(i, 'total:' + inkOf(th));
+        });
+      }
+      // Each amount column is judged on its own: two columns sit at different x, that is the point.
+      for (const [i, edges] of byCol) {
+        const nums = edges.map((e) => Number(e.split(':')[1]));
+        const lo = Math.min(...nums), hi = Math.max(...nums);
+        if (hi - lo > 1) out.push('column ' + (i + 1) + ' right edges ' + lo + '..' + hi + ' -> ' + edges.slice(0, 6).join(' '));
+      }
+    }
+    return { off: [...new Set(out)].slice(0, 6), tables, stacked };
+  })()` });
+  const v = r.result.result.value || {};
+  checked += 1;
+  const where = `number columns ${route} ${lang} ${width}`;
+  if (!v.tables) { failures.push(`${where}: no table found, so nothing was checked`); return; }
+  if (v.off.length) failures.push(`${where}: a money column does not line up -> ${v.off.join(', ')}`);
+}
 
 // The phone menu is a fixed sheet, so the page measurement above never sees it. It is the
 // only place the navigation exists below 900px, and a sideways scrollbar there is the same
@@ -646,6 +745,7 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
   for (const lang of LANGS) await checkOneColumn(route, lang, 768);
 }
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
+for (const lang of LANGS) for (const width of WIDTHS) await checkNumberColumns('/entries/1', lang, width);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 for (const lang of LANGS) await checkCardTitles(lang, 390);
 for (const lang of LANGS) {

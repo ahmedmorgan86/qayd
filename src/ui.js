@@ -846,12 +846,16 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .bottomnav{display:none}
 @media (max-width:717px){
   .console .side{display:none}
-  .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;
+  .bottomnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;bottom:0;
     z-index:50;background:var(--card);border-top:1px solid var(--line);
     padding:var(--s1) var(--s2) var(--nav-pad-b);gap:var(--s1)}
   .bottomnav a,.bottomnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s1);
     min-height:48px;padding:var(--s1) 0;border:0;background:none;color:var(--muted);font:inherit;
-    font-size:var(--fs-2xs);text-decoration:none;cursor:pointer}
+    font-size:var(--fs-2xs);text-decoration:none;cursor:pointer;
+    /* five equal cells, and a label that fits its cell rather than widening the bar: with the
+       auto minimum a long word pushed the fixed bar past the screen edge and shifted the page */
+    min-width:0;max-width:100%}
+  .bottomnav a span,.bottomnav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bottomnav a.on,.bottomnav a[aria-current="page"]{color:var(--brand)}
   .bottomnav svg{width:20px;height:20px}
   /* the bar sits above the page, so the page keeps room for it, and a scroll target keeps a
