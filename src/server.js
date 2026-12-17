@@ -587,7 +587,7 @@ async function handle(req, res) {
       send(res, 403, 'forbidden');
       return;
     }
-    const mine = await Perm.permsFor(db, session.user.id, companyId);
+    const mine = await Perm.permsFor(db, session && session.user ? session.user.id : 0, companyId);
     const verdict = Perm.check(mine ? mine.perms : null, url.pathname, req.method);
     if (!verdict.allowed) {
       res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1363,11 +1363,11 @@ document.getElementById('f').addEventListener('load', function () {
     const audit = rawAudit.map((a) => ({ ...a, actor_name: nameById.get(String(a.actor)) || a.actor }));
     page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
       peoplePage({
-        lang, members, me: session ? session.user.id : 0, audit,
+        lang, members, me: session && session.user ? session.user.id : 0, audit,
         inviteToken: url.searchParams.get('invite') || '',
         origin: `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || ''}`,
         canManage: role === 'owner'
-          || (session && Perm.can((await Perm.permsFor(db, session.user.id, companyId) || {}).perms, 'people', 'edit')),
+          || (session && session.user && Perm.can((await Perm.permsFor(db, session.user.id, companyId) || {}).perms, 'people', 'edit')),
       }), flash);
     return;
   }
@@ -1516,9 +1516,10 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- partners: the parties invoices are issued to and bought from
   // ---- notifications: the records the bell counts
   if (url.pathname === '/notifications' && req.method === 'GET') {
-    await ensureDeadlines(companyId, session.user.id);
-    ctx.notif = await N.unreadCount(db, companyId, session.user.id);
-    const rows = await N.listFor(db, companyId, session.user.id, 100);
+    const uid = session && session.user ? session.user.id : 0;
+    await ensureDeadlines(companyId, uid);
+    ctx.notif = await N.unreadCount(db, companyId, uid);
+    const rows = await N.listFor(db, companyId, uid, 100);
     page(res, ctx, t(lang, 'التنبيهات', 'Notifications'),
       t(lang, 'ما حدث في شركتك، واحدًا واحدًا', 'What happened in your company, one record at a time'),
       C.notificationsBody({ lang, rows }), flash);
@@ -1526,12 +1527,12 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/notifications/read' && req.method === 'POST') {
     const body = await readBody(req);
-    await N.markRead(db, companyId, session.user.id, Number(body.id));
+    await N.markRead(db, companyId, session && session.user ? session.user.id : 0, Number(body.id));
     redirect(res, '/notifications');
     return;
   }
   if (url.pathname === '/notifications/read-all' && req.method === 'POST') {
-    await N.markAllRead(db, companyId, session.user.id);
+    await N.markAllRead(db, companyId, session && session.user ? session.user.id : 0);
     redirect(res, '/notifications');
     return;
   }
