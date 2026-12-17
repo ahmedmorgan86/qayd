@@ -9,7 +9,7 @@
 // a visible focus state, a disabled state that cannot be focused, and an error state that a
 // screen reader announces. Direction is handled with logical properties only, so nothing here
 // needs a mirrored copy for Arabic.
-import { esc } from './ui.js';
+import { esc } from './html.js';
 
 export const cx = (...parts) => parts.filter(Boolean).join(' ');
 

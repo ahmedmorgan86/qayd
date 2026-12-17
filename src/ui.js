@@ -8,17 +8,16 @@
 // and every number are the same in all three.
 import { L, dir, fmtDate, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { fmtMoney } from './money.js';
+// Escaping and money are shared with the shell and the component library; re-exported here so
+// the screens that still import them from this file do not change while they wait their turn.
+import { esc, money } from './html.js';
+export { esc, money };
 import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
 import { PLANS, planByCode } from './plans.js';
 
-export function esc(v) {
-  return String(v == null ? '' : v)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 // The product ships one design in two modes. The older names stay in the stylesheet so a
 // stored value never renders unstyled, but nothing offers them any more.
@@ -2050,9 +2049,6 @@ export function pill(text, kind) {
   return `<span class="pill ${kind || ''}">${esc(text)}</span>`;
 }
 
-export function money(cents) {
-  return `<span class="mono">${fmtMoney(cents)}</span>`;
-}
 
 // An empty card is a dead end. Every one carries a sentence saying what would be here
 // and one action that puts something there.
