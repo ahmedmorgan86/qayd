@@ -130,6 +130,8 @@ test('both offered themes define the new tokens and a deep accent', () => {
   assert.ok(!/#2563eb/.test(clean), 'the old bright blue is gone from the light theme');
 });
 
+const shellSource = fs.readFileSync(new URL('../src/shell.js', import.meta.url), 'utf8');
+
 test('amounts are tabular, right-aligned and the header sticks', () => {
   assert.match(css, /td\.num,th\.num\{text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1/);
   assert.match(css, /tbody tr:hover td\{background:var\(--row-hover\)\}/);
@@ -141,7 +143,10 @@ test('amounts are tabular, right-aligned and the header sticks', () => {
   assert.ok((pages.match(/scroll: true/g) || []).length >= 1, 'the document lists do not scroll');
   // The dashboard's document table is a table on a wide screen and a card per document on a phone,
   // and it sits in the same scroll box.
-  assert.match(pages, /<div class="tscroll"><table class="doc-t stack">/, 'the dashboard document table does not scroll');
+  // The dashboard's document table is the library's table now: the same column names on every
+  // cell, and the phone card rule that turns the row into a card without a second copy of the data.
+  assert.match(pages, /C\.table\(\{[\s\S]*caption: L\(lang, 'آخر ستة مستندات/, 'the dashboard document table is not the library table');
+  assert.match(shellSource, /\.q-table td::before\{content:attr\(data-label\)/, 'the dashboard document table has no phone card rule');
 });
 
 test('the KPI value and document totals are the bold ones', () => {

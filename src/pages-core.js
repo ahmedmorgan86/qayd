@@ -17,19 +17,6 @@ const KICON = {
 };
 const kicon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KICON[name]}</svg>`;
 
-function kpiCard({ accent, icon, label, value, deltaPct, note, noteHtml }) {
-  let delta = '';
-  if (deltaPct != null) {
-    const up = deltaPct >= 0;
-    delta = `<span class="delta ${up ? 'up' : 'down'}"><bdi dir="ltr">${up ? '↑' : '↓'} ${Math.abs(deltaPct).toFixed(1)}%</bdi></span>`;
-  }
-  return `<div class="kcard" data-accent="${accent}">
-    <div class="kc-head"><span class="kc-ic">${kicon(icon)}</span><span class="kc-k">${esc(label)}</span></div>
-    <div class="kc-v">${value}</div>
-    <div class="kc-foot">${delta}${noteHtml || (note ? `<span>${esc(note)}</span>` : '')}</div>
-  </div>`;
-}
-
 // The value axis is read off the data: the top of the scale is the series maximum rounded
 // up to a round number, so every printed tick is a real magnitude and not decoration.
 function niceMax(v) {
@@ -39,6 +26,61 @@ function niceMax(v) {
   return 10 * mag;
 }
 
+const DASH_CSS = `
+.q-kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:16px 0}
+@media (max-width:1180px){.q-kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.q-kpi-row{grid-template-columns:minmax(0,1fr)}}
+.q-dash{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.q-dash>*{min-width:0}
+@media (max-width:1180px){.q-dash{grid-template-columns:minmax(0,1fr)}}
+.q-period{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;color:var(--c-muted);margin:0 0 16px}
+.q-period b{color:var(--c-ink)}
+.q-period a{color:var(--c-brand);font-weight:700;text-decoration:none}
+.q-period a:hover{text-decoration:underline}
+.q-chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+/* Twelve month names do not fit in a phone-width plot, so whole months are dropped rather than
+   truncated: the dropped cells keep their width (visibility, not display), so every label that
+   is shown still sits over its own bar, and a word wider than its cell spills into the card's
+   own padding instead of being cut. The rule is measured against the plot's width, not the
+   screen's: the same screen gives the plot 620px beside the rail and 300px on a phone. */
+.chart-plot{container-type:inline-size;min-width:0}
+.chart-x span{text-align:center;white-space:nowrap}
+@container (min-width:360px) and (max-width:719px){
+  .chart-x[data-lang="ar"] span:nth-last-child(even){visibility:hidden}
+}
+@container (max-width:359px){
+  .chart-x[data-lang="ar"] span:nth-last-child(3n+2),
+  .chart-x[data-lang="ar"] span:nth-last-child(3n+3){visibility:hidden}
+}
+@container (min-width:192px) and (max-width:383px){
+  .chart-x[data-lang="en"] span:nth-last-child(even){visibility:hidden}
+}
+@container (max-width:191px){
+  .chart-x[data-lang="en"] span:nth-last-child(3n+2),
+  .chart-x[data-lang="en"] span:nth-last-child(3n+3){visibility:hidden}
+}
+.q-chart svg{display:block;width:100%;height:200px}
+.q-chart .grid-soft{stroke:var(--c-border);stroke-width:1;vector-effect:non-scaling-stroke}
+.q-chart .grid-base{stroke:var(--c-muted);stroke-width:1;opacity:.45;vector-effect:non-scaling-stroke}
+.q-chart .bar-a{fill:var(--c-brand)}
+.q-chart .bar-a.now{fill:var(--c-brand-deep)}
+.q-chart .bar-b{fill:var(--c-brand);opacity:.34}
+.q-chart .bar-a.zero,.q-chart .bar-b.zero{opacity:.14}
+.chart-x{display:grid;padding-inline:16px;font-size:11px;color:var(--c-muted);margin-top:8px;text-align:center;gap:0}
+.q-chart-y{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--c-muted);font-variant-numeric:tabular-nums;text-align:end}
+.q-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--c-muted);margin-top:8px}
+.q-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:8px;vertical-align:-1px;background:var(--c-brand)}
+.q-legend i.b{opacity:.34}
+.q-quick{display:flex;flex-direction:column;gap:8px}
+.q-quick a{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px;border-radius:8px;
+  color:var(--c-ink);text-decoration:none;font-size:14px;font-weight:500}
+.q-quick a:hover{background:var(--c-surface-2)}
+.q-quick a svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
+.q-delta{font-weight:600;color:var(--c-ok)}
+.q-delta.down{color:var(--c-error)}
+`;
+
+// The twelve-month chart. Every bar is a query result; the axis top is the data's own maximum.
 function trendChart({ lang, series }) {
   if (!series || !series.length) return '';
   const H = 180, ROWS = 5, STEP = H / ROWS, top = STEP / 2, base = H - STEP / 2;
@@ -64,19 +106,32 @@ function trendChart({ lang, series }) {
   const oneYear = new Set(series.map((s) => String(s.period).slice(0, 4))).size === 1;
   const short = (p) => (oneYear ? fmtMonthShort(p, lang) : fmtPeriod(p, lang));
   const labels = `<div class="chart-x" data-lang="${lang}" data-periods="${series.map((s) => esc(s.period)).join(',')}" style="grid-template-columns:repeat(${series.length},minmax(0,1fr))">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
-  return `<div class="chart-body">
+  return `<div class="q-chart">
     <div class="chart-plot">
-      <svg class="chart" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, 'الإيرادات والضريبة، آخر 12 شهراً', 'Revenue and VAT, last 12 months'))}">
+      <svg viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, 'الإيرادات والضريبة، آخر 12 شهراً', 'Revenue and VAT, last 12 months'))}">
         ${guides}
         <line class="grid-base" x1="0" y1="${base}" x2="${w}" y2="${base}"/>
         ${bars}
       </svg>
       ${labels}
     </div>
-    <div class="chart-y" aria-hidden="true">${axis}</div>
+    <div class="q-chart-y" aria-hidden="true">${axis}</div>
   </div>`;
 }
 
+const QICON = {
+  receipt: KICON.receipt,
+  cart: KICON.cart,
+  person: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"/>',
+  report: '<path d="M4 20V4M4 20h16"/><rect x="7.5" y="12" width="2.6" height="5"/><rect x="12" y="9" width="2.6" height="8"/><rect x="16.5" y="6" width="2.6" height="11"/>',
+};
+const qicon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${QICON[name]}</svg>`;
+
+// One screen, read top to bottom: who you are, the four figures that matter this month,
+// what you can do next, the two-series chart, the tax integration's real state, and the
+// latest documents. Every figure on it is a query result; nothing here is a placeholder.
+// It is drawn inside the application shell on the component library, so it carries no
+// stylesheet of its own beyond the chart's geometry.
 export function dashboardBody({ lang, data, company, demo, me, eta }) {
   const { vat, docs, series } = data;
   const recent = docs.slice(0, 6);
@@ -87,14 +142,13 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
   const greet = firstName
     ? L(lang, `مرحبًا بك في قيد، ${firstName}`, `Welcome to Qayd, ${firstName}`)
     : L(lang, 'مرحبًا بك في قيد', 'Welcome to Qayd');
-  // The demo notice uses the theme's own warning pair, so it reads in both modes.
-  const demoNotice = demo ? `<div class="notice">
-    <span class="notice-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6.2L4.8 18A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-3L14 9.2V3"/><path d="M7.4 15h9.2"/></svg></span>
-    <div class="notice-t"><b>${esc(L(lang, 'هذه بيانات تجريبية', 'This is demo data'))}</b>
-      <span>${esc(L(lang,
-        'الشركة والأرقام والمؤشرات في هذه الشاشة مثال داخل تجربة البرنامج، وليست دفاتر شركة حقيقية.',
-        'The company, the figures and the invoices on this screen are a worked example inside the product trial, not a real company’s books.'))}</span></div>
-  </div>` : '';
+  const demoNotice = demo ? C.alert({
+    tone: 'warn',
+    title: L(lang, 'هذه بيانات تجريبية', 'This is demo data'),
+    body: L(lang,
+      'الشركة والأرقام والمؤشرات في هذه الشاشة مثال داخل تجربة البرنامج، وليست دفاتر شركة حقيقية.',
+      'The company, the figures and the invoices on this screen are a worked example inside the product trial, not a real company’s books.'),
+  }) : '';
   const quick = [
     ['/invoices/new', 'receipt', L(lang, 'إنشاء فاتورة بيع', 'New sales invoice')],
     ['/purchases/new', 'cart', L(lang, 'إنشاء فاتورة شراء', 'New purchase invoice')],
@@ -102,104 +156,92 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
     ['/partners?kind=supplier', 'person', L(lang, 'إضافة مورد', 'Add a supplier')],
     ['/reports/vat', 'report', L(lang, 'تقرير ضريبي', 'VAT report')],
   ];
-  const QICON = {
-    receipt: KICON.receipt,
-    cart: KICON.cart,
-    person: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"/>',
-    report: '<path d="M4 20V4M4 20h16"/><rect x="7.5" y="12" width="2.6" height="5"/><rect x="12" y="9" width="2.6" height="8"/><rect x="16.5" y="6" width="2.6" height="11"/>',
-  };
   const etaOk = !!(eta && eta.configured);
   const missing = (eta && eta.missing) || [];
-  return `
+  const kpiRow = [
+    C.kpi({
+      label: L(lang, 'المستحق للمصلحة', 'Net VAT due'),
+      value: fmtMoney(vat.net),
+      note: vat.reconciles ? L(lang, 'مطابق للدفاتر', 'Ties to the ledger') : L(lang, 'غير مطابق للدفاتر', 'Does not tie to the ledger'),
+    }),
+    C.kpi({ label: L(lang, 'ضريبة المشتريات', 'Input VAT'), value: fmtMoney(vat.inputTax), note: L(lang, 'من فواتير الشراء', 'From purchase invoices') }),
+    C.kpi({ label: L(lang, 'ضريبة المبيعات', 'Output VAT'), value: fmtMoney(vat.outputTax), note: L(lang, 'من الفواتير الصادرة', 'From issued invoices') }),
+    C.kpi({
+      label: L(lang, 'مبيعات الشهر (بدون ضريبة)', 'Sales this month (net)'),
+      value: fmtMoney(vat.salesBase),
+      note: pct == null ? L(lang, 'لا شهر سابق للمقارنة', 'No earlier month to compare') : L(lang, 'مقارنة بالشهر السابق', 'vs last month'),
+    }),
+  ].join('');
+  const docsCard = C.card({
+    title: L(lang, 'آخر المستندات', 'Latest documents'),
+    actions: `<a href="/invoices">${esc(L(lang, 'عرض الكل', 'View all'))}</a>`,
+    body: recent.length ? C.table({
+      caption: L(lang, 'آخر ستة مستندات في هذه الشركة', 'The six latest documents in this company'),
+      columns: [
+        { label: L(lang, 'رقم المستند', 'Document') },
+        { label: L(lang, 'الطرف', 'Party') },
+        { label: L(lang, 'الإجمالي', 'Total'), num: true },
+        { label: L(lang, 'الحالة', 'Status') },
+        { label: L(lang, 'التاريخ', 'Date') },
+      ],
+      rows: recent.map((d) => [
+        `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,
+        esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar),
+        `<span class="q-num">${esc(fmtMoney(d.total_cents))}</span>`,
+        d.status === 'draft'
+          ? C.badge({ label: label(STATUS_LABEL, 'draft', lang), tone: 'warn' })
+          : C.badge({ label: label(ETA_STATE_LABEL, d.eta_state, lang), tone: d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'neutral' }),
+        `<span class="q-muted">${esc(fmtDate(d.issue_datetime, lang))}</span>`,
+      ]),
+    }) : C.emptyState({
+      title: L(lang, 'لا توجد مستندات بعد', 'No documents yet'),
+      body: L(lang, 'أول فاتورة بيع تُصدر هنا، ويُرحَّل قيدها معها.', 'Your first sales invoice appears here, and its entry posts with it.'),
+      action: C.button({ label: L(lang, 'فاتورة بيع جديدة', 'New sales invoice'), href: '/invoices/new', size: 'sm' }),
+    }),
+  });
+  const etaCard = C.card({
+    title: L(lang, 'حالة التكامل الضريبي', 'Tax integration state'),
+    body: `<div class="q-stack">
+      <div>${etaOk
+        ? C.badge({ label: L(lang, 'مهيّأ للإرسال', 'Ready to submit'), tone: 'ok' })
+        : C.badge({ label: L(lang, 'غير مهيّأ للإرسال', 'Not configured to submit'), tone: 'warn' })}</div>
+      <div class="q-muted" style="font-size:13px">${esc(L(lang, 'التكامل مع بوابة مصلحة الضرائب المصرية', 'Integration with the Egyptian Tax Authority portal'))}${eta && eta.env ? ` · ${esc(eta.env === 'prod' ? L(lang, 'بيئة الإنتاج', 'Production') : L(lang, 'بيئة الاختبار', 'PreProd'))}` : ''}</div>
+      <div style="font-size:13px">${etaOk
+        ? esc(L(lang, 'بيانات الاعتماد ووكيل التوقيع محفوظة. الإرسال يتم من صفحة المستند.', 'Credentials and the signing endpoint are saved. Submitting happens from the document page.'))
+        : esc(L(lang, 'ينقص: ', 'Missing: ') + (missing.length ? missing.map((m) => (lang === 'en' ? m.en : m.ar)).join(' · ') : L(lang, 'لم تُحفظ بيانات الاعتماد بعد', 'no credentials saved yet')))}</div>
+      ${C.button({ label: L(lang, 'إدارة التكامل', 'Manage integration'), href: '/settings', kind: 'ghost', size: 'sm' })}
+    </div>`,
+  });
+  return `<style>${DASH_CSS}</style>
   ${demoNotice}
-  <div class="hero">
-    <div class="hero-txt">
-      <h1>${esc(greet)}</h1>
-      <div class="hero-sub">${esc(L(lang, 'لوحة تحكم شركتك المالية والضريبية في مكان واحد', 'Your company’s finances and tax in one place'))}</div>
-    </div>
-    <div class="hero-act">
-      <a class="btn" href="/invoices/new">${esc(L(lang, 'فاتورة بيع جديدة', 'New sales invoice'))}</a>
-      <a class="btn ghost" href="/entries/new">${esc(L(lang, 'قيد يدوي', 'Manual entry'))}</a>
-    </div>
-  </div>
-  <!-- Which month these figures are, said once, above the figures that depend on it, with the
-       return one click away on the same month. The dashboard and the return used to pick their
-       period by two different rules, so a company with a later empty period saw one month's
-       numbers here and another month's return there. -->
-  <style>.period-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-sm);color:var(--muted)}.period-line b{color:var(--ink)}.period-line a{color:var(--brand);font-weight:var(--w-bold)}</style>
-  <div class="period-line">
+  ${C.pageHeader({
+    title: greet,
+    subtitle: L(lang, 'لوحة تحكم شركتك المالية والضريبية في مكان واحد', 'Your company’s finances and tax in one place'),
+    actions: `${C.button({ label: L(lang, 'فاتورة بيع جديدة', 'New sales invoice'), href: '/invoices/new' })}
+      ${C.button({ label: L(lang, 'قيد يدوي', 'Manual entry'), href: '/entries/new', kind: 'ghost' })}`,
+  })}
+  <div class="q-period">
     <span>${esc(L(lang, 'الفترة', 'Period'))}: <b>${esc(fmtPeriod(vat.period, lang))}</b></span>
     <a href="/reports/vat?period=${esc(vat.period)}">${esc(L(lang, 'الإقرار الضريبي لهذه الفترة', 'The VAT return for this period'))}</a>
   </div>
-  <div class="kpis">
-    ${kpiCard({ accent: 'violet', icon: 'receipt', label: L(lang, 'المستحق للمصلحة', 'Net VAT due'), value: money(vat.net),
-      noteHtml: vat.reconciles ? pill(L(lang, 'مطابق للدفاتر', 'Ties to the ledger'), 'ok') : pill(L(lang, 'غير مطابق للدفاتر', 'Does not tie to the ledger'), 'bad') })}
-    ${kpiCard({ accent: 'pink', icon: 'cart', label: L(lang, 'ضريبة المشتريات', 'Input VAT'), value: money(vat.inputTax), note: L(lang, 'من فواتير الشراء', 'From purchase invoices') })}
-    ${kpiCard({ accent: 'green', icon: 'doc', label: L(lang, 'ضريبة المبيعات', 'Output VAT'), value: money(vat.outputTax), note: L(lang, 'من الفواتير الصادرة', 'From issued invoices') })}
-    ${kpiCard({ accent: 'teal', icon: 'coins', label: L(lang, 'مبيعات الشهر (بدون ضريبة)', 'Sales this month (net)'), value: money(vat.salesBase), deltaPct: pct, note: L(lang, 'مقارنة بالشهر السابق', 'vs last month') })}
-  </div>
-  <div class="dash2">
-    <div class="card chart-card">
-      <div class="card-head">
-        <h2>${esc(L(lang, 'الإيرادات والضريبة', 'Revenue and VAT'))}</h2>
-        <span class="chip">${esc(L(lang, 'آخر 12 شهراً', 'Last 12 months'))}</span>
-      </div>
-      ${trendChart({ lang, series })}
-      <div class="chart-legend">
-        <span><i class="lg-a"></i>${esc(L(lang, 'الإيرادات بدون ضريبة', 'Revenue, net'))}</span>
-        <span><i class="lg-b"></i>${esc(L(lang, 'الضريبة', 'VAT'))}</span>
-      </div>
-    </div>
-    <div class="card quick">
-      <div class="card-head"><h2>${esc(L(lang, 'إجراءات سريعة', 'Quick actions'))}</h2>
-        <span class="integ-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13.5h5L9 21l8-10.5h-5z"/></svg></span></div>
-      <div class="quick-list">
-        ${quick.map(([href, ic, label]) => `<a class="quick-row" href="${href}">
-          <span class="ql">${esc(label)}</span>
-          <span class="qi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${QICON[ic]}</svg></span></a>`).join('')}
-      </div>
-    </div>
-    <div class="card docs">
-      <div class="card-head">
-        <h2>${esc(L(lang, 'آخر المستندات', 'Latest documents'))}</h2>
-        <a class="more" href="/invoices">${esc(L(lang, 'عرض الكل', 'View all'))} <span aria-hidden="true">←</span></a>
-      </div>
-      ${recent.length ? `<div class="tscroll"><table class="doc-t stack">
-        <thead><tr>
-          <th>${esc(L(lang, 'رقم المستند', 'Document'))}</th>
-          <th>${esc(L(lang, 'الطرف', 'Party'))}</th>
-          <th class="num">${esc(L(lang, 'الإجمالي', 'Total'))}</th>
-          <th>${esc(L(lang, 'الحالة', 'Status'))}</th>
-          <th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
-        </tr></thead>
-        <tbody>${recent.map((d) => `<tr>
-          <td class="stack-title"><a class="docno" href="/invoices/${d.id}"><span class="di" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${KICON.doc}</svg></span><span class="mono">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a></td>
-          <td data-label="${esc(L(lang, 'الطرف', 'Party'))}">${esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar)}</td>
-          <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${esc(fmtMoney(d.total_cents))}</td>
-          <td data-label="${esc(L(lang, 'الحالة', 'Status'))}">${d.status === 'draft'
-            ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
-            : pill(label(ETA_STATE_LABEL, d.eta_state, lang), d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'info')}</td>
-          <td class="small muted" data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(d.issue_datetime, lang))}</td>
-        </tr>`).join('')}</tbody></table></div>` : emptyState({
-          icon: '/invoices',
-          title: L(lang, 'لا توجد مستندات بعد', 'No documents yet'),
-          body: L(lang, 'أول فاتورة بيع تُصدر هنا، ويُرحَّل قيدها معها.', 'Your first sales invoice appears here, and its entry posts with it.'),
-          href: '/invoices/new', cta: L(lang, 'فاتورة بيع جديدة', 'New sales invoice'),
-        })}
-    </div>
-    <div class="card integ">
-      <div class="card-head"><h2>${esc(L(lang, 'حالة التكامل الضريبي', 'Tax integration state'))}</h2>
-        <span class="integ-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg></span>
-      </div>
-      <div class="integ-state">${etaOk
-        ? pill(L(lang, 'مهيّأ للإرسال', 'Ready to submit'), 'ok')
-        : pill(L(lang, 'غير مهيّأ للإرسال', 'Not configured to submit'), 'warn')}</div>
-      <div class="small muted">${esc(L(lang, 'التكامل مع بوابة مصلحة الضرائب المصرية', 'Integration with the Egyptian Tax Authority portal'))}${eta && eta.env ? ` · ${esc(eta.env === 'prod' ? L(lang, 'بيئة الإنتاج', 'Production') : L(lang, 'بيئة الاختبار', 'PreProd'))}` : ''}</div>
-      <div class="small">${etaOk
-        ? esc(L(lang, 'بيانات الاعتماد ووكيل التوقيع محفوظة. الإرسال يتم من صفحة المستند.', 'Credentials and the signing endpoint are saved. Submitting happens from the document page.'))
-        : esc(L(lang, 'ينقص: ', 'Missing: ') + (missing.length ? missing.map((m) => (lang === 'en' ? m.en : m.ar)).join(' · ') : L(lang, 'لم تُحفظ بيانات الاعتماد بعد', 'no credentials saved yet')))}</div>
-      <a class="btn ghost sm" href="/settings">${esc(L(lang, 'إدارة التكامل', 'Manage integration'))}</a>
-    </div>
+  <div class="q-kpi-row">${kpiRow}</div>
+  <div class="q-dash">
+    ${C.card({
+      title: L(lang, 'الإيرادات والضريبة', 'Revenue and VAT'),
+      actions: `<span class="q-muted" style="font-size:12px">${esc(L(lang, 'آخر 12 شهراً', 'Last 12 months'))}</span>`,
+      body: `${trendChart({ lang, series })}
+        <div class="q-legend">
+          <span><i></i>${esc(L(lang, 'الإيرادات بدون ضريبة', 'Revenue, net'))}</span>
+          <span><i class="b"></i>${esc(L(lang, 'الضريبة', 'VAT'))}</span>
+          ${pct == null ? '' : `<span class="q-delta${pct < 0 ? ' down' : ''}"><bdi dir="ltr">${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct).toFixed(1)}%</bdi> ${esc(L(lang, 'عن الشهر السابق', 'vs last month'))}</span>`}
+        </div>`,
+    })}
+    ${C.card({
+      title: L(lang, 'إجراءات سريعة', 'Quick actions'),
+      body: `<div class="q-quick">${quick.map(([href, ic, text]) => `<a href="${href}"><span>${esc(text)}</span>${qicon(ic)}</a>`).join('')}</div>`,
+    })}
+    ${docsCard}
+    ${etaCard}
   </div>`;
 }
 

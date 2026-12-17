@@ -20,6 +20,7 @@ import { REASONS, MIN_PASSWORD } from './password-rule.js';
 const BOOTED_AT = new Date().toISOString();
 import { layout, esc, authPage, platformBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
 import * as C from './pages-core.js';
+import { shellPage } from './shell.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
@@ -911,10 +912,19 @@ document.getElementById('f').addEventListener('load', function () {
     // are saved and which are missing. It never claims a connection nobody has made.
     const cfg = await etaConfig(db, companyId);
     const missing = await missingCredentials(cfg);
-    ctx.hideTop = true;
-    page(res, ctx, t(lang, 'لوحة التحكم', 'Dashboard'), null,
-      C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
-        demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }), flash);
+    // The dashboard is the first screen drawn inside the application shell: the same frame,
+    // the same navigation, the same company and person, on the component library.
+    const flashHtml = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
+      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    send(res, 200, shellPage({
+      lang, theme, head: HEAD_ICONS, active: '/',
+      title: t(lang, 'لوحة التحكم', 'Dashboard'),
+      company, companies, people: canManagePeople, platform: platformOwner,
+      me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
+      flash: flashHtml,
+      body: C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
+        demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),
+    }));
     return;
   }
 

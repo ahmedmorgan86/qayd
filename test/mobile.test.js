@@ -32,12 +32,17 @@ test('the dashboard documents list becomes cards on a phone', async () => {
   const at = html.indexOf('آخر المستندات');
   assert.ok(at > -1, 'the card is on the dashboard');
   const table = html.slice(at, html.indexOf('</table>', at));
-  assert.match(table, /<table class="doc-t stack">/, 'the list carries the stack class');
+  // The library table carries the column name on every cell, which is what the phone rule
+  // prints beside the value once the header row is out of sight.
+  assert.match(table, /<table class="q-table">/, 'the list is a data table');
   for (const label of ['الطرف', 'الإجمالي', 'الحالة', 'التاريخ']) {
     assert.ok(table.includes(`data-label="${label}"`), `each cell carries the column name: ${label}`);
   }
-  assert.match(table, /<td class="stack-title">/, 'the document number is the card title');
   assert.match(table, /<thead>/, 'and the wide screen still gets a real header');
+  // The card rule itself lives in the shell's stylesheet, next to the table it applies to.
+  const shell = fs.readFileSync(new URL('../src/shell.js', import.meta.url), 'utf8');
+  assert.match(shell, /@media \(max-width:717px\)\{[\s\S]*\.q-table td::before\{content:attr\(data-label\)/, 'the phone rule prints the column name on the cell');
+  assert.match(shell, /\.q-table thead\{[^}]*position:absolute/, 'the header row is read by a screen reader, not shown on a phone');
 });
 
 test('the primary action sits above the list on a phone', async () => {

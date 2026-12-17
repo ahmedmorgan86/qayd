@@ -35,6 +35,7 @@ test('the shell draws from the library tokens, in both themes', () => {
 
 test('the phone bar replaces the rail below 900px, and the labels truncate rather than widen the page', () => {
   assert.match(SHELL_CSS, /@media \(max-width:900px\)\{[\s\S]*\.q-shell-side\{display:none\}/);
-  assert.match(SHELL_CSS, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  // Five slots: the four places a person goes all day, and the menu that holds the rest.
+  assert.match(SHELL_CSS, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(SHELL_CSS, /text-overflow:ellipsis/);
 });

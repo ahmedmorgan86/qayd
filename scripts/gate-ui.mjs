@@ -423,10 +423,17 @@ async function checkSheet(route, lang, theme, width) {
     const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
     if (st.result.result.value === 'complete') break;
   }
-  await send('Runtime.evaluate', { expression: "document.body.setAttribute('data-menu','open')" });
+  // The shell keeps the rest of the navigation behind a details element; a screen still on the
+  // old frame keeps a #menu sheet. Either way the sheet is opened and measured the same way.
+  await send('Runtime.evaluate', { expression: `(() => {
+    const m = document.querySelector('.q-more');
+    if (m) { m.setAttribute('open',''); return 'shell'; }
+    document.body.setAttribute('data-menu','open');
+    return 'old';
+  })()` });
   await sleep(150);
   const r = await send('Runtime.evaluate', { expression: `(() => {
-    const s = document.getElementById('menu');
+    const s = document.querySelector('.q-more[open] .q-more-in') || document.getElementById('menu');
     if (!s) return { missing: true };
     const wide = [...s.querySelectorAll('a,div,span,b')]
       .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); })

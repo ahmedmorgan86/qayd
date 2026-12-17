@@ -6,6 +6,7 @@
 // switcher, same phone bottom bar and sheet. A screen that has not been rebuilt keeps the old
 // frame until its own phase, so no screen changes appearance in the commit the shell lands.
 import { esc } from './html.js';
+import { COMPONENT_CSS } from './components.js';
 
 const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -45,37 +46,37 @@ const BOTTOM = [
 export const SHELL_CSS = `
 .q-shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh;background:var(--c-bg);color:var(--c-ink)}
 .q-shell-side{position:sticky;top:0;height:100vh;overflow:auto;border-inline-end:1px solid var(--c-border);
-  background:var(--c-surface);padding:var(--sp-4,16px) var(--sp-3,12px);display:flex;flex-direction:column;gap:var(--sp-4,16px)}
-.q-shell-brand{display:flex;align-items:center;gap:10px;padding:0 var(--sp-2,8px);color:var(--c-ink);font-weight:700;font-size:22px;line-height:1}
+  background:var(--c-surface);padding:16px 16px;display:flex;flex-direction:column;gap:16px}
+.q-shell-brand{display:flex;align-items:center;gap:16px;padding:0 8px;color:var(--c-ink);font-weight:700;font-size:22px;line-height:1}
 .q-shell-brand .m{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--c-brand);color:var(--c-brand-ink)}
 .q-shell-brand .m svg{width:22px;height:22px}
 .q-shell-brand small{display:block;font-size:10px;letter-spacing:2.4px;color:var(--c-muted);margin-top:3px;font-weight:600}
-.q-nav{display:flex;flex-direction:column;gap:2px}
-.q-nav-gl{font-size:11px;letter-spacing:.4px;color:var(--c-muted);padding:var(--sp-3,12px) var(--sp-2,8px) var(--sp-1,4px);font-weight:600}
-.q-nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--c-ink);
+.q-nav{display:flex;flex-direction:column;gap:8px}
+.q-nav-gl{font-size:11px;letter-spacing:.4px;color:var(--c-muted);padding:16px 8px var(--sp-1,4px);font-weight:600}
+.q-nav a{display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:8px;color:var(--c-ink);
   font-size:14px;font-weight:500;text-decoration:none}
 .q-nav a:hover{background:var(--c-surface-2)}
 .q-nav a[aria-current="page"]{background:var(--c-brand-soft);color:var(--c-brand);font-weight:700}
 .q-nav a svg{width:18px;height:18px;flex:0 0 auto;opacity:.85}
 .q-shell-main{min-width:0;display:flex;flex-direction:column}
-.q-top{display:flex;align-items:center;gap:var(--sp-4,16px);padding:10px var(--sp-6,24px);border-bottom:1px solid var(--c-border);
+.q-top{display:flex;align-items:center;gap:16px;padding:10px 24px;border-bottom:1px solid var(--c-border);
   background:var(--c-surface);position:sticky;top:0;z-index:20;flex-wrap:wrap}
 .q-top h1{margin:0;font-size:17px;font-weight:700;color:var(--c-ink)}
 .q-top .sub{color:var(--c-muted);font-size:12px}
 .q-top .grow{flex:1 1 auto}
-.q-co{display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid var(--c-border);border-radius:10px;
+.q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;
   background:var(--c-surface);font-size:13px;max-width:340px}
 .q-co b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
-.q-body{padding:var(--sp-6,24px);min-width:0}
+.q-body{padding:24px;min-width:0}
 .q-bottom{display:none}
 @media (max-width:900px){
   .q-shell{grid-template-columns:minmax(0,1fr)}
   .q-shell-side{display:none}
-  .q-body{padding:var(--sp-4,16px) var(--sp-4,16px) 96px}
-  .q-bottom{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;inset-inline:0;bottom:0;z-index:30;
-    background:var(--c-surface);border-top:1px solid var(--c-border);padding:6px 8px}
+  .q-body{padding:16px 16px 96px}
+  .q-bottom{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;bottom:0;z-index:30;
+    background:var(--c-surface);border-top:1px solid var(--c-border);padding:8px}
   .q-bottom a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;
     font-size:11px;color:var(--c-muted);text-decoration:none;min-width:0}
   .q-bottom a span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -83,6 +84,68 @@ export const SHELL_CSS = `
   .q-bottom svg{width:20px;height:20px}
 }
 @media (prefers-reduced-motion:reduce){.q-nav a,.q-bottom a{transition:none}}
+/* The shape of the screen that is coming, drawn while it loads: four figures, a chart and a
+   table. Hidden until a link is followed, and never read aloud. */
+.navsk{display:none}
+body[data-loading] .navsk{display:block}
+body[data-loading] .q-body>:not(.navsk){display:none}
+.navsk .sk-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.navsk .sk-b{height:96px;border-radius:12px;background:var(--c-surface-2)}
+.navsk .sk-wide{height:220px;border-radius:12px;background:var(--c-surface-2);margin-bottom:16px}
+@media (max-width:900px){.navsk .sk-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Utilities the shell owns so a screen never has to invent one. */
+.q-muted{color:var(--c-muted)}
+.q-num{font-variant-numeric:tabular-nums}
+.q-h2{margin:0 0 6px;font-size:16px;font-weight:700}
+.q-stack{display:flex;flex-direction:column;gap:16px}
+/* Top bar actions: search, the bell, the company, the person. Same destinations as before. */
+.q-search{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);min-width:220px;max-width:340px}
+.q-search svg{width:16px;height:16px;color:var(--c-muted);flex:0 0 auto}
+.q-search input{border:0;background:transparent;color:var(--c-ink);font:inherit;font-size:13px;width:100%;min-width:0}
+.q-search input:focus{outline:none}
+.q-search:focus-within{outline:3px solid var(--c-ring);outline-offset:2px}
+.q-ic{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-ink)}
+.q-ic:hover{background:var(--c-surface-2)}
+.q-ic svg{width:18px;height:18px}
+.q-ic .tb-badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--c-brand);color:var(--c-brand-ink);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 8px}
+.q-co{position:relative}
+.q-co>summary{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);font-size:13px;cursor:pointer;list-style:none;max-width:300px}
+.q-co>summary::-webkit-details-marker{display:none}
+.q-co>summary b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
+.q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
+.q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:8px}
+.q-co-menu a,.q-user-menu a,.q-user-menu button{display:block;width:100%;text-align:start;padding:8px 16px;border-radius:8px;color:var(--c-ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
+.q-co-menu a:hover,.q-user-menu a:hover,.q-user-menu button:hover{background:var(--c-surface-2)}
+.q-menu-lbl{font-size:11px;color:var(--c-muted);padding:8px 16px;font-weight:600}
+.q-menu-cur{padding:0 16px 8px;display:flex;flex-direction:column;gap:8px}
+.q-user{position:relative}
+.q-user>summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--c-brand-soft);color:var(--c-brand);font-weight:700}
+.q-user>summary::-webkit-details-marker{display:none}
+.q-um-name{padding:8px 16px 0;font-weight:700;font-size:14px}
+.q-um-mail{padding:0 16px 8px;color:var(--c-muted);font-size:12px;word-break:break-all}
+.q-bottom .q-more{position:relative}
+.q-bottom .q-more>summary{list-style:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;font-size:11px;color:var(--c-muted);cursor:pointer}
+.q-bottom .q-more>summary::-webkit-details-marker{display:none}
+.q-bottom .q-more>summary svg{width:20px;height:20px}
+.q-more-sheet{position:fixed;inset:0;z-index:60;background:rgba(8,20,16,.45);display:flex;align-items:flex-end}
+.q-more-in{background:var(--c-surface);width:100%;max-height:82vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 24px}
+.q-more-foot{border-top:1px solid var(--c-border);margin-top:16px;padding-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:13px;color:var(--c-muted)}
+.q-more-foot a{color:var(--c-brand);font-weight:600;text-decoration:none}
+.q-more-foot button{background:none;border:0;color:var(--c-ink);font:inherit;font-size:13px;padding:0;cursor:pointer;text-decoration:underline}
+@media (max-width:900px){.q-search,.q-co{display:none}}
+/* A table on a phone becomes one card per row: the column names travel with the cells as
+   data-label, so no cell is a number without the name of the thing it counts. */
+@media (max-width:717px){
+  .q-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .q-table,.q-table tbody,.q-table tr,.q-table td{display:block;width:100%}
+  .q-table tr{border:1px solid var(--c-border);border-radius:12px;background:var(--c-surface);padding:16px;margin-bottom:8px}
+  .q-table td{border:0;padding:8px 0;display:flex;justify-content:space-between;gap:16px;text-align:start}
+  .q-table td::before{content:attr(data-label);color:var(--c-muted);font-size:12px;font-weight:600;flex:0 0 auto}
+  .q-table td.q-num{text-align:end}
+  .q-table-wrap{overflow:visible}
+}
 `;
 
 const ICONS = {
@@ -94,39 +157,132 @@ const ICONS = {
   pos: '<path d="M4 8h16l-1.5 12H5.5zM8 8V6a4 4 0 0 1 8 0v2"/>',
   invoices: '<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8a3 3 0 0 1 0 6M18 20a6 6 0 0 0-3-5"/>',
+  bell: '<path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a1.8 1.8 0 0 0 3 0"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ICONS.dashboard}</svg>`;
 
-export function appShell({ lang = 'ar', company, companies = [], active = '/', title = '', subtitle = '', body = '', theme = 'console', people = false, platform = false, me = '' }) {
+export function appShell({ lang = 'ar', company, companies = [], active = '/', title = '', subtitle = '', body = '', theme = 'console', people = false, platform = false, me = '', meEmail = '', notif = 0, flash = '', skel = 'dashboard' }) {
   const ar = lang === 'ar';
   const L = (a, e) => (ar ? a : e);
   const on = (href) => (href === '/' ? active === '/' : active === href || active.startsWith(href + '/'));
-  const groups = GROUPS(lang, people, platform).map((g) => `
+  const nav = (mark = true) => GROUPS(lang, people, platform).map((g) => `
       ${g.label ? `<div class="q-nav-gl">${esc(ar ? g.label[0] : g.label[1])}</div>` : ''}
-      ${g.items.map(([href, label, ic]) => `<a href="${href}"${on(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(ar ? label[0] : label[1])}</span></a>`).join('')}`).join('');
+      ${g.items.map(([href, label, ic]) => `<a href="${href}"${mark && on(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(ar ? label[0] : label[1])}</span></a>`).join('')}`).join('');
   const others = companies.filter((c) => !company || c.id !== company.id);
   const coName = company ? (ar ? company.name_ar : company.name_en) : '';
-  return `<style>${SHELL_CSS}</style>
-<div class="q-shell">
+  const otherLang = ar ? 'en' : 'ar';
+  const initial = String(me || meEmail || '').trim().charAt(0).toUpperCase();
+  const bell = `<a class="q-ic" href="/notifications" aria-label="${esc(L(`التنبيهات${notif ? `، ${notif} غير مقروء` : ''}`, `Notifications${notif ? `, ${notif} unread` : ''}`))}">${icon('bell')}${notif ? `<span class="tb-badge">${notif}</span>` : ''}</a>`;
+  const search = `<form class="q-search" method="get" action="/search" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      <input type="search" name="q" placeholder="${esc(L('بحث عن فاتورة، عميل، مورد…', 'Search an invoice, customer, supplier…'))}" aria-label="${esc(L('بحث', 'Search'))}">
+    </form>`;
+  const co = company ? `<details class="q-co">
+      <summary><span class="dot" aria-hidden="true"></span><b>${esc(coName)}</b><span class="rin">RIN ${esc(company.rin || '')}</span></summary>
+      <div class="q-co-menu">
+        <div class="q-menu-lbl">${esc(L('أنت داخل', 'You are in'))}</div>
+        <div class="q-menu-cur"><b>${esc(coName)}</b><span class="rin">RIN ${esc(company.rin || '')}</span></div>
+        ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}">${esc(ar ? c.name_ar : c.name_en)}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
+      </div>
+    </details>` : '';
+  const user = (me || meEmail) ? `<details class="q-user">
+      <summary aria-label="${esc(L('الحساب', 'Account'))}">${esc(initial || '•')}</summary>
+      <div class="q-user-menu">
+        <div class="q-um-name">${esc(me)}</div>
+        <div class="q-um-mail">${esc(meEmail)}</div>
+        <a href="/settings">${esc(L('الإعدادات والمظهر', 'Settings and appearance'))}</a>
+        <a href="/lang/${otherLang}" hreflang="${otherLang}">${ar ? 'English' : 'العربية'}</a>
+        <form method="post" action="/signout"><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
+      </div>
+    </details>` : '';
+  const skeleton = `<div class="navsk" data-skel="${esc(skel)}" aria-hidden="true">
+      <div class="sk-row"><span class="sk-b"></span><span class="sk-b"></span><span class="sk-b"></span><span class="sk-b"></span></div>
+      <div class="sk-wide"></div>
+      <div class="sk-wide"></div>
+    </div>`;
+  const more = `<details class="q-more">
+      <summary>${icon('settings')}<span>${esc(L('المزيد', 'More'))}</span></summary>
+      <div class="q-more-sheet"><div class="q-more-in">
+        <nav class="q-nav" aria-label="${esc(L('التنقل', 'Navigation'))}">${nav(false)}</nav>
+        <div class="q-more-foot">
+          ${meEmail ? `<span>${esc(meEmail)}</span>` : ''}
+          <a href="/lang/${otherLang}" hreflang="${otherLang}">${ar ? 'English' : 'العربية'}</a>
+          <form method="post" action="/signout"><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
+        </div>
+      </div></div>
+    </details>`;
+  return `<div class="q-shell">
   <aside class="q-shell-side">
     <a class="q-shell-brand" href="/">
       <span class="m"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3a13 13 0 1 0 0 26 13 13 0 0 0 0-26zm0 5a8 8 0 1 1 0 16 8 8 0 0 1 0-16z" fill="currentColor"/></svg></span>
-      <span>${L('قيد', 'Qayd')}<small>QAYD</small></span>
+      <span>${esc(L('قيد', 'Qayd'))}<small>QAYD</small></span>
     </a>
-    <nav class="q-nav" aria-label="${L('التنقل', 'Navigation')}">${groups}</nav>
+    <nav class="q-nav" aria-label="${esc(L('التنقل', 'Navigation'))}">${nav()}</nav>
   </aside>
   <div class="q-shell-main">
     <header class="q-top">
-      <div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div>
+      <div class="q-top-t"><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div>
       <div class="grow"></div>
-      ${company ? `<div class="q-co"><span class="dot" aria-hidden="true"></span><b>${esc(coName)}</b><span class="rin">RIN ${esc(company.rin || '')}</span>${others.length ? `<span class="rin">+${others.length}</span>` : ''}</div>` : ''}
-      ${me ? `<span class="q-co"><b>${esc(me)}</b></span>` : ''}
+      ${company ? search : ''}
+      ${company ? bell : ''}
+      ${co}
+      ${user}
     </header>
-    <main class="q-body">${body}</main>
+    <main class="q-body">${skeleton}${flash || ''}${body}</main>
   </div>
-  <nav class="q-bottom" aria-label="${L('التنقل', 'Navigation')}">
+  <nav class="q-bottom" aria-label="${esc(L('التنقل', 'Navigation'))}">
     ${BOTTOM.map(([href, label, ic]) => `<a href="${href}"${on(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(ar ? label[0] : label[1])}</span></a>`).join('')}
+    ${more}
   </nav>
 </div>`;
+}
+
+const FONT_CSS = `
+@font-face{font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/cairo-arabic.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+1EE00-1EEBB;}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/cairo-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+`;
+const BASE_CSS = `
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--c-bg);color:var(--c-ink);
+  font-size:15px;line-height:1.6;font-feature-settings:"kern" 1}
+a{color:var(--c-link)}
+:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+`;
+
+// The whole document for a signed-in screen: fonts, the library's tokens, the shell.
+export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '', ...rest }) {
+  return `<!doctype html>
+<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}" data-theme="${esc(theme)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preload" href="/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
+${head}
+<title>${esc(title)} · ${esc(lang === 'ar' ? 'قيد' : 'Qayd')}</title>
+<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}</style>
+</head>
+<body>${appShell({ lang, theme, title, ...rest })}<script>
+// Following a link inside the app shows the shape of the next screen until it paints. It is
+// cleared on pageshow, so going back to a cached page does not leave the skeleton up.
+(function(){
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[href]');
+    if(!a || a.target || a.hasAttribute('download')) return;
+    var u = new URL(a.href, location.href);
+    if(u.origin !== location.origin) return;
+    if(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    document.body.setAttribute('data-loading','1');
+  });
+  addEventListener('pageshow', function(){ document.body.removeAttribute('data-loading'); });
+})();
+</script></body>
+</html>`;
 }
