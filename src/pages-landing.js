@@ -57,11 +57,11 @@ const FEATURES = [
     icon: 'q-wallet',
     ar: 'الرواتب والربط الضريبي',
     en: 'Payroll and the authority link',
-    // Not switched on, and the pricing page lists payroll under "coming", so this card says so
-    // too. The reason is worth printing: the tax table and the insurance rate are law, they are
-    // not confirmed from an official source yet, and a run refuses to post until they are.
-    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. لسه مش شغّال لأن جدول الضريبة والتأمينات ما اتأكدش من مصدر رسمي.',
-    bodyEn: 'A monthly payroll run that posts one entry to the books, with income tax and social insurance. Not switched on yet, because the tax and insurance tables are not confirmed from an official source.',
+    // One sentence, in the future, because nothing posts today: the tax table and the insurance
+    // rate are law, they are not confirmed from an official source yet, and a run is refused
+    // until they are. The pricing page lists payroll under "coming" for the same reason.
+    bodyAr: 'مسيّر مرتب شهري هيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات، لما جدول الضريبة والتأمينات يتأكد من مصدر رسمي.',
+    bodyEn: 'A monthly payroll run will post one entry to the books, with income tax and social insurance, once the tax and insurance tables are confirmed from an official source.',
     extraAr: 'الربط المباشر بالمصلحة',
     extraEn: 'The direct link to the authority',
     soon: true,

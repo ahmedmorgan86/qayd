@@ -154,10 +154,14 @@ test('the lead does not claim payroll posts, because a payroll run refuses to po
   assert.match(html, /الفواتير والمخزون/, 'invoices and stock are the ones that do post');
 });
 
-test('the payroll card is marked as not switched on, with the reason', async () => {
+test('the payroll card speaks about payroll in the future, and says what holds it', async () => {
+  // Nothing posts today, so the card may not describe a run in the present tense. It says what
+  // the run will do, and the condition that holds it: the tables are not confirmed yet.
   const { html } = await get('/landing');
-  assert.match(html, /لسه مش شغّال|Not switched on yet/, 'the card says it is not on');
-  assert.match(html, /مصدر رسمي|official source/, 'and gives the reason');
+  assert.match(html, /هيترحّل[^<]*لما جدول الضريبة والتأمينات يتأكد من مصدر رسمي/, 'future tense, with the condition');
+  assert.ok(!/بيترحّل بقيد واحد/.test(html), 'and not the present tense it had before');
+  const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();
+  assert.match(en, /will post one entry[^<]*once the tax and insurance tables are confirmed/i, 'the same in English');
   // The pricing page already lists payroll under what is coming; the two pages must agree.
   const pricing = (await get('/pricing')).html;
   assert.match(pricing, /الرواتب/, 'payroll is on the pricing page');
