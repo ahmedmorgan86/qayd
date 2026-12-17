@@ -72,7 +72,7 @@ test('a POST to /signout ends the session and the old cookie stops working', asy
   assert.match(out.headers.get('set-cookie') || '', /qayd_session=;.*Max-Age=0/);
   const after = await fetch(base + '/items', { headers: { cookie }, redirect: 'manual' });
   assert.equal(after.status, 302, 'the revoked cookie no longer opens the app');
-  assert.equal(after.headers.get('location'), '/signin');
+  assert.equal(after.headers.get('location'), '/signin?next=%2Fitems');
   const live = await mod.db.prepare('SELECT count(*) AS n FROM sessions WHERE revoked_at IS NULL').get();
   assert.equal(Number(live.n), 0, 'the session row is revoked on the server, not only dropped from the cookie');
 });

@@ -243,10 +243,18 @@ function listLines(body) {
   const tax = arr(body.tax_code_id);
   const out = [];
   for (let i = 0; i < items.length; i += 1) {
-    if (!desc[i]) continue;
+    const description = String(desc[i] || '').trim();
+    if (!description) {
+      const enteredPrice = String(price[i] ?? '').trim();
+      const started = (enteredPrice && Number(enteredPrice) !== 0)
+        || (items[i] && !enteredPrice) || (qty[i] && Number(qty[i]) !== 1)
+        || (disc[i] && Number(disc[i]) !== 0);
+      if (started) throw new DomainError('line_description', 'أكمل وصف البند قبل الحفظ', 'Enter a description for the incomplete line');
+      continue;
+    }
     out.push({
       item_id: Number(items[i]) || null,
-      description: desc[i] || '',
+      description,
       quantity_milli: parseQty(qty[i]),
       unit_price_cents: parseAmount(price[i]),
       discount_cents: parseAmount(disc[i] || 0),
@@ -347,6 +355,13 @@ async function authConfigured() {
 
 // Sign in, sign up and sign out. They are answered before the session check, and they are
 // found by a query marker because a platform rewrite does not always keep the path.
+function signInDestination(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '';
+  const destination = new URL(value, 'https://internal.invalid');
+  if (destination.origin !== 'https://internal.invalid' || destination.pathname.startsWith('//')) return '';
+  return destination.pathname + destination.search;
+}
+
 async function handleAuth(req, res, url, lang, cookies) {
   // The sign-in page wears the same mode as the app, so a person who works in the dark mode
   // does not get a white flash on the way in, and the lockup is drawn for that surface.
@@ -405,7 +420,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     return true;
   }
 
-  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
+  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme, next: signInDestination(url.searchParams.get('next')) })); return true; }
   if (req.method === 'GET' && isSignup) {
     const wanted = planByCode(url.searchParams.get('plan')) || defaultPlan();
     send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme, plan: wanted.code }));
@@ -430,12 +445,12 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
-      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, lang2: lang }));
+      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, next: signInDestination(body.next) }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
     const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-    redirect(res, '/', [sessionCookie(token, maxAge)]);
+    redirect(res, signInDestination(body.next) || '/', [sessionCookie(token, maxAge)]);
     return true;
   }
 
@@ -627,7 +642,7 @@ async function handle(req, res) {
       send(res, 200, landingPage({ lang, theme: pubTheme }));
       return;
     }
-    if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin'); return; }
+    if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin?next=' + encodeURIComponent(url.pathname + url.search)); return; }
     res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ error: 'session_required' }));
     return;
@@ -929,6 +944,19 @@ document.getElementById('f').addEventListener('load', function () {
     // are saved and which are missing. It never claims a connection nobody has made.
     const cfg = await etaConfig(db, companyId);
     const missing = await missingCredentials(cfg);
+    const trialEnds = role === 'owner' && !company.rin
+      ? await L.getSetting(db, companyId, 'trial_ends_at', '') : '';
+    const setup = trialEnds ? `<section class="card">
+      <h2>${esc(t(lang, 'ابدأ إعداد شركتك', 'Set up your company'))}</h2>
+      <p>${esc(t(lang, 'تاريخ انتهاء التجربة', 'Trial end date'))} · ${esc(trialEnds)}</p>
+      <p>${esc(t(lang, 'تفعيل الاشتراك المدفوع يتم يدويًا.', 'Paid subscriptions are activated manually.'))}</p>
+      <div class="actions">
+        <a href="/settings">${esc(t(lang, 'راجع بيانات الشركة', 'Review company details'))}</a>
+        <a href="/partners?kind=customer">${esc(t(lang, 'أضف أول عميل', 'Add your first customer'))}</a>
+        <a href="/items#new-item">${esc(t(lang, 'أضف أول صنف', 'Add your first item'))}</a>
+        <a href="/invoices/new">${esc(t(lang, 'أنشئ أول مسودة', 'Create your first draft'))}</a>
+      </div>
+    </section>` : '';
     // The dashboard is the first screen drawn inside the application shell: the same frame,
     // the same navigation, the same company and person, on the component library.
     const flashHtml = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
@@ -939,7 +967,7 @@ document.getElementById('f').addEventListener('load', function () {
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: flashHtml,
-      body: C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
+      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
         demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),
     }));
     return;
@@ -997,8 +1025,12 @@ document.getElementById('f').addEventListener('load', function () {
   if (m && req.method === 'GET') {
     const detail = await L.getEntry(db, companyId, Number(m[1]));
     if (!detail) { send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' })); return; }
+    const document = await db.prepare('SELECT id, doc_no FROM v_documents WHERE journal_entry_id = ? ORDER BY id LIMIT 1').get(detail.entry.id);
+    const sourceLink = document
+      ? `<p><a class="btn ghost" href="/invoices/${esc(document.id)}">${esc(t(lang, 'فتح المستند الأصلي', 'Open source document'))} · ${esc(document.doc_no)}</a></p>`
+      : '';
     page(res, ctx, t(lang, 'قيد', 'Entry'), null,
-      C.entryViewBody({ lang, entry: detail.entry, lines: detail.lines }), flash);
+      sourceLink + C.entryViewBody({ lang, entry: detail.entry, lines: detail.lines }), flash);
     return;
   }
 
@@ -1146,6 +1178,16 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  const cancelMatch = url.pathname.match(/^\/invoices\/(\d+)\/delete$/);
+  if (cancelMatch && req.method === 'POST') {
+    const id = Number(cancelMatch[1]);
+    const detail = await L.getDocument(db, companyId, id);
+    await L.cancelDraft(db, companyId, id, ctx.me ? ctx.me.id : 'owner');
+    const list = detail.doc.doc_type === 'purchase_invoice' ? '/purchases' : '/invoices';
+    redirect(res, list + '?ok=' + encodeURIComponent(t(lang, 'تم إلغاء المسودة', 'Draft cancelled')));
+    return;
+  }
+
   // ---- document detail and actions
   m = url.pathname.match(/^\/invoices\/(\d+)$/);
   if (m && req.method === 'GET') {
@@ -1228,6 +1270,10 @@ document.getElementById('f').addEventListener('load', function () {
     const periods = await L.listPeriods(db, companyId);
     if (!periods.some((p) => p.period === period)) periods.unshift({ period, status: 'open' });
     const report = await L.vatReport(db, companyId, period);
+    const { n: drafts } = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft' AND substr(issue_datetime, 1, 7) = ?").get(period);
+    const closeReview = Number(drafts) > 0
+      ? C.alert({ tone: 'error', title: t(lang, 'مسودات تمنع إقفال الفترة', 'Drafts prevent closing this period'), body: t(lang, `المسودات في الفترة: ${drafts}`, `Drafts in this period: ${drafts}`) })
+      : '';
     const vatFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
       : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
     send(res, 200, shellPage({
@@ -1236,7 +1282,7 @@ document.getElementById('f').addEventListener('load', function () {
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: vatFlash,
-      body: D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
+      body: closeReview + D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
     }));
     return;
   }
@@ -1298,7 +1344,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/reports/balance-sheet' && req.method === 'GET') {
     // Default to the last date anything was posted, so the statement covers the whole
     // ledger instead of stopping at midnight and looking short.
-    const asOf = url.searchParams.get('as-of') || (await L.latestEntryDate(db, companyId)) || todayIso();
+    const asOf = dayOrThrow(url.searchParams.get('as-of') || (await L.latestEntryDate(db, companyId)) || todayIso());
     const bs = await L.balanceSheet(db, companyId, asOf);
     page(res, ctx, t(lang, 'الميزانية العمومية', 'Balance sheet'),
       t(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'),
@@ -1637,7 +1683,7 @@ document.getElementById('f').addEventListener('load', function () {
     const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
     if (!person) {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang,
-        'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب أولًا.', 'No account with that email. Ask them to sign up first.')) + errf('email'));
+        'لا يوجد حساب بهذا البريد. استخدم دعوة مستخدم جديد لإضافته لنفس الشركة.', 'No account with that email. Invite a new user to add them to this company.')) + errf('email'));
       return;
     }
     try {
