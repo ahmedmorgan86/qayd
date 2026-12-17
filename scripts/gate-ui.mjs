@@ -25,7 +25,7 @@ const WIDTHS = (process.env.GATE_WIDTHS || '390,1280').split(',').map(Number);
 // route in the server, so a new page cannot quietly stay out of the gate.
 const ROUTES = [
   '/', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
-  '/invoices', '/invoices/new', '/invoices/credit', '/invoices/1',
+  '/invoices', '/invoices/new', '/invoices/1',
   '/purchases', '/purchases/new', '/documents/1',
   '/people', '/people/add', '/partners/1',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
@@ -50,6 +50,7 @@ function checkRouteCoverage() {
     '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
     // The same kind of route: a form posts, the server answers with a redirect, and there is
     // no page to measure. They are listed one by one, so a new page cannot hide in a pattern.
+    '/invoices/credit',
     '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
     '/people/invite', '/people/perm', '/settings/eta-switch',
     '/notifications/read', '/notifications/read-all',
