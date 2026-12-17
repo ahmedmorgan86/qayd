@@ -471,6 +471,11 @@ export function themeCard({ lang, theme }) {
 
 export function trialBody({ lang, tb, asOf }) {
   return `<div class="card">
+    <form class="actions" method="get" action="/reports/trial-balance">
+      <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
+      <input id="trial-as-of" type="date" name="as-of" value="${esc(asOf)}" required>
+      <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
+    </form>
     <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
       ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
     </div>
