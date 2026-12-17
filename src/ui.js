@@ -298,6 +298,10 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 @media (max-width:760px){.dash{grid-template-columns:1fr}}
 .two>*,.grid>*{min-width:0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+/* Two fields side by side are a pair only when the screen is wide enough to show both
+   labels and both boxes without squeezing either. Below 900 they are one column, which is
+   the width a tablet in portrait actually has once the rail and the card padding are taken. */
+@media (max-width:899px){.row2{grid-template-columns:minmax(0,1fr)}}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--s2)}
 .hr{height:1px;background:var(--line);margin:var(--s2) 0}
 
@@ -740,6 +744,8 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .navsk .w15{width:15%}
 .navsk .w20{width:20%}
 .navsk .sk-button{height:40px;width:140px;border-radius:8px;margin-top:var(--s2)}
+.navsk .sk-button.sm{height:32px;width:110px;margin-top:0}
+.navsk .sk-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2)}
 .navsk .sk-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
 @media (max-width:833px){.navsk .sk-two{grid-template-columns:minmax(0,1fr)}}
 .navsk .sk-split{display:grid;grid-template-columns:repeat(8,1fr);gap:var(--s3);align-items:start}
@@ -1961,9 +1967,12 @@ function skeletonFor(body) {
     </div>`;
   }
   if (has('<table') || has('class="doclist')) {
+    // The action row above the list is part of the shape: without it the first real row lands
+    // a row lower than the placeholder promised and the page shifts as it arrives.
+    const actions = `<div class="sk-actions">${skLine('w20')}<div class="sk-line sk sk-button sm"></div></div>`;
     return `<div class="navsk" data-skel="list" aria-hidden="true">
       ${skLine('w30')}
-      <div class="sk-card">${skLine('w20')}${skRowItem().repeat(6)}</div>
+      <div class="sk-card">${actions}${skRowItem().repeat(6)}</div>
     </div>`;
   }
   return `<div class="navsk" data-skel="text" aria-hidden="true">

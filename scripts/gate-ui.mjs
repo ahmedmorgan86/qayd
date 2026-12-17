@@ -296,6 +296,34 @@ for (const theme of THEMES) {
 // This is measured the way a person sees it: focus the first field on a form page, then read
 // the shadow the browser is actually painting, not the rule that was meant to paint it.
 const RING_ROUTES = ['/invoices/new', '/items', '/settings/eta'];
+
+// Two fields side by side on a screen too narrow for them is a form a person fills in with
+// their nose against the glass. Measured at 768, a tablet in portrait, which is the width the
+// rule is written for and the width the gate otherwise never visits.
+async function checkOneColumn(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const expr = `(() => {
+    const pairs = [...document.querySelectorAll('.row2')];
+    const sideBySide = [];
+    for (const pair of pairs) {
+      const kids = [...pair.children].map((k) => Math.round(k.getBoundingClientRect().left));
+      if (new Set(kids).size > 1) sideBySide.push(kids.join('/'));
+    }
+    return { pairs: pairs.length, sideBySide };
+  })()`;
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+  const v = r.result.result.value || { pairs: 0, sideBySide: [] };
+  checked += 1;
+  const where = `${route} ${lang} ${THEMES[0]} ${width}`;
+  if (v.sideBySide.length) failures.push(`${where}: ${v.sideBySide.length} of ${v.pairs} field pairs are still side by side at 768`);
+}
 async function checkRing(route, lang, width) {
   await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
   await cookiesFor(lang, THEMES[0]);
@@ -348,6 +376,9 @@ for (const theme of THEMES.slice(1)) {
 // that still fails is printed loudly without turning a green walk into a red job.
 for (const route of RING_ROUTES) {
   for (const lang of LANGS) await checkRing(route, lang, 390);
+}
+for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
+  for (const lang of LANGS) await checkOneColumn(route, lang, 768);
 }
 
 ws.close();
