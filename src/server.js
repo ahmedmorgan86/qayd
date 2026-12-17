@@ -21,6 +21,7 @@ import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
+import { landingPage } from './pages-landing.js';
 import { inventoryBody, itemsBody, itemsList, itemDetailBody } from './pages-inventory.js';
 import { payrollBody } from './pages-payroll.js';
 import { posBody, receiptBody } from './pages-pos.js';
@@ -356,6 +357,12 @@ async function handleAuth(req, res, url, lang, cookies) {
     send(res, 200, pricingPage({ lang, theme: authTheme }));
     return true;
   }
+  // The front door, at its own address as well: it is the page to send someone a link to, and it
+  // answers whether or not accounts are switched on.
+  if (req.method === 'GET' && url.pathname === '/landing') {
+    send(res, 200, landingPage({ lang, theme: authTheme }));
+    return true;
+  }
   // An invitation link works without a session: the person has no account yet, which is the
   // whole point. The token names the company, the role and the switches.
   if (url.pathname.startsWith('/invite/')) {
@@ -577,6 +584,14 @@ async function handle(req, res) {
   const session = await readSession(cookies);
   const authRequired = (await authConfigured()) || process.env.QAYD_AUTH === '1';
   if (authRequired && !session) {
+    // A stranger at the front door gets the front door, not a sign-in form: the public page says
+    // what Qayd is and what it costs, and offers both ways in. Every other screen still sends an
+    // unauthenticated visitor to sign in.
+    if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const pubTheme = THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console';
+      send(res, 200, landingPage({ lang, theme: pubTheme }));
+      return;
+    }
     if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin'); return; }
     res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ error: 'session_required' }));

@@ -41,7 +41,9 @@ const ownerHtml = await ownerHome.text();
 assert.match(ownerHtml, /شركة النيل/);
 
 test('once an account exists, the app asks for a session', async () => {
-  const anon = await fetch(base + '/', { redirect: 'manual' });
+  // '/' is the public front door now: it answers a stranger with the landing page. Every screen
+  // behind it still asks for a session, which is what this checks.
+  const anon = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.get('location'), '/signin');
   const page = await fetch(base + '/signin');
@@ -94,7 +96,7 @@ test('a second company is created by a second person, and the first cannot reach
 test('a signed-in person can sign out, and the old cookie stops working', async () => {
   const out = await fetch(base + '/signout', { ...form({}), headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: ownerCookie } });
   assert.equal(out.status, 302);
-  const after = await fetch(base + '/', { headers: { cookie: ownerCookie }, redirect: 'manual' });
+  const after = await fetch(base + '/items', { headers: { cookie: ownerCookie }, redirect: 'manual' });
   assert.equal(after.status, 302);
   assert.equal(after.headers.get('location'), '/signin');
 });
@@ -240,7 +242,7 @@ test('no shared password stands in front of the sign-in page', async () => {
   // There used to be one deployment-wide password in front of everything. Real accounts
   // replaced it, so the only door is the sign-in page, and every page behind it needs a
   // session of its own.
-  const home = await fetch(base + '/', { redirect: 'manual' });
+  const home = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(home.status, 302);
   assert.equal(home.headers.get('location'), '/signin');
   const signin = await fetch(base + '/signin');
@@ -266,7 +268,7 @@ test('the lock is stored, so emptying the users table does not open the app', as
   await db.prepare('DELETE FROM users').run();
   const users = await db.prepare('SELECT count(*) AS n FROM users').get();
   assert.equal(Number(users.n), 0, 'no accounts left');
-  const anon = await fetch(base + '/', { redirect: 'manual' });
+  const anon = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.get('location'), '/signin', 'and it is still locked');
 });

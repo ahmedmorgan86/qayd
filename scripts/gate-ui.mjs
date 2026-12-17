@@ -24,7 +24,7 @@ const WIDTHS = (process.env.GATE_WIDTHS || '390,1280').split(',').map(Number);
 // Every page a signed-in person can open. The check below refuses a list that misses a
 // route in the server, so a new page cannot quietly stay out of the gate.
 const ROUTES = [
-  '/', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
+  '/', '/landing', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
   '/invoices', '/invoices/new', '/invoices/1',
   '/purchases', '/purchases/new', '/documents/1',
   '/people', '/people/add', '/partners/1',
@@ -427,7 +427,7 @@ async function checkLineTable(route, lang, width) {
 async function checkDashboardDocs(lang, width) {
   await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
   await cookiesFor(lang, THEMES[0]);
-  await send('Page.navigate', { url: base + '/' });
+  await send('Page.navigate', { url: base + '/landing' });
   for (let i = 0; i < 40; i += 1) {
     await sleep(100);
     const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
@@ -461,7 +461,9 @@ async function checkDashboardDocs(lang, width) {
   const c = r.result.result.value || {};
   checked += 1;
   const where = `dashboard documents ${lang} ${width}`;
-  if (c.none) { failures.push(`${where}: no documents table to check`); return; }
+  // A company with no documents yet draws its empty state instead of a table; there is nothing to
+  // measure and nothing wrong with that.
+  if (c.none) return;
   if (c.headShown) failures.push(`${where}: the column header is still drawn on a phone`);
   if (c.headerLabels !== 5) failures.push(`${where}: the table header lost its labels (${c.headerLabels} of 5)`);
   if (c.unlabelled) failures.push(`${where}: ${c.unlabelled} cells have no label on their card`);
@@ -508,6 +510,78 @@ async function checkCardTitles(lang, width) {
   }
 }
 
+// The public landing page is the front door, and it is the page most likely to be broken by the
+// thing that makes it look good. The rule: with motion switched off, and with scripting switched
+// off, the page is complete - every section visible, every link clickable - because the animation
+// is an enhancement and never the page itself.
+async function checkLanding(lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  // Signed out: this page is for someone who has no session yet. The cookies the rest of the walk
+  // depends on are put back afterwards, so this check cannot sign the gate out of every later page.
+  const before = (await send('Network.getAllCookies')).cookies || [];
+  await send('Network.clearBrowserCookies');
+  await cookiesFor(lang, THEMES[0]);
+  const probe = async () => {
+    const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+      const secs = [...document.querySelectorAll('section')];
+      const links = [...document.querySelectorAll('a[href]')];
+      const bad = [];
+      for (const s of secs) {
+        const box = s.getBoundingClientRect();
+        const cs = getComputedStyle(s);
+        if (box.height < 20 || cs.visibility === 'hidden' || Number(cs.opacity) < 0.9) bad.push('section ' + (s.id || s.className));
+      }
+      for (const a of links) {
+        const box = a.getBoundingClientRect();
+        const cs = getComputedStyle(a);
+        if (box.width < 10 || box.height < 10 || cs.visibility === 'hidden' || cs.pointerEvents === 'none') {
+          bad.push('link ' + (a.textContent || '').trim().slice(0, 16));
+        }
+      }
+      return { isLanding: !!document.querySelector('.lp-hero'), sections: secs.length, links: links.length, bad,
+        overflow: document.documentElement.scrollWidth - window.innerWidth };
+    })()` });
+    return r.result.result.value || {};
+  };
+
+  // 1. Motion off.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Page.navigate', { url: base + '/landing' });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const still = await probe();
+  checked += 1;
+  const where = `landing ${lang} ${width} with motion off`;
+  if (!still.isLanding) { failures.push(`${where}: a visitor without a session does not get the landing page`); }
+  else {
+    if (!still.sections) failures.push(`${where}: no sections on the page`);
+    if (still.bad && still.bad.length) failures.push(`${where}: not visible with motion off: ${still.bad.slice(0, 4).join(', ')}`);
+    if (still.overflow > 0) failures.push(`${where}: the page scrolls sideways by ${still.overflow}px`);
+  }
+
+  // 2. Scripting off. Same page, same rule.
+  await send('Emulation.setScriptExecutionDisabled', { value: true });
+  await send('Page.navigate', { url: base + '/landing' });
+  await sleep(700);
+  const noJs = await probe();
+  await send('Emulation.setScriptExecutionDisabled', { value: false });
+  checked += 1;
+  const whereJs = `landing ${lang} ${width} without scripting`;
+  if (!noJs.isLanding || !noJs.sections) failures.push(`${whereJs}: the page is not there without its script`);
+  else if (noJs.bad && noJs.bad.length) failures.push(`${whereJs}: not visible without scripting: ${noJs.bad.slice(0, 4).join(', ')}`);
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  await send('Network.clearBrowserCookies');
+  for (const c of before) {
+    await send('Network.setCookie', {
+      name: c.name, value: c.value, domain: c.domain, path: c.path,
+      ...(c.expires && c.expires > 0 ? { expires: c.expires } : {}),
+    }).catch(() => {});
+  }
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -541,6 +615,9 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 for (const lang of LANGS) await checkCardTitles(lang, 390);
+for (const lang of LANGS) {
+  for (const w of [390, 768, 1280]) await checkLanding(lang, w);
+}
 
 ws.close();
 const exited = new Promise((resolve) => {

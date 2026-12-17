@@ -1684,7 +1684,7 @@ ${HEAD_ICONS}
 // the app shell and the sign-in page cannot drift apart.
 export const ICON_TILE = (CSS.match(/--icon-tile:(#[0-9a-f]{6})/i) || [])[1] || '#3730a3';
 
-const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
+export const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
 <link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
