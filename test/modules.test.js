@@ -45,3 +45,16 @@ test('the sign-in page has a way back to the site', async () => {
   const en = authPage({ lang: 'en', mode: 'signin' });
   assert.match(en, /Back to the site/);
 });
+
+test('the brand mark on the public site is the approved artwork, not a drawing', () => {
+  // The mark is the traced artwork the product already had, in public/static/qayd-mark.svg: a
+  // rounded tile holding the ق glyph. The redesign had drawn a different glyph of its own and
+  // the owner caught it. Same shape, new colour - never a new shape.
+  const css = read('public-ui.js');
+  assert.match(css, /\.mark i\{[^}]*mask:url\('\/static\/qayd-mark\.svg'\)/, 'the tile draws the approved file as a mask');
+  for (const f of ['pages-landing.js', 'pages-pricing.js']) {
+    const src = read(f);
+    assert.ok(!/use href="#q-mark"/.test(src), `${f} no longer draws a hand-made glyph`);
+    assert.match(src, /<span class="mark"><i aria-hidden="true"><\/i><\/span>/, `${f} uses the masked tile`);
+  }
+});

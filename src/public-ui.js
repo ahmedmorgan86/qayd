@@ -82,7 +82,8 @@ button{font:inherit;cursor:pointer}
 .brand{display:flex;align-items:center;gap:11px;font-size:30px;font-weight:700;line-height:1;color:var(--ink)}
 .mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-md);
   background:var(--green);color:#fff;flex:0 0 auto}
-.mark svg{width:26px;height:26px}
+.mark i{display:block;width:26px;height:26px;background:currentColor;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .brand small{font-family:var(--font);font-size:var(--t-2xs);letter-spacing:3px;
   color:var(--muted);display:block;margin-top:var(--sp-1);font-weight:600}
 .lp-nav{display:flex;gap:var(--sp-6);color:var(--nav-ink);font-size:var(--t-15);font-weight:500;flex-wrap:wrap}
@@ -143,7 +144,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .side-brand{font-size:22px;display:flex;align-items:center;gap:var(--sp-2);font-weight:700;
   padding:0 var(--sp-2) var(--sp-6);color:var(--ink)}
 .side-brand .mark{width:29px;height:29px;border-radius:var(--r-sm)}
-.side-brand .mark svg{width:18px;height:18px}
+.side-brand .mark i{width:18px;height:18px}
 .workspace{border:1px solid var(--line-2);background:var(--surface);border-radius:var(--r-sm);
   padding:var(--sp-3);margin-bottom:var(--sp-5);font-size:var(--t-sm);font-weight:600}
 .workspace small{display:block;font-size:var(--t-2xs);color:#55645c;font-weight:400}
