@@ -85,3 +85,26 @@ test('no screen prints a raw ISO date or timestamp', async () => {
   }
   assert.deepEqual(bad, [], 'a screen shows a raw ISO date instead of the Cairo-formatted one');
 });
+
+// A date field reads day first, like every date on the screen beside it: 17/12/2026, never
+// 12/17/2026. The native date input follows the browser's locale, so it is not used anywhere.
+test('no date field is a native date input, and each shows a day-first value', async () => {
+  const bad = [];
+  for (const s of ['/invoices/new', '/purchases/new', '/entries/new', '/pos', '/inventory', '/payroll']) {
+    const html = await (await fetch(url(s))).text();
+    if (/type="date"/.test(html)) bad.push(`${s}: native date input`);
+    for (const m of html.matchAll(/name="(issue_date|date|moved_on|hired_on)"[^>]*value="([^"]*)"/g)) {
+      if (m[2] && !/^\d{2}\/\d{2}\/\d{4}$/.test(m[2])) bad.push(`${s}: ${m[1]}="${m[2]}"`);
+    }
+  }
+  assert.deepEqual(bad, [], 'a date field is month-first or a native picker');
+});
+
+test('a typed day-first date is read as day, month, year', async () => {
+  const { parseDayFirst, fmtDayFirst } = await import('../src/i18n.js');
+  assert.equal(parseDayFirst('17/12/2026'), '2026-12-17');
+  assert.equal(parseDayFirst('1/2/2026'), '2026-02-01');
+  assert.equal(parseDayFirst('2026-12-17'), '2026-12-17', 'the ISO form still works');
+  assert.throws(() => parseDayFirst('12/17/2026'), 'month 17 is not a date');
+  assert.equal(fmtDayFirst('2026-12-17'), '17/12/2026');
+});

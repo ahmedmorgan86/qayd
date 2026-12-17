@@ -1,5 +1,5 @@
 // Pages: dashboard, chart of accounts, journal entries.
-import { L, fmtDate, fmtPeriod, fmtMonthShort, label, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
@@ -343,7 +343,7 @@ export function entryFormBody({ lang, accounts, today, values, costCenters }) {
   return `<div class="card">
     <form method="post" action="/entries">
       <div class="row2">
-        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="date" name="date" value="${esc((values && values.date) || today)}" required></div>
+        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst((values && values.date) || today))}" required></div>
         <div class="field"><label>${esc(L(lang, 'البيان', 'Memo'))}</label><input name="memo" value="${esc((values && values.memo) || '')}" required></div>
       </div>
       <div class="entrylines">

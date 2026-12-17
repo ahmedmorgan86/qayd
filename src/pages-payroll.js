@@ -1,6 +1,6 @@
 // Payroll: the staff list and the monthly runs. The screen says plainly when a run cannot
 // post, because a payroll figure that is not the law's figure is worse than no figure.
-import { L, fmtDate } from './i18n.js';
+import { L, fmtDate, fmtDayFirst } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
@@ -95,7 +95,7 @@ export function payrollBody({ lang, employees, runs, lines, rates, period, today
         <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
         <div class="row2">
           <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
-          <div class="field"><label>${esc(L(lang, 'تاريخ التعيين', 'Hired on'))}</label><input type="date" name="hired_on" value="${esc(today)}" dir="ltr"></div>
+          <div class="field"><label>${esc(L(lang, 'تاريخ التعيين', 'Hired on'))}</label><input type="text" inputmode="numeric" name="hired_on" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}"></div>
         </div>
         <label class="small" style="display:flex;gap:var(--s1);align-items:center;margin-bottom:var(--s1)">
           <input type="checkbox" name="insured" value="1" checked style="width:auto"> ${esc(L(lang, 'مؤمَّن عليه اجتماعيًا', 'Insured for social insurance'))}

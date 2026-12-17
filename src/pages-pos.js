@@ -2,7 +2,7 @@
 // button that sells: the invoice is issued, its money is collected, and both entries are
 // posted before the receipt is shown. Nothing here computes tax or totals on its own - the
 // server does that - so the receipt cannot disagree with the books.
-import { L } from './i18n.js';
+import { L, fmtDayFirst } from './i18n.js';
 import { esc } from './ui.js';
 import { etaNotice } from './pages-docs.js';
 import { fmtMoney } from './money.js';
@@ -46,7 +46,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
             <option value="card">${esc(L(lang, 'بطاقة', 'Card'))}</option>
             <option value="wallet">${esc(L(lang, 'محفظة', 'Wallet'))}</option>
           </select></div>
-        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="date" name="issue_date" value="${esc(today)}" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}"></div>
 
         <table class="pos-lines"><tbody id="pos-lines"></tbody></table>
         <div class="pos-total">

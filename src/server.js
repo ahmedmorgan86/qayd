@@ -9,7 +9,7 @@ import * as L from './ledger.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { L as t, fmtPeriod, fmtDateTime } from './i18n.js';
+import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
 import { linkFieldLabels } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
@@ -847,7 +847,7 @@ document.getElementById('f').addEventListener('load', function () {
       description: dsc[i] || '',
       cost_center: (cc[i] || '').trim() || null,
     }));
-    const result = await L.postEntry(db, companyId, { date: body.date, memo: body.memo, lines }, 'owner');
+    const result = await L.postEntry(db, companyId, { date: parseDayFirst(body.date), memo: body.memo, lines }, 'owner');
     redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
     return;
   }
@@ -914,7 +914,7 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, `${url.pathname}/new?err=` + encodeURIComponent(t(lang, 'اختر العميل أولًا', 'Choose the customer first')));
       return;
     }
-    const date = String(body.issue_date || todayIso());
+    const date = parseDayFirst(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: docType,
@@ -962,7 +962,7 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/invoices/credit' && req.method === 'POST') {
     const body = await readBody(req);
-    const date = String(body.issue_date || todayIso());
+    const date = parseDayFirst(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: 'credit_note',
@@ -1149,7 +1149,7 @@ document.getElementById('f').addEventListener('load', function () {
         partner_id: Number(body.partner_id),
         branch_id: Number(body.branch_id),
         method: body.method,
-        issue_datetime: body.issue_date ? `${body.issue_date}T09:00:00.000Z` : new Date().toISOString(),
+        issue_datetime: body.issue_date ? `${parseDayFirst(body.issue_date)}T09:00:00.000Z` : new Date().toISOString(),
         lines: payload,
       }, 'owner');
       redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
@@ -1198,7 +1198,7 @@ document.getElementById('f').addEventListener('load', function () {
         code: body.code,
         name_ar: body.name_ar,
         name_en: body.name_en,
-        hired_on: body.hired_on || null,
+        hired_on: body.hired_on ? parseDayFirst(body.hired_on) : null,
         gross_cents: Math.round(Number(String(body.gross || '0').replace(/,/g, '')) * 100),
         insured: body.insured ? true : false,
       }, 'owner');
@@ -1293,7 +1293,7 @@ document.getElementById('f').addEventListener('load', function () {
         ref_type: body.ref_type,
         quantity: String(body.quantity || '').replace(/,/g, ''),
         unit_cost_cents: Math.round(Number(String(body.unit_cost || '0').replace(/,/g, '')) * 100),
-        moved_on: body.moved_on,
+        moved_on: parseDayFirst(body.moved_on),
         note: body.note,
       }, 'owner');
       redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تم تسجيل الحركة', 'Movement recorded')) + (out.journal_entry_id ? '&entry=' + out.journal_entry_id : ''));

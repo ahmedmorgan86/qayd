@@ -87,3 +87,32 @@ export function label(map, key, lang) {
   if (!item) return key;
   return lang === 'en' ? item.en : item.ar;
 }
+
+// A date is written and read day first: 17/12/2026. The native date input follows the browser's
+// locale, so an Egyptian reader was shown 12/17/2026 - a day of 12 and a month of 17. Every date
+// field is a text field in the app's own order instead, and the server reads that order. The ISO
+// form is still accepted so a stored value or an old link keeps working.
+export function fmtDayFirst(iso) {
+  if (!iso) return '';
+  const s = String(iso).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return s;
+}
+
+export function parseDayFirst(value, todayIsoValue) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return todayIsoValue || new Date().toISOString().slice(0, 10);
+  let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    const d = m[1].padStart(2, '0');
+    const mo = m[2].padStart(2, '0');
+    const day = Number(d);
+    const month = Number(mo);
+    if (month < 1 || month > 12 || day < 1 || day > 31) throw new Error('invalid date: ' + raw);
+    return `${m[3]}-${mo}-${d}`;
+  }
+  throw new Error('invalid date: ' + raw);
+}
