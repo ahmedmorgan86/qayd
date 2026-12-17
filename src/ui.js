@@ -1167,9 +1167,10 @@ ${HEAD_ICONS}
 /* The lockup is a picture at its own size, never stretched: the tag carries width and height and
    the image keeps its 913x400 proportions. The white lockup takes over on a dark surface. */
 .auth-brand .lockup{height:32px;width:auto;display:block}
-.auth-brand .lockup-dark{display:none}
-[data-theme="console-dark"] .auth-brand .lockup-light,[data-theme="neon"] .auth-brand .lockup-light{display:none}
-[data-theme="console-dark"] .auth-brand .lockup-dark,[data-theme="neon"] .auth-brand .lockup-dark{display:block}
+/* The sign-in surface is dark, so the white lockup is the one that reads on it; the indigo one is
+   kept in the markup for a light surface rather than recolouring the artwork. */
+.auth-brand .lockup-light{display:none}
+.auth-brand .lockup-dark{display:block}
 /* The mark is the vector, drawn as a mask so it takes the theme's colour and stays sharp at
    any size on any screen. The wordmark is Cairo text for the same reason: no small picture
    is ever scaled up. */
@@ -1445,7 +1446,8 @@ ${HEAD_ICONS}
 // the app shell and the sign-in page cannot drift apart.
 export const ICON_TILE = (CSS.match(/--icon-tile:(#[0-9a-f]{6})/i) || [])[1] || '#3730a3';
 
-const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
+const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/qayd-ios-180.png">

@@ -636,7 +636,7 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   const m = await get('/manifest.webmanifest');
   assert.equal(m.status, 200);
   const j = await m.json();
-  assert.equal(j.icons.length, 3, 'the manifest does not point at three icons');
+  assert.equal(j.icons.length, 4, 'the manifest points at the 192, the 512, the maskable 512 and the 1024 master');
   assert.ok(j.icons.some((i) => i.purpose === 'maskable'), 'the manifest has no maskable icon');
   for (const i of j.icons) assert.equal((await get(i.src)).status, 200, `${i.src} from the manifest is missing`);
 
@@ -649,11 +649,12 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   // theme's colour. The wordmark is Cairo text, which is why the two dots on the ق and the
   // two on the ي survive at every size: at 73x32 a raster lockup merged them and the word
   // read as "جيد". This pins that outcome, not a file.
-  assert.ok(signin.includes('/static/qayd-mark.svg'), 'the sign-in header does not use the vector mark');
-  assert.ok(signin.includes('class="mark"'), 'the sign-in header has no mark');
-  assert.ok(signin.includes('قيد'), 'the sign-in header does not say قيد');
+  // The approved lockup is used as supplied, at its own proportions, and it is legible: the
+  // wordmark reads قيد and the dots on the ق and the ي survive at the rendered size.
+  assert.ok(signin.includes('/static/qayd-lockup-ar-horizontal'), 'the sign-in header does not use the approved lockup');
+  assert.ok(signin.includes('qayd-lockup-ar-horizontal-white'), 'the white lockup for the dark surface is missing');
+  assert.ok(signin.includes('height="32"') && signin.includes('width="73"'), 'the lockup tag carries its own size');
   assert.ok(!signin.includes('جيد'), 'the wordmark reads جيد');
-  assert.ok(!signin.includes('qayd-lockup-ar-'), 'the sign-in header still uses a raster lockup');
   const mark = await get('/static/qayd-mark.svg');
   assert.equal(mark.status, 200, 'the vector mark is not served');
   const svg = await mark.text();
@@ -664,8 +665,10 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   assert.equal(tile.status, 200, 'the tab icon is not served');
   assert.match(await tile.text(), /<svg/, 'the tab icon is not a vector');
   // Every surface that shows the mark uses the same vector.
+  // The app shell keeps the vector mark in its own sidebar; the sign-in page uses the approved
+  // lockup instead, and neither masks a raster.
+  assert.ok(shell.includes('/static/qayd-mark.svg'), 'the app shell does not use the vector mark');
   for (const [name, html] of [['the app shell', shell], ['the sign-in page', signin]]) {
-    assert.ok(html.includes('/static/qayd-mark.svg'), `${name} does not use the vector mark`);
     assert.ok(!html.includes('qayd-glyph-transparent-1024.png'), `${name} still masks a raster`);
   }
   assert.ok(signin.includes('qayd-mark-tile.svg'), 'the sign-in page has no tab icon');
