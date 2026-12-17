@@ -135,6 +135,9 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-more-foot a{color:var(--c-brand);font-weight:600;text-decoration:none}
 .q-more-foot button{background:none;border:0;color:var(--c-ink);font:inherit;font-size:13px;padding:0;cursor:pointer;text-decoration:underline}
 @media (max-width:900px){.q-search,.q-co{display:none}}
+/* A long list keeps its column names: the header row stays at the top of the page while the
+   rows pass under it, on the same surface so a row cannot show through the header. */
+.q-table thead th{position:sticky;top:0;z-index:2;background:var(--c-surface)}
 /* A table on a phone becomes one card per row: the column names travel with the cells as
    data-label, so no cell is a number without the name of the thing it counts. */
 @media (max-width:717px){

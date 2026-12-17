@@ -903,14 +903,14 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
   const res = await get('/invoices');
   assert.equal(res.status, 200);
   const html = await res.text();
-  const rows = (html.match(/class="docrow"/g) || []).length;
+  const rows = (html.match(/<tr><td/g) || []).length;
   assert.ok(rows > 0, 'the list rendered no rows');
   assert.ok(rows <= 50, `the list sent ${rows} rows, more than one page of 50`);
-  assert.match(html, /class="pager"/, 'no pager on a list that has more than one page');
+  assert.match(html, /class="q-pager"/, 'no pager on a list that has more than one page');
   assert.match(html, /page=2/, 'no next-page link');
 
   const second = await (await get('/invoices?page=2')).text();
-  const rows2 = (second.match(/class="docrow"/g) || []).length;
+  const rows2 = (second.match(/<tr><td/g) || []).length;
   assert.ok(rows2 > 0 && rows2 <= 50, `page 2 sent ${rows2} rows`);
   assert.ok(rows2 !== rows || second !== html, 'page 2 is identical to page 1');
 
