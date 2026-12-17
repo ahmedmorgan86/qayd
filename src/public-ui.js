@@ -234,7 +234,36 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .dark-section .section-title p,.dark-section .overline{color:var(--dark-overline)}
 .dark-section h2{color:#fff}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-8)}
-.step{border-top:1px solid var(--dark-line);padding-top:var(--sp-5)}
+.step{border-top:1px solid var(--dark-line);padding-top:var(--sp-5);position:relative}
+/* Scroll storytelling, told by the scroll itself rather than by a script: each step's rule is
+   drawn across as the step comes up the screen, and its number warms from the muted ink to the
+   mint when the rule has reached it. No pinning, no hijacking - the reader's own scrolling is
+   the only clock, and the page reads exactly the same when the browser has no scroll timeline
+   or when the reader asked for less motion. */
+@supports (animation-timeline: view()){
+  @media (prefers-reduced-motion: no-preference){
+    .step::before{content:'';position:absolute;inset-inline:0;top:-1px;height:1px;background:var(--mint);
+      transform-origin:var(--origin,left);transform:scaleX(0);
+      animation:q-draw linear both;animation-timeline:view();animation-range:entry 10% cover 45%}
+    html[dir="rtl"] .step::before{--origin:right}
+    .step strong{animation:q-warm linear both;animation-timeline:view();animation-range:entry 25% cover 40%}
+  }
+}
+@keyframes q-draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes q-warm{from{color:var(--dark-line)}to{color:var(--mint)}}
+/* The bento cards arrive one after another instead of as one block. */
+html.motion .features[data-reveal] .feature{opacity:0;transform:translateY(10px)}
+html.motion .features[data-reveal].in .feature{opacity:1;transform:none;
+  transition:opacity .45s var(--ease),transform .45s var(--ease);transition-delay:calc(var(--k,0) * 70ms)}
+html.motion .features[data-reveal] .feature:nth-child(1){--k:0}
+html.motion .features[data-reveal] .feature:nth-child(2){--k:1}
+html.motion .features[data-reveal] .feature:nth-child(3){--k:2}
+html.motion .features[data-reveal] .feature:nth-child(4){--k:3}
+html.motion .features[data-reveal] .feature:nth-child(5){--k:4}
+html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
+@media (prefers-reduced-motion:reduce){
+  html.motion .features[data-reveal] .feature{opacity:1;transform:none;transition:none}
+}
 .step strong{font:500 34px var(--font);color:var(--mint);font-variant-numeric:tabular-nums}
 .step h3{font-size:var(--t-20);margin:var(--sp-3) 0 var(--sp-1);color:#fff}
 .step p{color:var(--dark-muted);margin:0;font-size:var(--t-15)}

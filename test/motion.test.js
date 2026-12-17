@@ -72,3 +72,14 @@ test('the bento cards answer a hovering pointer and nothing else', () => {
   const plain = PUBLIC_CSS.split('@media (hover:hover)')[0];
   assert.ok(!/\.feature:hover/.test(plain), 'no hover rule outside the query');
 });
+
+test('the story is told by the scroll, not by a script, and reads the same without it', () => {
+  // The step rules draw themselves with a CSS view timeline: the reader's scrolling is the only
+  // clock, nothing is pinned, and the page is complete when the browser has no scroll timeline
+  // or the reader asked for less motion.
+  assert.match(PUBLIC_CSS, /@supports \(animation-timeline: view\(\)\)\{/, 'guarded by a supports query');
+  assert.match(PUBLIC_CSS, /animation-timeline:view\(\);animation-range:entry 10% cover 45%/, 'the range is the step coming up the screen');
+  assert.match(PUBLIC_CSS, /@media \(prefers-reduced-motion: no-preference\)\{/, 'and only when motion is welcome');
+  assert.ok(!/scroll-snap-type|position:sticky[\s\S]{0,40}\.step/.test(PUBLIC_CSS), 'nothing is pinned or snapped');
+  assert.match(PUBLIC_CSS, /html\.motion \.features\[data-reveal\]\.in \.feature\{[^}]*transition-delay:calc\(var\(--k,0\) \* 70ms\)/, 'the cards arrive one after another');
+});
