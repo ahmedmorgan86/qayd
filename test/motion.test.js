@@ -61,3 +61,14 @@ test('the opening is CSS only, in order, and never hides the page without the cl
   assert.ok(!/position:fixed[\s\S]{0,120}lp-hero/.test(PUBLIC_CSS), 'no overlay over the hero');
   assert.ok(!/<body[^>]*style="[^"]*overflow/.test(html), 'the page is not locked while it plays');
 });
+
+test('the bento cards answer a hovering pointer and nothing else', () => {
+  // A touch screen fires hover on tap and leaves the card stuck in it, so the whole effect sits
+  // inside a hover-and-fine-pointer query. Reduced motion keeps the colour answer and loses the
+  // movement.
+  assert.match(PUBLIC_CSS, /@media \(hover:hover\) and \(pointer:fine\)\{[\s\S]*\.feature:hover\{[^}]*transform:translateY\(-3px\)/, 'the lift is inside the hover query');
+  assert.match(PUBLIC_CSS, /\.feature:hover \.feature-icon\{background:var\(--green-tint\)/, 'the icon tile warms');
+  assert.match(PUBLIC_CSS, /prefers-reduced-motion:reduce\)\{[\s\S]*\.feature:hover\{transform:none\}/, 'and reduced motion drops the movement');
+  const plain = PUBLIC_CSS.split('@media (hover:hover)')[0];
+  assert.ok(!/\.feature:hover/.test(plain), 'no hover rule outside the query');
+});

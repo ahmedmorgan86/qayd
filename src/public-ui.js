@@ -199,8 +199,28 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .section-title p{color:var(--muted);margin:0;font-size:var(--t-17)}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
 .feature{padding:var(--sp-6);border:1px solid var(--line);background:var(--surface);
-  border-radius:var(--r-lg);min-height:190px;transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
-.feature:hover{border-color:var(--green-line);box-shadow:var(--sh-1)}
+  border-radius:var(--r-lg);min-height:190px;
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),
+             transform var(--dur) var(--ease),background var(--dur) var(--ease)}
+/* The cards answer a pointer, and only a pointer that can hover: a touch screen must never be
+   left with a card stuck in its hovered state after a tap. The card lifts, its border and its
+   icon tile warm up, and the icon rises a pixel - enough to say the card is live without the
+   page moving under the reader. */
+@media (hover:hover) and (pointer:fine){
+  .feature:hover{border-color:var(--green-line);box-shadow:var(--sh-2);transform:translateY(-3px);
+    background:var(--surface-2)}
+  .feature:hover .feature-icon{background:var(--green-tint);color:var(--green-deep)}
+  .feature:hover .feature-icon .ico{transform:translateY(-1px)}
+}
+.feature-icon{transition:background var(--dur) var(--ease),color var(--dur) var(--ease)}
+.feature-icon .ico{transition:transform var(--dur) var(--ease)}
+/* Reduced motion: the colour answer stays, the movement does not. */
+@media (prefers-reduced-motion:reduce){
+  @media (hover:hover) and (pointer:fine){
+    .feature:hover{transform:none}
+    .feature:hover .feature-icon .ico{transform:none}
+  }
+}
 .feature-icon{width:43px;height:43px;border-radius:var(--r-md);display:grid;place-items:center;
   background:#e8f4e9;color:var(--green)}
 .feature-icon .ico{width:22px;height:22px}
