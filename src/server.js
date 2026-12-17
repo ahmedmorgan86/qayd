@@ -245,8 +245,10 @@ function listLines(body) {
   for (let i = 0; i < items.length; i += 1) {
     const description = String(desc[i] || '').trim();
     if (!description) {
-      const started = items[i] || String(price[i] ?? '').trim()
-        || (qty[i] && Number(qty[i]) !== 1) || (disc[i] && Number(disc[i]) !== 0);
+      const enteredPrice = String(price[i] ?? '').trim();
+      const started = (enteredPrice && Number(enteredPrice) !== 0)
+        || (items[i] && !enteredPrice) || (qty[i] && Number(qty[i]) !== 1)
+        || (disc[i] && Number(disc[i]) !== 0);
       if (started) throw new DomainError('line_description', 'أكمل وصف البند قبل الحفظ', 'Enter a description for the incomplete line');
       continue;
     }
@@ -1245,6 +1247,10 @@ document.getElementById('f').addEventListener('load', function () {
     const periods = await L.listPeriods(db, companyId);
     if (!periods.some((p) => p.period === period)) periods.unshift({ period, status: 'open' });
     const report = await L.vatReport(db, companyId, period);
+    const { n: drafts } = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft' AND substr(issue_datetime, 1, 7) = ?").get(period);
+    const closeReview = Number(drafts) > 0
+      ? C.alert({ tone: 'error', title: t(lang, 'مسودات تمنع إقفال الفترة', 'Drafts prevent closing this period'), body: t(lang, `المسودات في الفترة: ${drafts}`, `Drafts in this period: ${drafts}`) })
+      : '';
     const vatFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
       : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
     send(res, 200, shellPage({
@@ -1253,7 +1259,7 @@ document.getElementById('f').addEventListener('load', function () {
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: vatFlash,
-      body: D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
+      body: closeReview + D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
     }));
     return;
   }
