@@ -7,24 +7,25 @@ Accounting and e-invoicing core for Egypt. Multi-tenant from the first table.
 
 ```bash
 node --version        # needs Node 22.5 or newer (uses the built-in SQLite driver)
+npm ci
 node src/server.js    # http://localhost:4173
 ```
 
-Local demo: no install step, no service to start. The database is a SQLite file at
-`data/qayd.db`; delete that folder and restart to get a clean seed.
+The local demo uses SQLite and needs no separate database server. The database file defaults to
+`data/qayd.db`. To start a clean demo, set `QAYD_DB` to a new file path.
 
 The service runs on PostgreSQL instead. Point `DATABASE_URL` at a database with the schema
 loaded and the same code runs on Postgres, no flag and no second build:
 
 ```bash
-npm install                                              # only pg, only for Postgres
+npm ci
 psql "$DATABASE_URL" -f src/db/schema.pg.sql             # as the owner
 psql "$DATABASE_URL" -f src/db/roles.pg.sql              # the app role
 DATABASE_URL=postgres://qayd_app@127.0.0.1:5432/qayd node src/server.js
 ```
 
 ```bash
-npm test                # 32 tests: 20 end-to-end, 2 spacing, 10 design tokens
+npm test
 scripts/pg-local.sh     # the same suite against a real Postgres on 5433
 ```
 
@@ -40,6 +41,8 @@ scripts/pg-local.sh     # the same suite against a real Postgres on 5433
 | الإقرار الضريبي | VAT summary per period, reconciled to the ledger, unsubmitted list, period close |
 | ميزان المراجعة | trial balance at any date |
 | الإعدادات والتكامل | company profile (RIN, activity code, address), ETA credentials, period reopen |
+| الدخول والأشخاص | sign-in, company signup, invitations and owner, accountant and viewer roles |
+| عمليات وتقارير | branch stock, point of sale, payroll, income statement and balance sheet |
 
 Arabic first, English on the toggle, both directions, phone and desktop.
 
@@ -74,11 +77,9 @@ Arabic first, English on the toggle, both directions, phone and desktop.
 
 ## غير مبني بعد
 
-- المرتبات والتأمينات، المخزون بتكلفة متحركة، الأصول الثابتة والإهلاك، تعدد العملات
-- التقارير المالية (مركز مالي، أرباح وخسائر) — ميزان المراجعة فقط
+- الأصول الثابتة والإهلاك، تعدد العملات
 - الإيصال الإلكتروني (B2C)
-- تسجيل الشركات من الواجهة (onboarding)، الأدوار والصلاحيات، الفوترة والاشتراكات
-- المصادقة: لا يوجد تسجيل دخول في هذه النسخة
+- التحصيل الآلي للاشتراكات
 - الإشعار الدائن لا يُرسل للمصلحة بعد: يحتاج uuid الفاتورة الأصلية من رد المصلحة
 
 
