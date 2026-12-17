@@ -314,3 +314,7 @@ rmSync(profile, { recursive: true, force: true });
 for (const f of failures.slice(0, 40)) console.log(`FAIL ${f}`);
 console.log(`${failures.length ? 'FAIL' : 'ok  '} ${checked} pages checked at ${WIDTHS.join('/')} in ${LANGS.join('/')}, themes ${THEMES.join('/')}`);
 process.exit(failures.length ? 1 : 0);
+
+// A trivial commit, pushed on purpose: the first push after Auto-Deploy was set to
+// "After CI Checks Pass". It exists to prove the gate can stop a deploy, and that a green
+// gate lets one through, end to end.
