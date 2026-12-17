@@ -460,6 +460,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   .line-more{display:inline-flex;align-items:center;gap:var(--s1);background:none;border:1px solid var(--line);
     color:var(--muted);border-radius:8px;padding:var(--s1);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
   .line-more[aria-expanded="true"]{border-color:var(--ring);color:var(--ink)}
+  /* A dot, not a colour change on the whole button: the closed row still has to read as a row. */
   .line-more .lm-dot{width:8px;height:8px;border-radius:50%;background:transparent;display:inline-block}
   .line-more.has-extra .lm-dot{background:var(--warn,#b45309)}
 }
