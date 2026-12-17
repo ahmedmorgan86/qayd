@@ -888,7 +888,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/' && req.method === 'GET') {
     await ensureDeadlines(companyId, session && session.user ? session.user.id : 0);
     ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
-    const period = url.searchParams.get('period') || currentPeriod();
+    const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
     const data = await L.dashboard(db, companyId, period);
     // The integration card states the configuration that actually exists: which credentials
     // are saved and which are missing. It never claims a connection nobody has made.
@@ -1155,7 +1155,7 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- reports
   if (url.pathname === '/reports/vat' && req.method === 'GET') {
     const periods = await L.listPeriods(db, companyId);
-    const period = url.searchParams.get('period') || (periods[0] ? periods[0].period : currentPeriod());
+    const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
     const report = await L.vatReport(db, companyId, period);
     page(res, ctx, t(lang, 'الإقرار الضريبي', 'VAT summary'),
       t(lang, 'يُحسب من نفس القيود ويطابقها', 'Computed from the same entries, and reconciled to them'),
@@ -1171,7 +1171,7 @@ document.getElementById('f').addEventListener('load', function () {
 
   if (url.pathname === '/reports/income' && req.method === 'GET') {
     const periods = await L.listPeriods(db, companyId);
-    const period = url.searchParams.get('period') || (periods[0] ? periods[0].period : currentPeriod());
+    const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
     const range = L.periodRange(period);
     const stmt = await L.incomeStatement(db, companyId, range.from, range.to);
     // Comparison period: whatever was asked for, or the month before, so the statement can

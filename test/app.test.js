@@ -1055,10 +1055,19 @@ test('the dashboard plots twelve months and every label fits', async () => {
 
   // A label has to be one of the twelve names in full. Arabic has no three-letter month
   // abbreviation, so a shorter label is a name that was cut in half, not an abbreviation.
-  const { MONTHS_SHORT, fmtMonthShort } = await import('../src/i18n.js');
+  // The labels are whole month names while the twelve-month window sits inside one calendar
+  // year. When the window crosses a year boundary - which it now can, because the dashboard
+  // opens on the month of the latest entry rather than on today's month - the label carries the
+  // year instead, and the check follows the same rule the page uses.
+  const { MONTHS_SHORT, fmtMonthShort, fmtPeriod } = await import('../src/i18n.js');
+  const oneYear = new Set(periods.map((x) => x.slice(0, 4))).size === 1;
   labels.forEach((l, i) => {
-    assert.ok(MONTHS_SHORT.ar.includes(l), `label "${l}" is not a whole month name`);
-    assert.equal(l, fmtMonthShort(periods[i], 'ar'), `label ${i} names a different month than its slot`);
+    if (oneYear) {
+      assert.ok(MONTHS_SHORT.ar.includes(l), `label "${l}" is not a whole month name`);
+      assert.equal(l, fmtMonthShort(periods[i], 'ar'), `label ${i} names a different month than its slot`);
+    } else {
+      assert.equal(l, fmtPeriod(periods[i], 'ar'), `label ${i} names a different month than its slot`);
+    }
   });
 
   // The axis is read right to left, like the page, so the oldest month is the rightmost

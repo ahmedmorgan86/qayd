@@ -1012,6 +1012,23 @@ export async function latestEntryPeriod(db, companyId) {
   return row && row.d ? String(row.d).slice(0, 7) : null;
 }
 
+// One rule for which period a screen opens on. Before this there were two: the dashboard took
+// the calendar month, and the reports took the newest row in the periods table, which can be a
+// month later than anything posted. On a company with a January row and December's books the
+// dashboard showed December and the VAT return opened on January and read zero.
+//
+// The rule, in order: a period named in the URL wins; then the month of the latest posted entry,
+// which is the month a person means when they say "the books"; then the newest period row; then
+// today's month.
+export async function defaultPeriod(db, companyId) {
+  await setTenant(db, companyId);
+  const latest = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries').get();
+  if (latest && latest.d) return String(latest.d).slice(0, 7);
+  const row = await db.prepare('SELECT period FROM v_periods ORDER BY period DESC LIMIT 1').get();
+  if (row && row.period) return row.period;
+  return new Date().toISOString().slice(0, 7);
+}
+
 export async function vatReport(db, companyId, period) {
   await setTenant(db, companyId);
   const docs = await db.prepare(`SELECT * FROM v_documents WHERE status = 'issued' AND substr(issue_datetime, 1, 7) = ?`).all(period);

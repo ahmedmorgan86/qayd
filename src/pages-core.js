@@ -122,6 +122,15 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
       <a class="btn ghost" href="/entries/new">${esc(L(lang, 'قيد يدوي', 'Manual entry'))}</a>
     </div>
   </div>
+  <!-- Which month these figures are, said once, above the figures that depend on it, with the
+       return one click away on the same month. The dashboard and the return used to pick their
+       period by two different rules, so a company with a later empty period saw one month's
+       numbers here and another month's return there. -->
+  <style>.period-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2);margin:0 0 var(--s2);font-size:var(--fs-sm);color:var(--muted)}.period-line b{color:var(--ink)}.period-line a{color:var(--brand);font-weight:var(--w-bold)}</style>
+  <div class="period-line">
+    <span>${esc(L(lang, 'الفترة', 'Period'))}: <b>${esc(fmtPeriod(vat.period, lang))}</b></span>
+    <a href="/reports/vat?period=${esc(vat.period)}">${esc(L(lang, 'الإقرار الضريبي لهذه الفترة', 'The VAT return for this period'))}</a>
+  </div>
   <div class="kpis">
     ${kpiCard({ accent: 'violet', icon: 'receipt', label: L(lang, 'المستحق للمصلحة', 'Net VAT due'), value: money(vat.net),
       noteHtml: vat.reconciles ? pill(L(lang, 'مطابق للدفاتر', 'Ties to the ledger'), 'ok') : pill(L(lang, 'غير مطابق للدفاتر', 'Does not tie to the ledger'), 'bad') })}
