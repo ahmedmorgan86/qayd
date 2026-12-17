@@ -110,6 +110,8 @@ test('marking read clears exactly that record, and mark-all clears the rest', as
   const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   const mateCookie = cookieOf(await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' })));
+  // Opening the list clears this person's records, so an earlier test may have left none unread.
+  await mod.db.prepare('UPDATE notifications SET read_at = NULL WHERE company_id = ? AND user_id = ?').run(company.id, mateId);
   const one = await mod.db.prepare('SELECT id FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL ORDER BY id LIMIT 1').get(company.id, mateId);
   const read = await fetch(base + '/notifications/read', form({ id: String(one.id) }, mateCookie));
   assert.equal(read.status, 302);
@@ -123,6 +125,23 @@ test('marking read clears exactly that record, and mark-all clears the rest', as
   assert.equal(none, 0, 'mark all clears the count');
   const home = await (await fetch(base + '/', { headers: { cookie: mateCookie } })).text();
   assert.doesNotMatch(home, /class="tb-badge"/, 'no badge when nothing is unread');
+});
+
+// The bell counts records the person has not looked at. Opening the list is looking at them, so the
+// badge is gone on the very next render - proved by reading the next page, not by a state flag.
+test('opening the notifications list clears the badge', async () => {
+  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
+  const mateCookie = cookieOf(await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' })));
+  await mod.db.prepare('UPDATE notifications SET read_at = NULL WHERE company_id = ? AND user_id = ?').run(company.id, mateId);
+  const before = await (await fetch(base + '/', { headers: { cookie: mateCookie } })).text();
+  assert.match(before, /class="tb-badge"/, 'the bell shows a count to start with');
+  const list = await (await fetch(base + '/notifications', { headers: { cookie: mateCookie } })).text();
+  assert.doesNotMatch(list, /class="tb-badge"/, 'the list itself no longer shows a count');
+  const after = await (await fetch(base + '/', { headers: { cookie: mateCookie } })).text();
+  assert.doesNotMatch(after, /class="tb-badge"/, 'and the next screen has no badge');
+  const left = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL').get(company.id, mateId)).n);
+  assert.equal(left, 0, 'every record that was listed is read');
 });
 
 test('one person cannot mark another person\'s notification read', async () => {

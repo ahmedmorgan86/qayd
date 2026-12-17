@@ -54,11 +54,18 @@ export async function markRead(db, companyId, userId, id) {
   return Number((r && r.changes) || 0);
 }
 
-export async function markAllRead(db, companyId, userId) {
+// upToId clears everything the list actually showed, so opening the list cannot swallow a record
+// that arrived between reading it and clearing it.
+export async function markAllRead(db, companyId, userId, upToId = null) {
   await setTenant(db, companyId);
-  const r = await db.prepare(`UPDATE notifications SET read_at = ?
-      WHERE company_id = ? AND user_id = ? AND read_at IS NULL`)
-    .run(new Date().toISOString(), companyId, Number(userId));
+  const at = new Date().toISOString();
+  const r = upToId
+    ? await db.prepare(`UPDATE notifications SET read_at = ?
+        WHERE company_id = ? AND user_id = ? AND read_at IS NULL AND id <= ?`)
+      .run(at, companyId, Number(userId), Number(upToId))
+    : await db.prepare(`UPDATE notifications SET read_at = ?
+        WHERE company_id = ? AND user_id = ? AND read_at IS NULL`)
+      .run(at, companyId, Number(userId));
   return Number((r && r.changes) || 0);
 }
 

@@ -1597,8 +1597,13 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/notifications' && req.method === 'GET') {
     const uid = session && session.user ? session.user.id : 0;
     await ensureDeadlines(companyId, uid);
-    ctx.notif = await N.unreadCount(db, companyId, uid);
     const rows = await N.listFor(db, companyId, uid, 100);
+    // Opening the list is reading it. The rows keep the state they had when the list was drawn,
+    // and the badge clears for the next screen - a bell that still claims unread records after
+    // the person has just looked at them is the bell being wrong, not the person.
+    const newest = rows.length ? Math.max(...rows.map((r) => Number(r.id))) : null;
+    await N.markAllRead(db, companyId, uid, newest);
+    ctx.notif = 0;
     page(res, ctx, t(lang, 'التنبيهات', 'Notifications'),
       t(lang, 'ما حدث في شركتك، واحدًا واحدًا', 'What happened in your company, one record at a time'),
       C.notificationsBody({ lang, rows }), flash);
