@@ -37,6 +37,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, splitDetai
   </div>`;
 }
 
+// The line editor below keeps four values on the row and folds three; see .lines7 in ui.js.
 export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches, err, errField }) {
   const isPurchase = kind === 'purchase';
   const isCredit = kind === 'credit';
