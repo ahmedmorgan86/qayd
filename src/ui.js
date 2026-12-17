@@ -1146,7 +1146,10 @@ details[open]>.co-menu,details[open]>.tb-menu{
   .side .nav a{justify-content:center;padding:var(--s1)}
   .side .nav-grp .gl{display:none}
 }
-@media (min-width:960px){
+/* The full rail comes back only where the record still fits beside it: at 1280 the record has 615
+   and its money table needs 580. Below that the icons keep the navigation and the record keeps its
+   figures, which is the trade the measurement asks for. */
+@media (min-width:1280px){
   .console .side{width:var(--side-w);flex:0 0 var(--side-w);padding:var(--s2) var(--s2) var(--s3)}
   .side .nl,.side .brand div,.side .who{display:initial}
   .side .nav a{justify-content:flex-start;padding:var(--s1) var(--s1)}
@@ -1157,8 +1160,9 @@ details[open]>.co-menu,details[open]>.tb-menu{
 
 /* In the narrow half of the tablet band the record's own table is too wide for its column, so it
    takes the same card-per-row treatment the phone uses: a number is never clipped in half. */
-@media (min-width:834px) and (max-width:959px){
-  /* the record gets six of the eight columns here, because its line table needs the room */
+@media (min-width:834px) and (max-width:1279px){
+  /* two for the list, six for the record: the record's money table needs about 580 and this is
+     the only split that gives it that without clipping a figure */
   .split--list .split-list,.split--detail .split-list{grid-column:span 2}
   .split--list .split-detail,.split--detail .split-detail{grid-column:span 6;min-width:0}
   .split-detail .card{overflow-x:auto}
