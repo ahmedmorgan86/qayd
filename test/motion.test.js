@@ -18,11 +18,16 @@ test('motion is skipped entirely when the reader asked for less of it', () => {
   assert.match(PUBLIC_CSS, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*data-reveal/, 'the stylesheet also shows everything, in case the class is set some other way');
 });
 
+// Comments and keyframes are not hidden states: a from{opacity:0} only runs when a scoped rule
+// names its animation. Strip the comments, then judge the rules that actually apply.
+const strippedCss = PUBLIC_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+const hides = (chunk) => /opacity:0/.test(chunk) && !/@keyframes/.test(chunk) && !/^\s*(from|to)\s*\{/.test(chunk);
+
 test('the hidden state is gated on the class the module adds, so the page is complete without it', () => {
   const hidden = PUBLIC_CSS.match(/\[data-reveal\]\{[^}]*opacity:0/g) || [];
   assert.ok(hidden.length, 'a hidden state exists');
-  for (const rule of PUBLIC_CSS.split('}')) {
-    if (!/opacity:0/.test(rule)) continue;
+  for (const rule of strippedCss.split('}')) {
+    if (!hides(rule)) continue;
     assert.match(rule, /html\.motion /, `every rule that hides a revealed block must be scoped to html.motion: ${rule.slice(0, 60)}`);
   }
 });
@@ -42,4 +47,17 @@ test('a jump over the middle of the page cannot leave content hidden', () => {
   assert.match(js, /window\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/, 'scrolling sweeps what was skipped');
   assert.match(js, /pending\.slice\(\)\.forEach/, 'and the sweep only looks at what is still waiting');
   assert.match(js, /if \(!pending\.length\) window\.removeEventListener/, 'the listener leaves once there is nothing left to reveal');
+});
+
+test('the opening is CSS only, in order, and never hides the page without the class', async () => {
+  const { landingPage } = await import('../src/pages-landing.js');
+  const html = landingPage({ lang: 'ar' });
+  const order = [...html.matchAll(/data-intro style="--i:(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6], 'eyebrow, headline, sentence, buttons, note, figures, preview');
+  assert.match(PUBLIC_CSS, /html\.motion \.lp-hero \[data-intro\]\{opacity:0;animation:q-rise/, 'the animation is gated on the class the module adds');
+  assert.match(PUBLIC_CSS, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.lp-hero \[data-intro\]\{opacity:1;animation:none/, 'and reduced motion turns it off completely');
+  // The hero is not covered by an overlay and the page is not held: nothing in the markup or the
+  // stylesheet makes the content wait, so this is an entrance and not an intro screen.
+  assert.ok(!/position:fixed[\s\S]{0,120}lp-hero/.test(PUBLIC_CSS), 'no overlay over the hero');
+  assert.ok(!/<body[^>]*style="[^"]*overflow/.test(html), 'the page is not locked while it plays');
 });

@@ -76,8 +76,10 @@ test('motion is an enhancement: nothing on the page is hidden behind a script', 
   // script, or a screenshot taken before the scroll, saw a blank page. The motion phase brings a
   // hidden state back, but only behind html.motion: the class exists only when motion.js has
   // decided the page may animate, so without a script there is no rule that hides anything.
-  for (const rule of source.split('}')) {
+  const clean = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const rule of clean.split('}')) {
     if (!/opacity\s*:\s*0(?![.\d])/.test(rule)) continue;
+    if (/@keyframes/.test(rule) || /^\s*(from|to)\s*\{/.test(rule)) continue;
     assert.match(rule, /html\.motion /, `a rule that hides content must be scoped to html.motion: ${rule.trim().slice(0, 70)}`);
   }
   assert.match(source, /@media\(prefers-reduced-motion:reduce\)/, 'reduced motion is honoured');

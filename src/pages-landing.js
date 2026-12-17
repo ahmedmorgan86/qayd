@@ -182,17 +182,17 @@ ${BRAND_SPRITE}
 <main>
   <section class="lp-hero">
     <div class="wrap">
-      <span class="eyebrow"><i class="dot" aria-hidden="true"></i> ${L10('نظام محاسبة مصمم للشركات المصرية', 'Accounting built for Egyptian businesses')}</span>
-      <h1>${L10('أعمالك أوضح.', 'Finance, made clear.')}<span>${L10('وأرقامك تحت السيطرة.', 'And your numbers under control.')}</span></h1>
-      <p>${L10(
+      <span class="eyebrow" data-intro style="--i:0"><i class="dot" aria-hidden="true"></i> ${L10('نظام محاسبة مصمم للشركات المصرية', 'Accounting built for Egyptian businesses')}</span>
+      <h1 data-intro style="--i:1">${L10('أعمالك أوضح.', 'Finance, made clear.')}<span>${L10('وأرقامك تحت السيطرة.', 'And your numbers under control.')}</span></h1>
+      <p data-intro style="--i:2">${L10(
         'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة.',
         'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place.')}</p>
-      <div class="lp-cta">
+      <div class="lp-cta" data-intro style="--i:3">
         <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
         <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>
       </div>
-      <div class="fine">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
-      <div class="figures" data-reveal>
+      <div class="fine" data-intro style="--i:4">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
+      <div class="figures" data-intro style="--i:5">
         <!-- Five is a fact, not a story: counting to it means showing 0, 2 and 3 first, and a
              page whose job is to say the product works must not say zero modules work. -->
         <span><b class="num">5</b> ${L10('وحدات شغّالة', 'working modules')}</span>
@@ -201,7 +201,7 @@ ${BRAND_SPRITE}
         <span><b class="num">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
       </div>
 
-      <div class="preview" id="product">
+      <div class="preview" id="product" data-intro style="--i:6">
         <div class="preview-label">
           <span>${L10('معاينة لوحة التحكم', 'A look at the dashboard')}</span>
           <span>${L10('● بيانات توضيحية', '● Illustrative data')}</span>

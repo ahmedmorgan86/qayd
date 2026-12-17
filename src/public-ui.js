@@ -309,6 +309,20 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
   *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
 
+
+/* The opening. The hero's own lines arrive in order - eyebrow, headline, sentence, buttons,
+   figures, then the dashboard - over about a second, once, with nothing covering the page and
+   nothing locked. It is CSS only, gated on html.motion, so with scripting off or with reduced
+   motion asked for there is no animation and no hidden state: the words are in the markup and
+   they are simply there. */
+@keyframes q-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes q-settle{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+html.motion .lp-hero [data-intro]{opacity:0;animation:q-rise .62s var(--ease) both;animation-delay:calc(var(--i,0) * 85ms)}
+html.motion .lp-hero .preview[data-intro]{animation-name:q-settle;animation-duration:.8s}
+@media (prefers-reduced-motion:reduce){
+  html.motion .lp-hero [data-intro]{opacity:1;animation:none;transform:none}
+}
+
 /* Motion. The hidden state exists only once motion.js has decided the page may animate:
    without that class, and without JavaScript, everything is simply visible. */
 html.motion [data-reveal]{opacity:0;transform:translateY(10px)}
