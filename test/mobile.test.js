@@ -165,7 +165,7 @@ test('a phone gets a bottom navigation bar with the four daily places and the me
   assert.match(bar, /class="bn-menu"/, 'the menu is the fifth place');
   assert.match(bar, /aria-current="page"/, 'the current screen is marked');
   const css = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
-  assert.match(css, /@media \(max-width:717px\)\{\s*\.bottomnav\{display:grid/, 'it shows on a phone only');
+  assert.match(css, /@media \(max-width:959px\)\{\s*\.bottomnav\{display:grid/, 'it shows everywhere the side rail is not there');
   assert.match(css, /\.bottomnav\{display:none\}/, 'and is hidden everywhere else');
   assert.match(css, /min-height:48px/, 'each place is a thumb target');
   assert.match(css, /env\(safe-area-inset-bottom/, 'it clears the home indicator');

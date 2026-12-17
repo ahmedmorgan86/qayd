@@ -690,9 +690,13 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 
 
-/* ---------- bottom navigation (phone only) ---------- */
+/* ---------- bottom navigation ----------
+   The widths here were found by dragging, not by a device list: the list rows turn from cards into
+   table rows at about 620, and the side rail has room from 960. Between those two the old rule
+   left the app with no persistent navigation at all - only a hamburger - so the bar covers the
+   whole band up to the rail. */
 .bottomnav{display:none}
-@media (max-width:717px){
+@media (max-width:959px){
   .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;
     z-index:50;background:var(--card);border-top:1px solid var(--line);
     padding:var(--s1) var(--s2) var(--nav-pad-b);gap:var(--s1)}
