@@ -135,6 +135,23 @@ test('an invoice with an impossible issue date says so at the issue date', async
 // The invitation form renders only for someone who may manage people, so a test without a session
 // cannot reach it; its handler names the email field and the same shared rule places the message.
 
+test('a company with a malformed registration number says so at the RIN field', async () => {
+  const { html } = await post('/settings/company', { name_ar: 'شركة النيل للتجارة والتوريدات', rin: '123' });
+  assertMessageAtField(html, 'rin', 'settings company');
+});
+
+test('a company with no Arabic name says so at the name field', async () => {
+  const { html } = await post('/settings/company', { name_ar: '', rin: '100200300' });
+  assertMessageAtField(html, 'name_ar', 'settings company name');
+});
+
+test('an empty cart puts its message on the cart', async () => {
+  const { html } = await post('/pos/sell', { payload: '[]', partner_id: '1', branch_id: '1', method: 'cash' });
+  const at = html.indexOf('data-field="lines"');
+  assert.ok(at > -1, 'the cart is marked as the field');
+  assert.match(html.slice(at, at + 300), /class="field-err"[^>]*>[^<]+</, 'the message sits at the cart');
+});
+
 test('an unbalanced entry puts its message on the lines, not on a field that is fine', async () => {
   const { html } = await post('/entries', {
     date: '17/12/2026', memo: 'قيد غير متوازن', account_code: ['1100', '4100'], debit: ['10', ''], credit: ['', '5'],

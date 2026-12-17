@@ -30,7 +30,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
       <p class="small muted">${esc(L(lang, `${tracked.length} صنفًا يُخزَّن. البيع يخصم من مخزون الفرع المختار.`, `${tracked.length} stocked items. A sale takes from the branch you choose.`))}</p>
     </div>
 
-    <div class="card pos-cart">
+    <div class="card pos-cart" data-field="lines">
       <h2 style="margin-top:0">${esc(L(lang, 'السلة', 'Cart'))}</h2>
       <form method="post" action="/pos/sell" id="pos-form">
         <input type="hidden" name="payload" id="pos-payload">

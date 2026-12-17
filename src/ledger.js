@@ -56,6 +56,15 @@ export async function getCompany(db, companyId) {
 export async function updateCompany(db, companyId, patch) {
   const c = await getCompany(db, companyId);
   if (!c) throw new DomainError('company_missing', 'الشركة غير موجودة', 'Company not found', 404);
+  // The company's own details go on every document it prints, and the registration number is what
+  // the authority matches it by: a blank name or a malformed number is refused here rather than
+  // discovered on a tax invoice.
+  const nameAr = String(patch.name_ar ?? c.name_ar ?? '').trim();
+  if (!nameAr) throw new DomainError('bad_name', 'اسم الشركة بالعربية مطلوب', 'The company name in Arabic is required');
+  const rin = String(patch.rin ?? c.rin ?? '').trim();
+  if (rin && !/^\d{9}$/.test(rin)) {
+    throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون ٩ أرقام', 'The tax registration number is nine digits');
+  }
   await db.prepare(`UPDATE companies SET name_ar=?, name_en=?, rin=?, activity_code=?, branch_id=?,
               governate=?, region_city=?, street=?, building_number=?, postal_code=?, phone=? WHERE id=?`)
     .run(patch.name_ar ?? c.name_ar, patch.name_en ?? c.name_en, patch.rin ?? c.rin,

@@ -1213,7 +1213,8 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : (err && err.message === 'empty' ? t(lang, 'السلة فاضية', 'The cart is empty') : t(lang, 'لم يتم البيع', 'That sale did not go through'));
-      redirect(res, '/pos?err=' + encodeURIComponent(msg));
+      // An empty cart belongs to the cart, so the message sits on it rather than only at the top.
+      redirect(res, '/pos?err=' + encodeURIComponent(msg) + errf(err && err.message === 'empty' ? 'lines' : fieldForError(err && err.code)));
     }
     return;
   }
