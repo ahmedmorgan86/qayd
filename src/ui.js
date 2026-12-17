@@ -701,8 +701,12 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
     font-size:var(--fs-2xs);text-decoration:none;cursor:pointer}
   .bottomnav a.on,.bottomnav a[aria-current="page"]{color:var(--brand)}
   .bottomnav svg{width:20px;height:20px}
-  /* the bar sits above the page, so the page keeps room for it */
+  /* the bar sits above the page, so the page keeps room for it, and a scroll target keeps a
+     little clear of it too: the last row must never end up trapped under the bar */
   body{padding-bottom:var(--nav-clear)}
+  html{scroll-padding-bottom:calc(var(--nav-clear) + var(--s2))}
+  /* On a phone the amount is what the eye is scanning for, so it is the loudest thing in the row. */
+  .docrow .c-total{font-size:var(--fs-lg);font-weight:var(--w-bold);color:var(--ink)}
 }
 /* ---------- motion: press, entrance, popover origin, reduced motion ----------
    Five rules, shared by every screen so they cannot drift apart:
@@ -1251,25 +1255,34 @@ ${signup ? `<script>
     var btn = f.querySelector('button[type=submit]');
     var body = new URLSearchParams(new FormData(f));
     var email = body.get('email'), password = body.get('password');
+    // If the person leaves while the answer is in flight, the answer must not act: an abort on
+    // the way out, and a check that the form is still on the page before anything is written.
+    var ctl = new AbortController();
+    window.addEventListener('pagehide', function () { ctl.abort(); }, { once: true });
     var post = function (url, data) {
-      return fetch(url, { method: 'POST', body: data, credentials: 'same-origin', redirect: 'follow' });
+      return fetch(url, { method: 'POST', body: data, credentials: 'same-origin', redirect: 'follow', signal: ctl.signal });
     };
     var landed = function (r) { return !!r && (r.redirected || r.ok); };
+    var go = function (to) {
+      if (ctl.signal.aborted || !f.isConnected) return false;
+      window.location.href = to;
+      return true;
+    };
     if (btn) { btn.disabled = true; }
     post(f.action, body).then(function (r) {
-      if (landed(r)) { window.location.href = '/'; return null; }
+      if (landed(r)) { go('/'); return null; }
       return post(f.action, body).then(function (r2) {
-        if (landed(r2)) { window.location.href = '/'; return null; }
+        if (landed(r2)) { go('/'); return null; }
         // The account may already be ours: prove it with the same credentials.
         return post('/signin?auth=1', new URLSearchParams({ email: email, password: password })).then(function (r3) {
-          if (landed(r3)) { window.location.href = '/'; return null; }
+          if (landed(r3)) { go('/'); return null; }
           return 'retry';
         });
       });
     }).catch(function () {
       // The response was cut. One more try before giving the person an error they cannot act on.
       return post(f.action, body).then(function (r) {
-        if (landed(r)) { window.location.href = '/'; }
+        if (landed(r)) { go('/'); }
         else { return 'retry'; }
       }).catch(function () { return 'retry'; });
     }).then(function (outcome) {
@@ -1715,7 +1728,9 @@ ${HEAD_ICONS}
     busy();
   });
   document.addEventListener('submit',function(e){if(!e.defaultPrevented)busy()});
-  window.addEventListener('pageshow',function(e){if(e.persisted)b.removeAttribute('data-loading')});
+  // A page that comes back - the back button, a navigation that was cancelled - must not be
+  // found still covered by the loading shape it drew on the way out.
+  window.addEventListener('pageshow', function(){ b.removeAttribute('data-loading'); });
   var on=document.querySelector('.nav a.on');
   if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});
   if(b.getAttribute('data-dev')==='1'&&location.search.indexOf('skel=1')>-1)busy();

@@ -191,3 +191,24 @@ test('counts are Arabic plurals and a draft row is not labelled by its status', 
   const draftCell = html.slice(html.indexOf('/invoices/2'));
   assert.ok(!/c-doc">مسودة/.test(draftCell.slice(0, 200)), 'the word مسودة is not the identifier');
 });
+
+// The bottom bar must not trap the last row, and on a phone the amount is the loudest thing in
+// the row: it is the number the person is scanning for.
+test('the phone list keeps clear of the bottom bar and leads with the amount', () => {
+  const css = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(css, /html\{scroll-padding-bottom:calc\(var\(--nav-clear\) \+ var\(--s2\)\)\}/, 'a scroll target clears the bar');
+  assert.match(css, /body\{padding-bottom:var\(--nav-clear\)\}/, 'the page keeps room for the bar');
+  assert.match(css, /\.docrow \.c-total\{font-size:var\(--fs-lg\);font-weight:var\(--w-bold\)/, 'the amount is the loudest thing in a row');
+});
+
+// The async-after-unmount shape: an answer that lands after the person left must not act. The one
+// client fetch aborts on the way out and refuses to navigate from a form that is no longer on the
+// page; a page that comes back is not left covered by its own loading shape.
+test('a late answer cannot act on a page the person already left', () => {
+  const ui = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /new AbortController\(\)/, 'the request can be aborted');
+  assert.match(ui, /addEventListener\('pagehide', function \(\) \{ ctl\.abort\(\); \}/, 'and is aborted on the way out');
+  assert.match(ui, /if \(ctl\.signal\.aborted \|\| !f\.isConnected\) return false;/, 'a stale answer writes nothing');
+  assert.ok(!/window\.location\.href = '\/'/.test(ui), 'no bare redirect from an answer');
+  assert.match(ui, /addEventListener\('pageshow', function\(\)\{ b\.removeAttribute\('data-loading'\); \}\)/, 'a returning page clears the loading shape');
+});
