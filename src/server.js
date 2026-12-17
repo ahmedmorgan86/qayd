@@ -14,7 +14,7 @@ import { linkFieldLabels, fieldForError, ICON_TILE } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
-import { layout, esc, authPage, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
+import { layout, esc, authPage, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';
@@ -1001,10 +1001,18 @@ document.getElementById('f').addEventListener('load', function () {
       : detail.doc.doc_type === 'purchase_invoice'
         ? t(lang, 'فاتورة شراء', 'Purchase invoice')
         : t(lang, 'فاتورة بيع', 'Sales invoice');
+    // The same list sits beside the record on a tablet, so a person can move from one invoice to
+    // the next without going back. On a phone the list is hidden and the record has the screen.
+    const siblings = await L.listDocuments(db, companyId, { limit: 50 });
     page(res, ctx, typeLabel,
       `${detail.doc.doc_no || t(lang, 'مسودة', 'Draft')} · ${fmtDateTime(detail.doc.issue_datetime, lang)}`,
-      D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner, etaOn: await etaEnabled(db, companyId),
-        showPayload: url.searchParams.get('payload') === '1' }), flash);
+      `<div class="split split--detail">
+        <div class="split-list"><div class="card">${docList({ lang, docs: siblings, scroll: true,
+          empty: t(lang, 'لا توجد مستندات', 'No documents yet'), emptyBody: '', emptyHref: '/invoices/new',
+          emptyCta: t(lang, 'فاتورة بيع', 'Sales invoice') })}</div></div>
+        <div class="split-detail">${D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner,
+          etaOn: await etaEnabled(db, companyId), showPayload: url.searchParams.get('payload') === '1' })}</div>
+      </div>`, flash);
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);

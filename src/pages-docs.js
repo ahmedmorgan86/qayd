@@ -6,7 +6,7 @@ import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck } from './eta-schema.js';
 
-export function documentsBody({ lang, docs, kind, page, pages, total }) {
+export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail }) {
   const isPurchase = kind === 'purchase';
   const list = docs;
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
@@ -16,7 +16,10 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
       <span class="small muted">${esc(L(lang, 'صفحة', 'Page'))} ${esc(String(page))} / ${esc(String(pages))}</span>
       ${page < pages ? `<a class="btn ghost sm" href="${base}?page=${page + 1}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
     </div>` : '';
-  return `<div class="card">
+  // On a tablet the list and the record a person picked sit side by side, in an 8-column grid:
+  // the list takes three columns, the record takes five. On a phone each is its own screen.
+  return `<div class="split split--list">
+    <div class="split-list"><div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <span class="small muted">${esc(count(lang, total == null ? list.length : total, COUNT.document))}</span>
       <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
@@ -29,6 +32,8 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
       emptyHref: newHref,
       emptyCta: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
     ${nav}
+  </div></div>
+    <div class="split-detail">${splitDetail || ''}</div>
   </div>`;
 }
 

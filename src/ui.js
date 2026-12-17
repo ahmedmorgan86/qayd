@@ -690,13 +690,35 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 
 
+
+/* ---------- tablet: list and record side by side ----------
+   8-column grid. Below 718 each is its own screen; from 718 the list takes three columns and the
+   record five, and the side rail carries the navigation. The widths come from dragging the
+   window, not from a device list. */
+/* On a phone a list page shows the list and a record page shows the record; on a tablet both. */
+.split{display:block}
+.split--list .split-detail{display:none}
+.split--detail .split-list{display:none}
+@media (min-width:834px){
+  .split--detail .split-list{display:block}
+  .split{display:grid;grid-template-columns:repeat(8,1fr);gap:var(--s3);align-items:start}
+  .split-list{grid-column:span 3;position:sticky;top:var(--s2);max-height:calc(100vh - var(--s3));overflow:auto;scroll-padding-top:var(--s2)}
+  .split-detail{grid-column:span 5;display:block}
+  .split--detail .split-detail{grid-column:span 5}
+  /* a list on its own at this width keeps the whole page, not a narrow column */
+  .split--list:not(:has(.split-detail:not(:empty))) .split-list{grid-column:1 / -1;position:static;max-height:none}
+}
+@media (min-width:960px){
+  .split-list{grid-column:span 3}
+}
 /* ---------- bottom navigation ----------
    The widths here were found by dragging, not by a device list: the list rows turn from cards into
    table rows at about 620, and the side rail has room from 960. Between those two the old rule
    left the app with no persistent navigation at all - only a hamburger - so the bar covers the
    whole band up to the rail. */
 .bottomnav{display:none}
-@media (max-width:959px){
+@media (max-width:717px){
+  .console .side{display:none}
   .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;
     z-index:50;background:var(--card);border-top:1px solid var(--line);
     padding:var(--s1) var(--s2) var(--nav-pad-b);gap:var(--s1)}
@@ -1058,7 +1080,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
   .console .dash2{grid-template-columns:minmax(0,1fr) 288px}
 }
 @media (max-width:900px){
-  .console .side{display:none}
+  .console .side{padding:var(--s2) var(--s2) var(--s3)}
   .console .shell{max-width:none}
   .console .main{padding:var(--s2) var(--s2) var(--s3)}
   .console .topbar{flex-wrap:wrap;padding:var(--s1) var(--s2);row-gap:var(--s1)}
@@ -1109,6 +1131,49 @@ details[open]>.co-menu,details[open]>.tb-menu{
 .r-eta{margin-top:var(--s2);padding-top:var(--s1);border-top:1px dashed var(--line);line-height:var(--lh-2);text-align:center}
 .r-print{margin-top:var(--s2);width:100%}
 @media print{.r-print{display:none}}
+
+/* ---------- the side rail, on tablet ----------
+   From 718 the navigation is a rail of icons: the same destinations as the phone's bottom bar,
+   in the same order, so moving from a phone to a tablet does not move anything. It widens to the
+   full rail at 960 where there is room for the words. These rules sit last because the console
+   shell sets the rail's width earlier and equally specifically. */
+@media (min-width:718px){
+  /* the shell is a row again once the rail is back, or the rail would sit above the page */
+  .app,.console .app{display:flex;flex-direction:row}
+  .side,.console .side{display:flex;width:72px;flex:0 0 72px;padding:var(--s2) var(--s1)}
+  .side .brand .mark{margin:0 auto}
+  .side .brand div,.side .nl,.side .who,.side .themes{display:none}
+  .side .nav a{justify-content:center;padding:var(--s1)}
+  .side .nav-grp .gl{display:none}
+}
+@media (min-width:960px){
+  .console .side{width:var(--side-w);flex:0 0 var(--side-w);padding:var(--s2) var(--s2) var(--s3)}
+  .side .nl,.side .brand div,.side .who{display:initial}
+  .side .nav a{justify-content:flex-start;padding:var(--s1) var(--s1)}
+}
+
+/* The rail is a tablet and desktop surface: on a phone the bottom bar is the navigation. */
+@media (max-width:717px){ .side,.console .side{display:none} }
+
+/* In the narrow half of the tablet band the record's own table is too wide for its column, so it
+   takes the same card-per-row treatment the phone uses: a number is never clipped in half. */
+@media (min-width:834px) and (max-width:959px){
+  /* the record gets six of the eight columns here, because its line table needs the room */
+  .split--list .split-list,.split--detail .split-list{grid-column:span 2}
+  .split--list .split-detail,.split--detail .split-detail{grid-column:span 6;min-width:0}
+  .split-detail .card{overflow-x:auto}
+  .split-detail .stack thead{display:none}
+  .split-detail .stack,.split-detail .stack tbody{display:block}
+  .split-detail .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
+    padding:var(--s1);margin-bottom:var(--s1)}
+  .split-detail .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);
+    border:0;padding:0 0 var(--s1);text-align:start}
+  .split-detail .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
+  .split-detail .stack td:empty{display:none}
+  .split-detail .stack td.stack-title{display:block;font-weight:var(--w-bold);padding-bottom:var(--s1);
+    margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
+  .split-detail .stack td.stack-title::before{content:none}
+}
 `;
 
 
