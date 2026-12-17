@@ -1,7 +1,7 @@
 // Inventory: what is in stock, where, and every movement that got it there. The balance is
 // never stored; it is the signed sum of the movements, so the screen cannot show a number the
 // ledger disagrees with.
-import { L, fmtDate, fmtDayFirst } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, count, COUNT } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { isTrue } from './db.js';
 import { fmtMoney } from './money.js';
@@ -65,7 +65,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
   return `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <h2 style="margin:0">${esc(L(lang, 'المخزون', 'Stock'))}</h2>
-      <span class="small muted">${esc(String(items.length))} ${esc(L(lang, 'صنف', 'items'))} · ${esc(String(branches.length))} ${esc(L(lang, 'فرع', 'branches'))}</span>
+      <span class="small muted">${esc(count(lang, items.length, COUNT.item))} · ${esc(count(lang, branches.length, COUNT.branch))}</span>
     </div>
     ${items.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الصنف', 'Item'))}</th><th>${esc(L(lang, 'الوحدة', 'Unit'))}</th>

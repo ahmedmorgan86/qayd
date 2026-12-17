@@ -116,3 +116,26 @@ export function parseDayFirst(value, todayIsoValue) {
   }
   throw new Error('invalid date: ' + raw);
 }
+
+// A count in Arabic is not a number and a noun: the noun changes shape with the number. One
+// helper, used wherever a screen counts something, so "8 مستند" cannot ship instead of
+// "8 مستندات".
+export function count(lang, n, forms) {
+  const num = Number(n) || 0;
+  if (lang === 'en') return `${num.toLocaleString('en-US')} ${num === 1 ? forms.enOne : forms.en}`;
+  const abs = Math.abs(num);
+  const digits = num.toLocaleString('en-US');
+  if (abs === 1) return `${digits} ${forms.one}`;
+  if (abs === 2) return `${forms.two}`;
+  if (abs >= 3 && abs <= 10) return `${digits} ${forms.few}`;
+  return `${digits} ${forms.many}`;
+}
+
+export const COUNT = {
+  document: { one: 'مستند', two: 'مستندان', few: 'مستندات', many: 'مستندًا', enOne: 'document', en: 'documents' },
+  item: { one: 'صنف', two: 'صنفان', few: 'أصناف', many: 'صنفًا', enOne: 'item', en: 'items' },
+  entry: { one: 'قيد', two: 'قيدان', few: 'قيود', many: 'قيدًا', enOne: 'entry', en: 'entries' },
+  partner: { one: 'طرف', two: 'طرفان', few: 'أطراف', many: 'طرفًا', enOne: 'party', en: 'parties' },
+  account: { one: 'حساب', two: 'حسابان', few: 'حسابات', many: 'حسابًا', enOne: 'account', en: 'accounts' },
+  branch: { one: 'فرع', two: 'فرعان', few: 'فروع', many: 'فرعًا', enOne: 'branch', en: 'branches' },
+};

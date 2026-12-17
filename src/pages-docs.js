@@ -1,5 +1,5 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
-import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, fmtQty } from './money.js';
@@ -18,7 +18,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
     </div>` : '';
   return `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
-      <span class="small muted">${esc(String(total == null ? list.length : total))} ${esc(L(lang, 'مستند', 'documents'))}</span>
+      <span class="small muted">${esc(count(lang, total == null ? list.length : total, COUNT.document))}</span>
       <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
     </div>
     ${docList({ lang, docs: list, scroll: true,

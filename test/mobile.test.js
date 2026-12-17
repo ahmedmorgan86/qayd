@@ -152,3 +152,42 @@ test('the icon set is wired with the sizes the artwork needs', async () => {
   assert.equal(manifest.theme_color, '#3730a3');
   assert.equal(manifest.background_color, '#f6f5f2');
 });
+
+// On a phone the navigation sits at the bottom, within reach: the four places a person goes all
+// day plus the menu for the rest. From tablet up it is gone and the side rail takes over.
+test('a phone gets a bottom navigation bar with the four daily places and the menu', async () => {
+  const html = await (await fetch(url('/invoices'))).text();
+  assert.match(html, /class="bottomnav"/, 'the bar is in the page');
+  const bar = html.slice(html.indexOf('class="bottomnav"'), html.indexOf('</nav>', html.indexOf('class="bottomnav"')));
+  for (const href of ['href="/"', 'href="/invoices"', 'href="/pos"', 'href="/inventory"']) {
+    assert.ok(bar.includes(href), `the bar is missing ${href}`);
+  }
+  assert.match(bar, /class="bn-menu"/, 'the menu is the fifth place');
+  assert.match(bar, /aria-current="page"/, 'the current screen is marked');
+  const css = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(css, /@media \(max-width:717px\)\{\s*\.bottomnav\{display:grid/, 'it shows on a phone only');
+  assert.match(css, /\.bottomnav\{display:none\}/, 'and is hidden everywhere else');
+  assert.match(css, /min-height:48px/, 'each place is a thumb target');
+  assert.match(css, /env\(safe-area-inset-bottom/, 'it clears the home indicator');
+});
+
+// Counts take the Arabic plural, and a draft row keeps an identifier of its own: the word مسودة
+// belongs in the status pill only.
+test('counts are Arabic plurals and a draft row is not labelled by its status', async () => {
+  const { count, COUNT } = await import('../src/i18n.js');
+  assert.equal(count('ar', 1, COUNT.document), '1 مستند');
+  assert.equal(count('ar', 2, COUNT.document), 'مستندان');
+  assert.equal(count('ar', 8, COUNT.document), '8 مستندات');
+  assert.equal(count('ar', 15, COUNT.document), '15 مستندًا');
+  assert.equal(count('en', 8, COUNT.document), '8 documents');
+  // The list renderer itself, called with a draft and an issued document.
+  const { docList } = await import('../src/ui.js');
+  const html = docList({ lang: 'ar', docs: [
+    { id: 1, doc_no: 'INV-2026-0001', doc_type: 'invoice', issue_datetime: '2026-12-17T09:00:00Z', partner_name_ar: 'شركة', total_cents: 57000, status: 'issued', eta_state: 'not_submitted' },
+    { id: 2, doc_no: null, doc_type: 'invoice', issue_datetime: '2026-12-17T09:00:00Z', partner_name_ar: 'شركة', total_cents: 28500, status: 'draft', eta_state: 'not_submitted' },
+  ] });
+  assert.match(html, /بدون رقم/, 'a draft row says it has no number');
+  assert.match(html, /INV-2026-0001/, 'an issued row keeps its number');
+  const draftCell = html.slice(html.indexOf('/invoices/2'));
+  assert.ok(!/c-doc">مسودة/.test(draftCell.slice(0, 200)), 'the word مسودة is not the identifier');
+});

@@ -687,6 +687,21 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @keyframes sk-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 
+
+/* ---------- bottom navigation (phone only) ---------- */
+.bottomnav{display:none}
+@media (max-width:717px){
+  .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;
+    z-index:50;background:var(--card);border-top:1px solid var(--line);
+    padding:var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom,0px));gap:var(--s1)}
+  .bottomnav a,.bottomnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s1);
+    min-height:48px;padding:var(--s1) 0;border:0;background:none;color:var(--muted);font:inherit;
+    font-size:var(--fs-2xs);text-decoration:none;cursor:pointer}
+  .bottomnav a.on,.bottomnav a[aria-current="page"]{color:var(--brand)}
+  .bottomnav svg{width:20px;height:20px}
+  /* the bar sits above the page, so the page keeps room for it */
+  body{padding-bottom:calc(var(--bar-clear) + var(--s3))}
+}
 /* ---------- motion: press, entrance, popover origin, reduced motion ----------
    Five rules, shared by every screen so they cannot drift apart:
    ease-out (never linear) for anything that enters or moves; a short stagger for a list;
@@ -1556,6 +1571,17 @@ export function layout({ lang, company, headerCompany, companies, active, title,
   const otherLang = lang === 'en' ? 'ar' : 'en';
   const menuButton = `<button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false"
       aria-label="${esc(L(lang, 'القائمة', 'Menu'))}"><span></span><span></span><span></span></button>`;
+  // On a phone the navigation lives at the bottom, within a thumb's reach: the four places a
+  // person goes all day, and the menu for everything else. It is the same destinations as the
+  // side rail, not a second set.
+  const bottomNav = `<nav class="bottomnav" aria-label="${esc(L(lang, 'التنقل', 'Navigation'))}">
+    ${[['/', L(lang, 'الرئيسية', 'Home'), 'dashboard'],
+       ['/invoices', L(lang, 'الفواتير', 'Invoices'), 'invoices'],
+       ['/pos', L(lang, 'البيع', 'Sell'), 'pos'],
+       ['/inventory', L(lang, 'المخزون', 'Stock'), 'inventory']].map(([href, label, key]) =>
+      `<a href="${href}" class="${on(href) ? 'on' : ''}"${on(href) ? ' aria-current="page"' : ''}>${icon(href)}<span>${esc(label)}</span></a>`).join('')}
+    <button class="bn-menu" type="button" aria-controls="menu" aria-expanded="false">${icon('/settings')}<span>${esc(L(lang, 'المزيد', 'More'))}</span></button>
+  </nav>`;
   const menuSheet = `<div class="menu-sheet" id="menu" role="dialog" aria-modal="true" aria-label="${esc(L(lang, 'القائمة', 'Menu'))}">
     <div class="menu-head"><b>${esc(L(lang, 'القائمة', 'Menu'))}</b>
       <button class="menu-x" type="button" aria-label="${esc(L(lang, 'إغلاق', 'Close'))}">×</button></div>
@@ -1616,6 +1642,7 @@ ${HEAD_ICONS}
       ${body}
     </main>
   </div>
+  ${bottomNav}
   ${menuSheet}
 </div>
 <script>
@@ -1651,14 +1678,16 @@ ${HEAD_ICONS}
 // Server-rendered pages: the only wait is a navigation, so the content area is covered
 // with its own shape the moment a link or a form is used, and uncovered on the way back.
 (function(){
-  var mb=document.querySelector('.menu-btn'), sheet=document.getElementById('menu');
+  var mb=document.querySelector('.menu-btn'), bn=document.querySelector('.bn-menu'), sheet=document.getElementById('menu');
   if(mb&&sheet){
     function setMenu(open){
       document.body.setAttribute('data-menu', open?'open':'closed');
       mb.setAttribute('aria-expanded', open?'true':'false');
+      if(bn) bn.setAttribute('aria-expanded', open?'true':'false');
       if(open){var f=sheet.querySelector('a,button'); if(f) f.focus();}
     }
     mb.addEventListener('click',function(){ setMenu(document.body.getAttribute('data-menu')!=='open'); });
+    if(bn) bn.addEventListener('click',function(){ setMenu(document.body.getAttribute('data-menu')!=='open'); });
     sheet.addEventListener('click',function(e){
       if(e.target===sheet||e.target.closest('.menu-x')) setMenu(false);
     });
@@ -1740,7 +1769,7 @@ export function docList({ lang, docs, empty, emptyBody, emptyHref, emptyCta, scr
       <span>${esc(L(lang, 'الحالة', 'Status'))}</span>
     </div>
     ${docs.map((d) => `<a class="docrow" href="/invoices/${d.id}">
-      <span class="c-doc">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}
+      <span class="c-doc">${d.doc_no ? esc(d.doc_no) : `<span class="muted">${esc(L(lang, 'بدون رقم', 'Not numbered'))}</span>`}
         <small>${esc(label(DOC_TYPE_LABEL, d.doc_type, lang))} · ${esc(fmtDate(d.issue_datetime, lang))}</small></span>
       <span class="c-party">${esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar)}</span>
       <span class="c-total mono">${esc(fmtMoney(d.total_cents))}</span>

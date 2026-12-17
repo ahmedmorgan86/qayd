@@ -1,5 +1,5 @@
 // Pages: dashboard, chart of accounts, journal entries.
-import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
 import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
@@ -301,7 +301,7 @@ export function costCentersBody({ lang, centers }) {
 export function entriesBody({ lang, entries }) {
   return `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
-      <span class="small muted">${esc(String(entries.length))} ${esc(L(lang, 'قيد', 'entries'))}</span>
+      <span class="small muted">${esc(count(lang, entries.length, COUNT.entry))}</span>
       <a class="btn" href="/entries/new">${esc(L(lang, 'قيد جديد', 'New entry'))}</a>
     </div>
     ${entries.length ? `<div class="tscroll"><table class="stack"><thead><tr>
