@@ -45,7 +45,7 @@ test('once an account exists, the app asks for a session', async () => {
   // behind it still asks for a session, which is what this checks.
   const anon = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(anon.status, 302);
-  assert.equal(anon.headers.get('location'), '/signin');
+  assert.equal(anon.headers.get('location'), '/signin?next=%2Fitems');
   const page = await fetch(base + '/signin');
   assert.equal(page.status, 200);
   assert.match(await page.text(), /name="password"/);
@@ -98,7 +98,7 @@ test('a signed-in person can sign out, and the old cookie stops working', async 
   assert.equal(out.status, 302);
   const after = await fetch(base + '/items', { headers: { cookie: ownerCookie }, redirect: 'manual' });
   assert.equal(after.status, 302);
-  assert.equal(after.headers.get('location'), '/signin');
+  assert.equal(after.headers.get('location'), '/signin?next=%2Fitems');
 });
 
 test('signing in again works, and a wrong password does not', async () => {
@@ -244,7 +244,7 @@ test('no shared password stands in front of the sign-in page', async () => {
   // session of its own.
   const home = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(home.status, 302);
-  assert.equal(home.headers.get('location'), '/signin');
+  assert.equal(home.headers.get('location'), '/signin?next=%2Fitems');
   const signin = await fetch(base + '/signin');
   assert.equal(signin.status, 200, 'the sign-in page is reachable directly');
   const html = await signin.text();
@@ -254,7 +254,7 @@ test('no shared password stands in front of the sign-in page', async () => {
   for (const path of ['/accounts', '/entries', '/settings', '/invoices', '/reports/trial-balance']) {
     const r = await fetch(base + path, { redirect: 'manual' });
     assert.equal(r.status, 302, `${path} without a session`);
-    assert.equal(r.headers.get('location'), '/signin');
+    assert.equal(r.headers.get('location'), '/signin?next=' + encodeURIComponent(path));
   }
   const post = await fetch(base + '/settings/eta', { ...form({ eta_client_id: 'x' }), cookie: '' });
   assert.equal(post.status, 401, 'a form post without a session is refused');
@@ -270,7 +270,7 @@ test('the lock is stored, so emptying the users table does not open the app', as
   assert.equal(Number(users.n), 0, 'no accounts left');
   const anon = await fetch(base + '/items', { redirect: 'manual' });
   assert.equal(anon.status, 302);
-  assert.equal(anon.headers.get('location'), '/signin', 'and it is still locked');
+  assert.equal(anon.headers.get('location'), '/signin?next=%2Fitems', 'and it is still locked');
 });
 
 test.after(async () => {
