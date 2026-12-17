@@ -353,6 +353,13 @@ async function authConfigured() {
 
 // Sign in, sign up and sign out. They are answered before the session check, and they are
 // found by a query marker because a platform rewrite does not always keep the path.
+function signInDestination(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '';
+  const destination = new URL(value, 'https://internal.invalid');
+  if (destination.origin !== 'https://internal.invalid' || destination.pathname.startsWith('//')) return '';
+  return destination.pathname + destination.search;
+}
+
 async function handleAuth(req, res, url, lang, cookies) {
   // The sign-in page wears the same mode as the app, so a person who works in the dark mode
   // does not get a white flash on the way in, and the lockup is drawn for that surface.
@@ -411,7 +418,7 @@ async function handleAuth(req, res, url, lang, cookies) {
     return true;
   }
 
-  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme })); return true; }
+  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme, next: signInDestination(url.searchParams.get('next')) })); return true; }
   if (req.method === 'GET' && isSignup) {
     const wanted = planByCode(url.searchParams.get('plan')) || defaultPlan();
     send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme, plan: wanted.code }));
@@ -436,12 +443,12 @@ async function handleAuth(req, res, url, lang, cookies) {
     const password = String(body.password || '');
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
-      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, lang2: lang }));
+      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, next: signInDestination(body.next) }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
     const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-    redirect(res, '/', [sessionCookie(token, maxAge)]);
+    redirect(res, signInDestination(body.next) || '/', [sessionCookie(token, maxAge)]);
     return true;
   }
 
@@ -633,7 +640,7 @@ async function handle(req, res) {
       send(res, 200, landingPage({ lang, theme: pubTheme }));
       return;
     }
-    if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin'); return; }
+    if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin?next=' + encodeURIComponent(url.pathname + url.search)); return; }
     res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ error: 'session_required' }));
     return;
