@@ -243,10 +243,16 @@ function listLines(body) {
   const tax = arr(body.tax_code_id);
   const out = [];
   for (let i = 0; i < items.length; i += 1) {
-    if (!desc[i]) continue;
+    const description = String(desc[i] || '').trim();
+    if (!description) {
+      const started = items[i] || String(price[i] ?? '').trim()
+        || (qty[i] && Number(qty[i]) !== 1) || (disc[i] && Number(disc[i]) !== 0);
+      if (started) throw new DomainError('line_description', 'أكمل وصف البند قبل الحفظ', 'Enter a description for the incomplete line');
+      continue;
+    }
     out.push({
       item_id: Number(items[i]) || null,
-      description: desc[i] || '',
+      description,
       quantity_milli: parseQty(qty[i]),
       unit_price_cents: parseAmount(price[i]),
       discount_cents: parseAmount(disc[i] || 0),
@@ -997,8 +1003,12 @@ document.getElementById('f').addEventListener('load', function () {
   if (m && req.method === 'GET') {
     const detail = await L.getEntry(db, companyId, Number(m[1]));
     if (!detail) { send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' })); return; }
+    const document = await db.prepare('SELECT id, doc_no FROM v_documents WHERE journal_entry_id = ? ORDER BY id LIMIT 1').get(detail.entry.id);
+    const sourceLink = document
+      ? `<p><a class="btn ghost" href="/invoices/${esc(document.id)}">${esc(t(lang, 'فتح المستند الأصلي', 'Open source document'))} · ${esc(document.doc_no)}</a></p>`
+      : '';
     page(res, ctx, t(lang, 'قيد', 'Entry'), null,
-      C.entryViewBody({ lang, entry: detail.entry, lines: detail.lines }), flash);
+      sourceLink + C.entryViewBody({ lang, entry: detail.entry, lines: detail.lines }), flash);
     return;
   }
 
@@ -1298,7 +1308,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/reports/balance-sheet' && req.method === 'GET') {
     // Default to the last date anything was posted, so the statement covers the whole
     // ledger instead of stopping at midnight and looking short.
-    const asOf = url.searchParams.get('as-of') || (await L.latestEntryDate(db, companyId)) || todayIso();
+    const asOf = dayOrThrow(url.searchParams.get('as-of') || (await L.latestEntryDate(db, companyId)) || todayIso());
     const bs = await L.balanceSheet(db, companyId, asOf);
     page(res, ctx, t(lang, 'الميزانية العمومية', 'Balance sheet'),
       t(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'),
@@ -1637,7 +1647,7 @@ document.getElementById('f').addEventListener('load', function () {
     const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
     if (!person) {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang,
-        'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب أولًا.', 'No account with that email. Ask them to sign up first.')) + errf('email'));
+        'لا يوجد حساب بهذا البريد. استخدم دعوة مستخدم جديد لإضافته لنفس الشركة.', 'No account with that email. Invite a new user to add them to this company.')) + errf('email'));
       return;
     }
     try {
