@@ -817,6 +817,11 @@ body{margin:0;font-family:'Cairo',sans-serif;color:#101828;font-size:12pt;line-h
 .meta h3{margin:0 0 8px;font-size:9pt;color:#667085;font-weight:500}
 .meta p{margin:0;font-size:11pt}
 .mono{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+/* The digits run left to right so the percent stays beside the number, but that also
+   makes text-align:start resolve to the left. A mono block on an Arabic sheet belongs at
+   the sheet's start edge, which is the right. :where keeps this level with .mono so a
+   table cell that aligns itself (td.n) still wins. */
+[dir="rtl"] :where(.mono){text-align:right}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:8px 8px;border-bottom:1px solid #e7eaf0;text-align:start;font-size:10.5pt}
 th{background:#f5f6f8;font-size:9pt;color:#475467;font-weight:500}
