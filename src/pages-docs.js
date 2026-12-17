@@ -1,5 +1,6 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
 import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
@@ -31,7 +32,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total }) {
   </div>`;
 }
 
-export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches }) {
+export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches, err, errField }) {
   const isPurchase = kind === 'purchase';
   const isCredit = kind === 'credit';
   const action = isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
@@ -56,8 +57,8 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
       <div class="row3">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
-          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
-        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}" required></div>
+          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select>${fieldError(err, errField, 'partner_id', lang)}</div>
+        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}" required>${fieldError(err, errField, 'issue_date', lang)}</div>
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
       </div>

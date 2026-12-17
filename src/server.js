@@ -10,7 +10,7 @@ import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
-import { linkFieldLabels } from './ui.js';
+import { linkFieldLabels, fieldForError } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
@@ -736,7 +736,8 @@ async function handle(req, res) {
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
-  const flash = { ok, err };
+  const errField = url.searchParams.get('errf');
+  const flash = { ok, err, errField };
 
   // ---- language and company switching
   if (url.pathname === '/lang/ar' || url.pathname === '/lang/en') {
@@ -832,7 +833,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/entries/new' && req.method === 'GET') {
     page(res, ctx, t(lang, 'قيد جديد', 'New entry'), t(lang, 'قيد مزدوج، لا يُرحَّل إلا إذا توازن', 'Double entry, posted only when it balances'),
       C.entryFormBody({ lang, accounts: await L.listAccounts(db, companyId), today: todayIso(),
-        costCenters: await L.listCostCenters(db, companyId, { activeOnly: true }) }), flash);
+        costCenters: await L.listCostCenters(db, companyId, { activeOnly: true }), err, errField }), flash);
     return;
   }
   if (url.pathname === '/entries' && req.method === 'POST') {
@@ -904,6 +905,7 @@ document.getElementById('f').addEventListener('load', function () {
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),
         branches: await Inv.ensureInventory(db, companyId),
+        err, errField,
       }), flash);
     return;
   }
@@ -1615,7 +1617,8 @@ export function createRequestHandler() {
       if (error instanceof DomainError) {
         const back = req.headers.referer || '/';
         const sep = back.includes('?') ? '&' : '?';
-        redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}`);
+        const owner = fieldForError(error.code);
+        redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}`);
         return;
       }
       if (String(error && error.message || '').startsWith('TENANT_VIOLATION')) {

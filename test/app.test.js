@@ -1061,7 +1061,8 @@ test('a day-first date typed into the form is read as that day', async () => {
     const detail = await (await get(where.split('?')[0])).text();
     assert.ok(detail.includes('17/12/2026'), 'the entry reads as the 17th of December');
   } else {
-    assert.ok(!/تاريخ|date/i.test(where), 'the date itself was refused: ' + where);
-    assert.match(where, /الفترة|period/i, 'the only allowed refusal is a closed period: ' + where);
+    const message = decodeURIComponent((where.match(/[?&]err=([^&]*)/) || [])[1] || '');
+    assert.ok(!/تاريخ غير|invalid date|unparseable/i.test(message), 'the date itself was refused: ' + message);
+    assert.match(message, /الفترة|period/i, 'the only allowed refusal is a closed period: ' + message);
   }
 });

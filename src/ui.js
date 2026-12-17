@@ -364,6 +364,7 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-sm);padding:var(--s
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ring);outline-offset:1px;border-color:var(--ring);box-shadow:var(--sh-ring)}
 label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(--s1)}
 .field{margin-bottom:var(--s1)}
+.field-err{color:var(--bad);font-size:var(--fs-xs);margin-top:var(--s1);line-height:var(--lh-2)}
 .actions{display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center}
 .msg{padding:var(--s1) var(--s2);border-radius:10px;margin-bottom:var(--s2);font-size:var(--fs-sm);border:1px solid transparent}
 .msg.err{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
@@ -1452,6 +1453,37 @@ export function linkFieldLabels(html) {
       const id = `qayd-f${++n}`;
       return `<label for="${id}">${text}</label>${space}<${tag} id="${id}"`;
     });
+}
+
+// Which field owns an error, so the message can sit under it as well as at the top of the form.
+// One table, extended as errors appear, instead of a field name threaded through every throw.
+export const ERROR_FIELD = {
+  bad_date: 'issue_date',
+  bad_issue_date: 'issue_date',
+  period_closed: 'issue_date',
+  unbalanced: 'lines',
+  empty_entry: 'lines',
+  no_lines: 'lines',
+  bad_line: 'lines',
+  bad_qty: 'lines',
+  bad_price: 'lines',
+  bad_rin: 'partner_id',
+  partner_missing: 'partner_id',
+  bad_code: 'code',
+  bad_name: 'name_ar',
+  bad_tax: 'tax_code_id',
+};
+
+export function fieldForError(code) {
+  return ERROR_FIELD[code] || null;
+}
+
+// The message under the field it belongs to. The same sentence also stays in the summary at the
+// top of the form: on a long invoice the summary says at a glance that something is wrong, and
+// the field message says where.
+export function fieldError(err, errField, name, lang) {
+  if (!err || !errField || errField !== name) return '';
+  return `<div class="field-err">${esc(err)}</div>`;
 }
 
 export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {

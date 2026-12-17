@@ -118,3 +118,17 @@ test('a stacked card takes its title from the first column, and labels only the 
   assert.match(ui, /\.stack td\.stack-title\{/, 'the title has its own rule');
   assert.match(ui, /\.stack td\.stack-title::before\{content:none\}/, 'and carries no label of its own');
 });
+
+// An error sits under the field that owns it, and the same sentence stays in the summary at the
+// top of the form: on a long invoice the summary says at a glance that something is wrong, the
+// field message says where.
+test('a field error renders under its own field, and the summary keeps it too', async () => {
+  const html = await (await fetch(url('/invoices/new?err=' + encodeURIComponent('تاريخ غير صحيح') + '&errf=issue_date'))).text();
+  assert.match(html, /class="field-err">تاريخ غير صحيح</, 'the message is under the issue-date field');
+  const summary = html.indexOf('تاريخ غير صحيح');
+  const field = html.indexOf('class="field-err"');
+  assert.ok(summary > -1 && summary < field, 'and the top-of-form summary carries it as well');
+  // a field the error does not belong to stays clean
+  const other = await (await fetch(url('/invoices/new?err=' + encodeURIComponent('تاريخ غير صحيح') + '&errf=issue_date'))).text();
+  assert.equal((other.match(/class="field-err"/g) || []).length, 1, 'exactly one field shows the message');
+});
