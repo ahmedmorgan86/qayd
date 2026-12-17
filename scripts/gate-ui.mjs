@@ -338,3 +338,6 @@ for (const f of failures.slice(0, 40)) console.log(`FAIL ${f}`);
 console.log(`${failures.length ? 'FAIL' : 'ok  '} ${checked} pages checked at ${WIDTHS.join('/')} in ${LANGS.join('/')}, themes ${THEMES.join('/')}`);
 if (!closed) console.log('note: the browser did not confirm exit within ten seconds; it was killed.');
 process.exit(failures.length ? 1 : 0);
+
+// Second empirical test of the deploy gate: Auto-Deploy is "After CI Checks Pass" again,
+// with the teardown fixed. This line exists only to give the push something to carry.
