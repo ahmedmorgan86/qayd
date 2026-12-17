@@ -155,7 +155,7 @@ export async function createAccount(db, companyId, input, actor) {
   const nameAr = String(input.name_ar || '').trim();
   const nameEn = String(input.name_en || '').trim() || nameAr;
   const type = String(input.type || '');
-  if (!/^\d{3,10}$/.test(code)) throw new DomainError('bad_code', 'كود الحساب لازم يكون أرقام من 3 لـ 10 خانات', 'Account code must be 3 to 10 digits');
+  if (!/^\d{1,10}$/.test(code)) throw new DomainError('bad_code', 'كود الحساب لازم يكون أرقام من خانة واحدة إلى 10 خانات', 'Account code must be 1 to 10 digits');
   if (!nameAr) throw new DomainError('bad_name', 'اسم الحساب مطلوب', 'Account name is required');
   if (!['asset', 'liability', 'equity', 'revenue', 'expense'].includes(type)) {
     throw new DomainError('bad_type', 'نوع الحساب غير صحيح', 'Invalid account type');
@@ -163,10 +163,19 @@ export async function createAccount(db, companyId, input, actor) {
   if (await db.prepare('SELECT 1 FROM v_accounts WHERE code = ?').get(code)) {
     throw new DomainError('dup_code', 'كود الحساب مستخدم بالفعل', 'Account code already exists', 409);
   }
-  const normalSide = ['asset', 'expense'].includes(type) ? 'debit' : 'credit';
+  const parentCode = String(input.parent_code || '').trim();
+  if (parentCode) {
+    const parent = await db.prepare('SELECT postable FROM v_accounts WHERE code = ?').get(parentCode);
+    if (!parent || isTrue(parent.postable)) {
+      throw new DomainError('bad_parent', 'اختر حسابًا أب تجميعيًا موجودًا', 'Choose an existing header account as the parent');
+    }
+  }
+  const postable = input.postable !== '0' && input.postable !== false;
+  const normalSide = input.normal_side || (['asset', 'expense'].includes(type) ? 'debit' : 'credit');
+  if (!['debit', 'credit'].includes(normalSide)) throw new DomainError('bad_side', 'طبيعة الرصيد غير صحيحة', 'Invalid normal balance side');
   const info = await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
-                           VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
-    .run(companyId, code, nameAr, nameEn, type, input.parent_code || null, normalSide);
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(companyId, code, nameAr, nameEn, type, parentCode || null, flag(db, postable), normalSide);
   await audit(db, companyId, 'account', code, 'create', actor, { code, nameAr, type });
   return Number(info.lastInsertRowid);
 }

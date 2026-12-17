@@ -246,9 +246,19 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
 }
 
 export function accountsBody({ lang, accounts }) {
+  const byCode = new Map(accounts.map((a) => [String(a.code), a]));
+  const depth = (account) => {
+    const seen = new Set([String(account.code)]);
+    let parent = String(account.parent_code || '');
+    while (byCode.has(parent) && !seen.has(parent)) {
+      seen.add(parent);
+      parent = String(byCode.get(parent).parent_code || '');
+    }
+    return Math.min(seen.size - 1, 5);
+  };
   const rows = accounts.map((a) => `<tr>
     <td class="mono">${esc(a.code)}</td>
-    <td style="padding-inline-start:calc(var(--s1) * ${a.code.length - 3})">
+    <td style="padding-inline-start:calc(var(--s1) * ${depth(a)})">
       ${a.postable ? esc(lang === 'en' ? a.name_en : a.name_ar) : `<b>${esc(lang === 'en' ? a.name_en : a.name_ar)}</b>`}
     </td>
     <td class="small muted">${esc(L(lang,
@@ -275,7 +285,7 @@ export function accountsBody({ lang, accounts }) {
       <h2>${esc(L(lang, 'حساب جديد', 'New account'))}</h2>
       <form method="post" action="/accounts">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required placeholder="4300"></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required inputmode="numeric" pattern="[0-9]{1,10}" maxlength="10" placeholder="110101"></div>
           <div class="field"><label>${esc(L(lang, 'النوع', 'Type'))}</label>
             <select name="type">
               <option value="asset">${esc(L(lang, 'أصول', 'Asset'))}</option>
@@ -287,6 +297,12 @@ export function accountsBody({ lang, accounts }) {
         </div>
         <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
         <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en"></div>
+        <div class="field"><label>${esc(L(lang, 'الحساب الأب', 'Parent account'))}</label>
+          <select name="parent_code"><option value="">${esc(L(lang, 'بدون أب', 'No parent'))}</option>${accounts.filter((a) => !a.postable).map((a) => `<option value="${esc(a.code)}">${esc(a.code)} · ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}</select></div>
+        <div class="field"><label>${esc(L(lang, 'نوع الحساب', 'Account kind'))}</label>
+          <select name="postable"><option value="1">${esc(L(lang, 'تفصيلي', 'Posting account'))}</option><option value="0">${esc(L(lang, 'تجميعي', 'Header account'))}</option></select></div>
+        <div class="field"><label>${esc(L(lang, 'طبيعة الرصيد', 'Normal balance'))}</label>
+          <select name="normal_side"><option value="">${esc(L(lang, 'حسب نوع الحساب', 'From account type'))}</option><option value="debit">${esc(L(lang, 'مدين', 'Debit'))}</option><option value="credit">${esc(L(lang, 'دائن', 'Credit'))}</option></select></div>
         <button class="btn">${esc(L(lang, 'إضافة', 'Add'))}</button>
       </form>
     </div>
