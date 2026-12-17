@@ -52,7 +52,9 @@ test('the pricing page is public and shows every plan and price', async () => {
 test('the signup carries the chosen plan, and starting one writes the trial', async () => {
   const signup = await fetch(base + '/signup?plan=growth');
   const html = await signup.text();
-  assert.match(html, /name="plan" value="growth"/, 'the form carries the plan');
+  // The plan is a control the person can change, and the one they clicked arrives chosen.
+  assert.match(html, /<select name="plan"[^>]*>[\s\S]*?<option value="growth" selected>/, 'the form carries the plan');
+  assert.match(html, /<option value="starter">[\s\S]*?<option value="pro">/, 'and offers every plan, not just the chosen one');
 
   const out = await fetch(base + '/signup?auth=1', form({
     name: 'سارة', company: 'شركة النور', email: 'sara@noor.example', password: 'a-long-password', plan: 'growth',

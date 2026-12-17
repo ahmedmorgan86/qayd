@@ -1402,13 +1402,50 @@ ${HEAD_ICONS}
 <title>${esc(signup ? (ar ? 'قيد · حساب جديد' : 'Qayd · Create account') : (ar ? 'قيد · الدخول' : 'Qayd · Sign in'))}</title>
 <style>${PUBLIC_CSS}
 /* The sign-in pages sit on the same paper as the landing and the pricing page: one palette, one
-   type ramp, one button, written from the public tokens and from nothing else. The card is the
-   only thing here with rules of its own. */
-.auth-shell{min-height:100vh;display:flex;align-items:center;justify-content:center;
-  padding:var(--sp-6) var(--sp-4);background:var(--paper)}
+   type ramp, one button, written from the public tokens and from nothing else. The form is on
+   the paper; the illustration beside it is a dark panel that says what the product does, and it
+   is the first thing to go when the screen is a phone. */
+.auth-shell{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  background:var(--paper)}
+.auth-pane{display:flex;flex-direction:column;justify-content:center;padding:var(--sp-5) var(--sp-6);
+  min-width:0}
+.auth-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);
+  margin:0 auto var(--sp-5);width:100%;max-width:440px}
+.auth-top .auth-brand{margin:0}
+.auth-back{font-size:var(--t-13);color:var(--green);font-weight:var(--w-6);text-decoration:none}
+.auth-back:hover{text-decoration:underline}
+/* The illustration: a dark panel, the promise in one line, and one card of worked figures.
+   It is marked as illustrative twice - the label on the card, and the sentence under it - so
+   nobody reads those numbers as their own books. */
+.auth-art{background:var(--green-deep,#0b503d);color:#f2fbf5;display:flex;align-items:center;
+  justify-content:center;padding:var(--sp-6);min-width:0}
+.auth-art-in{width:100%;max-width:420px}
+.auth-art h2{margin:0 0 var(--sp-3);font-size:var(--t-31);line-height:var(--lh-1);font-weight:var(--w-7)}
+.auth-art p{margin:0 0 var(--sp-5);color:#cfe8d9;font-size:var(--t-15)}
+.auth-fig{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);
+  border-radius:var(--r-lg);padding:var(--sp-4)}
+.auth-fig-lab{display:inline-block;margin:0 0 var(--sp-3);padding:var(--sp-1) var(--sp-2);
+  border:1px solid rgba(255,255,255,.35);border-radius:var(--r-sm);font-size:var(--t-12);
+  font-weight:var(--w-6);letter-spacing:var(--ls-wordmark);color:#eafaf0}
+.auth-fig-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);
+  padding:var(--sp-1) 0;font-size:var(--t-14);color:#cfe8d9}
+.auth-fig-row b{color:#fff;font-weight:var(--w-6);font-variant-numeric:tabular-nums}
+.auth-fig-row.tot{border-top:1px solid rgba(255,255,255,.18);margin-top:var(--sp-2);
+  padding-top:var(--sp-2);color:#fff}
+.auth-fig-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end;
+  gap:var(--sp-2);height:64px;margin-top:var(--sp-4)}
+.auth-fig-bars i{display:block;background:#8fe3b6;border-radius:4px 4px 0 0;opacity:.9}
+.auth-fig-note{margin:var(--sp-3) 0 0;font-size:var(--t-12);color:#a9cdb9}
+@media (max-width:900px){
+  .auth-shell{grid-template-columns:minmax(0,1fr)}
+  .auth-art{display:none}
+  .auth-pane{padding:var(--sp-4)}
+  .auth-top{margin-bottom:var(--sp-4)}
+  .auth{padding:var(--sp-5)}
+}
 /* 440px is a measure, not a spacing step: the widest a sign-in card reads well at. */
-.auth{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);
-  border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:var(--sp-7)}
+.auth{width:100%;max-width:440px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:var(--sp-6)}
 .auth-brand{display:inline-flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-6)}
 .auth-brand .mark{display:grid;place-items:center;width:var(--sp-10);height:var(--sp-10);
   border-radius:var(--r-md);background:var(--green);color:#fff;flex:0 0 auto}
@@ -1434,8 +1471,13 @@ ${HEAD_ICONS}
 .auth-home{margin:var(--sp-5) 0 0;text-align:center;font-size:var(--t-13)}
 .auth-home a{color:var(--green);font-weight:var(--w-6)}
 </style></head>
-<body>${BRAND_SPRITE}<main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'Qayd')}<small>QAYD</small></span></a>
+<body>${BRAND_SPRITE}<main class="auth-shell">
+<section class="auth-pane">
+<div class="auth-top">
+  <a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'Qayd')}<small>QAYD</small></span></a>
+  <a class="auth-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
+</div>
+<form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
@@ -1446,10 +1488,14 @@ ${HEAD_ICONS}
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
-${signup && chosen ? `<p class="auth-plan" data-plan="${esc(chosen.code)}">${esc(ar
-  ? `الخطة: ${chosen.nameAr} · ${chosen.egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
-  : `${chosen.nameEn} plan · ${chosen.egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
-${signup && plan ? `<input type="hidden" name="plan" value="${esc(plan)}">` : ''}
+${signup ? `<label class="field">${esc(ar ? 'الخطة' : 'Plan')}
+<select name="plan" id="plan" data-plan="${esc(chosen ? chosen.code : '')}">${PLANS.map((p) => `<option value="${esc(p.code)}"${chosen && chosen.code === p.code ? ' selected' : ''}>${esc(ar ? p.nameAr : p.nameEn)} · ${esc(p.egpPerMonth.toLocaleString('en-US'))} ${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</option>`).join('')}</select>
+<span class="small muted" style="display:block;margin-top:var(--s1)">${esc(ar
+  ? 'الأسعار كما هي في صفحة الأسعار. يمكنك تغيير الخطة لاحقًا.'
+  : 'The same prices as the pricing page. You can change plan later.')}</span></label>
+<p class="auth-plan" data-ar="${ar ? '1' : '0'}" data-plan="${esc(chosen ? chosen.code : '')}">${esc(ar
+  ? `الخطة: ${chosen ? chosen.nameAr : PLANS[0].nameAr} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
+  : `${chosen ? chosen.nameEn : PLANS[0].nameEn} plan · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
 ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
@@ -1468,8 +1514,36 @@ ${other}
 <p class="auth-home"><a href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
   <span aria-hidden="true">·</span>
   <a href="/lang/${ar ? 'en' : 'ar'}?next=${encodeURIComponent(invite ? `/invite/${token}` : signup ? `/signup${plan ? `?plan=${plan}` : ''}` : '/signin')}" hreflang="${ar ? 'en' : 'ar'}">${esc(ar ? 'English' : 'العربية')}</a></p>
-</form></main>
+</form>
+</section>
+<aside class="auth-art">
+  <div class="auth-art-in">
+    <h2>${esc(ar ? 'أعمالك أوضح. وأرقامك تحت السيطرة.' : 'Your work, clearer. Your numbers, under control.')}</h2>
+    <p>${esc(ar ? 'دفاتر مزدوجة، ضريبة قيمة مضافة، وفاتورة إلكترونية في شاشة واحدة.' : 'Double-entry books, VAT and e-invoicing on one screen.')}</p>
+    <div class="auth-fig">
+      <div class="auth-fig-lab">${esc(ar ? 'بيانات توضيحية' : 'Illustrative figures')}</div>
+      <div class="auth-fig-row"><span>${esc(ar ? 'المبيعات' : 'Sales')}</span><b>248,500.00</b></div>
+      <div class="auth-fig-row"><span>${esc(ar ? 'المصروفات' : 'Expenses')}</span><b>164,200.00</b></div>
+      <div class="auth-fig-row tot"><span>${esc(ar ? 'الصافي' : 'Net')}</span><b>84,300.00</b></div>
+      <div class="auth-fig-bars" aria-hidden="true"><i style="height:40%"></i><i style="height:46%"></i><i style="height:52%"></i><i style="height:60%"></i><i style="height:68%"></i><i style="height:76%"></i></div>
+      <p class="auth-fig-note">${esc(ar ? 'أرقام من شركة تجريبية، وليست دفاترك.' : 'Figures from a sample company, not your books.')}</p>
+    </div>
+  </div>
+</aside>
+</main>
 ${signup ? `<script>
+// The plan line follows the selector, so what the page says and what the form posts are the
+// same value at every moment. Prices are read from the option's own text, never retyped.
+(function () {
+  var sel = document.getElementById('plan'), line = document.querySelector('.auth-plan');
+  if (!sel || !line) return;
+  sel.addEventListener('change', function () {
+    var o = sel.options[sel.selectedIndex];
+    line.textContent = (line.dataset.ar === '1' ? 'الخطة: ' : '') + o.textContent.trim();
+    line.dataset.plan = sel.value;
+  });
+})();
+</script><script>
 // A signup that reaches the server but loses its answer is the worst case: the account
 // exists and the person is looking at an error. So the form posts with fetch, and if the
 // answer never arrives it tries once more. A second attempt either completes the signup or
