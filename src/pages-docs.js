@@ -799,7 +799,12 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
 }
 
 export function balanceSheetBody({ lang, bs }) {
-  return `<div class="grid" style="margin-bottom:var(--card-gap)">
+  return `<form class="card actions" method="get" action="/reports/balance-sheet">
+    <label for="balance-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
+    <input id="balance-as-of" type="date" name="as-of" value="${esc(bs.asOf)}" required>
+    <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
+  </form>
+  <div class="grid" style="margin-bottom:var(--card-gap)">
     <div class="kpi"><div class="k">${esc(L(lang, 'إجمالي الأصول', 'Total assets'))}</div><div class="v">${money(bs.totalAssets)}</div><div class="n">${esc(L(lang, 'كما في', 'As of'))} <span class="mono">${esc(fmtDate(bs.asOf, lang))}</span></div></div>
     <div class="kpi"><div class="k">${esc(L(lang, 'الالتزامات', 'Liabilities'))}</div><div class="v">${money(bs.totalLiabilities)}</div><div class="n">${esc(L(lang, 'حقوق الملكية والأرباح', 'Equity and profit'))} <span class="mono">${money(bs.totalEquityAndProfit)}</span></div></div>
     <div class="kpi"><div class="k">${esc(L(lang, 'المعادلة', 'The equation'))}</div>

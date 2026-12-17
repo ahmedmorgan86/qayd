@@ -173,7 +173,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
     }),
   ].join('');
   const docsCard = C.card({
-    title: L(lang, 'آخر المستندات', 'Latest documents'),
+    title: L(lang, 'آخر مستندات الشركة', 'Latest company documents'),
     actions: `<a href="/invoices">${esc(L(lang, 'عرض الكل', 'View all'))}</a>`,
     body: recent.length ? C.table({
       caption: L(lang, 'آخر ستة مستندات في هذه الشركة', 'The six latest documents in this company'),
@@ -318,7 +318,10 @@ export function sourceLabel(source, lang) {
 export function costCentersBody({ lang, centers }) {
   return `<div class="two">
     <div class="card">
-      <h2>${esc(L(lang, 'مراكز التكلفة', 'Cost centres'))}</h2>
+      <div class="actions">
+        <h2>${esc(L(lang, 'مراكز التكلفة', 'Cost centres'))}</h2>
+        <a class="btn ghost" href="/reports/cost-centers">${esc(L(lang, 'تقرير مراكز التكلفة', 'Cost centre report'))}</a>
+      </div>
       ${centers.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الحالة', 'State'))}</th><th></th>
       </tr></thead><tbody>

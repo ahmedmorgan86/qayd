@@ -38,7 +38,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
           <div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label>
             <select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(ar ? b.name_ar : b.name_en)}</option>`).join('')}</select></div>
           <div class="field"><label>${esc(L(lang, 'العميل', 'Customer'))}</label>
-            <select name="partner_id">${partners.map((p) => `<option value="${p.id}">${esc(ar ? p.name_ar : p.name_en)}</option>`).join('')}</select></div>
+            <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر العميل', 'Select a customer'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(ar ? p.name_ar : p.name_en)}</option>`).join('')}</select></div>
         </div>
         <div class="field"><label>${esc(L(lang, 'طريقة الدفع', 'Payment'))}</label>
           <select name="method">
@@ -54,7 +54,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
           <div><span>${esc(L(lang, 'الضريبة', 'VAT'))}</span><b class="mono" id="pos-tax">0.00</b></div>
           <div class="grand"><span>${esc(L(lang, 'الإجمالي', 'Total'))}</span><b class="mono" id="pos-grand">0.00</b></div>
         </div>
-        <button class="btn pos-pay" type="submit">${esc(L(lang, 'تحصيل وإصدار الفاتورة', 'Take payment and issue the invoice'))}</button>
+        <button class="btn pos-pay" type="submit" disabled>${esc(L(lang, 'تحصيل وإصدار الفاتورة', 'Take payment and issue the invoice'))}</button>
       </form>
       ${lastSale ? `<div class="pos-done">
         <b>${esc(L(lang, 'تم البيع', 'Sold'))}</b>
@@ -69,6 +69,11 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
     var taxes = ${taxJson};
     var rate = function(id){ for (var i=0;i<taxes.length;i++) if (taxes[i].id === String(id)) return taxes[i].rate; return 0; };
     var cart = [];
+    var form = document.getElementById('pos-form');
+    var customer = form.elements.namedItem('partner_id');
+    var pay = form.querySelector('.pos-pay');
+    function updatePaymentAvailability(){ pay.disabled = !cart.length || !customer.value; }
+    customer.addEventListener('change', updatePaymentAvailability');
     var lines = document.getElementById('pos-lines');
     var fmt = function(c){ return (c/100).toFixed(2); };
     var recalc = function(){
@@ -77,6 +82,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
       document.getElementById('pos-net').textContent = fmt(net);
       document.getElementById('pos-tax').textContent = fmt(tax);
       document.getElementById('pos-grand').textContent = fmt(net+tax);
+      updatePaymentAvailability();
       document.getElementById('pos-payload').value = JSON.stringify(cart.map(function(l){ return {item_id:l.id, description:l.name, quantity_milli:l.qty*1000, unit_price_cents:l.price, tax_code_id:Number(l.tax), discount_cents:0}; }));
     };
     var draw = function(){
@@ -104,7 +110,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
       });
     });
     document.getElementById('pos-form').addEventListener('submit', function(e){
-      if (!cart.length) { e.preventDefault(); return; }
+      if (!cart.length || !customer.value) { e.preventDefault(); return; }
       recalc();
     });
   })();

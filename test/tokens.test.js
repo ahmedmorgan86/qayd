@@ -126,7 +126,7 @@ test('both offered themes define the new tokens and a deep accent', () => {
     assert.match(block, /--card-shadow:var\(--sh-1\)/, `${theme}: cards sit on step 1`);
   }
   const clean = css.match(/\[data-theme="clean"\]\{[\s\S]*?\n\}/)[0];
-  assert.match(clean, /--brand:#3730a3/, 'the light accent is the deep indigo');
+  assert.match(clean, /--brand:#19634d/, 'the light accent uses Qayd green');
   assert.ok(!/#2563eb/.test(clean), 'the old bright blue is gone from the light theme');
 });
 

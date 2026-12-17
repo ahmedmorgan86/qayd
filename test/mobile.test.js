@@ -29,7 +29,7 @@ test('the items table becomes labelled cards on a phone, not a squeezed table', 
 // with the column names carried on each cell.
 test('the dashboard documents list becomes cards on a phone', async () => {
   const html = await (await fetch(url('/'))).text();
-  const at = html.indexOf('آخر المستندات');
+  const at = html.indexOf('آخر مستندات الشركة');
   assert.ok(at > -1, 'the card is on the dashboard');
   const table = html.slice(at, html.indexOf('</table>', at));
   // The library table carries the column name on every cell, which is what the phone rule
