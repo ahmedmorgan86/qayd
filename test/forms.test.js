@@ -68,7 +68,7 @@ const firstOption = (html, name) => {
 };
 
 test('an account with a bad code says so at the code field', async () => {
-  const { html } = await post('/accounts', { code: '12', type: 'asset', name_ar: 'حساب اختبار', name_en: 'Test' });
+  const { html } = await post('/accounts', { code: '1A', type: 'asset', name_ar: 'حساب اختبار', name_en: 'Test' });
   assertMessageAtField(html, 'code', 'accounts');
   assertOnlyOneFieldMessage(html, 'accounts');
 });
