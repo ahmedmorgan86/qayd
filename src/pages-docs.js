@@ -106,7 +106,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
       <div class="row3">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
-          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
+          <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
         <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}" required></div>
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
@@ -471,6 +471,11 @@ export function themeCard({ lang, theme }) {
 
 export function trialBody({ lang, tb, asOf }) {
   return `<div class="card">
+    <form class="actions" method="get" action="/reports/trial-balance">
+      <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
+      <input id="trial-as-of" type="date" name="as-of" value="${esc(asOf)}" required>
+      <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
+    </form>
     <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
       ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
     </div>

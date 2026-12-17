@@ -66,6 +66,10 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <h2 style="margin:0">${esc(L(lang, 'المخزون', 'Stock'))}</h2>
       <span class="small muted">${esc(count(lang, items.length, COUNT.item))} · ${esc(count(lang, branches.length, COUNT.branch))}</span>
+      <div class="actions">
+        <a class="btn" href="/items">${esc(L(lang, 'دليل الأصناف', 'Item catalog'))}</a>
+        <a class="btn primary" href="/items#new-item">${esc(L(lang, 'إضافة صنف', 'Add item'))}</a>
+      </div>
     </div>
     ${items.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الصنف', 'Item'))}</th><th>${esc(L(lang, 'الوحدة', 'Unit'))}</th>
@@ -75,7 +79,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       icon: '/inventory',
       title: L(lang, 'لا أصناف بعد', 'No items yet'),
       body: L(lang, 'المخزون يبدأ بصنف: كود واسم ووحدة وتكلفة. بعدها كل حركة تُسجَّل على فرع.', 'Stock starts with an item: a code, a name, a unit and a cost. Every movement after that is recorded against a branch.'),
-      href: '/items', cta: L(lang, 'أضف صنفًا', 'Add an item'),
+      href: '/items#new-item', cta: L(lang, 'أضف صنفًا', 'Add an item'),
     })}
     <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
       'الرصيد مجموع الحركات، لا رقم يُكتب بيد. كل حركة بقيمة تُنشئ قيدها: المخزون مقابل تكلفة البضاعة أو الأرباح المحتجزة للرصيد الافتتاحي.',

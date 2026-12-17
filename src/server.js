@@ -1080,7 +1080,7 @@ document.getElementById('f').addEventListener('load', function () {
     if (!Number.isInteger(partnerId) || partnerId <= 0) {
       // A post without a partner is a person who has not filled the form in yet, not a
       // server fault: answer with the form and a message.
-      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent(t(lang, 'اختر العميل أولًا', 'Choose the customer first')) + errf('partner_id'));
+      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent((docType === 'purchase_invoice' ? t(lang, 'اختر المورد أولًا', 'Choose the supplier first') : t(lang, 'اختر العميل أولًا', 'Choose the customer first'))) + errf('partner_id'));
       return;
     }
     const date = dayOrThrow(body.issue_date);
@@ -1241,9 +1241,10 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/reports/trial-balance' && req.method === 'GET') {
-    const tb = await L.trialBalance(db, companyId, '9999-12-31');
+    const asOf = dayOrThrow(url.searchParams.get('as-of') || todayIso());
+    const tb = await L.trialBalance(db, companyId, asOf);
     page(res, ctx, t(lang, 'ميزان المراجعة', 'Trial balance'), null,
-      D.trialBody({ lang, tb, asOf: todayIso() }), flash);
+      D.trialBody({ lang, tb, asOf }), flash);
     return;
   }
 
