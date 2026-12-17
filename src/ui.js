@@ -59,6 +59,8 @@ const ICONS = {
 
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
 
+import { COMPONENT_CSS } from './components.js';
+
 export const CSS = `
 @font-face{
   font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
@@ -1936,7 +1938,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
-<style>${CSS}</style>
+<style>${CSS}${COMPONENT_CSS}</style>
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">

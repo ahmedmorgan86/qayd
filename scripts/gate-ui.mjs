@@ -55,7 +55,10 @@ function checkRouteCoverage() {
     '/people/invite', '/people/perm', '/settings/eta-switch',
     '/notifications/read', '/notifications/read-all',
     // Not pages at all: a version string, a crawler file and an icon.
-    '/api/version', '/robots.txt', '/favicon.ico']);
+    '/api/version', '/robots.txt', '/favicon.ico',
+    // Not a page in the product: the component library's own harness, which only exists when the
+    // development switch is on. Its components are walked through the screens that use them.
+    '/__components']);
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
     .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/') || x.startsWith(r + '?')));

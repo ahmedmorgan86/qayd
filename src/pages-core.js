@@ -1,6 +1,7 @@
 // Pages: dashboard, chart of accounts, journal entries.
 import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
+import * as C from './components.js';
 import { fmtMoney } from './money.js';
 
 // ---------- dashboard ----------
@@ -297,31 +298,43 @@ export function costCentersBody({ lang, centers }) {
   </div>`;
 }
 
+// The journal, rebuilt on the component library: a page header with one primary action, the
+// count as a caption rather than a floating label, a real table with scoped column headers and a
+// per-cell label so the same markup stacks on a phone, and the empty state as a component.
+//
+// The amount column is the entry's total, which is what the ledger stores. A running balance
+// belongs to the account ledger (/reports/account/:code), where the rows are one account's lines
+// in date order; on a list of whole entries a running total would be a number that means nothing.
 export function entriesBody({ lang, entries }) {
-  return `<div class="card">
-    <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
-      <span class="small muted">${esc(count(lang, entries.length, COUNT.entry))}</span>
-      <a class="btn" href="/entries/new">${esc(L(lang, 'قيد جديد', 'New entry'))}</a>
-    </div>
-    ${entries.length ? `<div class="tscroll"><table class="stack"><thead><tr>
-      <th>${esc(L(lang, 'رقم القيد', 'Entry'))}</th><th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
-      <th>${esc(L(lang, 'البيان', 'Memo'))}</th><th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
-      <th>${esc(L(lang, 'المصدر', 'Source'))}</th>
-    </tr></thead><tbody>
-    ${entries.map((e) => `<tr>
-      <td data-label="${esc(L(lang, 'رقم القيد', 'Entry'))}"><a class="mono" href="/entries/${e.id}">JE-${esc(e.year)}-${String(e.entry_no).padStart(4, '0')}</a></td>
-      <td data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(e.entry_date, lang))}</td>
-      <td data-label="${esc(L(lang, 'البيان', 'Memo'))}">${esc(e.memo || '')}</td>
-      <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(e.amount_cents)}</td>
-      <td class="small muted" data-label="${esc(L(lang, 'المصدر', 'Source'))}">${esc(sourceLabel(e.source, lang))}</td>
-    </tr>`).join('')}
-    </tbody></table></div>` : emptyState({
-      icon: '/entries',
-      title: L(lang, 'لا توجد قيود بعد', 'No entries yet'),
-      body: L(lang, 'كل فاتورة تُصدر تُرحَّل قيدها تلقائياً، ويمكنك ترحيل قيد يدوي من هنا.', 'Every issued invoice posts its own entry; you can also post one by hand.'),
-      href: '/entries/new', cta: L(lang, 'قيد جديد', 'New entry'),
-    })}
-  </div>`;
+  const cols = [
+    { key: 'no', label: L(lang, 'رقم القيد', 'Entry') },
+    { key: 'date', label: L(lang, 'التاريخ', 'Date') },
+    { key: 'memo', label: L(lang, 'البيان', 'Memo') },
+    { key: 'amount', label: L(lang, 'المبلغ', 'Amount'), num: true },
+    { key: 'source', label: L(lang, 'المصدر', 'Source') },
+  ];
+  const rows = entries.map((e) => [
+    `<a class="mono" href="/entries/${e.id}">JE-${esc(e.year)}-${String(e.entry_no).padStart(4, '0')}</a>`,
+    esc(fmtDate(e.entry_date, lang)),
+    esc(e.memo || ''),
+    money(e.amount_cents),
+    `<span class="small muted">${esc(sourceLabel(e.source, lang))}</span>`,
+  ]);
+  // The shell draws the page title, so this screen does not draw a second one: breadcrumbs, then
+  // one card whose action row carries the count and the only primary action on the screen.
+  return C.breadcrumbs({ items: [{ label: L(lang, 'الرئيسية', 'Home'), href: '/' }, { label: L(lang, 'القيود', 'Journal') }] })
+    + (entries.length
+      ? C.card({
+        title: L(lang, 'كل القيود', 'All entries'),
+        actions: `<span class="small muted">${esc(count(lang, entries.length, COUNT.entry))}</span>`
+          + C.button({ label: L(lang, 'قيد جديد', 'New entry'), href: '/entries/new', icon: 'q-plus', size: 'sm' }),
+        body: C.table({ caption: L(lang, 'قيود مرتبة من الأحدث', 'Entries, newest first'), columns: cols, rows }),
+      })
+      : C.emptyState({
+        title: L(lang, 'لا توجد قيود بعد', 'No entries yet'),
+        body: L(lang, 'كل فاتورة تُصدر تُرحَّل قيدها تلقائياً، ويمكنك ترحيل قيد يدوي من هنا.', 'Every issued invoice posts its own entry; you can also post one by hand.'),
+        action: C.button({ label: L(lang, 'قيد جديد', 'New entry'), href: '/entries/new' }),
+      }));
 }
 
 export function entryFormBody({ lang, accounts, today, values, costCenters, err, errField }) {
