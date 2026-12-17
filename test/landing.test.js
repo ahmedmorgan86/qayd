@@ -28,7 +28,7 @@ test('the landing page answers at its own address, in both languages', async () 
   const res = await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } });
   const html = await res.text();
   assert.match(html, /<html lang="en" dir="ltr"/, 'and an English version of the same page');
-  assert.match(html, /What it does/, 'with the English copy');
+  assert.match(html, /Start your free trial/, 'with the English copy');
 });
 
 test('it says what Qayd is, who for, and what it does', async () => {
@@ -67,18 +67,23 @@ test('nothing on the page claims something we cannot show', async () => {
   assert.ok(!/logo-|partner-logo|clients\//.test(html), 'no customer logos');
 });
 
-test('motion is an enhancement: the page is styled to hide nothing until a script says so', async () => {
-  const source = fs.readFileSync(new URL('../src/pages-landing.js', import.meta.url), 'utf8');
-  // The hidden state only applies under the class the script adds, so with scripting off the page
-  // is complete. Reduced motion turns the whole thing off again.
-  assert.match(source, /\.js \.reveal\{opacity:0/, 'the reveal hides only under .js');
-  assert.match(source, /@media \(prefers-reduced-motion:reduce\)/, 'reduced motion is honoured');
-  assert.match(source, /classList\.add\('js'\)/, 'the script adds the class');
-  assert.match(source, /matchMedia\(.\(prefers-reduced-motion: reduce\).\)/, 'and asks before adding it');
+test('motion is an enhancement: nothing on the page is hidden behind a script', async () => {
+  // The stylesheet lives in the public design system now; the page carries the markup and the
+  // one script. Both are read, so a rule cannot escape by moving between them.
+  const source = ['../src/pages-landing.js', '../src/public-ui.js']
+    .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  // The page used to fade its sections in on scroll, which meant a reader without a script, or a
+  // screenshot taken before the scroll, saw a blank page. The redesign animates nothing that
+  // hides words: there is no hidden state in the stylesheet at all.
+  assert.ok(!/opacity\s*:\s*0(?![.\d])/.test(source), 'no rule hides content by opacity');
+  assert.match(source, /@media\(prefers-reduced-motion:reduce\)/, 'reduced motion is honoured');
+  assert.match(source, /matchMedia\(.\(prefers-reduced-motion: reduce\).\)/, 'the script asks before animating');
   // The number each figure shows is in the markup, so it is the number a reader without a script
   // sees: the animation only counts up to it.
   const { html } = await get('/landing');
   assert.match(html, /data-count="14"/, 'the figures carry their real values in the markup');
+  assert.match(html, />14%</, 'and the value itself is printed, not left to the script');
+  assert.match(html, />6</, 'as is the module count');
 });
 
 test('the figures are true ones, and nothing on the page contradicts another line', async () => {

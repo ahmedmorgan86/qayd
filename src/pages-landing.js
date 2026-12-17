@@ -1,299 +1,336 @@
-// The public landing page. A stranger who lands on Qayd gets this, not a sign-in form: what it is,
-// who it is for, what it does, what it costs, and two ways in.
+// The public landing page: the front door for someone who has no account.
 //
-// The motion is an enhancement and never the page itself. The markup is the whole page: every
-// section, every figure and every link is there and readable before any script runs. The inline
-// script only adds a class that lets the stylesheet animate what is already on screen, and the
-// stylesheet only animates when that class is present and the person has not asked for reduced
-// motion. A page that only exists when its animation runs is the failure this is built to avoid.
-import { PLANS } from './plans.js';
-import { L, dir } from './i18n.js';
-import { CSS, HEAD_ICONS, esc, THEMES } from './ui.js';
+// The layout and the palette come from the owner's own prototype, which is the visual source of
+// truth for this redesign. What stays from the previous version is the discipline underneath it:
+// every word, every section and every link is in the markup, so the page is complete before any
+// script runs; the only script here counts two true figures up to the values already printed; and
+// nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
+// no feature sold as working when the plans call it coming.
+import { PLANS, TRIAL_DAYS } from './plans.js';
+import { dir } from './i18n.js';
+import { esc, HEAD_ICONS } from './ui.js';
+import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 
-// What Qayd actually does today, in the owner's voice: short Egyptian Arabic, and nothing we
-// cannot point at in the product. No customers, no logos, no testimonials, no invented numbers.
+// What Qayd does today, in the owner's voice. The payroll card carries the same "coming" badge
+// the plans carry, for the same reason: it posts an entry but will not run until the tax and
+// insurance rates are confirmed, so it is not sold as working.
 const FEATURES = [
   {
+    icon: 'q-doc',
     ar: 'فاتورة إلكترونية للمصلحة',
     en: 'E-invoicing to the authority',
-    bodyAr: 'فاتورة بضريبة وصنف وخصم، ومعاها الإرسال لمصلحة الضرائب. لو الإرسال مقفول، الشغل كله بيمشي عادي والفاتورة بتطلع ورقية من غير ما تقف على حاجة.',
-    bodyEn: 'An invoice with VAT, items and discount, and the submission to the Egyptian Tax Authority. With submission switched off, everything still works and the invoice prints without waiting on anything.',
+    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو تتصدّر PDF.',
+    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or exported as PDF.',
+    extraAr: 'الإرسال المباشر للمصلحة',
+    extraEn: 'Direct submission to the authority',
+    soon: true,
   },
   {
+    icon: 'q-box',
     ar: 'مخزون على الفروع',
     en: 'Stock across branches',
-    bodyAr: 'حركة صنف داخلة وخارجة على الفرع، ورصيد كل فرع في مكانه، والبيع بيخصم من مخزون الفرع اللي بعت منه.',
+    bodyAr: 'حركة الصنف داخلة وخارجة على الفرع، ورصيد كل فرع في مكانه، والبيع بيخصم من مخزون الفرع اللي بعت منه.',
     bodyEn: 'Stock movements in and out per branch, each branch with its own balance, and a sale takes from the branch it was made in.',
   },
   {
+    icon: 'q-people',
     ar: 'عملاء وموردون',
     en: 'Customers and suppliers',
     bodyAr: 'كل طرف برقم تسجيله الضريبي، ورصيده، وفواتيره، وإشعاراته الدائنة.',
     bodyEn: 'Every party with its tax registration, its balance, its invoices and its credit notes.',
   },
   {
-    ar: 'رواتب',
-    en: 'Payroll',
-    bodyAr: 'مرتّب شهري بقيده، وضريبة كسب العمل والتأمينات على طريقة القانون المصري.',
-    bodyEn: 'A monthly payroll that posts its own entry, with income tax and social insurance worked the Egyptian way.',
-  },
-  {
+    icon: 'q-chart',
     ar: 'الإقرار الضريبي',
     en: 'The VAT return',
     bodyAr: 'إقرار الشهر من الفواتير نفسها، مش من ورقة تانية، ومعاه مواعيد التقديم.',
     bodyEn: 'The month’s return built from the invoices themselves, not from a second sheet, with the filing deadline beside it.',
   },
   {
+    icon: 'q-book',
     ar: 'القوائم المالية',
     en: 'The statements',
-    bodyAr: 'ميزان المراجعة، قائمة الدخل، والميزانية — كلها من القيود المرحّلة، وكل قيد فيها لا يُعدّل بعد ترحيله.',
+    bodyAr: 'ميزان المراجعة وقائمة الدخل والميزانية، كلها من القيود المرحّلة، وكل قيد فيها لا يُعدّل بعد ترحيله.',
     bodyEn: 'Trial balance, income statement and balance sheet, all from posted entries, and a posted entry is never edited afterwards.',
+  },
+  {
+    icon: 'q-wallet',
+    ar: 'الرواتب والربط الضريبي',
+    en: 'Payroll and the authority link',
+    bodyAr: 'مرتّب شهري بقيده، وضريبة كسب العمل والتأمينات على طريقة القانون المصري.',
+    bodyEn: 'A monthly payroll that posts its own entry, with income tax and social insurance worked the Egyptian way.',
+    soon: true,
   },
 ];
 
 const STEPS = [
   {
-    ar: 'افتح حسابك',
-    en: 'Open your account',
-    bodyAr: 'بريد وكلمة مرور، واسم الشركة. من غير بطاقة.',
+    ar: 'أنشئ حساب شركتك',
+    en: 'Create your company',
+    bodyAr: 'بريد وكلمة مرور واسم الشركة، بدون بطاقة بنكية.',
     bodyEn: 'An email, a password and your company name. No card.',
   },
   {
-    ar: 'ظبّط بياناتك',
-    en: 'Set up your details',
+    ar: 'جهّز مساحة العمل',
+    en: 'Set up the workspace',
     bodyAr: 'رقم التسجيل الضريبي، كود النشاط، الفروع، والضريبة.',
     bodyEn: 'Tax registration, activity code, branches and VAT.',
   },
   {
-    ar: 'ابدأ تفوتر',
-    en: 'Start invoicing',
-    bodyAr: 'أول فاتورة بتترحّل بقيدها معاها، وبتظهر في التقارير في نفس اللحظة.',
+    ar: 'ابدأ إدارة حساباتك',
+    en: 'Start running the books',
+    bodyAr: 'أول فاتورة بترحّل قيدها معاها، وبتظهر في التقارير في نفس اللحظة.',
     bodyEn: 'Your first invoice posts its entry with it and shows in the reports the same moment.',
   },
 ];
 
-// Two figures, both true and both countable: the number of things the product does, and the
-// general VAT rate in Egypt. There was a third - "nothing waits on the authority" - and it went,
-// because with submission switched off an invoice genuinely does wait, and the card below says so
-// in plain words. Two sentences on one page cannot disagree about the same thing.
-const FIGURES = [
-  { value: 6, suffix: '', ar: 'وحدات شغّالة', en: 'working modules' },
-  { value: 14, suffix: '%', ar: 'ضريبة القيمة المضافة', en: 'VAT, the general rate' },
+// The sidebar of the product preview. It is an illustration of the real navigation, not a link
+// list, so the items are spans: nothing here navigates anywhere.
+const PREVIEW_NAV = [
+  { icon: 'q-home', ar: 'نظرة عامة', en: 'Overview', active: true },
+  { icon: 'q-doc', ar: 'الفواتير', en: 'Invoices' },
+  { icon: 'q-book', ar: 'المحاسبة', en: 'Accounting' },
+  { icon: 'q-box', ar: 'المخزون', en: 'Inventory' },
+  { icon: 'q-people', ar: 'العملاء والموردون', en: 'Customers' },
+  { icon: 'q-chart', ar: 'التقارير', en: 'Reports' },
+  { icon: 'q-settings', ar: 'الإعدادات', en: 'Settings' },
 ];
 
-export function landingPage({ lang, theme }) {
+export function landingPage({ lang }) {
   const ar = lang === 'ar';
   const d = dir(lang);
-  const th = THEMES.includes(theme) ? theme : 'console';
   const L10 = (a, b) => esc(ar ? a : b);
+  const t = (a, b) => (ar ? a : b);
 
-  const features = FEATURES.map((f) => `<article class="lp-feat">
-        <h3>${L10(f.ar, f.en)}</h3>
-        <p>${L10(f.bodyAr, f.bodyEn)}</p>
-      </article>`).join('');
+  const features = FEATURES.map((f) => `<article class="feature">
+          <div class="feature-icon"><svg class="ico" aria-hidden="true" focusable="false"><use href="#${f.icon}"/></svg></div>
+          <h3>${L10(f.ar, f.en)}${f.soon && f.icon === 'q-wallet' ? ` <span class="soon">${L10('قريبًا', 'Coming soon')}</span>` : ''}</h3>
+          <p>${L10(f.bodyAr, f.bodyEn)}${f.soon && f.extraAr ? ` ${L10(f.extraAr, f.extraEn)} <span class="soon">${L10('قريبًا', 'Coming soon')}</span>.` : ''}</p>
+        </article>`).join('\n        ');
 
-  const steps = STEPS.map((s, i) => `<li class="lp-step">
-        <span class="lp-num mono" aria-hidden="true">${i + 1}</span>
-        <div><h3>${L10(s.ar, s.en)}</h3><p>${L10(s.bodyAr, s.bodyEn)}</p></div>
-      </li>`).join('');
+  const steps = STEPS.map((s, i) => `<article class="step">
+          <strong>${String(i + 1).padStart(2, '0')}</strong>
+          <h3>${L10(s.ar, s.en)}</h3>
+          <p>${L10(s.bodyAr, s.bodyEn)}</p>
+        </article>`).join('\n        ');
 
-  const figures = FIGURES.map((f) => `<div class="lp-fig">
-        <b class="mono" data-count="${f.value}" data-suffix="${esc(f.suffix)}">${f.value}${esc(f.suffix)}</b>
-        <span>${L10(f.ar, f.en)}</span>
-      </div>`).join('');
+  // The price, the name and the feature list are the product's own record, read from the plans.
+  // Nothing on this page types a price of its own.
+  const plans = PLANS.map((p) => {
+    const feats = (ar ? p.featuresAr : p.featuresEn).map((x) => `<li>${esc(x)}</li>`).join('');
+    const coming = (ar ? p.comingAr : p.comingEn).map((x) => `<li>${esc(x)} <span class="soon">${L10('قريبًا', 'Coming soon')}</span></li>`).join('');
+    const hot = p.code === 'growth';
+    return `<article class="price${hot ? ' highlight' : ''}">
+          ${hot ? `<span class="tag">${L10('للشركات النامية', 'For growing companies')}</span>` : ''}
+          <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
+          <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
+          <div class="amount">${p.egpPerMonth.toLocaleString('en-US')} <small>${L10('جنيه / شهر', 'EGP / month')}</small></div>
+          <ul>${feats}${coming}</ul>
+          <a class="btn ${hot ? '' : 'light'}" href="/pricing">${L10('تفاصيل الخطة', 'Plan details')}</a>
+        </article>`;
+  }).join('\n        ');
 
-  // The price is the product's own record, read from the plans, never typed on this page.
-  const plans = PLANS.map((p) => `<div class="lp-plan">
-        <div class="lp-plan-name">${esc(ar ? p.nameAr : p.nameEn)}</div>
-        <div class="lp-plan-price"><b class="mono">${p.egpPerMonth.toLocaleString('en-US')}</b><span>${L10('جنيه / شهر', 'EGP / month')}</span></div>
-        <div class="lp-plan-blurb">${esc(ar ? p.blurbAr : p.blurbEn)}</div>
-      </div>`).join('');
+  const previewNav = PREVIEW_NAV.map((n) => `<span class="side-item${n.active ? ' active' : ''}"><svg class="ico" aria-hidden="true" focusable="false"><use href="#${n.icon}"/></svg>${L10(n.ar, n.en)}</span>`).join('\n            ');
 
   return `<!doctype html>
-<html lang="${lang}" dir="${d}" data-theme="${th}">
+<html lang="${lang}" dir="${d}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102823">
 ${HEAD_ICONS}
-<title>${esc(ar ? 'قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية' : 'Qayd · Accounting and e-invoicing for Egyptian businesses')}</title>
-<meta name="description" content="${esc(ar
-    ? 'قيد نظام محاسبة وERP للمنشآت المصرية: فواتير متوافقة مع مصلحة الضرائب، مخزون على الفروع، رواتب، ضريبة، وقوائم مالية.'
-    : 'Qayd is an accounting and ERP system for Egyptian businesses: invoices that work with the Egyptian Tax Authority, stock across branches, payroll, VAT and financial statements.')}">
-<style>${CSS}
-.lp{max-width:1080px;margin:0 auto;padding:0 var(--s3)}
-.lp-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:var(--s2) 0;flex-wrap:wrap}
-.lp-brand{display:flex;align-items:center;gap:var(--s1);text-decoration:none}
-.lp-brand .mark{width:32px;height:32px;background:currentColor;color:var(--brand);display:block;
-  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
-.lp-brand b{font-size:var(--fs-xl);font-weight:var(--w-display);color:var(--ink)}
-.lp-nav{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
-.lp-nav a{color:var(--muted);text-decoration:none;font-size:var(--fs-sm)}
-.lp-nav a:hover{color:var(--ink)}
-/* A button in the navigation keeps the button's own ink: the link colour above would paint the
-   label the same grey as the surface it sits on. */
-.lp-nav a.btn{color:var(--brand-ink)}
-.lp-nav a.btn.ghost{color:var(--brand)}
-.lp-hero{padding:var(--s4) 0 var(--s3)}
-.lp-hero h1{margin:0 0 var(--s2);font-size:clamp(28px,6vw,48px);line-height:var(--lh-1);letter-spacing:var(--ls-title);font-weight:var(--w-display);color:var(--ink)}
-.lp-hero p{margin:0 0 var(--s3);max-width:60ch;font-size:var(--fs-md);line-height:var(--lh-3);color:var(--muted)}
-.lp-cta{display:flex;gap:var(--s1);flex-wrap:wrap}
-.lp-cta .btn{padding:var(--s1) var(--s2)}
-.lp-figs{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s2);padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.lp-fig b{display:block;font-size:clamp(24px,5vw,34px);font-weight:var(--w-display);color:var(--ink);line-height:var(--lh-1)}
-.lp-fig span{display:block;margin-top:var(--s1);color:var(--muted);font-size:var(--fs-sm)}
-.lp-sec{padding:var(--s4) 0}
-.lp-sec h2{margin:0 0 var(--s2);font-size:clamp(20px,3.4vw,28px);font-weight:var(--w-display);color:var(--ink);letter-spacing:var(--ls-title)}
-.lp-sec .lp-lead{margin:0 0 var(--s3);color:var(--muted);max-width:62ch}
-.lp-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s2)}
-.lp-feat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:var(--s2)}
-.lp-feat h3{margin:0 0 var(--s1);font-size:var(--fs-md);font-weight:var(--w-bold);color:var(--ink)}
-.lp-feat p{margin:0;color:var(--muted);font-size:var(--fs-sm);line-height:var(--lh-3)}
-.lp-steps{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
-.lp-step{display:flex;gap:var(--s2);align-items:flex-start}
-.lp-num{flex:0 0 32px;width:32px;height:32px;border-radius:50%;border:1px solid var(--line-strong);
-  display:grid;place-items:center;color:var(--brand);font-size:var(--fs-sm)}
-.lp-step h3{margin:0 0 var(--s1);font-size:var(--fs-md);font-weight:var(--w-bold);color:var(--ink)}
-.lp-step p{margin:0;color:var(--muted);font-size:var(--fs-sm)}
-.lp-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s2)}
-.lp-plan{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:var(--s2)}
-.lp-plan-name{font-size:var(--fs-md);font-weight:var(--w-bold);color:var(--ink)}
-.lp-plan-price{display:flex;align-items:baseline;gap:var(--s1);margin:var(--s1) 0}
-.lp-plan-price b{font-size:var(--fs-xl);font-weight:var(--w-display);color:var(--ink)}
-.lp-plan-price span{color:var(--muted);font-size:var(--fs-sm)}
-.lp-plan-blurb{color:var(--muted);font-size:var(--fs-sm)}
-.lp-more{display:inline-block;margin-top:var(--s2);color:var(--brand);text-decoration:none;font-size:var(--fs-sm)}
-.lp-close{padding:var(--s4) 0;text-align:center}
-.lp-close h2{margin:0 0 var(--s2)}
-.lp-foot{border-top:1px solid var(--line);padding:var(--s2) 0 var(--s3);color:var(--muted);font-size:var(--fs-xs);
-  display:flex;justify-content:space-between;gap:var(--s2);flex-wrap:wrap}
-.lp-foot a{color:var(--muted)}
-@media (max-width:717px){
-  .lp-figs{grid-template-columns:1fr;gap:var(--s1)}
-  .lp-fig{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);padding:var(--s1) 0}
-  .lp-fig span{margin:0}
-  .lp-hero{padding:var(--s3) 0 var(--s2)}
-}
-/* Motion, and only when there is a script to drive it and no request to leave it out. */
-.js .reveal{opacity:0;transform:translateY(10px)}
-.js .reveal.in{opacity:1;transform:none;transition:opacity .45s ease-out,transform .45s ease-out}
-@media (prefers-reduced-motion:reduce){
-  .js .reveal,.js .reveal.in{opacity:1;transform:none;transition:none}
-  html{scroll-behavior:auto}
-}
-@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+<title>${L10('قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية', 'Qayd · accounting and e-invoicing for Egyptian businesses')}</title>
+<meta name="description" content="${L10(
+    'قيد نظام محاسبة وERP للمنشآت المصرية: دليل حسابات وقيود، فواتير بضريبة، مخزون على الفروع، عملاء وموردون، إقرار ضريبي وقوائم مالية من نفس القيود.',
+    'Qayd is an accounting and ERP system for Egyptian businesses: chart of accounts and entries, invoices with VAT, stock across branches, customers and suppliers, the VAT return and financial statements, all from the same entries.')}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Qayd · قيد">
+<meta property="og:title" content="${L10('قيد — أعمالك أوضح', 'Qayd — finance, made clear')}">
+<meta property="og:description" content="${L10('نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Accounting and e-invoicing for Egyptian businesses.')}">
+<link rel="canonical" href="/landing">
+<style>${PUBLIC_CSS}
+/* The two true figures under the hero, drawn quietly: they are context, not a headline. */
+.figures{display:flex;justify-content:center;gap:var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-6);
+  color:var(--muted);font-size:var(--t-13)}
+.figures span{display:inline-flex;align-items:baseline;gap:6px}
+.figures b{color:var(--ink);font-size:var(--t-15);font-weight:700}
+.figures span + span{border-inline-start:1px solid var(--line);padding-inline-start:var(--sp-5)}
+@media(max-width:680px){.figures{gap:var(--sp-3)}.figures span + span{padding-inline-start:var(--sp-3)}}
 </style>
 </head>
 <body>
-<div class="lp">
-  <header class="lp-head">
-    <a class="lp-brand" href="/"><span class="mark" aria-hidden="true"></span><b>${L10('قيد', 'Qayd')}</b></a>
-    <nav class="lp-nav" aria-label="${L10('روابط الصفحة', 'Page links')}">
-      <a href="#what">${L10('بيعمل إيه', 'What it does')}</a>
-      <a href="#how">${L10('بيشتغل إزاي', 'How it works')}</a>
-      <a href="#price">${L10('السعر', 'Price')}</a>
-      <a class="btn" href="/signin">${L10('ادخل على حسابك', 'Sign in')}</a>
-    </nav>
-  </header>
+${BRAND_SPRITE}
+<header class="wrap">
+  <nav class="nav" aria-label="${L10('التنقل الرئيسي', 'Main navigation')}">
+    <a class="brand" href="/landing" aria-label="${L10('قيد — الصفحة الرئيسية', 'Qayd — home')}">
+      <span class="mark"><svg aria-hidden="true" focusable="false"><use href="#q-mark"/></svg></span>
+      <span>${L10('قيد', 'Qayd')}<small>QAYD</small></span>
+    </a>
+    <div class="lp-nav">
+      <a href="#what">${L10('المزايا', 'Features')}</a>
+      <a href="#how">${L10('كيف يعمل', 'How it works')}</a>
+      <a href="#price">${L10('الأسعار', 'Pricing')}</a>
+      <a href="/signin">${L10('تسجيل الدخول', 'Sign in')}</a>
+    </div>
+    <div class="actions">
+      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
+      <a class="btn small" href="/signup">${L10('ابدأ مجانًا', 'Start free')}</a>
+    </div>
+  </nav>
+</header>
 
+<main>
   <section class="lp-hero">
-    <h1>${L10('دفاتر شركتك، وفاتورة إلكترونية، في مكان واحد.', 'Your books and your e-invoices, in one place.')}</h1>
-    <p>${L10(
-      'قيد نظام محاسبة وERP للمنشآت المصرية. بتفوت من نفس الدفاتر: فواتير متوافقة مع مصلحة الضرائب، مخزون على الفروع، عملاء وموردين، رواتب، ضريبة، وقوائم مالية.',
-      'Qayd is an accounting and ERP system for Egyptian businesses. Everything comes out of the same books: invoices that work with the Egyptian Tax Authority, stock across branches, customers and suppliers, payroll, VAT and the financial statements.')}</p>
-    <div class="lp-cta">
-      <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')}</a>
-      <a class="btn ghost" href="/signin">${L10('عندي حساب', 'I have an account')}</a>
+    <div class="wrap">
+      <span class="eyebrow"><i class="dot" aria-hidden="true"></i> ${L10('نظام محاسبة مصمم للشركات المصرية', 'Accounting built for Egyptian businesses')}</span>
+      <h1>${L10('أعمالك أوضح.', 'Finance, made clear.')}<span>${L10('وأرقامك تحت السيطرة.', 'And your numbers under control.')}</span></h1>
+      <p>${L10(
+        'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة، وكل رقم فيها جاي من نفس القيود.',
+        'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place, where every figure comes out of the same entries.')}</p>
+      <div class="lp-cta">
+        <a class="btn" href="/signup">${L10('ابدأ تجربتك المجانية', 'Start your free trial')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
+        <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>
+      </div>
+      <div class="fine">${L10(`${TRIAL_DAYS} يومًا مجانًا · بدون بطاقة بنكية`, `${TRIAL_DAYS} days free · no card`)}</div>
+      <div class="figures">
+        <span><b class="num" data-count="6" data-suffix="">6</b> ${L10('وحدات شغّالة', 'working modules')}</span>
+        <span><b class="num" data-count="14" data-suffix="%">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
+      </div>
+
+      <div class="preview" id="product">
+        <div class="preview-label">
+          <span>${L10('معاينة لوحة التحكم', 'A look at the dashboard')}</span>
+          <span>${L10('● بيانات توضيحية', '● Illustrative data')}</span>
+        </div>
+        <div class="demo">
+          <aside class="side">
+            <div class="side-brand"><span class="mark"><svg aria-hidden="true" focusable="false"><use href="#q-mark"/></svg></span> ${L10('قيد', 'Qayd')}</div>
+            <div class="workspace">${L10('شركة النور للتجارة', 'Al Nour Trading')}<small>${L10('مساحة عمل تجريبية', 'Sample workspace')}</small></div>
+            <div class="side-label">${L10('مساحة العمل', 'Workspace')}</div>
+            ${previewNav}
+          </aside>
+          <div class="dash">
+            <div class="dash-top">
+              <span>${L10('مساحة العمل /', 'Workspace /')} <b>${L10('نظرة عامة', 'Overview')}</b></span>
+              <span><svg class="ico" aria-hidden="true" focusable="false"><use href="#q-bell"/></svg><i class="avatar">${L10('م', 'N')}</i></span>
+            </div>
+            <div class="dash-heading">
+              <div>
+                <h2>${L10('نظرة عامة على أعمالك', 'Your business at a glance')}</h2>
+                <p>${L10('ملخص الشهر الحالي', 'This month')}</p>
+              </div>
+              <span class="btn small"><svg class="ico" aria-hidden="true" focusable="false"><use href="#q-plus"/></svg>${L10('فاتورة جديدة', 'New invoice')}</span>
+            </div>
+            <div class="kpis">
+              <div class="kpi"><div class="label">${L10('الإيرادات', 'Revenue')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-chart"/></svg></div><strong>248,500 <em>EGP</em></strong><small>${L10('+12.4% عن الشهر السابق', '+12.4% on last month')}</small></div>
+              <div class="kpi"><div class="label">${L10('المصروفات', 'Expenses')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-wallet"/></svg></div><strong>164,200 <em>EGP</em></strong><small class="neutral">${L10('إجمالي الشهر', 'This month')}</small></div>
+              <div class="kpi"><div class="label">${L10('صافي الربح', 'Net profit')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-chart"/></svg></div><strong>84,300 <em>EGP</em></strong><small>${L10('+18.2% عن الشهر السابق', '+18.2% on last month')}</small></div>
+            </div>
+            <div class="panels">
+              <div class="panel">
+                <div class="panel-head">${L10('الأداء المالي', 'Financial performance')} <em>${L10('آخر 6 أشهر', 'Last 6 months')}</em></div>
+                <svg class="graph" viewBox="0 0 330 135" preserveAspectRatio="none" role="img" aria-label="${L10('أعمدة الإيرادات والمصروفات لستة أشهر', 'Revenue and expense bars for six months')}">
+                  <g stroke="#e9eee9" stroke-dasharray="3 4"><path d="M0 15H330M0 47H330M0 79H330M0 111H330"/></g>
+                  <g fill="#b9d9c6"><rect x="17" y="75" width="15" height="48" rx="3"/><rect x="70" y="63" width="15" height="60" rx="3"/><rect x="123" y="80" width="15" height="43" rx="3"/><rect x="176" y="55" width="15" height="68" rx="3"/><rect x="229" y="48" width="15" height="75" rx="3"/><rect x="282" y="44" width="15" height="79" rx="3"/></g>
+                  <g fill="#2b8b65"><rect x="35" y="57" width="15" height="66" rx="3"/><rect x="88" y="41" width="15" height="82" rx="3"/><rect x="141" y="63" width="15" height="60" rx="3"/><rect x="194" y="30" width="15" height="93" rx="3"/><rect x="247" y="20" width="15" height="103" rx="3"/><rect x="300" y="7" width="15" height="116" rx="3"/></g>
+                </svg>
+                <div class="axis"><span>${L10('يوليو', 'Jul')}</span><span>${L10('أغسطس', 'Aug')}</span><span>${L10('سبتمبر', 'Sep')}</span><span>${L10('أكتوبر', 'Oct')}</span><span>${L10('نوفمبر', 'Nov')}</span><span>${L10('ديسمبر', 'Dec')}</span></div>
+                <div class="legend"><span><i aria-hidden="true"></i>${L10('الإيرادات', 'Revenue')}</span><span><i aria-hidden="true"></i>${L10('المصروفات', 'Expenses')}</span></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">${L10('أحدث الفواتير', 'Recent invoices')} <em>${L10('3 فواتير', '3 invoices')}</em></div>
+                <div class="inv"><span><b>INV-1024</b><small>${L10('شركة النور', 'Al Nour')}</small></span><b>18,500</b><span class="status">${L10('مدفوعة', 'Paid')}</span></div>
+                <div class="inv"><span><b>INV-1023</b><small>${L10('شركة الأفق', 'Al Ofuq')}</small></span><b>12,400</b><span class="status pending">${L10('مستحقة', 'Due')}</span></div>
+                <div class="inv"><span><b>INV-1022</b><small>${L10('مجموعة المدى', 'Al Mada')}</small></span><b>9,250</b><span class="status">${L10('مدفوعة', 'Paid')}</span></div>
+                <div class="note">${L10('جميع المبالغ بالجنيه المصري', 'All amounts in Egyptian pounds')}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="preview-caption">${L10('تصور للواجهة — الأرقام والأسماء للعرض فقط، وليست بيانات حقيقية.', 'An illustration of the interface — the figures and names are for display only, not real data.')}</div>
+      </div>
     </div>
   </section>
 
-  <section class="lp-figs" aria-label="${L10('أرقام عن قيد', 'Qayd in numbers')}">
-    ${figures}
-  </section>
-
-  <section class="lp-sec reveal" id="what">
-    <h2>${L10('بيعمل إيه', 'What it does')}</h2>
-    <p class="lp-lead">${L10('ستة أشياء كلها من نفس القيود: مفيش ورقة تانية تتظبط لوحدها، ومفيش رقم بيتحسب مرتين.', 'Six things, all from the same entries: no second sheet to keep in step, and no number worked out twice.')}</p>
-    <div class="lp-feats">${features}</div>
-  </section>
-
-  <section class="lp-sec reveal" id="how">
-    <h2>${L10('بيشتغل إزاي', 'How it works')}</h2>
-    <ol class="lp-steps">${steps}</ol>
-  </section>
-
-  <section class="lp-sec reveal" id="price">
-    <h2>${L10('السعر', 'Price')}</h2>
-    <p class="lp-lead">${L10('ثلاث خطط، شهريًا، والتفاصيل كلها في صفحة الأسعار.', 'Three plans, monthly, with the full detail on the pricing page.')}</p>
-    <div class="lp-plans">${plans}</div>
-    <a class="lp-more" href="/pricing">${L10('تفاصيل الخطط', 'The plans in detail')}</a>
-  </section>
-
-  <section class="lp-close reveal">
-    <h2>${L10('ابدأ بدفاترك النهاردة', 'Start with your books today')}</h2>
-    <div class="lp-cta" style="justify-content:center">
-      <a class="btn" href="/signup">${L10('افتح حساب', 'Open an account')}</a>
-      <a class="btn ghost" href="/signin">${L10('ادخل على حسابك', 'Sign in')}</a>
+  <section class="section wrap" id="what">
+    <div class="section-title">
+      <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
+      <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
+      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: كل وحدة بتقرأ من نفس القيود.', 'No scattered files and no second sheet to keep in step: every module reads the same entries.')}</p>
+    </div>
+    <div class="features">
+        ${features}
     </div>
   </section>
 
-  <footer class="lp-foot">
-    <span>${L10('قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية', 'Qayd · accounting and e-invoicing for Egyptian businesses')}</span>
-    <span><a href="/pricing">${L10('الأسعار', 'Pricing')}</a></span>
-  </footer>
-</div>
+  <section class="dark-section section" id="how">
+    <div class="wrap">
+      <div class="section-title">
+        <span class="overline">02 / ${L10('بداية بسيطة', 'A simple start')}</span>
+        <h2>${L10('من أول حساب إلى أول فاتورة.', 'From a new account to a first invoice.')}</h2>
+        <p>${L10('ثلاث خطوات علشان تبدأ شغلك على قيد.', 'Three steps to get your work onto Qayd.')}</p>
+      </div>
+      <div class="steps">
+        ${steps}
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="price">
+    <div class="section-title">
+      <span class="overline">03 / ${L10('أسعار واضحة', 'Straight pricing')}</span>
+      <h2>${L10('خطة تناسب حجم أعمالك.', 'A plan that fits the size of your business.')}</h2>
+      <p>${L10(`ثلاث خطط شهرية بالجنيه المصري، وتجربة ${TRIAL_DAYS} يومًا.`, `Three monthly plans in Egyptian pounds, and a ${TRIAL_DAYS}-day trial.`)}</p>
+    </div>
+    <div class="pricing">
+        ${plans}
+    </div>
+    <a class="plan-more" href="/pricing">${L10('مقارنة الخطط كاملة', 'Compare the plans in full')}</a>
+  </section>
+
+  <div class="wrap">
+    <section class="lp-close">
+      <div>
+        <h2>${L10('جاهز تشوف أعمالك بصورة أوضح؟', 'Ready to see your business more clearly?')}</h2>
+        <p>${L10('ابدأ تجربتك على قيد، وخلّي حساباتك في مكان واحد.', 'Start your trial and keep the books in one place.')}</p>
+      </div>
+      <a class="btn" href="/signup">${L10('ابدأ مجانًا', 'Start free')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
+    </section>
+    <footer class="footer">
+      <a class="brand" href="/landing">
+        <span class="mark"><svg aria-hidden="true" focusable="false"><use href="#q-mark"/></svg></span>
+        <span>${L10('قيد', 'Qayd')}</span>
+      </a>
+      <nav aria-label="${L10('روابط التذييل', 'Footer links')}">
+        <a href="#what">${L10('المزايا', 'Features')}</a>
+        <a href="/pricing">${L10('الأسعار', 'Pricing')}</a>
+        <a href="/signin">${L10('تسجيل الدخول', 'Sign in')}</a>
+        <a href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
+      </nav>
+      <span>${L10(`© ${new Date().getFullYear()} قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية`, `© ${new Date().getFullYear()} Qayd · accounting and e-invoicing for Egyptian businesses`)}</span>
+    </footer>
+  </div>
+</main>
 <script>
-// The page is complete before this runs. This only lets the stylesheet animate what is already
-// there, and it hands the whole page back if anything about the animation cannot be done.
+// The page is complete before this runs: both figures are printed in the markup, and this only
+// counts them up to the value that is already there. If it never runs, nothing is missing, and a
+// reader who asked for less motion gets no animation at all.
 (function () {
-  var root = document.documentElement;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  root.classList.add('js');
-  var items = [].slice.call(document.querySelectorAll('.reveal'));
-  if (!items.length) return;
-  var show = function (el) { el.classList.add('in'); };
-  var all = function () { items.forEach(show); };
-  // A plain geometry check on scroll, not an observer: it cannot miss the last section on the page,
-  // and anything already on screen is shown before the first paint of the animation.
-  var check = function () {
-    var vh = window.innerHeight || 800;
-    items.forEach(function (el) {
-      if (el.classList.contains('in')) return;
-      var r = el.getBoundingClientRect();
-      if (r.top < vh - 40 && r.bottom > 0) show(el);
-    });
-  };
-  check();
-  window.addEventListener('load', check);
-  setTimeout(check, 300);
-  window.addEventListener('scroll', check, { passive: true });
-  window.addEventListener('resize', check);
-  // The safety net: if anything above never runs for any reason, the page is shown anyway.
-  setTimeout(all, 1500);
-  // The figures count up to the number printed in the markup, which is the number the page keeps
-  // if this never runs.
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) return;
+  document.documentElement.classList.add('js');
   [].forEach.call(document.querySelectorAll('[data-count]'), function (el) {
     var target = Number(el.getAttribute('data-count'));
     var suffix = el.getAttribute('data-suffix') || '';
     if (!isFinite(target) || target === 0) return;
-    var done = false;
-    var run = function () {
-      if (done) return; done = true;
-      var start = null;
-      var step = function (ts) {
-        if (start === null) start = ts;
-        var p = Math.min(1, (ts - start) / 700);
-        el.textContent = Math.round(target * p) + suffix;
-        if (p < 1) requestAnimationFrame(step); else el.textContent = target + suffix;
-      };
-      requestAnimationFrame(step);
+    var start = null;
+    var step = function (ts) {
+      if (start === null) start = ts;
+      var p = Math.min(1, (ts - start) / 700);
+      el.textContent = Math.round(target * p) + suffix;
+      if (p < 1) requestAnimationFrame(step); else el.textContent = target + suffix;
     };
-    var tick = function () {
-      var r = el.getBoundingClientRect();
-      if (r.top < (window.innerHeight || 800) && r.bottom > 0) { run(); window.removeEventListener('scroll', tick); }
-    };
-    tick();
-    window.addEventListener('scroll', tick, { passive: true });
-    setTimeout(run, 1500);
+    requestAnimationFrame(step);
   });
 })();
 </script>

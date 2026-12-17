@@ -1,0 +1,344 @@
+// The public site's own design system: tokens, the brand mark, and the stylesheet the landing,
+// the pricing page and the sign-in pages will share.
+//
+// It is deliberately separate from src/ui.js. That file is the application's stylesheet, built
+// around the signed-in screens and their own token scale; the public pages are a different
+// surface with a different job, and one stylesheet trying to be both is how a marketing page
+// ends up carrying a dashboard's spacing rules. The two share a brand and nothing else.
+//
+// Type comes from the brief: IBM Plex Sans Arabic for Arabic, Inter for English, both served
+// from this server (public/fonts), never from a font CDN: a page that needs a third-party host
+// to draw its words is a page that is blank when that host is slow or blocked.
+export const PUBLIC_CSS = `
+/* ---------- type ---------- */
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:400;font-display:swap;
+  src:url('/fonts/plex-arabic-400.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:500;font-display:swap;
+  src:url('/fonts/plex-arabic-500.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:600;font-display:swap;
+  src:url('/fonts/plex-arabic-600.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:700;font-display:swap;
+  src:url('/fonts/plex-arabic-700.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:400;font-display:swap;
+  src:url('/fonts/plex-latin-400.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:500;font-display:swap;
+  src:url('/fonts/plex-latin-500.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:600;font-display:swap;
+  src:url('/fonts/plex-latin-600.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:700;font-display:swap;
+  src:url('/fonts/plex-latin-700.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/inter-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+/* ---------- tokens ----------
+   One palette, one spacing scale, one radius scale, one type scale. Every colour below is
+   measured against the surface it is drawn on (see test/public-contrast.test.js): body text
+   and labels are all at 4.5:1 or better, so the palette cannot drift into a pretty grey that
+   nobody can read. */
+:root{
+  --paper:#f8faf7; --surface:#fff; --surface-2:#fbfcfa; --surface-3:#f7f9f7;
+  --ink:#132c30; --muted:#586b6b; --nav-ink:#435953;
+  --green:#12684f; --green-deep:#0b503d; --green-tint:#eaf5ec; --green-line:#d9e9dc;
+  --mint:#baf4d3; --mint-ink:#103c2b;
+  --line:#dce6e0; --line-2:#e4ebe5; --line-3:#e7eee8;
+  --dark:#102823; --dark-2:#0d1f1b; --dark-line:#4b6555; --dark-muted:#b4c9bc; --dark-overline:#a9d3ba;
+  --ok:#23724f; --ok-bg:#e8f5e8; --warn:#8d6517; --warn-bg:#fbf0d8; --soon:#8d681a; --soon-bg:#fff2d9;
+  --ring:#3f9f83;
+
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
+  --sp-7:28px; --sp-8:32px; --sp-10:40px; --sp-11:44px; --sp-12:48px; --sp-14:56px;
+  --sp-16:64px; --sp-22:88px;
+
+  --r-xs:6px; --r-sm:8px; --r:9px; --r-md:12px; --r-lg:14px; --r-xl:16px; --r-2xl:20px; --r-pill:100px;
+
+  --t-2xs:10px; --t-xs:11px; --t-sm:12px; --t-13:13px; --t-14:14px; --t-15:15px;
+  --t-16:16px; --t-17:17px; --t-19:19px; --t-20:20px; --t-23:23px; --t-25:25px;
+  --t-31:31px; --t-33:33px; --t-35:35px; --t-50:50px; --t-84:84px;
+
+  --sh-1:0 1px 2px rgba(20,60,37,.06);
+  --sh-2:0 8px 30px rgba(20,60,37,.10);
+  --sh-3:0 24px 70px rgba(20,60,37,.13);
+
+  --dur:200ms; --ease:cubic-bezier(.16,1,.3,1);
+
+  --font:'Plex Arabic',Tahoma,Arial,sans-serif;
+  --font-num:'Plex Arabic',Tahoma,Arial,sans-serif;
+}
+html[lang="en"]{--font:'Inter','Plex Arabic',Tahoma,Arial,sans-serif}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);line-height:1.65;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--ring);outline-offset:4px;border-radius:var(--r-xs)}
+/* A number is drawn with tabular figures wherever it can be compared with the number above it. */
+.num,.mono{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:38px}
+
+/* ---------- navigation ---------- */
+.nav{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-6);
+  border-bottom:1px solid var(--line);flex-wrap:wrap;padding-block:var(--sp-2)}
+.brand{display:flex;align-items:center;gap:11px;font-size:30px;font-weight:700;line-height:1;color:var(--ink)}
+.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-md);
+  background:var(--green);color:#fff;flex:0 0 auto}
+.mark svg{width:26px;height:26px}
+.brand small{font-family:'Inter',Arial,sans-serif;font-size:var(--t-2xs);letter-spacing:3px;
+  color:var(--muted);display:block;margin-top:var(--sp-1);font-weight:600}
+.lp-nav{display:flex;gap:var(--sp-6);color:var(--nav-ink);font-size:var(--t-15);font-weight:500;flex-wrap:wrap}
+.lp-nav a{padding-block:var(--sp-2)}
+.lp-nav a:hover{color:var(--green)}
+.actions{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--t-14);font-weight:600}
+.lang{color:var(--muted);font-size:var(--t-13);font-weight:500;padding:var(--sp-2);
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.lang:hover{border-color:var(--line-2);color:var(--ink)}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);
+  border:1px solid transparent;background:var(--green);color:#fff;padding:var(--sp-3) var(--sp-5);
+  border-radius:var(--r);font-weight:600;white-space:nowrap;
+  transition:background var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.btn:hover{background:var(--green-deep)}
+.btn:active{transform:translateY(1px)}
+.btn.light{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.btn.light:hover{background:var(--green-tint);border-color:var(--green-line)}
+.btn.mint{background:var(--mint);color:var(--mint-ink)}
+.btn.mint:hover{background:#d4ffe4}
+.btn.small{padding:var(--sp-2) var(--sp-3);font-size:var(--t-13);border-radius:var(--r-sm)}
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.65;
+  stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+
+/* ---------- hero ---------- */
+.lp-hero{padding:var(--sp-22) 0 var(--sp-12);text-align:center;position:relative;overflow:hidden}
+.lp-hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at 50% 80%,#dff0e3 0%,transparent 63%)}
+.lp-hero > *{position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:var(--t-13);font-weight:600;
+  color:#0f5b43;padding:var(--sp-2) var(--sp-4);background:var(--green-tint);
+  border:1px solid var(--green-line);border-radius:var(--r-pill)}
+.dot{width:7px;height:7px;border-radius:50%;background:#29a571;display:inline-block}
+.lp-hero h1{font-size:clamp(38px,6.3vw,84px);line-height:1.18;letter-spacing:-2.4px;
+  margin:var(--sp-6) 0 var(--sp-5);font-weight:700;color:var(--ink)}
+.lp-hero h1 span{color:var(--green);display:block}
+/* The English headline is longer than the Arabic one at the same size, so it gets its own cap:
+   the same two lines, not four. */
+html[lang="en"] .lp-hero h1{font-size:clamp(36px,4.6vw,60px);letter-spacing:-1.6px}
+/* The arrow in a button points the way the page reads: forward. It is drawn pointing start,
+   so English flips it and Arabic leaves it alone. */
+html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1)}
+.lp-hero p{font-size:var(--t-19);color:var(--muted);max-width:660px;margin:0 auto var(--sp-7);line-height:1.75}
+.lp-cta{display:flex;justify-content:center;gap:var(--sp-3);flex-wrap:wrap}
+.lp-cta .btn{padding:var(--sp-4) var(--sp-6);font-size:var(--t-15)}
+.fine{color:var(--muted);font-size:var(--t-sm);margin-top:var(--sp-4)}
+
+/* ---------- product preview ----------
+   An illustration, and it says so twice: the label above it and the caption below. Nothing in
+   it is a live figure, so nothing in it may look like one without that label. */
+.preview{position:relative;max-width:1120px;margin:var(--sp-10) auto 0}
+.preview-label{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);
+  font-size:var(--t-xs);color:var(--muted);padding:0 var(--sp-2) var(--sp-2)}
+.demo{background:var(--surface);border:1px solid #cddcd3;box-shadow:var(--sh-3);border-radius:var(--r-xl);
+  overflow:hidden;text-align:start;display:grid;grid-template-columns:190px 1fr;min-height:475px}
+.side{background:var(--surface-3);border-inline-end:1px solid var(--line-2);padding:var(--sp-5) var(--sp-3)}
+.side-brand{font-size:22px;display:flex;align-items:center;gap:var(--sp-2);font-weight:700;
+  padding:0 var(--sp-2) var(--sp-6);color:var(--ink)}
+.side-brand .mark{width:29px;height:29px;border-radius:var(--r-sm)}
+.side-brand .mark svg{width:18px;height:18px}
+.workspace{border:1px solid var(--line-2);background:var(--surface);border-radius:var(--r-sm);
+  padding:var(--sp-3);margin-bottom:var(--sp-5);font-size:var(--t-sm);font-weight:600}
+.workspace small{display:block;font-size:var(--t-2xs);color:#55645c;font-weight:400}
+.side-label{color:#55645c;font-size:var(--t-2xs);padding:0 var(--sp-2) var(--sp-1)}
+.side-item{display:flex;align-items:center;gap:9px;color:#4c5f57;padding:9px 10px;
+  border-radius:7px;font-size:var(--t-sm);margin:2px 0}
+.side-item.active{background:#deefe2;color:#1a674b;font-weight:600}
+.dash{padding:var(--sp-6) var(--sp-6) var(--sp-5);background:var(--surface-2);min-width:0}
+.dash-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);
+  padding-bottom:var(--sp-4);border-bottom:1px solid var(--line-3);color:#55645c;font-size:var(--t-xs)}
+.dash-top span:last-child{display:flex;gap:var(--sp-3);align-items:center}
+.avatar{background:#e0ede1;color:#23604a;width:27px;height:27px;display:grid;place-items:center;
+  border-radius:50%;font-weight:700;font-size:var(--t-sm)}
+.dash-heading{display:flex;align-items:center;justify-content:space-between;margin:var(--sp-4) 0 var(--sp-3);gap:var(--sp-2)}
+.dash-heading h2{font-size:var(--t-20);margin:0;line-height:1.2;color:var(--ink)}
+.dash-heading p{font-size:var(--t-xs);margin:var(--sp-1) 0 0;color:#55645c}
+.dash-heading .btn{font-size:var(--t-xs);padding:7px 12px;border-radius:var(--r-xs)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.kpi,.panel{background:var(--surface);border:1px solid #e2eae3;border-radius:10px;padding:var(--sp-3);min-width:0}
+.kpi .label{display:flex;justify-content:space-between;gap:var(--sp-1);color:#55645c;font-size:var(--t-xs)}
+.kpi strong{display:block;font:700 23px/1.3 'Inter',var(--font);letter-spacing:-.6px;
+  margin:var(--sp-3) 0 var(--sp-1);font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.kpi strong em{font-size:var(--t-2xs);font-style:normal;font-weight:600;color:#55645c}
+.kpi small{font-size:var(--t-2xs);color:var(--ok)}
+.kpi .neutral{color:#55645c}
+.panels{display:grid;grid-template-columns:1.5fr 1fr;gap:11px;margin-top:11px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);
+  font-size:var(--t-sm);font-weight:600;margin-bottom:var(--sp-3)}
+.panel-head em{font-size:var(--t-2xs);color:#55645c;font-style:normal;font-weight:400}
+.graph{display:block;width:100%;height:130px}
+.axis{display:flex;justify-content:space-between;color:#55645c;font-size:9px;margin:3px 2px 0;direction:ltr}
+.legend{display:flex;gap:var(--sp-4);font-size:var(--t-2xs);color:#4c5f57;margin-top:var(--sp-2)}
+.legend i{width:8px;height:8px;border-radius:3px;background:#2d8c64;display:inline-block;margin-inline-end:5px}
+.legend span:last-child i{background:#9ec9b0}
+.inv{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-1);
+  padding:10px 0;border-bottom:1px solid var(--line-3);font-size:var(--t-2xs)}
+.inv:last-of-type{border-bottom:0}
+.inv b{font:600 11px 'Inter',var(--font);display:block;font-variant-numeric:tabular-nums}
+.inv small{color:#55645c;font-size:9px}
+.status{font-size:9px;padding:3px 7px;background:var(--ok-bg);color:var(--ok);border-radius:var(--r-xs);white-space:nowrap}
+.status.pending{background:var(--warn-bg);color:var(--warn)}
+.note{font-size:var(--t-2xs);color:#55645c;margin-top:var(--sp-3)}
+.preview-caption{text-align:center;color:var(--muted);font-size:var(--t-xs);margin-top:var(--sp-3)}
+
+/* ---------- sections ---------- */
+.section{padding:var(--sp-22) 0}
+.section-title{max-width:700px;margin-bottom:var(--sp-8)}
+.overline{font-size:var(--t-13);color:var(--green);font-weight:700}
+.section h2{font-size:clamp(31px,4.1vw,50px);letter-spacing:-1.3px;line-height:1.3;
+  margin:var(--sp-2) 0 var(--sp-3);color:var(--ink)}
+.section-title p{color:var(--muted);margin:0;font-size:var(--t-17)}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
+.feature{padding:var(--sp-6);border:1px solid var(--line);background:var(--surface);
+  border-radius:var(--r-lg);min-height:190px;transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.feature:hover{border-color:var(--green-line);box-shadow:var(--sh-1)}
+.feature-icon{width:43px;height:43px;border-radius:var(--r-md);display:grid;place-items:center;
+  background:#e8f4e9;color:var(--green)}
+.feature-icon .ico{width:22px;height:22px}
+.feature h3{font-size:var(--t-20);margin:var(--sp-4) 0 var(--sp-1);color:var(--ink);line-height:1.4}
+.feature p{margin:0;color:var(--muted);font-size:var(--t-14);line-height:1.7}
+.soon{font-size:var(--t-xs);color:var(--soon);background:var(--soon-bg);border-radius:5px;
+  padding:3px 7px;margin-inline-start:var(--sp-1);white-space:nowrap;font-weight:600}
+
+/* ---------- the dark band ---------- */
+.dark-section{background:var(--dark);color:#fff}
+.dark-section .section-title p,.dark-section .overline{color:var(--dark-overline)}
+.dark-section h2{color:#fff}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-8)}
+.step{border-top:1px solid var(--dark-line);padding-top:var(--sp-5)}
+.step strong{font:500 34px 'Inter',var(--font);color:var(--mint);font-variant-numeric:tabular-nums}
+.step h3{font-size:var(--t-20);margin:var(--sp-3) 0 var(--sp-1);color:#fff}
+.step p{color:var(--dark-muted);margin:0;font-size:var(--t-15)}
+
+/* ---------- pricing ---------- */
+.pricing{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+.price{padding:var(--sp-6);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);
+  display:flex;flex-direction:column;position:relative}
+.price.highlight{border:2px solid var(--green);padding:23px}
+.price h3{font-size:var(--t-23);margin:0;color:var(--ink)}
+.price p{font-size:var(--t-14);color:var(--muted);margin:3px 0 var(--sp-4)}
+.amount{font-size:var(--t-35);font-weight:700;line-height:1.3;letter-spacing:-1px;
+  font-variant-numeric:tabular-nums;color:var(--ink)}
+.amount small{font-size:var(--t-sm);color:var(--muted);font-weight:400;letter-spacing:0}
+.price ul{padding:0;list-style:none;margin:var(--sp-5) 0 var(--sp-7);flex:1;font-size:var(--t-14);color:#3f574b}
+.price li{padding:5px 0}
+.price li::before{content:'';display:inline-block;width:11px;height:6px;vertical-align:middle;
+  border-left:2px solid var(--green);border-bottom:2px solid var(--green);
+  transform:rotate(-45deg);margin-inline-end:var(--sp-2)}
+.price .tag{position:absolute;inset-inline-start:15px;top:15px;color:var(--green);background:#e7f4e9;
+  border-radius:5px;padding:var(--sp-1) var(--sp-2);font-size:var(--t-xs);font-weight:600}
+.plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600}
+.plan-more:hover{text-decoration:underline}
+
+/* ---------- closing band and footer ---------- */
+.lp-close{margin-bottom:var(--sp-14);border-radius:var(--r-2xl);background:#deeee1;padding:var(--sp-10);
+  display:flex;justify-content:space-between;align-items:center;gap:var(--sp-6)}
+.lp-close h2{font-size:var(--t-33);margin:0;color:var(--ink)}
+.lp-close p{color:#3f574b;margin:var(--sp-1) 0 0}
+.footer{border-top:1px solid var(--line);padding:var(--sp-7) 0;display:flex;justify-content:space-between;
+  align-items:center;gap:var(--sp-5);color:var(--muted);font-size:var(--t-sm);flex-wrap:wrap}
+.footer .brand{font-size:var(--t-23);color:var(--ink)}
+.footer .mark{width:30px;height:30px;border-radius:var(--r-sm)}
+.footer .mark svg{width:19px;height:19px}
+.footer nav{display:flex;gap:var(--sp-4);flex-wrap:wrap}
+.footer a:hover{color:var(--green)}
+
+@media(max-width:900px){
+  .wrap{padding-inline:var(--sp-6)}
+  .nav{gap:var(--sp-3)}
+  .lp-nav{gap:var(--sp-3)}
+  .demo{grid-template-columns:150px 1fr}
+  .dash{padding:var(--sp-4)}
+  .side{padding:var(--sp-4) var(--sp-2)}
+  .kpi strong{font-size:var(--t-19)}
+  .panels{grid-template-columns:1.2fr 1fr}
+  .section{padding:var(--sp-16) 0}
+  .lp-hero{padding:var(--sp-16) 0 var(--sp-10)}
+}
+@media(max-width:680px){
+  .wrap{padding-inline:17px}
+  .nav{min-height:68px;gap:var(--sp-2)}
+  .lp-nav{order:3;width:100%;gap:var(--sp-4);font-size:var(--t-13);justify-content:flex-start;
+    border-top:1px solid var(--line);padding-top:var(--sp-2);margin-top:var(--sp-1)}
+  .lp-nav a{padding-block:var(--sp-1)}
+  .actions{gap:var(--sp-2);margin-inline-start:auto}
+  .actions .btn{padding:var(--sp-2) var(--sp-3);font-size:var(--t-sm)}
+  .brand{font-size:var(--t-25)}
+  .mark{width:34px;height:34px;border-radius:10px}
+  .lp-hero{padding:var(--sp-12) 0 var(--sp-6)}
+  .lp-hero h1{font-size:clamp(34px,9vw,57px);letter-spacing:-1.6px}
+  .lp-hero p{font-size:var(--t-16)}
+  .lp-cta .btn{font-size:var(--t-14);padding:var(--sp-3) var(--sp-4)}
+  .preview{margin-top:var(--sp-7)}
+  .demo{display:block;min-height:0;border-radius:var(--r-md)}
+  .side{display:none}
+  .dash{padding:var(--sp-3)}
+  .dash-heading h2{font-size:var(--t-17)}
+  .kpis{gap:6px}
+  .kpi{padding:var(--sp-2) 6px}
+  .kpi .label{font-size:9px}
+  .kpi .label .ico{display:none}
+  .kpi strong{font-size:clamp(12px,3.6vw,19px);margin:9px 0 var(--sp-1)}
+  .kpi small{font-size:9px}
+  .panels{grid-template-columns:1fr;gap:7px;margin-top:7px}
+  .panel{padding:10px}
+  .graph{height:100px}
+  .inv{padding:7px 0}
+  .preview-label{font-size:9px}
+  .features,.steps,.pricing{grid-template-columns:1fr}
+  .section{padding:var(--sp-12) 0}
+  .section-title{margin-bottom:var(--sp-6)}
+  .feature{min-height:auto;padding:var(--sp-5)}
+  .lp-close{padding:var(--sp-6);display:block;margin-bottom:var(--sp-8);border-radius:var(--r-lg)}
+  .lp-close h2{font-size:var(--t-25)}
+  .lp-close .btn{margin-top:var(--sp-4)}
+  .price .tag{font-size:var(--t-2xs)}
+  .section h2{letter-spacing:-.8px}
+  .preview-caption{font-size:var(--t-2xs)}
+}
+@media(prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+`;
+
+// The brand mark and the icon set, as one sprite. The mark is the geometric ledger: three
+// stacked blocks with ruled lines inside the tall one, drawn so it still reads at 16px.
+// Icons are one family: 24px box, 1.65 stroke, round caps, no fills.
+export const BRAND_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+<symbol id="q-mark" viewBox="0 0 32 32"><path d="M6 7h9v18H6zM18 7h8v6h-8zM18 16h8v9h-8z" fill="currentColor"/><path d="M9 11h3M9 15h3M9 19h3" stroke="#12684f" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="q-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="q-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 17h7"/></symbol>
+<symbol id="q-box" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M7.5 5l9 4"/></symbol>
+<symbol id="q-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/></symbol>
+<symbol id="q-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15l4-5 4 2 5-7"/></symbol>
+<symbol id="q-wallet" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M21 10h-6a3 3 0 0 0 0 6h6M15 13h1M6 5l11-3"/></symbol>
+<symbol id="q-book" viewBox="0 0 24 24"><path d="M4 4h14a2 2 0 0 1 2 2v15H6a2 2 0 0 1-2-2zM8 4v17M11 9h5M11 13h5"/></symbol>
+<symbol id="q-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+<symbol id="q-arrow" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+<symbol id="q-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="q-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0v5l-2 4h16l-2-4zM10 21h4"/></symbol>
+</svg>`;
+
+// The mark on its own, for the places that only want the glyph (a favicon, an icon tile).
+export const BRAND_MARK_SVG = `<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><use href="#q-mark"/></svg>`;
