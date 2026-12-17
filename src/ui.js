@@ -1457,23 +1457,21 @@ ${HEAD_ICONS}
 .auth .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3)}
 @media (max-width:560px){.auth .row2{grid-template-columns:minmax(0,1fr)}}
 .auth .field{display:block;margin-bottom:var(--sp-3);font-size:var(--t-14);font-weight:var(--w-6);color:var(--ink)}
-.auth .field input{display:block;width:100%;margin-top:var(--sp-1);padding:var(--sp-3);
+.auth .field input:not([type="radio"]){display:block;width:100%;margin-top:var(--sp-1);padding:var(--sp-3);
   border:1px solid var(--line);border-radius:var(--r-sm);font-family:var(--font);
   font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
 .auth .field input:focus{border-color:var(--green)}
 .auth-password{position:relative}
-.auth-password input{padding-inline-end:var(--sp-10)}
+.auth-password #auth-password{padding-inline-end:var(--sp-10)}
 .auth-password-toggle{position:absolute;inset-inline-end:var(--sp-1);top:50%;transform:translateY(-50%);
   padding:var(--sp-1);border:0;border-radius:var(--r-sm);background:var(--surface);color:var(--green);
   font:inherit;font-size:var(--t-13);cursor:pointer}
-[dir="rtl"] .auth-password input{padding-inline-start:var(--sp-10);padding-inline-end:var(--sp-3)}
+[dir="rtl"] .auth-password #auth-password{padding-inline-start:var(--sp-10);padding-inline-end:var(--sp-3)}
 .auth-terms{margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--t-13)}
-/* The plan: a label, then a control as wide as the form, and a list that opens over the page
-   rather than pushing the fields below it down. */
+/* The options expand in the form so every field remains reachable. */
 .auth .plan-field{border:0;padding:0;margin:0 0 var(--sp-3);min-width:0}
 .auth .plan-field legend{display:block;padding:0;margin:0 0 var(--sp-1);font-size:var(--t-14);
   font-weight:var(--w-6);color:var(--ink)}
-.plan-pick{position:relative}
 .plan-pick>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);
   padding:var(--sp-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);
   color:var(--ink);font-size:var(--t-16);cursor:pointer;list-style:none;min-height:var(--sp-6)}
@@ -1481,14 +1479,13 @@ ${HEAD_ICONS}
 .plan-pick>summary .pp-val{overflow-wrap:anywhere}
 .plan-pick>summary .pp-chev{color:var(--muted);font-size:var(--t-12)}
 .plan-pick[open]>summary{border-color:var(--green)}
-.pp-menu{position:absolute;inset-inline:0;top:calc(100% + var(--sp-1));z-index:5;background:var(--surface);
-  border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--sh-2);padding:var(--sp-1);
-  max-height:240px;overflow:auto}
-.pp-opt{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-sm);
+.pp-menu{margin-block-start:var(--sp-1);background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--sp-1)}
+.pp-opt{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-sm);min-height:var(--sp-6);
   font-size:var(--t-15);cursor:pointer}
-.pp-opt:hover{background:var(--green-tint)}
-.pp-opt input{accent-color:var(--green);margin:0}
-.pp-opt span{white-space:nowrap}
+.pp-opt:hover,.pp-opt:has(input:checked){background:var(--green-tint)}
+.pp-opt input{accent-color:var(--green);margin:0;flex:none;inline-size:var(--sp-4);block-size:var(--sp-4)}
+.pp-opt span{overflow-wrap:anywhere;min-width:0}
 /* One ring for the whole form: thin, the green of the brand, outside the control. */
 .auth :is(input,select,summary,button):focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .auth .btn{width:100%;margin-top:var(--sp-2)}
@@ -1607,12 +1604,20 @@ ${signup ? `<script>
   }
   syncPlan();
   window.addEventListener('pageshow', syncPlan);
-  pick.addEventListener('change', function (e) {
-    var radio = e.target;
-    if (!radio || radio.name !== 'plan') return;
-    syncPlan();
-    pick.removeAttribute('open');
+  function closePlan() {
+    pick.open = false;
     pick.querySelector('summary').focus();
+  }
+  pick.addEventListener('change', function (e) {
+    if (e.target.name === 'plan') syncPlan();
+  });
+  pick.addEventListener('click', function (e) {
+    if (e.target.name === 'plan' && e.detail > 0) closePlan();
+  });
+  pick.addEventListener('keydown', function (e) {
+    if (!pick.open || (e.key !== 'Escape' && !(e.key === 'Enter' && e.target.name === 'plan'))) return;
+    e.preventDefault();
+    closePlan();
   });
   document.addEventListener('click', function (e) {
     if (!pick.contains(e.target)) pick.removeAttribute('open');

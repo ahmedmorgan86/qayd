@@ -751,6 +751,47 @@ async function checkLanding(lang, width) {
   }
 }
 
+async function checkSignupPlan(lang, width) {
+  const route = '/signup?plan=growth';
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  let result;
+  for (let i = 0; i < 40; i += 1) {
+    const probe = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+      if (location.pathname + location.search !== '/signup?plan=growth' || document.readyState !== 'complete') return null;
+      const pick = document.querySelector('.plan-pick');
+      const field = document.querySelector('[name="company"]');
+      if (!pick || !field) return null;
+      const before = field.getBoundingClientRect().top + scrollY;
+      pick.querySelector('summary').click();
+      const menu = pick.querySelector('.pp-menu').getBoundingClientRect();
+      const fieldTop = field.getBoundingClientRect().top;
+      const radio = pick.querySelector('[value="pro"]');
+      const result = {
+        clear: menu.height > 0 && fieldTop >= menu.bottom,
+        moved: fieldTop + scrollY > before,
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        aligned: radio.getBoundingClientRect().width < menu.width / 4,
+      };
+      radio.click();
+      result.plan = new URL(document.querySelector('#auth-language').href).searchParams.get('next');
+      radio.focus();
+      radio.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      result.closed = !pick.open && document.activeElement === pick.querySelector('summary');
+      return result;
+    })()` });
+    result = probe.result.result.value;
+    if (result) break;
+    await sleep(100);
+  }
+  checked += 1;
+  const where = `signup plan ${lang} ${width}`;
+  if (!result?.clear || !result.moved) failures.push(`${where}: the open plan list overlaps the company field`);
+  if (!result?.fits || !result.aligned) failures.push(`${where}: the plan list or radio controls do not fit`);
+  if (result?.plan !== '/signup?plan=pro' || !result.closed) failures.push(`${where}: selection or Escape handling failed`);
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -786,6 +827,7 @@ for (const lang of LANGS) for (const width of WIDTHS) await checkNumberColumns('
 for (const lang of LANGS) for (const theme of THEMES) await checkLangKeepsTheme('/entries', lang, theme);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 for (const lang of LANGS) await checkCardTitles(lang, 390);
+for (const lang of LANGS) for (const width of WIDTHS) await checkSignupPlan(lang, width);
 for (const lang of LANGS) {
   for (const w of [390, 768, 1280]) await checkLanding(lang, w);
 }
