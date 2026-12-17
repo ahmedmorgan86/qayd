@@ -65,6 +65,31 @@ export async function updateCompany(db, companyId, patch) {
   if (rin && !/^\d{9}$/.test(rin)) {
     throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون ٩ أرقام', 'The tax registration number is nine digits');
   }
+  // What the authority's invoice structure requires of the issuer, and what therefore cannot be
+  // blank on a document that is printed or submitted: the activity code, the branch, and the
+  // address (governorate, city, street, building). The postal code is optional there, so it stays
+  // optional here. Source: docs/eta/invoice-v1.0-structure.md, issuer fields.
+  const digits = (v) => /^\d+$/.test(v);
+  const need = (v, code, ar, en) => { if (!v) throw new DomainError(code, ar, en); };
+  const activity = String(patch.activity_code ?? c.activity_code ?? '').trim();
+  need(activity, 'activity_code_missing', 'كود النشاط مطلوب', 'The activity code is required');
+  if (!digits(activity)) throw new DomainError('bad_activity_code', 'كود النشاط أرقام فقط', 'The activity code is digits only');
+  const branch = String(patch.branch_id ?? c.branch_id ?? '').trim();
+  need(branch, 'branch_missing', 'كود الفرع مطلوب', 'The branch id is required');
+  if (!digits(branch)) throw new DomainError('bad_branch_id', 'كود الفرع أرقام فقط', 'The branch id is digits only');
+  const address = {
+    governate: ['address_governate', 'المحافظة مطلوبة', 'The governorate is required'],
+    region_city: ['address_city', 'المدينة مطلوبة', 'The city is required'],
+    street: ['address_street', 'الشارع مطلوب', 'The street is required'],
+    building_number: ['address_building', 'رقم المبنى مطلوب', 'The building number is required'],
+  };
+  for (const [key, [code, ar, en]] of Object.entries(address)) {
+    need(String(patch[key] ?? c[key] ?? '').trim(), code, ar, en);
+  }
+  const postal = String(patch.postal_code ?? c.postal_code ?? '').trim();
+  if (postal && !digits(postal)) throw new DomainError('bad_postal', 'الرمز البريدي أرقام فقط', 'The postal code is digits only');
+  const phone = String(patch.phone ?? c.phone ?? '').trim();
+  if (phone && !/^[+\d][\d\s-]{4,}$/.test(phone)) throw new DomainError('bad_phone', 'رقم الهاتف غير صحيح', 'That phone number is not valid');
   await db.prepare(`UPDATE companies SET name_ar=?, name_en=?, rin=?, activity_code=?, branch_id=?,
               governate=?, region_city=?, street=?, building_number=?, postal_code=?, phone=? WHERE id=?`)
     .run(patch.name_ar ?? c.name_ar, patch.name_en ?? c.name_en, patch.rin ?? c.rin,

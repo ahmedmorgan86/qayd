@@ -152,6 +152,23 @@ test('an empty cart puts its message on the cart', async () => {
   assert.match(html.slice(at, at + 300), /class="field-err"[^>]*>[^<]+</, 'the message sits at the cart');
 });
 
+// What the authority requires of the issuer cannot be blank on a document: the activity code, the
+// branch, and the address. Each refusal names its own field.
+test('a company with no activity code says so at the activity code', async () => {
+  const { html } = await post('/settings/company', { name_ar: 'شركة النيل للتجارة والتوريدات', activity_code: '' });
+  assertMessageAtField(html, 'activity_code', 'settings activity code');
+});
+
+test('a company with no street says so at the street field', async () => {
+  const { html } = await post('/settings/company', { name_ar: 'شركة النيل للتجارة والتوريدات', street: '' });
+  assertMessageAtField(html, 'street', 'settings street');
+});
+
+test('a company with an activity code that is not a number says so there', async () => {
+  const { html } = await post('/settings/company', { name_ar: 'شركة النيل للتجارة والتوريدات', activity_code: 'AB12' });
+  assertMessageAtField(html, 'activity_code', 'settings activity code format');
+});
+
 test('an unbalanced entry puts its message on the lines, not on a field that is fine', async () => {
   const { html } = await post('/entries', {
     date: '17/12/2026', memo: 'قيد غير متوازن', account_code: ['1100', '4100'], debit: ['10', ''], credit: ['', '5'],

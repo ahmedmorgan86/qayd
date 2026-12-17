@@ -314,13 +314,13 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
             <div class="field"><label>${esc(L(lang, 'الرقم الضريبي للعميل (9 أرقام)', "The customer's tax number (9 digits)"))}</label>
               <input name="rin" dir="ltr" maxlength="9" value="${esc((payload && payload.receiver && payload.receiver.id) || '')}"></div>
             <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label>
-              <input name="governate" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.governate) || '')}"></div>
+              <input name="governate" required value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.governate) || '')}"></div>
           </div>
           <div class="row2">
             <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label>
-              <input name="region_city" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.regionCity) || '')}"></div>
+              <input name="region_city" required value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.regionCity) || '')}"></div>
             <div class="field"><label>${esc(L(lang, 'الشارع ورقم المبنى', 'Street and building number'))}</label>
-              <input name="street" value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.street) || '')}"></div>
+              <input name="street" required value="${esc((payload && payload.receiver && payload.receiver.address && payload.receiver.address.street) || '')}"></div>
           </div>
           <button class="btn">${esc(L(lang, 'احفظ بيانات العميل', 'Save the customer record'))}</button>
         </form>` : ''}${rest.length ? '' : ''}`;
@@ -567,8 +567,8 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
       </div>
       <div class="row3">
         <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" value="${esc(company.rin)}" maxlength="9"></div>
-        <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label><input name="activity_code" value="${esc(company.activity_code)}"></div>
-        <div class="field"><label>${esc(L(lang, 'كود الفرع', 'Branch id'))}</label><input name="branch_id" value="${esc(company.branch_id)}"></div>
+        <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label><input name="activity_code" required value="${esc(company.activity_code)}"></div>
+        <div class="field"><label>${esc(L(lang, 'كود الفرع', 'Branch id'))}</label><input name="branch_id" required value="${esc(company.branch_id)}"></div>
       </div>
       <div class="row3">
         <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label><input name="governate" value="${esc(company.governate || '')}"></div>
@@ -576,7 +576,7 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
         <div class="field"><label>${esc(L(lang, 'الشارع', 'Street'))}</label><input name="street" value="${esc(company.street || '')}"></div>
       </div>
       <div class="row3">
-        <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building'))}</label><input name="building_number" value="${esc(company.building_number || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building'))}</label><input name="building_number" required value="${esc(company.building_number || '')}"></div>
         <div class="field"><label>${esc(L(lang, 'الرمز البريدي', 'Postal code'))}</label><input name="postal_code" dir="ltr" value="${esc(company.postal_code || '')}"></div>
         <div class="field"><label>${esc(L(lang, 'الهاتف', 'Phone'))}</label><input name="phone" dir="ltr" value="${esc(company.phone || '')}"></div>
       </div>

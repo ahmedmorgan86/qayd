@@ -34,3 +34,10 @@ run, the hook did not deploy: work through the section above.
 - Do not re-enable Auto-Deploy as a "backstop" and leave it undocumented. If it is ever turned on,
   this page says so, and the reason is written down.
 - Do not print, copy or paste the hook URL anywhere but the secret store.
+
+## A local gate failure is a stop
+
+If `npm test` or `npm run gate:ui` fails locally, the push does not happen, whatever CI might say
+afterwards. CI passing later does not make the push fine; it means the failure went unseen. If the
+local gate is wrong about something - a route that is not a page, a check measuring the wrong thing -
+fix the gate first, prove it green locally, then push.
