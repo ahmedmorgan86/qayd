@@ -199,7 +199,7 @@ test('the phone list keeps clear of the bottom bar and leads with the amount', (
   assert.match(css, /html\{scroll-padding-bottom:calc\(var\(--nav-clear\) \+ var\(--s2\)\)\}/, 'a scroll target clears the bar');
   assert.match(css, /body\{padding-bottom:var\(--nav-clear\)\}/, 'the page keeps room for the bar');
   assert.match(css, /\.docrow \.c-total\{font-size:var\(--fs-lg\);font-weight:var\(--w-bold\)/, 'the amount is the loudest thing in a row');
-  assert.match(css, /\.doclist\.scroll\{padding-bottom:var\(--nav-clear\)/, 'the list box itself keeps room for the bar');
+  assert.match(css, /@media \(max-width:717px\)\{[\s\S]*\.doclist\.scroll\{max-height:none;overflow:visible/, 'on a phone the page scrolls, not a box under the bar');
 });
 
 // The async-after-unmount shape: an answer that lands after the person left must not act. The one

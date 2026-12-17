@@ -705,9 +705,9 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
      little clear of it too: the last row must never end up trapped under the bar */
   body{padding-bottom:var(--nav-clear)}
   html{scroll-padding-bottom:calc(var(--nav-clear) + var(--s2))}
-  /* The list can scroll inside its own box, so the box itself needs the room: a row must never
-     end up under the bar with no way to scroll it into view. */
-  .doclist.scroll{padding-bottom:var(--nav-clear);scroll-padding-bottom:var(--nav-clear)}
+  /* On a phone the page scrolls, not a box inside it: a nested scroller under a fixed bar is how
+     a row ends up under the bar with no way to reach it. The page keeps the clearance instead. */
+  .doclist.scroll{max-height:none;overflow:visible;padding-bottom:0;scroll-padding-bottom:0}
   /* On a phone the amount is what the eye is scanning for, so it is the loudest thing in the row. */
   .docrow .c-total{font-size:var(--fs-lg);font-weight:var(--w-bold);color:var(--ink)}
 }
