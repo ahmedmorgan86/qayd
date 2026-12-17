@@ -51,3 +51,31 @@ jobs:
           exit 1
       - name: Every page, both widths, both languages, every direction
         run: npm run gate:ui -- http://127.0.0.1:4173
+
+  # The deploy is part of the gate, not something that watches it from outside. Render's own
+  # "After CI Checks Pass" trigger proved unreliable on this repository: a green run, no deploy and
+  # no event at all. So the last job asks Render to deploy, and it can only run when both jobs above
+  # have passed. Auto-Deploy on the service is Off; this is the only path to production.
+  deploy:
+    name: deploy to Render
+    needs: [tests, ui]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Ask Render to deploy this commit
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK is not set for this repository" >&2
+            exit 1
+          fi
+          # The hook URL is a secret. curl's own error text repeats the URL, so nothing here lets
+          # curl print: only the status code is echoed, and a failure is described by the code.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$HOOK" || true)
+          if [ "$code" != "200" ] && [ "$code" != "201" ] && [ "$code" != "202" ]; then
+            echo "Render answered $code to the deploy hook" >&2
+            exit 1
+          fi
+          echo "Render accepted the deploy (HTTP $code)"
