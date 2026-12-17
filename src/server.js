@@ -10,7 +10,7 @@ import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
-import { linkFieldLabels, fieldForError, ICON_TILE } from './ui.js';
+import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
@@ -166,6 +166,44 @@ async function ensureDeadlines(companyId, userId) {
   await N.syncDeadlines(db, companyId, [userId], period, now);
 }
 
+// A date the user typed that is not a date is a form mistake, not a server fault: it becomes the
+// same DomainError the rest of the app uses, so it lands under the field instead of on a 500 page.
+function dayOrThrow(value) {
+  try {
+    return parseDayFirst(value);
+  } catch {
+    throw new DomainError('bad_date', 'التاريخ غير صحيح', 'That date is not valid');
+  }
+}
+
+// A caught error names the field it belongs to, so the message lands against the control and not
+// only in the banner at the top of the form. A handler that catches its own error adds this to
+// the redirect it was already writing; a DomainError that reaches the handler-wide catch below
+// gets the field from ERROR_FIELD instead.
+const errf = (field) => (field ? `&errf=${encodeURIComponent(field)}` : '');
+
+// Where a refused form sends the user back to. The referer is the usual answer, but it is the
+// browser's to withhold, and a form whose error lands on a page that does not hold its fields
+// leaves the message with nothing to sit against. Every form names its own page here.
+const FORM_BACK = {
+  '/accounts': '/accounts',
+  '/entries': '/entries/new',
+  '/invoices': '/invoices/new',
+  '/purchases': '/purchases/new',
+  '/items': '/items',
+  '/inventory/branch': '/inventory',
+  '/inventory/move': '/inventory',
+  '/cost-centers': '/cost-centers',
+  '/partners': '/partners',
+  '/payroll/employee': '/payroll',
+  '/payroll/run': '/payroll',
+  '/people/invite': '/people',
+  '/people/add': '/people',
+  '/people/perm': '/people',
+  '/settings/company': '/settings',
+  '/settings/eta': '/settings',
+};
+
 function page(res, ctx, title, subtitle, body, flash = {}) {
   send(res, 200, layout({
     lang: ctx.lang,
@@ -175,7 +213,9 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     active: ctx.path,
     title,
     subtitle,
-    body,
+    // The sentence stays in the banner at the top of the page, and the same sentence is placed
+    // against the control it belongs to: on a long form the banner alone makes the user hunt.
+    body: attachFieldError(body, flash.errField, flash.err),
     ok: flash.ok,
     err: flash.err,
     info: flash.info,
@@ -856,7 +896,7 @@ document.getElementById('f').addEventListener('load', function () {
       description: dsc[i] || '',
       cost_center: (cc[i] || '').trim() || null,
     }));
-    const result = await L.postEntry(db, companyId, { date: parseDayFirst(body.date), memo: body.memo, lines }, 'owner');
+    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines }, 'owner');
     redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
     return;
   }
@@ -921,10 +961,10 @@ document.getElementById('f').addEventListener('load', function () {
     if (!Number.isInteger(partnerId) || partnerId <= 0) {
       // A post without a partner is a person who has not filled the form in yet, not a
       // server fault: answer with the form and a message.
-      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent(t(lang, 'اختر العميل أولًا', 'Choose the customer first')));
+      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent(t(lang, 'اختر العميل أولًا', 'Choose the customer first')) + errf('partner_id'));
       return;
     }
-    const date = parseDayFirst(body.issue_date);
+    const date = dayOrThrow(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: docType,
@@ -972,7 +1012,7 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/invoices/credit' && req.method === 'POST') {
     const body = await readBody(req);
-    const date = parseDayFirst(body.issue_date);
+    const date = dayOrThrow(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: 'credit_note',
@@ -1167,7 +1207,7 @@ document.getElementById('f').addEventListener('load', function () {
         partner_id: Number(body.partner_id),
         branch_id: Number(body.branch_id),
         method: body.method,
-        issue_datetime: body.issue_date ? `${parseDayFirst(body.issue_date)}T09:00:00.000Z` : new Date().toISOString(),
+        issue_datetime: body.issue_date ? `${dayOrThrow(body.issue_date)}T09:00:00.000Z` : new Date().toISOString(),
         lines: payload,
       }, 'owner');
       redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
@@ -1216,7 +1256,7 @@ document.getElementById('f').addEventListener('load', function () {
         code: body.code,
         name_ar: body.name_ar,
         name_en: body.name_en,
-        hired_on: body.hired_on ? parseDayFirst(body.hired_on) : null,
+        hired_on: body.hired_on ? dayOrThrow(body.hired_on) : null,
         gross_cents: Math.round(Number(String(body.gross || '0').replace(/,/g, '')) * 100),
         insured: body.insured ? true : false,
       }, 'owner');
@@ -1230,7 +1270,9 @@ document.getElementById('f').addEventListener('load', function () {
       };
       const pair = msgs[err && err.message];
       const msg = pair ? t(lang, pair[0], pair[1]) : t(lang, 'تعذر إضافة الموظف', 'That employee was not added');
-      redirect(res, '/payroll?err=' + encodeURIComponent(msg));
+      const field = { employee_code_required: 'code', employee_code_taken: 'code',
+        employee_name_required: 'name_ar', employee_gross_required: 'gross' }[err && err.message] || null;
+      redirect(res, '/payroll?err=' + encodeURIComponent(msg) + errf(field));
     }
     return;
   }
@@ -1249,7 +1291,8 @@ document.getElementById('f').addEventListener('load', function () {
       };
       const pair = msgs[err && err.message];
       const msg = pair ? t(lang, pair[0], pair[1]) : t(lang, 'تعذر ترحيل المرتب', 'That run did not post');
-      redirect(res, '/payroll?err=' + encodeURIComponent(msg));
+      const field = ['bad_period', 'payroll_already_posted'].includes(err && err.message) ? 'period' : null;
+      redirect(res, '/payroll?err=' + encodeURIComponent(msg) + errf(field));
     }
     return;
   }
@@ -1304,7 +1347,7 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, '/items?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الصنف', 'Item added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الصنف', 'That item was not added');
-      redirect(res, '/items?err=' + encodeURIComponent(msg));
+      redirect(res, '/items?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
     }
     return;
   }
@@ -1315,7 +1358,7 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الفرع', 'Branch added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الفرع', 'That branch was not added');
-      redirect(res, '/inventory?err=' + encodeURIComponent(msg));
+      redirect(res, '/inventory?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
     }
     return;
   }
@@ -1329,13 +1372,13 @@ document.getElementById('f').addEventListener('load', function () {
         ref_type: body.ref_type,
         quantity: String(body.quantity || '').replace(/,/g, ''),
         unit_cost_cents: Math.round(Number(String(body.unit_cost || '0').replace(/,/g, '')) * 100),
-        moved_on: parseDayFirst(body.moved_on),
+        moved_on: dayOrThrow(body.moved_on),
         note: body.note,
       }, 'owner');
       redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تم تسجيل الحركة', 'Movement recorded')) + (out.journal_entry_id ? '&entry=' + out.journal_entry_id : ''));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل الحركة', 'That movement did not go through');
-      redirect(res, '/inventory?err=' + encodeURIComponent(msg));
+      redirect(res, '/inventory?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
     }
     return;
   }
@@ -1420,7 +1463,7 @@ document.getElementById('f').addEventListener('load', function () {
       const msg = err && err.code === 'email_invalid'
         ? t(lang, 'البريد غير صحيح', 'That email address is not valid')
         : t(lang, 'تعذر إنشاء الدعوة', 'That invitation was not created');
-      redirect(res, '/people?err=' + encodeURIComponent(msg));
+      redirect(res, '/people?err=' + encodeURIComponent(msg) + errf('email'));
     }
     return;
   }
@@ -1465,7 +1508,7 @@ document.getElementById('f').addEventListener('load', function () {
     const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
     if (!person) {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang,
-        'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب أولًا.', 'No account with that email. Ask them to sign up first.')));
+        'لا يوجد حساب بهذا البريد. اطلب منه إنشاء حساب أولًا.', 'No account with that email. Ask them to sign up first.')) + errf('email'));
       return;
     }
     try {
@@ -1482,7 +1525,7 @@ document.getElementById('f').addEventListener('load', function () {
         actorId: session && session.user ? session.user.id : 0,
       });
     } catch {
-      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'دور غير معروف', 'Unknown role')));
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'دور غير معروف', 'Unknown role')) + errf('role'));
       return;
     }
     redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'تمت الإضافة', 'Added')));
@@ -1601,7 +1644,8 @@ document.getElementById('f').addEventListener('load', function () {
       const known = err && REASONS[err.message] ? REASONS[err.message] : null;
       redirect(res, '/partners?err=' + encodeURIComponent(known
         ? (lang === 'en' ? known.en : known.ar)
-        : t(lang, 'لم يُضف الطرف. راجع البيانات.', 'The party was not added. Check the details.')));
+        : t(lang, 'لم يُضف الطرف. راجع البيانات.', 'The party was not added. Check the details.'))
+        + errf(fieldForError(err && err.code)));
     }
     return;
   }
@@ -1646,7 +1690,8 @@ export function createRequestHandler() {
     .catch((error) => {
       const lang = (parseCookies(req.headers.cookie).qayd_lang === 'en') ? 'en' : 'ar';
       if (error instanceof DomainError) {
-        const back = req.headers.referer || '/';
+        const pathOnly = String(req.url || '').split('?')[0];
+        const back = req.headers.referer || FORM_BACK[pathOnly] || '/';
         const sep = back.includes('?') ? '&' : '?';
         const owner = fieldForError(error.code);
         redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}`);

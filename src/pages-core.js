@@ -1,6 +1,5 @@
 // Pages: dashboard, chart of accounts, journal entries.
 import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
-import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
@@ -344,10 +343,10 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
   return `<div class="card">
     <form method="post" action="/entries">
       <div class="row2">
-        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst((values && values.date) || today))}" required>${fieldError(err, errField, 'date', lang)}</div>
+        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst((values && values.date) || today))}" required></div>
         <div class="field"><label>${esc(L(lang, 'البيان', 'Memo'))}</label><input name="memo" value="${esc((values && values.memo) || '')}" required></div>
       </div>
-      <div class="entrylines">
+      <div class="entrylines" data-field="lines">
         <div class="entryhead"><span>${esc(L(lang, 'الحساب', 'Account'))}</span><span>${esc(L(lang, 'مدين', 'Debit'))}</span>
           <span>${esc(L(lang, 'دائن', 'Credit'))}</span><span>${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span>
           <span>${esc(L(lang, 'الوصف', 'Description'))}</span></div>

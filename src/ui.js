@@ -1704,30 +1704,105 @@ export function linkFieldLabels(html) {
 
 // Which field owns an error, so the message can sit under it as well as at the top of the form.
 // One table, extended as errors appear, instead of a field name threaded through every throw.
+// A code can belong to more than one form - a bad date is issue_date on an invoice, date on a
+// journal entry, moved_on on a stock movement - so the value is a list of candidates and the
+// first one the page actually has is the field that gets the message.
 export const ERROR_FIELD = {
-  bad_date: 'issue_date',
-  bad_issue_date: 'issue_date',
-  period_closed: 'issue_date',
-  unbalanced: 'lines',
-  empty_entry: 'lines',
-  no_lines: 'lines',
-  bad_line: 'lines',
-  bad_qty: 'lines',
-  bad_price: 'lines',
-  bad_rin: 'partner_id',
-  partner_missing: 'partner_id',
-  bad_code: 'code',
-  bad_name: 'name_ar',
-  bad_tax: 'tax_code_id',
+  bad_date: ['issue_date', 'date', 'moved_on', 'hired_on', 'period'],
+  bad_issue_date: ['issue_date', 'date'],
+  period_closed: ['issue_date', 'date', 'period', 'moved_on'],
+  already_closed: ['period'],
+  already_reopened: ['period'],
+  drafts_open: ['period'],
+  unbalanced: ['lines'],
+  empty_entry: ['lines'],
+  no_lines: ['lines'],
+  too_few_lines: ['lines'],
+  one_side: ['lines'],
+  zero: ['lines'],
+  negative: ['lines'],
+  bad_line: ['lines'],
+  bad_qty: ['quantity', 'lines'],
+  bad_price: ['price', 'unit_cost', 'lines'],
+  bad_discount: ['discount', 'lines'],
+  bad_amount: ['gross', 'unit_cost', 'amount'],
+  bad_rin: ['rin', 'partner_id'],
+  partner_missing: ['partner_id'],
+  no_partner: ['partner_id'],
+  wrong_partner: ['partner_id'],
+  ref_partner: ['partner_id'],
+  credit_exceeds: ['amount', 'lines'],
+  overpaid: ['amount'],
+  bad_code: ['code'],
+  dup_code: ['code'],
+  duplicate_code: ['code'],
+  bad_name: ['name_ar'],
+  no_name: ['name_ar'],
+  bad_type: ['type', 'kind'],
+  bad_tax: ['tax_code', 'tax_code_id', 'lines'],
+  no_account: ['account_code', 'lines'],
+  not_postable: ['account_code', 'lines'],
+  no_center: ['cost_center', 'lines'],
+  no_stock: ['quantity', 'item_id'],
+  not_draft: ['lines'],
+  not_issued: ['lines'],
+  not_invoice: ['lines'],
+  missing: ['code', 'name_ar', 'email', 'item_id'],
 };
 
 export function fieldForError(code) {
-  return ERROR_FIELD[code] || null;
+  const f = ERROR_FIELD[code];
+  if (!f) return null;
+  return Array.isArray(f) ? f.join(',') : f;
 }
 
-// The message under the field it belongs to. The same sentence also stays in the summary at the
-// top of the form: on a long invoice the summary says at a glance that something is wrong, and
-// the field message says where.
+// The message under the field it belongs to. A banner at the top of a long form tells the user
+// that something is wrong and then makes them hunt for where; this puts the sentence against the
+// control, marks the control invalid and points it at the message for a screen reader.
+export function attachFieldError(html, errField, err) {
+  if (!html || !err || !errField) return html;
+  const names = String(errField).split(',').map((x) => x.trim()).filter(Boolean);
+  for (const name of names) {
+    if (name === 'lines') {
+      const at = html.indexOf('data-field="lines"');
+      if (at < 0) continue;
+      const close = html.indexOf('>', at);
+      if (close < 0) continue;
+      return `${html.slice(0, close + 1)}<div class="field-err" role="alert">${esc(err)}</div>${html.slice(close + 1)}`;
+    }
+    const span = fieldControl(html, name);
+    if (!span) continue;
+    let tag = span.tag;
+    if (!/aria-invalid=/.test(tag)) tag = tag.replace(/>$/, ' aria-invalid="true">');
+    if (!/aria-describedby=/.test(tag)) tag = tag.replace(/>$/, ` aria-describedby="ferr-${name}">`);
+    const shifted = html.slice(0, span.start) + tag + html.slice(span.tagEnd);
+    const insertAt = span.start + tag.length + (span.end - span.tagEnd);
+    const message = `<div class="field-err" id="ferr-${name}" role="alert">${esc(err)}</div>`;
+    return shifted.slice(0, insertAt) + message + shifted.slice(insertAt);
+  }
+  return html;
+}
+
+// The control with this name, and where its element ends: an input ends at its own ">", a select
+// or a textarea ends at its closing tag.
+function fieldControl(html, name) {
+  const wanted = new RegExp(`name="${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`);
+  const re = /<(input|select|textarea)\b[^>]*>/gi;
+  let m = re.exec(html);
+  while (m) {
+    if (wanted.test(m[0])) {
+      const tagName = m[1].toLowerCase();
+      const tagEnd = m.index + m[0].length;
+      if (tagName === 'input') return { start: m.index, tagEnd, end: tagEnd, tag: m[0] };
+      const close = html.toLowerCase().indexOf(`</${tagName}>`, tagEnd);
+      if (close >= 0) return { start: m.index, tagEnd, end: close + tagName.length + 3, tag: m[0] };
+    }
+    m = re.exec(html);
+  }
+  return null;
+}
+
+// Kept for the two forms that place the message themselves in a table cell.
 export function fieldError(err, errField, name, lang) {
   if (!err || !errField || errField !== name) return '';
   return `<div class="field-err">${esc(err)}</div>`;

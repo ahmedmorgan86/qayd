@@ -135,7 +135,7 @@ export function receiptBody({ lang, company, doc, lines, payment, etaEnabled = f
   <div class="r-tot"><span>${esc(ar ? 'الإجمالي' : 'Total')}</span><b class="mono">${esc(fmtMoney(doc.total_cents, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-tot"><span>${esc(ar ? 'المدفوع' : 'Paid')}</span><b class="mono">${esc(fmtMoney(payment ? payment.amount_cents : 0, ar ? 'ar' : 'en'))}</b></div>
   <div class="r-small">${esc(payment ? (ar ? 'طريقة الدفع: ' + METHOD_AR[payment.method] || payment.method : 'Paid by ' + payment.method) : '')}</div>
-  <div class="r-small r-eta">${esc(notice.ar)}<br><span dir="ltr">${esc(notice.en)}</span></div>
+  ${notice ? `<div class="r-small r-eta">${esc(notice.ar)}<br><span dir="ltr">${esc(notice.en)}</span></div>` : ''}
   <div class="r-foot">${esc(ar ? 'شكرًا لتعاملكم معنا' : 'Thank you')}</div>
   <button class="btn r-print" onclick="window.print()">${esc(ar ? 'اطبع' : 'Print')}</button>
 </div>`;

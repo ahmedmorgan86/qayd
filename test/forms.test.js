@@ -1,0 +1,147 @@
+// Rule four: a form that refuses a value says so at the field that holds it, not only in a banner
+// at the top of the page. A banner on a long form tells the user something is wrong and then makes
+// them hunt; the message belongs within reach of the control it is about.
+//
+// Each case posts one bad value to a real form, follows the redirect the app actually issues, and
+// checks three things in the page that comes back: the control is marked invalid, the sentence sits
+// immediately after that control, and the same sentence is still in the summary at the top.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-forms-${Date.now()}.db`);
+process.env.QAYD_SEED = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+
+const mod = await import('../src/server.js');
+const port = await new Promise((r) => (mod.server.listening ? r(mod.server.address().port) : mod.server.once('listening', () => r(mod.server.address().port))));
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+
+const url = (p) => `http://127.0.0.1:${port}${p}`;
+
+const get = async (p) => (await fetch(url(p))).text();
+
+// The app answers a failed form with a redirect carrying the sentence and the field it belongs to;
+// following it is what a browser does, so the test reads the page the user would land on.
+async function post(p, body) {
+  const res = await fetch(url(p), {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body).toString(),
+  });
+  return { status: res.status, html: await res.text(), finalUrl: res.url };
+}
+
+// The sentence must sit inside the field that owns it: same block, immediately after the control.
+function assertMessageAtField(html, field, where) {
+  const at = html.indexOf(`name="${field}"`);
+  assert.ok(at > -1, `${where}: ${field} is on the page`);
+  const tagStart = html.lastIndexOf('<', at);
+  const tagEnd = html.indexOf('>', at) + 1;
+  const tag = html.slice(tagStart, tagEnd);
+  assert.match(tag, /aria-invalid="true"/, `${where}: ${field} is marked invalid`);
+  assert.match(tag, /aria-describedby="ferr-/, `${where}: ${field} points at its message`);
+  const near = html.slice(tagEnd, tagEnd + 240);
+  const m = near.match(/class="field-err"[^>]*>([^<]+)</);
+  assert.ok(m, `${where}: a message follows ${field} in the same block`);
+  const sentence = m[1].trim();
+  assert.ok(sentence.length > 0, `${where}: the message is not empty`);
+  const summaryAt = html.indexOf(sentence);
+  assert.ok(summaryAt > -1 && summaryAt < at, `${where}: the summary at the top still carries the sentence`);
+  return sentence;
+}
+
+// No other field wears the message: a wrong value marks the field it is in, not the whole form.
+function assertOnlyOneFieldMessage(html, where) {
+  assert.equal((html.match(/class="field-err"/g) || []).length, 1, `${where}: exactly one field shows the message`);
+}
+
+const firstOption = (html, name) => {
+  const at = html.indexOf(`name="${name}"`);
+  assert.ok(at > -1, `${name} select is on the page`);
+  const tail = html.slice(at, html.indexOf('</select>', at));
+  const m = tail.match(/value="(\d+)"/);
+  assert.ok(m, `${name} has at least one option`);
+  return m[1];
+};
+
+test('an account with a bad code says so at the code field', async () => {
+  const { html } = await post('/accounts', { code: '12', type: 'asset', name_ar: 'حساب اختبار', name_en: 'Test' });
+  assertMessageAtField(html, 'code', 'accounts');
+  assertOnlyOneFieldMessage(html, 'accounts');
+});
+
+test('an account with no Arabic name says so at the name field', async () => {
+  const { html } = await post('/accounts', { code: '4411', type: 'asset', name_ar: '', name_en: 'Test' });
+  assertMessageAtField(html, 'name_ar', 'accounts name');
+});
+
+test('an item with no Arabic name says so at the name field', async () => {
+  const { html } = await post('/items', { code: 'QA-1', name_ar: '', unit: 'قطعة', price: '10', cost: '5', tax_code: 'VAT14' });
+  assertMessageAtField(html, 'name_ar', 'items');
+  assertOnlyOneFieldMessage(html, 'items');
+});
+
+test('a branch with no Arabic name says so at the name field', async () => {
+  const { html } = await post('/inventory/branch', { code: 'T1', name_ar: '', name_en: 'Test branch' });
+  assertMessageAtField(html, 'name_ar', 'branch');
+});
+
+test('a stock movement of zero says so at the quantity field', async () => {
+  const page = await get('/inventory');
+  const item = firstOption(page, 'item_id');
+  const { html } = await post('/inventory/move', {
+    item_id: item, branch_id: firstOption(page, 'branch_id'), kind: 'in', ref_type: 'opening',
+    quantity: '0', unit_cost: '0', moved_on: '17/12/2026', note: 'test',
+  });
+  assertMessageAtField(html, 'quantity', 'stock movement');
+});
+
+test('an employee with no gross says so at the gross field', async () => {
+  const { html } = await post('/payroll/employee', { code: 'EMP-T1', name_ar: 'موظف اختبار', gross: '0' });
+  assertMessageAtField(html, 'gross', 'payroll employee');
+});
+
+// The payroll run is not covered here on purpose: with the rates unconfirmed it refuses before it
+// ever looks at the month, so a bad month cannot be reached from a form until the rates are in.
+
+test('a cost centre with no Arabic name says so at the name field', async () => {
+  const { html } = await post('/cost-centers', { code: 'TCC', name_ar: '', name_en: 'Test centre' });
+  assertMessageAtField(html, 'name_ar', 'cost centre');
+});
+
+test('a party with a malformed registration number says so at the RIN field', async () => {
+  const { html } = await post('/partners', { kind: 'customer', name_ar: 'طرف اختبار', rin: '123' });
+  assertMessageAtField(html, 'rin', 'partners');
+});
+
+test('a journal entry with an impossible date says so at the date field', async () => {
+  const { html } = await post('/entries', { date: 'not-a-date', memo: 'اختبار', account_code: '1100', debit: '10', credit: '' });
+  assertMessageAtField(html, 'date', 'entry');
+});
+
+test('an invoice with an impossible issue date says so at the issue date', async () => {
+  const page = await get('/invoices/new');
+  const partner = firstOption(page, 'partner_id');
+  const item = firstOption(page, 'item_id');
+  const { html } = await post('/invoices', {
+    partner_id: partner, issue_date: 'not-a-date',
+    item_id: item, description: '', qty: '1', price: '10', discount: '0', tax_code_id: firstOption(page, 'tax_code_id'),
+  });
+  assertMessageAtField(html, 'issue_date', 'invoice');
+});
+
+// The invitation form renders only for someone who may manage people, so a test without a session
+// cannot reach it; its handler names the email field and the same shared rule places the message.
+
+test('an unbalanced entry puts its message on the lines, not on a field that is fine', async () => {
+  const { html } = await post('/entries', {
+    date: '17/12/2026', memo: 'قيد غير متوازن', account_code: ['1100', '4100'], debit: ['10', ''], credit: ['', '5'],
+  });
+  const at = html.indexOf('data-field="lines"');
+  assert.ok(at > -1, 'the lines block is marked');
+  const near = html.slice(at, at + 300);
+  assert.match(near, /class="field-err"[^>]*>[^<]+</, 'the message sits at the lines');
+  assert.equal((html.match(/class="field-err"/g) || []).length, 1, 'and not against a field that is fine');
+});

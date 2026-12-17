@@ -61,6 +61,37 @@ test('the print page is one A4 sheet with the real numbers on it', async () => {
   assert.ok(html.includes('قيد'), 'the mark and the product name are on it');
 });
 
+// The owner's rule: nothing about our own configuration goes on a customer document. An invoice
+// that has not been submitted says nothing about submission at all - no "not configured", no
+// "switched off", no "awaiting submission" - in either language, in any state. When it has really
+// been submitted it carries the outcome and the reference it was given.
+test('a printed invoice says nothing about our own configuration', async () => {
+  const forbidden = ['غير مهيأ', 'Not configured', 'نسخة ورقية', 'Paper copy', 'غير مفعّل',
+    'switched off', 'لم تُرسل', 'has not been sent', 'Not yet submitted', 'في انتظار الإرسال',
+    'awaiting submission'];
+  const read = async (lang) => (await fetch(base + `/invoices/${doc.id}/print`, {
+    headers: { cookie: lang === 'en' ? `${cookie}; qayd_lang=en` : cookie },
+  })).text();
+  const check = (html, where) => {
+    for (const phrase of forbidden) assert.ok(!html.includes(phrase), `${where}: the print says "${phrase}"`);
+    assert.doesNotMatch(html, /class="eta /, `${where}: no notice block is printed at all`);
+  };
+  check(await read('ar'), 'switch off, Arabic');
+  check(await read('en'), 'switch off, English');
+
+  // With the connection switched on and the document still unsent, the page still says nothing.
+  await fetch(base + '/settings/eta-switch', form({ enabled: '1' }, cookie));
+  await mod.db.prepare("UPDATE documents SET eta_state = 'ready' WHERE id = ?").run(doc.id);
+  check(await read('ar'), 'switch on, unsent, Arabic');
+  check(await read('en'), 'switch on, unsent, English');
+
+  // And once it has really been submitted, the page carries the outcome and the reference.
+  await mod.db.prepare("UPDATE documents SET eta_state = 'valid', eta_uuid = 'UUID-PROOF-1234' WHERE id = ?").run(doc.id);
+  const sent = await read('ar');
+  assert.match(sent, /مُرسلة إلكترونيًا إلى مصلحة الضرائب المصرية/, 'the submitted line is printed');
+  assert.match(sent, /UUID-PROOF-1234/, 'with the identifier the authority gave it');
+});
+
 test('a printed invoice cannot be read without a session', async () => {
   const res = await fetch(base + `/invoices/${doc.id}/print`, { redirect: 'manual' });
   assert.equal(res.status, 302, 'signed out, the print page sends you to sign in');

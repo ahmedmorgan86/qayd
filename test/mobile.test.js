@@ -124,7 +124,8 @@ test('a stacked card takes its title from the first column, and labels only the 
 // field message says where.
 test('a field error renders under its own field, and the summary keeps it too', async () => {
   const html = await (await fetch(url('/invoices/new?err=' + encodeURIComponent('تاريخ غير صحيح') + '&errf=issue_date'))).text();
-  assert.match(html, /class="field-err">تاريخ غير صحيح</, 'the message is under the issue-date field');
+  assert.match(html, /class="field-err"[^>]*>تاريخ غير صحيح</, 'the message is under the issue-date field');
+  assert.match(html, /name="issue_date"[^>]*aria-invalid="true"/, 'and the field is marked invalid for a screen reader');
   const summary = html.indexOf('تاريخ غير صحيح');
   const field = html.indexOf('class="field-err"');
   assert.ok(summary > -1 && summary < field, 'and the top-of-form summary carries it as well');

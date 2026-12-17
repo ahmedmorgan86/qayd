@@ -1,6 +1,5 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
 import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
-import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
@@ -64,13 +63,13 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
       <div class="row3">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
-          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select>${fieldError(err, errField, 'partner_id', lang)}</div>
-        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}" required>${fieldError(err, errField, 'issue_date', lang)}</div>
+          <select name="partner_id" required>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
+        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}" required></div>
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
       </div>
       ${isCredit && reference ? `<div class="msg info">${esc(L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
-      <div class="entrylines lines7" id="lines">
+      <div class="entrylines lines7" id="lines" data-field="lines">
         <div class="entryhead">
           <span class="h-item">${esc(L(lang, 'الصنف', 'Item'))}</span><span class="h-desc">${esc(L(lang, 'الوصف', 'Description'))}</span>
           <span class="h-qty">${esc(L(lang, 'الكمية', 'Qty'))}</span><span class="h-price">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span>
@@ -767,28 +766,17 @@ export function balanceSheetBody({ lang, bs }) {
 // The printed invoice: one A4 page, its own stylesheet, nothing from the app shell. The
 // browser's own print-to-PDF turns this into the PDF a customer receives, so the paper and
 // the screen cannot disagree about a number.
-// The line every printed document carries, whichever state it is in. It never claims a
-// submission that did not happen, and it says plainly when the company is not connected.
+// What a printed document says about the authority. Only the true outcome is printed: a document
+// that reached the authority carries the reference it was given, and one that did not says nothing
+// at all. A sentence about our own configuration ("switched off", "not configured", "awaiting
+// submission") is not the customer's business and reads to them as a fault in their own invoice.
 export function etaNotice(doc, etaEnabled) {
   const valid = doc.eta_state === 'valid' && doc.eta_uuid;
-  if (valid) {
-    return {
-      ar: `مُرسلة إلكترونيًا إلى مصلحة الضرائب المصرية · معرّف ${doc.eta_uuid}`,
-      en: `Submitted electronically to the Egyptian Tax Authority · identifier ${doc.eta_uuid}`,
-      tone: 'ok',
-    };
-  }
-  if (!etaEnabled) {
-    return {
-      ar: 'نسخة ورقية: الربط الإلكتروني غير مفعّل لهذه الشركة، ولم تُرسل هذه الفاتورة إلى مصلحة الضرائب.',
-      en: 'Paper copy: electronic submission is switched off for this company, and this invoice has not been sent to the Egyptian Tax Authority.',
-      tone: 'off',
-    };
-  }
+  if (!valid) return null;
   return {
-    ar: 'لم تُرسل بعد إلى مصلحة الضرائب: الربط مفعّل، والمستند في انتظار الإرسال.',
-    en: 'Not yet submitted to the Egyptian Tax Authority: the connection is on and this document is awaiting submission.',
-    tone: 'wait',
+    ar: `مُرسلة إلكترونيًا إلى مصلحة الضرائب المصرية · معرّف ${doc.eta_uuid}`,
+    en: `Submitted electronically to the Egyptian Tax Authority · identifier ${doc.eta_uuid}`,
+    tone: 'ok',
   };
 }
 
@@ -859,7 +847,7 @@ td.n,th.n{text-align:end;white-space:nowrap}
       <span class="mono">${esc(doc.doc_no || (ar ? 'مسودة بدون رقم' : 'Draft, not numbered'))}</span></div>
   </div>
   ${doc.status === 'draft' ? `<div class="draft">${esc(ar ? 'مسودة: لم تُصدر بعد، ولا رقم ضريبي لها ولا QR.' : 'Draft: not issued yet, with no tax number and no QR.')}</div>` : ''}
-  <div class="eta ${notice.tone}"><span>${esc(notice.ar)}</span><span class="l">${esc(notice.en)}</span></div>
+  ${notice ? `<div class="eta ${notice.tone}"><span>${esc(notice.ar)}</span><span class="l">${esc(notice.en)}</span></div>` : ''}
   <div class="meta">
     <div><h3>${esc(ar ? 'إلى' : 'To')}</h3>
       <p>${esc(ar ? doc.partner_name_ar : doc.partner_name_en)}</p>
