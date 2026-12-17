@@ -53,8 +53,9 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   const signup = await fetch(base + '/signup?plan=growth');
   const html = await signup.text();
   // The plan is a control the person can change, and the one they clicked arrives chosen.
-  assert.match(html, /<select name="plan"[^>]*>[\s\S]*?<option value="growth" selected>/, 'the form carries the plan');
-  assert.match(html, /<option value="starter">[\s\S]*?<option value="pro">/, 'and offers every plan, not just the chosen one');
+  assert.match(html, /<input type="radio" name="plan" value="growth" checked>/, 'the form carries the plan');
+  assert.match(html, /value="starter"[\s\S]*value="pro"/, 'and offers every plan, not just the chosen one');
+  assert.match(html, /id="plan-val">النمو · 950/, 'the control shows the chosen plan in full');
 
   const out = await fetch(base + '/signup?auth=1', form({
     name: 'سارة', company: 'شركة النور', email: 'sara@noor.example', password: 'a-long-password', plan: 'growth',

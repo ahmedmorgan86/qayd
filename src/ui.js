@@ -1433,12 +1433,6 @@ ${HEAD_ICONS}
 
 
 
-/* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
-   the document scrolling, which is a number the gate checks at both heights. */
-@media (max-height:860px){
-  .auth-pane{padding:var(--sp-4) var(--sp-6)}
-  .auth-top{margin-bottom:var(--sp-4)}
-}
 @media (max-width:900px){
   .auth-shell{grid-template-columns:minmax(0,1fr)}
   .auth-art{display:none}
@@ -1457,8 +1451,8 @@ ${HEAD_ICONS}
 .auth-brand .wm{font-size:var(--t-25);font-weight:var(--w-7);color:var(--ink)}
 .auth-brand .wm small{display:block;font-size:var(--t-2xs);letter-spacing:var(--ls-wordmark);
   color:var(--muted);margin-top:var(--sp-1);font-weight:var(--w-6)}
-.auth h1{margin:0 0 var(--sp-1);font-size:var(--t-23);font-weight:var(--w-7);color:var(--ink)}
-.auth .muted{color:var(--muted);font-size:var(--t-14);margin:0 0 var(--sp-3)}
+.auth h1{margin:0 0 var(--sp-2);font-size:var(--t-23);font-weight:var(--w-7);color:var(--ink)}
+.auth .muted{color:var(--muted);font-size:var(--t-14);margin:0 0 var(--sp-4);line-height:var(--lh-3)}
 .auth .small{font-size:var(--t-12);color:var(--muted)}
 .auth .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3)}
 @media (max-width:560px){.auth .row2{grid-template-columns:minmax(0,1fr)}}
@@ -1467,6 +1461,29 @@ ${HEAD_ICONS}
   border:1px solid var(--line);border-radius:var(--r-sm);font-family:var(--font);
   font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
 .auth .field input:focus{border-color:var(--green)}
+/* The plan: a label, then a control as wide as the form, and a list that opens over the page
+   rather than pushing the fields below it down. */
+.auth .plan-field{border:0;padding:0;margin:0 0 var(--sp-3);min-width:0}
+.auth .plan-field legend{display:block;padding:0;margin:0 0 var(--sp-1);font-size:var(--t-14);
+  font-weight:var(--w-6);color:var(--ink)}
+.plan-pick{position:relative}
+.plan-pick>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);
+  padding:var(--sp-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);
+  color:var(--ink);font-size:var(--t-16);cursor:pointer;list-style:none;min-height:var(--sp-6)}
+.plan-pick>summary::-webkit-details-marker{display:none}
+.plan-pick>summary .pp-val{overflow-wrap:anywhere}
+.plan-pick>summary .pp-chev{color:var(--muted);font-size:var(--t-12)}
+.plan-pick[open]>summary{border-color:var(--green)}
+.pp-menu{position:absolute;inset-inline:0;top:calc(100% + var(--sp-1));z-index:5;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--sh-2);padding:var(--sp-1);
+  max-height:240px;overflow:auto}
+.pp-opt{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-sm);
+  font-size:var(--t-15);cursor:pointer}
+.pp-opt:hover{background:var(--green-tint)}
+.pp-opt input{accent-color:var(--green);margin:0}
+.pp-opt span{white-space:nowrap}
+/* One ring for the whole form: thin, the green of the brand, outside the control. */
+.auth :is(input,select,summary):focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .auth .btn{width:100%;margin-top:var(--sp-2)}
 .auth .btn + .muted{margin:var(--sp-3) 0 0;text-align:center}
 .auth-err{margin:0 0 var(--sp-4);padding:var(--sp-3);border-radius:var(--r-sm);
@@ -1475,6 +1492,17 @@ ${HEAD_ICONS}
   border-radius:var(--r-sm);background:var(--green-tint);color:var(--ink);font-size:var(--t-14)}
 .auth-home{margin:var(--sp-3) 0 0;text-align:center;font-size:var(--t-13)}
 .auth-home a{color:var(--green);font-weight:var(--w-6)}
+/* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
+   the document scrolling, which is a number the gate checks at both heights. */
+@media (max-height:860px){
+  .auth-pane{padding:var(--sp-3) var(--sp-6)}
+  .auth-top{margin-bottom:var(--sp-4)}
+  .auth{padding:var(--sp-3)}
+  .auth .field{margin-bottom:var(--sp-2)}
+  .auth .muted{margin-bottom:var(--sp-2)}
+  .auth .btn{margin-top:0}
+  .auth-home{margin-top:var(--sp-2)}
+}
 </style></head>
 <body>${BRAND_SPRITE}<main class="auth-shell">
 <section class="auth-pane">
@@ -1493,9 +1521,15 @@ ${HEAD_ICONS}
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
-${signup ? `<label class="field">${esc(ar ? 'الخطة' : 'Plan')}
-<select name="plan" id="plan" data-plan="${esc(chosen ? chosen.code : '')}">${PLANS.map((p) => `<option value="${esc(p.code)}"${chosen && chosen.code === p.code ? ' selected' : ''}>${esc(ar ? p.nameAr : p.nameEn)} · ${esc(p.egpPerMonth.toLocaleString('en-US'))} ${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</option>`).join('')}</select>
-</label>
+${signup ? `<fieldset class="field plan-field">
+<legend>${esc(ar ? 'الخطة' : 'Plan')}</legend>
+<details class="plan-pick">
+  <summary aria-haspopup="listbox"><span class="pp-val" id="plan-val">${esc(`${(chosen || PLANS[0])[ar ? 'nameAr' : 'nameEn']} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span><span class="pp-chev" aria-hidden="true">▾</span></summary>
+  <div class="pp-menu" role="listbox" aria-label="${esc(ar ? 'الخطة' : 'Plan')}">
+    ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${chosen && chosen.code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${pl.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span></label>`).join('')}
+  </div>
+</details>
+</fieldset>
 <p class="auth-plan" data-ar="${ar ? '1' : '0'}" data-plan="${esc(chosen ? chosen.code : '')}">${esc(ar
   ? `الخطة: ${chosen ? chosen.nameAr : PLANS[0].nameAr} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
   : `${chosen ? chosen.nameEn : PLANS[0].nameEn} plan · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
@@ -1535,12 +1569,23 @@ ${signup ? `<script>
 // The plan line follows the selector, so what the page says and what the form posts are the
 // same value at every moment. Prices are read from the option's own text, never retyped.
 (function () {
-  var sel = document.getElementById('plan'), line = document.querySelector('.auth-plan');
-  if (!sel || !line) return;
-  sel.addEventListener('change', function () {
-    var o = sel.options[sel.selectedIndex];
-    line.textContent = (line.dataset.ar === '1' ? 'الخطة: ' : '') + o.textContent.trim();
-    line.dataset.plan = sel.value;
+  var pick = document.querySelector('.plan-pick'), val = document.getElementById('plan-val'),
+      line = document.querySelector('.auth-plan');
+  if (!pick || !val) return;
+  pick.addEventListener('change', function (e) {
+    var radio = e.target;
+    if (!radio || radio.name !== 'plan') return;
+    var text = radio.parentElement.querySelector('span').textContent.trim();
+    val.textContent = text;
+    if (line) {
+      line.textContent = (line.dataset.ar === '1' ? 'الخطة: ' : '') + text;
+      line.dataset.plan = radio.value;
+    }
+    pick.removeAttribute('open');
+    pick.querySelector('summary').focus();
+  });
+  document.addEventListener('click', function (e) {
+    if (!pick.contains(e.target)) pick.removeAttribute('open');
   });
 })();
 </script><script>
