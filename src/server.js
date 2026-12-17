@@ -12,10 +12,11 @@ import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCre
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
+import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
-import { layout, esc, authPage, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
+import { layout, esc, authPage, platformBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
 import { parseAmount, parseQty } from './money.js';

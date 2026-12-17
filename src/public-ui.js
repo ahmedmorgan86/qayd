@@ -232,8 +232,8 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .price li::before{content:'';display:inline-block;width:11px;height:6px;vertical-align:middle;
   border-left:2px solid var(--green);border-bottom:2px solid var(--green);
   transform:rotate(-45deg);margin-inline-end:var(--sp-2)}
-.price .tag{position:absolute;inset-inline-start:15px;top:15px;color:var(--green);background:#e7f4e9;
-  border-radius:5px;padding:var(--sp-1) var(--sp-2);font-size:var(--t-xs);font-weight:600}
+.price .tag{align-self:flex-start;display:inline-block;margin-bottom:var(--sp-2);color:var(--green);background:#e7f4e9;
+  border-radius:999px;padding:3px 10px;font-size:var(--t-12);font-weight:600}
 .plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600}
 .plan-more:hover{text-decoration:underline}
 

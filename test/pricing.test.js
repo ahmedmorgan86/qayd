@@ -102,9 +102,10 @@ test('no plan card sells a feature that is not built yet', async () => {
   }
   const html = await (await fetch(base + '/pricing')).text();
   assert.match(html, /قادم/, 'the page marks the not-yet-built list as coming');
-  // Compare the markup, not the stylesheet: both class names appear in the CSS too.
-  const lastCard = html.lastIndexOf('class="card price-card"');
-  const comingAt = html.indexOf('class="pub-coming"');
+  // Compare the markup, not the stylesheet: both class names appear in the CSS too. The page
+  // was rebuilt on the public design system, so the card is .price now.
+  const lastCard = html.lastIndexOf('<article class="price');
+  const comingAt = html.indexOf('class="wrap coming-block"');
   assert.ok(lastCard > -1 && comingAt > lastCard, 'the coming list sits outside the cards, after them');
 });
 

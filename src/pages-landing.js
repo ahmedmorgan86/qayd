@@ -142,8 +142,8 @@ export function landingPage({ lang }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#102823">
 ${HEAD_ICONS}
+<meta name="theme-color" content="#102823">
 <title>${L10('قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية', 'Qayd · accounting and e-invoicing for Egyptian businesses')}</title>
 <meta name="description" content="${L10(
     'قيد نظام محاسبة وERP للمنشآت المصرية: دليل حسابات وقيود، فواتير بضريبة، مخزون على الفروع، عملاء وموردون، إقرار ضريبي وقوائم مالية من نفس القيود.',
