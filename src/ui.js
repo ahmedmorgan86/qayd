@@ -426,6 +426,37 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .entryhead{background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
 .entryline:last-child{border-bottom:none}
 .lines7 .entryhead,.lines7 .entryline{grid-template-columns:1.5fr 1.5fr .7fr .9fr .7fr 1fr .8fr}
+/* The details control is only needed where the columns have to be thinned. */
+.line-more{display:none}
+/* Between a phone and a wide tablet the seven columns of a line cannot all be typed in: the
+   item name - the one field where a mistake costs money - gets squeezed to "د — SKU-001".
+   Four columns are kept and the three that are rarely changed open per line. Nothing becomes
+   unreachable, and a line whose discount or tax differs from the rest says so while closed. */
+@media (min-width:718px) and (max-width:899px){
+  .lines7 .entryhead,.lines7 .entryline{grid-template-columns:minmax(0,1.9fr) .55fr .8fr .8fr auto;
+    grid-template-areas:"item qty price total more"}
+  .lines7 .entryline{padding:var(--s1)}
+  .lines7 .entryline .c-item{grid-area:item}
+  .lines7 .entryline .c-qty{grid-area:qty}
+  .lines7 .entryline .c-price{grid-area:price}
+  .lines7 .entryline .c-total{grid-area:total}
+  .lines7 .entryhead .h-item{grid-area:item}
+  .lines7 .entryhead .h-qty{grid-area:qty}
+  .lines7 .entryhead .h-price{grid-area:price}
+  .lines7 .entryhead .h-total{grid-area:total}
+  .lines7 .entryhead .h-more{grid-area:more}
+  .lines7 .entryhead .h-desc,.lines7 .entryhead .h-disc,.lines7 .entryhead .h-tax{display:none}
+  .lines7 .entryline .c-desc2,.lines7 .entryline .c-disc,.lines7 .entryline .c-tax{display:none}
+  .lines7 .entryline.open{grid-template-areas:"item qty price total more" "desc desc disc disc tax"}
+  .lines7 .entryline.open .c-desc2{grid-area:desc;display:block}
+  .lines7 .entryline.open .c-disc{grid-area:disc;display:block}
+  .lines7 .entryline.open .c-tax{grid-area:tax;display:block}
+  .line-more{display:inline-flex;align-items:center;gap:var(--s1);background:none;border:1px solid var(--line);
+    color:var(--muted);border-radius:8px;padding:var(--s1);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
+  .line-more[aria-expanded="true"]{border-color:var(--ring);color:var(--ink)}
+  .line-more .lm-dot{width:8px;height:8px;border-radius:50%;background:transparent;display:inline-block}
+  .line-more.has-extra .lm-dot{background:var(--warn,#b45309)}
+}
 .fl{display:none}
 
 /* ---------- invoice line block ---------- */

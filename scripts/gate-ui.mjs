@@ -350,6 +350,55 @@ async function checkRing(route, lang, width) {
   if (v.outline === '0px') failures.push(`${where}: the focus ring has no outline`);
 }
 
+// A line on an invoice at 768: four values are typed on the row and three open per line. The
+// item name is the field a mistake costs money in, so it is the one that must not be squeezed;
+// and the three that are folded away must still be reachable, or the row is a lie.
+async function checkLineTable(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const closed = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const rows = [...document.querySelectorAll('.entryline')];
+    if (!rows.length) return { none: true };
+    const vis = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+    const names = ['item_id', 'description', 'qty', 'price', 'discount', 'tax_code_id'];
+    const out = { rows: rows.length, narrowItem: 0, missing: 0, hiddenOnRow: 0 };
+    for (const r of rows) {
+      const sel = r.querySelector('[name=item_id]');
+      if (sel && sel.getBoundingClientRect().width < 180) out.narrowItem += 1;
+      for (const n of names) if (!r.querySelector('[name=' + n + ']')) out.missing += 1;
+      for (const n of ['description', 'discount', 'tax_code_id']) {
+        if (vis(r.querySelector('[name=' + n + ']'))) out.hiddenOnRow += 1;
+      }
+    }
+    const more = rows[0].querySelector('.line-more');
+    if (more) more.click();
+    return out;
+  })()` });
+  const c = closed.result.result.value || {};
+  checked += 1;
+  const where = `${route} ${lang} ${THEMES[0]} ${width}`;
+  if (c.none) { failures.push(`${where}: no invoice lines to check`); return; }
+  if (c.narrowItem) failures.push(`${where}: ${c.narrowItem} item fields are too narrow to read a name in`);
+  if (c.missing) failures.push(`${where}: ${c.missing} line fields are missing from the row`);
+  if (c.hiddenOnRow) failures.push(`${where}: ${c.hiddenOnRow} folded fields are still taking a column on the row`);
+  const opened = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const vis = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+    const row = document.querySelector('.entryline');
+    const names = ['item_id', 'description', 'qty', 'price', 'discount', 'tax_code_id'];
+    return { visible: names.filter((n) => vis(row.querySelector('[name=' + n + ']'))).length,
+      expanded: row.querySelector('.line-more') && row.querySelector('.line-more').getAttribute('aria-expanded') };
+  })()` });
+  const o = opened.result.result.value || {};
+  if (o.visible !== 6) failures.push(`${where}: opening a line shows ${o.visible} of its 6 fields`);
+  if (o.expanded !== 'true') failures.push(`${where}: the details control did not report itself open`);
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -380,6 +429,7 @@ for (const route of RING_ROUTES) {
 for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
   for (const lang of LANGS) await checkOneColumn(route, lang, 768);
 }
+for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
 
 ws.close();
 const exited = new Promise((resolve) => {

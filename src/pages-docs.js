@@ -56,6 +56,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
     <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" inputmode="decimal" value="0.00"></div>
     <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id">${taxOpts}</select></div>
     <div class="c-total"><span class="fl">${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="line-total mono">0.00</span></div>
+    <button type="button" class="line-more" aria-expanded="false"><span class="lm-dot" aria-hidden="true"></span>${esc(L(lang, 'تفاصيل', 'Details'))}</button>
   </div>`;
   return `<div class="card">
     <form method="post" action="${action}">
@@ -70,10 +71,11 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${isCredit && reference ? `<div class="msg info">${esc(L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
       <div class="entrylines lines7" id="lines">
         <div class="entryhead">
-          <span>${esc(L(lang, 'الصنف', 'Item'))}</span><span>${esc(L(lang, 'الوصف', 'Description'))}</span>
-          <span>${esc(L(lang, 'الكمية', 'Qty'))}</span><span>${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span>
-          <span>${esc(L(lang, 'خصم', 'Discount'))}</span><span>${esc(L(lang, 'الضريبة', 'VAT'))}</span>
-          <span>${esc(L(lang, 'الإجمالي', 'Total'))}</span>
+          <span class="h-item">${esc(L(lang, 'الصنف', 'Item'))}</span><span class="h-desc">${esc(L(lang, 'الوصف', 'Description'))}</span>
+          <span class="h-qty">${esc(L(lang, 'الكمية', 'Qty'))}</span><span class="h-price">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span>
+          <span class="h-disc">${esc(L(lang, 'خصم', 'Discount'))}</span><span class="h-tax">${esc(L(lang, 'الضريبة', 'VAT'))}</span>
+          <span class="h-total">${esc(L(lang, 'الإجمالي', 'Total'))}</span>
+          <span class="h-more"></span>
         </div>
         ${row()}${row()}${row()}
       </div>
@@ -114,7 +116,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       document.getElementById('tTax').textContent=fmt(tax);
       document.getElementById('tTotal').textContent=fmt(net+tax);
     }
-    box.addEventListener('input',recalc);
+    box.addEventListener('input',function(){recalc();markExtras();});
     // Choosing an item fills the line's description when it is still empty. The server takes
     // a line by its description, so an empty one means the line does not exist and the form
     // comes back saying the invoice needs a line - which reads as a fault, not as a missing
@@ -134,8 +136,30 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         if(o.dataset.price) tr.querySelector('[name=price]').value=o.dataset.price;
         if(o.dataset.tax) tr.querySelector('[name=tax_code_id]').value=o.dataset.tax;
       }
-      recalc();
+      recalc();markExtras();
     });
+    // A line opened for its description, discount and tax. The row keeps the four values that
+    // are typed every time; the three that are rarely changed open per line, and a line whose
+    // discount or tax is not the common one says so on the closed row.
+    box.addEventListener('click',function(e){
+      const more=e.target.closest('.line-more');
+      if(!more) return;
+      const tr=more.closest('.entryline');
+      const open=tr.classList.toggle('open');
+      more.setAttribute('aria-expanded',open?'true':'false');
+    });
+    function markExtras(){
+      const rows=[...box.querySelectorAll('.entryline')];
+      const rates=rows.map(tr=>{const sel=tr.querySelector('[name=tax_code_id]');return sel?parseInt(sel.options[sel.selectedIndex].dataset.rate||'0',10):0;});
+      const counts={}; rates.forEach(r=>{counts[r]=(counts[r]||0)+1;});
+      const common=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
+      rows.forEach((tr,i)=>{
+        const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
+        const odd=String(rates[i])!==String(common);
+        const more=tr.querySelector('.line-more');
+        if(more) more.classList.toggle('has-extra', d>0||odd);
+      });
+    }
     document.getElementById('addLine').addEventListener('click',function(){
       const tpl=box.querySelector('.entryline').cloneNode(true);
       tpl.querySelectorAll('input').forEach(i=>{ if(i.name==='qty') i.value='1'; else if(i.name!=='description') i.value='0.00'; else i.value=''; });
