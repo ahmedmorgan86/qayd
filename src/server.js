@@ -7,6 +7,8 @@ import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
+import { COMPONENT_CSS } from './components.js';
+import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
@@ -832,6 +834,17 @@ async function handle(req, res) {
       title: t(lang, 'مكتبة المكوّنات', 'Component library'),
       body: `<style>${COMPONENTS.CSS}</style>${COMPONENTS.demo({ lang })}`,
     }));
+    return true;
+  }
+  if (url.pathname === '/__shell' && process.env.QAYD_DEV_HARNESS === '1') {
+    // The shell on its own, before any screen is switched to it: what it looks like in both
+    // themes at both widths, with the company switcher and the phone bar in place.
+    const { appShell } = await import('./shell.js');
+    const body = `<style>${COMPONENT_CSS}</style><div class="q-card"><h2 class="q-h2">${t(lang, 'قيد تجريبي', 'Sample entry')}</h2>
+      <p class="q-muted">${t(lang, 'هذه شاشة تجريبية داخل الهيكل الجديد، لا شاشة منتج.', 'This is a sample inside the new shell, not a product screen.')}</p></div>`;
+    send(res, 200, `<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}" data-theme="${theme}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${HEAD_ICONS}
+<title>shell</title></head><body>${appShell({ lang, company, companies: [], active: '/entries', title: t(lang, 'القيود اليومية', 'Journal entries'), subtitle: t(lang, 'الهيكل الجديد', 'The new shell'), body, theme, people: true })}</body></html>`);
     return true;
   }
   if (url.pathname === '/__frame' && process.env.QAYD_DEV_HARNESS === '1') {

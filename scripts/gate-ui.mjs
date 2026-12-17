@@ -58,7 +58,7 @@ function checkRouteCoverage() {
     '/api/version', '/robots.txt', '/favicon.ico',
     // Not a page in the product: the component library's own harness, which only exists when the
     // development switch is on. Its components are walked through the screens that use them.
-    '/__components']);
+    '/__components', '/__shell']);
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
     .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/') || x.startsWith(r + '?')));
