@@ -95,5 +95,5 @@ test('a printed invoice says nothing about our own configuration', async () => {
 test('a printed invoice cannot be read without a session', async () => {
   const res = await fetch(base + `/invoices/${doc.id}/print`, { redirect: 'manual' });
   assert.equal(res.status, 302, 'signed out, the print page sends you to sign in');
-  assert.equal(res.headers.get('location'), '/signin');
+  assert.equal(res.headers.get('location'), '/signin?next=' + encodeURIComponent(`/invoices/${doc.id}/print`));
 });
