@@ -321,6 +321,10 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .linkbtn:hover{text-decoration:underline}
 .mono{font-family:"Cairo","Segoe UI",Tahoma,sans-serif;font-variant-numeric:tabular-nums;
   font-size:var(--fs-sm);direction:ltr;unicode-bidi:isolate}
+/* The digits run left to right so "14%" keeps its percent beside the number, but that also
+   makes text-align:start resolve to the left edge. A mono block belongs at the page's own
+   start edge, which in Arabic is the right, under the label it belongs to. */
+[dir="rtl"] :where(.mono){text-align:right}
 [data-theme="dark"] .mono{color:#cfd8e3}
 
 /* The platform's own two rules: a grid of companies, and the head of each card. */
