@@ -28,3 +28,20 @@ test('the component library no longer imports from ui.js', () => {
   assert.match(c, /import \{ esc \} from '\.\/html\.js';/);
   assert.ok(!/from '\.\/ui\.js'/.test(c), 'the import cycle between ui.js and components.js is gone');
 });
+
+test('signing out returns to the public site, not to a page with no way home', () => {
+  const server = read('server.js');
+  const block = server.slice(server.indexOf("if (req.method === 'POST' && isSignout)"), server.indexOf("if (req.method === 'POST' && isSignin)"));
+  assert.match(block, /redirect\(res, '\/landing'/, 'out means back to the public site');
+  assert.ok(!/redirect\(res, '\/signin'/.test(block), 'not to the sign-in page');
+  assert.match(block, /clearSessionCookie/, 'and the session is cleared');
+});
+
+test('the sign-in page has a way back to the site', async () => {
+  const { authPage } = await import('../src/ui.js');
+  const html = authPage({ lang: 'ar', mode: 'signin' });
+  assert.match(html, /<a class="auth-brand" href="\/landing"/, 'the brand is the way home');
+  assert.match(html, /class="auth-home"><a href="\/landing"/, 'and a plain link under the form, for anyone who does not read the logo as a link');
+  const en = authPage({ lang: 'en', mode: 'signin' });
+  assert.match(en, /Back to the site/);
+});

@@ -416,7 +416,10 @@ async function handleAuth(req, res, url, lang, cookies) {
 
   if (req.method === 'POST' && isSignout) {
     await withConnection(db, () => Auth.revokeSession(db, cookies[SESSION_COOKIE]));
-    redirect(res, '/signin', [clearSessionCookie]);
+    // Out means out: back to the public site, not to a sign-in page with no way home. The theme
+    // and language cookies stay - they are the person's preferences, not their session, and
+    // flipping the language on the way out would be a surprise on top of being signed out.
+    redirect(res, '/landing', [clearSessionCookie]);
     return true;
   }
 

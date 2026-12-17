@@ -1426,9 +1426,11 @@ ${HEAD_ICONS}
 .auth .btn{width:100%}
 .auth-err{color:var(--bad);margin-bottom:var(--s2)}
 .auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
+.auth-home{margin:var(--s2) 0 0;text-align:center;font-size:var(--fs-sm)}
+.auth-home a{color:var(--brand)}
 </style></head>
 <body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"></div>
+<a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"></a>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
@@ -1458,6 +1460,7 @@ ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكترو�
   ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
+<p class="auth-home"><a href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a></p>
 </form></main>
 ${signup ? `<script>
 // A signup that reaches the server but loses its answer is the worst case: the account
@@ -1615,7 +1618,7 @@ ${HEAD_ICONS}
   <h2>${esc(ar ? 'تسجيل الخروج؟' : 'Sign out?')}</h2>
   <p class="muted">${esc(ar ? 'الجلسة تنتهي هنا. لا بد من كلمة المرور للدخول من جديد.' : 'This ends the session. Signing back in needs your password.')}</p>
   <form method="post" action="/signout"><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
-  <a class="so-back" href="/">${esc(ar ? 'العودة إلى لوحة التحكم' : 'Back to the dashboard')}</a>
+  <a class="so-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
 </div>
 </main></body></html>`;
 }

@@ -67,7 +67,8 @@ test('a GET to /signout changes nothing, and shows the button', async () => {
 test('a POST to /signout ends the session and the old cookie stops working', async () => {
   const out = await fetch(base + '/signout', form({}, cookie));
   assert.equal(out.status, 302);
-  assert.equal(out.headers.get('location'), '/signin');
+  // Out means back to the public site. It used to land on /signin, which had no way home.
+  assert.equal(out.headers.get('location'), '/landing');
   assert.match(out.headers.get('set-cookie') || '', /qayd_session=;.*Max-Age=0/);
   const after = await fetch(base + '/items', { headers: { cookie }, redirect: 'manual' });
   assert.equal(after.status, 302, 'the revoked cookie no longer opens the app');
