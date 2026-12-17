@@ -6,41 +6,25 @@
 // surface with a different job, and one stylesheet trying to be both is how a marketing page
 // ends up carrying a dashboard's spacing rules. The two share a brand and nothing else.
 //
-// Type comes from the brief: IBM Plex Sans Arabic for Arabic, Inter for English, both served
-// from this server (public/fonts), never from a font CDN: a page that needs a third-party host
-// to draw its words is a page that is blank when that host is slow or blocked.
+// Type is Cairo, for Arabic and for Latin: the owner's call, and the family the application
+// already uses. It is served from this server (public/fonts), never from a font CDN: a page that
+// needs a third-party host to draw its words is a page that is blank when that host is slow or
+// blocked.
 export const PUBLIC_CSS = `
-/* ---------- type ---------- */
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:400;font-display:swap;
-  src:url('/fonts/plex-arabic-400.woff2') format('woff2');
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:500;font-display:swap;
-  src:url('/fonts/plex-arabic-500.woff2') format('woff2');
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:600;font-display:swap;
-  src:url('/fonts/plex-arabic-600.woff2') format('woff2');
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:700;font-display:swap;
-  src:url('/fonts/plex-arabic-700.woff2') format('woff2');
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:400;font-display:swap;
-  src:url('/fonts/plex-latin-400.woff2') format('woff2');
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:500;font-display:swap;
-  src:url('/fonts/plex-latin-500.woff2') format('woff2');
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:600;font-display:swap;
-  src:url('/fonts/plex-latin-600.woff2') format('woff2');
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Plex Arabic';font-style:normal;font-weight:700;font-display:swap;
-  src:url('/fonts/plex-latin-700.woff2') format('woff2');
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;
-  src:url('/fonts/inter-latin.woff2') format('woff2');
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;
-  src:url('/fonts/inter-latin-ext.woff2') format('woff2');
+/* ---------- type ----------
+   Cairo, one family for Arabic and for Latin, which is what the owner asked for and what the
+   application already uses. It is a variable font: one 31KB file per subset carries every weight
+   from 100 to 900, so the ramp picks the weights it needs without a second download. Three
+   subsets: Arabic, Latin, Latin Extended. Served from this server, never from a font CDN. */
+@font-face{font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/cairo-arabic.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0898-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+1EE00-1EEBB}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/cairo-latin-ext.woff2') format('woff2');
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/fonts/cairo-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 /* ---------- tokens ----------
    One palette, one spacing scale, one radius scale, one type scale. Every colour below is
@@ -63,7 +47,7 @@ export const PUBLIC_CSS = `
 
   --r-xs:6px; --r-sm:8px; --r:9px; --r-md:12px; --r-lg:14px; --r-xl:16px; --r-2xl:20px; --r-pill:100px;
 
-  --t-2xs:10px; --t-xs:11px; --t-sm:12px; --t-13:13px; --t-14:14px; --t-15:15px;
+  --t-2xs:11px; --t-xs:12px; --t-sm:12px; --t-13:13px; --t-14:14px; --t-15:15px;
   --t-16:16px; --t-17:17px; --t-19:19px; --t-20:20px; --t-23:23px; --t-25:25px;
   --t-31:31px; --t-33:33px; --t-35:35px; --t-50:50px; --t-84:84px;
 
@@ -73,14 +57,16 @@ export const PUBLIC_CSS = `
 
   --dur:200ms; --ease:cubic-bezier(.16,1,.3,1);
 
-  --font:'Plex Arabic',Tahoma,Arial,sans-serif;
-  --font-num:'Plex Arabic',Tahoma,Arial,sans-serif;
+  /* The ramp's four weights. Cairo is tight in the counters, so nothing lighter than 400
+     is used for reading and nothing heavier than 700 for a heading. */
+  --w-4:400; --w-5:500; --w-6:600; --w-7:700;
+  --font:'Cairo',Tahoma,Arial,sans-serif;
+  --font-num:'Cairo',Tahoma,Arial,sans-serif;
 }
-html[lang="en"]{--font:'Inter','Plex Arabic',Tahoma,Arial,sans-serif}
 
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);line-height:1.65;
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);line-height:1.7;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 a{color:inherit;text-decoration:none}
 button{font:inherit;cursor:pointer}
@@ -97,7 +83,7 @@ button{font:inherit;cursor:pointer}
 .mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-md);
   background:var(--green);color:#fff;flex:0 0 auto}
 .mark svg{width:26px;height:26px}
-.brand small{font-family:'Inter',Arial,sans-serif;font-size:var(--t-2xs);letter-spacing:3px;
+.brand small{font-family:var(--font);font-size:var(--t-2xs);letter-spacing:3px;
   color:var(--muted);display:block;margin-top:var(--sp-1);font-weight:600}
 .lp-nav{display:flex;gap:var(--sp-6);color:var(--nav-ink);font-size:var(--t-15);font-weight:500;flex-wrap:wrap}
 .lp-nav a{padding-block:var(--sp-2)}
@@ -178,7 +164,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
 .kpi,.panel{background:var(--surface);border:1px solid #e2eae3;border-radius:10px;padding:var(--sp-3);min-width:0}
 .kpi .label{display:flex;justify-content:space-between;gap:var(--sp-1);color:#55645c;font-size:var(--t-xs)}
-.kpi strong{display:block;font:700 23px/1.3 'Inter',var(--font);letter-spacing:-.6px;
+.kpi strong{display:block;font:700 23px/1.3 var(--font);letter-spacing:-.6px;
   margin:var(--sp-3) 0 var(--sp-1);font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
 .kpi strong em{font-size:var(--t-2xs);font-style:normal;font-weight:600;color:#55645c}
 .kpi small{font-size:var(--t-2xs);color:var(--ok)}
@@ -188,16 +174,16 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
   font-size:var(--t-sm);font-weight:600;margin-bottom:var(--sp-3)}
 .panel-head em{font-size:var(--t-2xs);color:#55645c;font-style:normal;font-weight:400}
 .graph{display:block;width:100%;height:130px}
-.axis{display:flex;justify-content:space-between;color:#55645c;font-size:9px;margin:3px 2px 0;direction:ltr}
+.axis{display:flex;justify-content:space-between;color:#55645c;font-size:var(--t-2xs);margin:3px 2px 0;direction:ltr}
 .legend{display:flex;gap:var(--sp-4);font-size:var(--t-2xs);color:#4c5f57;margin-top:var(--sp-2)}
 .legend i{width:8px;height:8px;border-radius:3px;background:#2d8c64;display:inline-block;margin-inline-end:5px}
 .legend span:last-child i{background:#9ec9b0}
 .inv{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-1);
   padding:10px 0;border-bottom:1px solid var(--line-3);font-size:var(--t-2xs)}
 .inv:last-of-type{border-bottom:0}
-.inv b{font:600 11px 'Inter',var(--font);display:block;font-variant-numeric:tabular-nums}
-.inv small{color:#55645c;font-size:9px}
-.status{font-size:9px;padding:3px 7px;background:var(--ok-bg);color:var(--ok);border-radius:var(--r-xs);white-space:nowrap}
+.inv b{font:600 11px var(--font);display:block;font-variant-numeric:tabular-nums}
+.inv small{color:#55645c;font-size:var(--t-2xs)}
+.status{font-size:var(--t-2xs);padding:3px 7px;background:var(--ok-bg);color:var(--ok);border-radius:var(--r-xs);white-space:nowrap}
 .status.pending{background:var(--warn-bg);color:var(--warn)}
 .note{font-size:var(--t-2xs);color:#55645c;margin-top:var(--sp-3)}
 .preview-caption{text-align:center;color:var(--muted);font-size:var(--t-xs);margin-top:var(--sp-3)}
@@ -227,7 +213,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .dark-section h2{color:#fff}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-8)}
 .step{border-top:1px solid var(--dark-line);padding-top:var(--sp-5)}
-.step strong{font:500 34px 'Inter',var(--font);color:var(--mint);font-variant-numeric:tabular-nums}
+.step strong{font:500 34px var(--font);color:var(--mint);font-variant-numeric:tabular-nums}
 .step h3{font-size:var(--t-20);margin:var(--sp-3) 0 var(--sp-1);color:#fff}
 .step p{color:var(--dark-muted);margin:0;font-size:var(--t-15)}
 
@@ -297,15 +283,15 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
   .dash-heading h2{font-size:var(--t-17)}
   .kpis{gap:6px}
   .kpi{padding:var(--sp-2) 6px}
-  .kpi .label{font-size:9px}
+  .kpi .label{font-size:var(--t-2xs)}
   .kpi .label .ico{display:none}
   .kpi strong{font-size:clamp(12px,3.6vw,19px);margin:9px 0 var(--sp-1)}
-  .kpi small{font-size:9px}
+  .kpi small{font-size:var(--t-2xs)}
   .panels{grid-template-columns:1fr;gap:7px;margin-top:7px}
   .panel{padding:10px}
   .graph{height:100px}
   .inv{padding:7px 0}
-  .preview-label{font-size:9px}
+  .preview-label{font-size:var(--t-2xs)}
   .features,.steps,.pricing{grid-template-columns:1fr}
   .section{padding:var(--sp-12) 0}
   .section-title{margin-bottom:var(--sp-6)}

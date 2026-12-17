@@ -253,6 +253,29 @@ async function check(route, lang, theme, width) {
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
+  // The font has to be the product's own, not a system fallback: every measurement above is about
+  // how real glyphs sit in their boxes, and a headless browser that quietly substitutes a default
+  // face would report on a page nobody sees. The proof is the CSS Font Loading API, which only
+  // reports a family as available once a face for it is loaded, plus the fact that the page asks
+  // for it first in its stack. The digit check is separate and is the standing guard on the
+  // tabular figures the money columns depend on: Cairo draws all ten at one width.
+  const f = await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+    await document.fonts.ready;
+    const loaded = [...document.fonts].filter((x) => x.family.replace(/["']/g, '') === 'Cairo' && x.status === 'loaded').length;
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = '100px Cairo';
+    const one = c.measureText('1').width; const eight = c.measureText('8').width;
+    const zero = c.measureText('0').width; const four = c.measureText('4').width;
+    return { check: document.fonts.check('400 16px Cairo'), loaded, one, eight, zero, four,
+      family: getComputedStyle(document.body).fontFamily };
+  })()` });
+  const fv = f.result.result.value || {};
+  const first = String(fv.family || '').replace(/["']/g, '').split(',')[0].trim();
+  if (!fv.check || !fv.loaded) failures.push(`${where}: Cairo is not loaded, so this page was measured in a fallback font`);
+  else if (first !== 'Cairo') failures.push(`${where}: the page asks for ${first} first, not Cairo`);
+  else if (Math.max(fv.one, fv.eight, fv.zero, fv.four) - Math.min(fv.one, fv.eight, fv.zero, fv.four) > 0.01) {
+    failures.push(`${where}: the digits are not fixed width (1 ${fv.one.toFixed(2)}, 8 ${fv.eight.toFixed(2)}), so money columns cannot line up`);
+  }
 }
 
 

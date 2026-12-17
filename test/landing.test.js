@@ -28,7 +28,7 @@ test('the landing page answers at its own address, in both languages', async () 
   const res = await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } });
   const html = await res.text();
   assert.match(html, /<html lang="en" dir="ltr"/, 'and an English version of the same page');
-  assert.match(html, /Start your free trial/, 'with the English copy');
+  assert.match(html, /Start now/, 'with the English copy');
 });
 
 test('it says what Qayd is, who for, and what it does', async () => {
@@ -83,12 +83,12 @@ test('motion is an enhancement: nothing on the page is hidden behind a script', 
   const { html } = await get('/landing');
   assert.match(html, /data-count="14"/, 'the figures carry their real values in the markup');
   assert.match(html, />14%</, 'and the value itself is printed, not left to the script');
-  assert.match(html, />6</, 'as is the module count');
+  assert.match(html, />5</, 'as is the module count');
 });
 
 test('the figures are true ones, and nothing on the page contradicts another line', async () => {
   const { html } = await get('/landing');
-  assert.match(html, /data-count="6"/, 'six working modules');
+  assert.match(html, /data-count="5"/, 'five working modules: payroll is the sixth and the page badges it as coming');
   assert.match(html, /data-count="14"/, 'and the general VAT rate');
   // The "nothing waits on the authority" figure went: with submission off an invoice does wait,
   // and the e-invoicing card says so. Two sentences on one page must not disagree.

@@ -6,7 +6,7 @@
 // script runs; the only script here counts two true figures up to the values already printed; and
 // nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
 // no feature sold as working when the plans call it coming.
-import { PLANS, TRIAL_DAYS } from './plans.js';
+import { PLANS } from './plans.js';
 import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
@@ -19,8 +19,8 @@ const FEATURES = [
     icon: 'q-doc',
     ar: 'فاتورة إلكترونية للمصلحة',
     en: 'E-invoicing to the authority',
-    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو تتصدّر PDF.',
-    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or exported as PDF.',
+    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو PDF من المتصفح.',
+    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or as a PDF from the browser.',
     extraAr: 'الإرسال المباشر للمصلحة',
     extraEn: 'Direct submission to the authority',
     soon: true,
@@ -36,8 +36,8 @@ const FEATURES = [
     icon: 'q-people',
     ar: 'عملاء وموردون',
     en: 'Customers and suppliers',
-    bodyAr: 'كل طرف برقم تسجيله الضريبي، ورصيده، وفواتيره، وإشعاراته الدائنة.',
-    bodyEn: 'Every party with its tax registration, its balance, its invoices and its credit notes.',
+    bodyAr: 'كل طرف برقم تسجيله الضريبي، وبياناته، وفواتيره، وإشعاراته الدائنة.',
+    bodyEn: 'Every party with its tax registration, its details, its invoices and its credit notes.',
   },
   {
     icon: 'q-chart',
@@ -185,15 +185,15 @@ ${BRAND_SPRITE}
       <span class="eyebrow"><i class="dot" aria-hidden="true"></i> ${L10('نظام محاسبة مصمم للشركات المصرية', 'Accounting built for Egyptian businesses')}</span>
       <h1>${L10('أعمالك أوضح.', 'Finance, made clear.')}<span>${L10('وأرقامك تحت السيطرة.', 'And your numbers under control.')}</span></h1>
       <p>${L10(
-        'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة، وكل رقم فيها جاي من نفس القيود.',
-        'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place, where every figure comes out of the same entries.')}</p>
+        'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة، وكل رقم مالي فيها جاي من نفس القيود.',
+        'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place, where every financial figure comes out of the same entries.')}</p>
       <div class="lp-cta">
-        <a class="btn" href="/signup">${L10('ابدأ تجربتك المجانية', 'Start your free trial')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
+        <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
         <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>
       </div>
-      <div class="fine">${L10(`${TRIAL_DAYS} يومًا مجانًا · بدون بطاقة بنكية`, `${TRIAL_DAYS} days free · no card`)}</div>
+      <div class="fine">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
       <div class="figures">
-        <span><b class="num" data-count="6" data-suffix="">6</b> ${L10('وحدات شغّالة', 'working modules')}</span>
+        <span><b class="num" data-count="5" data-suffix="">5</b> ${L10('وحدات شغّالة', 'working modules')}</span>
         <span><b class="num" data-count="14" data-suffix="%">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
       </div>
 
@@ -256,7 +256,7 @@ ${BRAND_SPRITE}
     <div class="section-title">
       <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
       <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
-      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: كل وحدة بتقرأ من نفس القيود.', 'No scattered files and no second sheet to keep in step: every module reads the same entries.')}</p>
+      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: كل وحدة بتقرأ من نفس الدفاتر.', 'No scattered files and no second sheet to keep in step: every module reads the same books.')}</p>
     </div>
     <div class="features">
         ${features}
@@ -280,7 +280,7 @@ ${BRAND_SPRITE}
     <div class="section-title">
       <span class="overline">03 / ${L10('أسعار واضحة', 'Straight pricing')}</span>
       <h2>${L10('خطة تناسب حجم أعمالك.', 'A plan that fits the size of your business.')}</h2>
-      <p>${L10(`ثلاث خطط شهرية بالجنيه المصري، وتجربة ${TRIAL_DAYS} يومًا.`, `Three monthly plans in Egyptian pounds, and a ${TRIAL_DAYS}-day trial.`)}</p>
+      <p>${L10('ثلاث خطط شهرية بالجنيه المصري.', 'Three monthly plans in Egyptian pounds.')}</p>
     </div>
     <div class="pricing">
         ${plans}
