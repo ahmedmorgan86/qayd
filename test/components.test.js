@@ -88,7 +88,7 @@ test('the table is a real table, with headers a screen reader can bind to its ce
   assert.match(html, /<caption>/, 'a caption names the table');
   assert.match(html, /<th scope="col"/, 'column headers are scoped');
   assert.match(html, /data-label="الإجمالي"/, 'each cell carries its own label for the stacked phone view');
-  assert.match(html, /class="num"/, 'and a money column keeps its numeric alignment');
+  assert.match(html, /class="q-num"/, 'and a money column keeps its numeric alignment');
 });
 
 test('sorting is announced with aria-sort rather than an arrow alone', () => {

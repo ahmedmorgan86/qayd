@@ -17,7 +17,7 @@ const attr = (name, value) => (value === undefined || value === null || value ==
 
 /* ---------- buttons ---------- */
 export function button({ label, href, kind = 'primary', size = 'md', icon, type = 'button', disabled = false, name, value, title }) {
-  const cls = cx('btn', kind !== 'primary' && kind, size !== 'md' && size);
+  const cls = cx('q-btn', kind !== 'primary' && `q-btn-${kind}`, size !== 'md' && `q-btn-${size}`);
   const inner = `${icon ? `<svg class="ico" aria-hidden="true" focusable="false"><use href="#${esc(icon)}"/></svg>` : ''}<span>${esc(label)}</span>`;
   if (href && !disabled) return `<a class="${cls}" href="${esc(href)}"${attr('title', title)}>${inner}</a>`;
   return `<button class="${cls}" type="${esc(type)}"${attr('name', name)}${attr('value', value)}${disabled ? ' disabled aria-disabled="true"' : ''}${attr('title', title)}>${inner}</button>`;
@@ -25,8 +25,8 @@ export function button({ label, href, kind = 'primary', size = 'md', icon, type 
 
 export function iconButton({ label, icon, href, type = 'button', disabled = false, name, value }) {
   const inner = `<svg class="ico" aria-hidden="true" focusable="false"><use href="#${esc(icon)}"/></svg>`;
-  if (href && !disabled) return `<a class="btn icon" href="${esc(href)}" aria-label="${esc(label)}">${inner}</a>`;
-  return `<button class="btn icon" type="${esc(type)}" aria-label="${esc(label)}"${attr('name', name)}${attr('value', value)}${disabled ? ' disabled aria-disabled="true"' : ''}>${inner}</button>`;
+  if (href && !disabled) return `<a class="q-btn q-btn-icon" href="${esc(href)}" aria-label="${esc(label)}">${inner}</a>`;
+  return `<button class="q-btn q-btn-icon" type="${esc(type)}" aria-label="${esc(label)}"${attr('name', name)}${attr('value', value)}${disabled ? ' disabled aria-disabled="true"' : ''}>${inner}</button>`;
 }
 
 /* ---------- fields ----------
@@ -38,48 +38,48 @@ export function field({ id, label, name = id, type = 'text', value = '', hint, e
   const control = rows
     ? `<textarea id="${esc(id)}" name="${esc(name)}" rows="${Number(rows) || 3}"${described ? ` aria-describedby="${described}"` : ''}${error ? ' aria-invalid="true"' : ''}${required ? ' required' : ''}${disabled ? ' disabled' : ''}>${esc(value)}</textarea>`
     : `<input id="${esc(id)}" name="${esc(name)}" type="${esc(type)}" value="${esc(value)}"${described ? ` aria-describedby="${described}"` : ''}${error ? ' aria-invalid="true"' : ''}${required ? ' required' : ''}${disabled ? ' disabled' : ''}${attr('autocomplete', autocomplete)}${attr('inputmode', inputmode)}${attr('placeholder', placeholder)}>`;
-  return `<div class="field${error ? ' has-error' : ''}">
-      <label for="${esc(id)}">${esc(label)}${required ? ' <span class="req" aria-hidden="true">*</span>' : ''}</label>
+  return `<div class="q-field${error ? ' q-field-error' : ''}">
+      <label for="${esc(id)}">${esc(label)}${required ? ' <span class="q-req" aria-hidden="true">*</span>' : ''}</label>
       ${control}
-      ${hint ? `<p class="hint" id="${id}-hint">${esc(hint)}</p>` : ''}
-      ${error ? `<p class="err" id="${id}-error">${esc(error)}</p>` : ''}
+      ${hint ? `<p class="q-hint" id="${id}-hint">${esc(hint)}</p>` : ''}
+      ${error ? `<p class="q-err" id="${id}-error">${esc(error)}</p>` : ''}
     </div>`;
 }
 
 export function selectField({ id, label, name = id, options, value, hint, error, required = false, disabled = false }) {
   const opts = options.map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
-  return `<div class="field${error ? ' has-error' : ''}">
-      <label for="${esc(id)}">${esc(label)}${required ? ' <span class="req" aria-hidden="true">*</span>' : ''}</label>
+  return `<div class="q-field${error ? ' q-field-error' : ''}">
+      <label for="${esc(id)}">${esc(label)}${required ? ' <span class="q-req" aria-hidden="true">*</span>' : ''}</label>
       <select id="${esc(id)}" name="${esc(name)}"${hint ? ` aria-describedby="${esc(id)}-hint"` : ''}${error ? ' aria-invalid="true"' : ''}${required ? ' required' : ''}${disabled ? ' disabled' : ''}>${opts}</select>
-      ${hint ? `<p class="hint" id="${id}-hint">${esc(hint)}</p>` : ''}
-      ${error ? `<p class="err" id="${id}-error">${esc(error)}</p>` : ''}
+      ${hint ? `<p class="q-hint" id="${id}-hint">${esc(hint)}</p>` : ''}
+      ${error ? `<p class="q-err" id="${id}-error">${esc(error)}</p>` : ''}
     </div>`;
 }
 
 /* ---------- small pieces ---------- */
 export function badge({ label, tone = 'neutral' }) {
-  return `<span class="pill${tone !== 'neutral' ? ' ' + esc(tone) : ''}">${esc(label)}</span>`;
+  return `<span class="q-pill${tone !== 'neutral' ? ' q-pill-' + esc(tone) : ''}">${esc(label)}</span>`;
 }
 
 export function card({ title, actions, body, id }) {
-  return `<section class="card"${attr('id', id)}>
-      ${title ? `<div class="card-head"><h2>${esc(title)}</h2>${actions || ''}</div>` : ''}
+  return `<section class="q-card"${attr('id', id)}>
+      ${title ? `<div class="q-card-head"><h2>${esc(title)}</h2>${actions || ''}</div>` : ''}
       ${body}
     </section>`;
 }
 
 export function kpi({ label, value, unit, note, tone = '' }) {
-  return `<div class="kpi${tone ? ' ' + esc(tone) : ''}">
-      <div class="k">${esc(label)}</div>
-      <div class="v num">${esc(value)}${unit ? `<span class="u">${esc(unit)}</span>` : ''}</div>
-      ${note ? `<div class="n">${esc(note)}</div>` : ''}
+  return `<div class="q-kpi${tone ? ' q-kpi-' + esc(tone) : ''}">
+      <div class="q-kpi-k">${esc(label)}</div>
+      <div class="q-kpi-v q-num">${esc(value)}${unit ? `<span class="q-kpi-u">${esc(unit)}</span>` : ''}</div>
+      ${note ? `<div class="q-kpi-n">${esc(note)}</div>` : ''}
     </div>`;
 }
 
 export function pageHeader({ title, subtitle, actions }) {
-  return `<div class="page-head">
-      <div><h1>${esc(title)}</h1>${subtitle ? `<p class="sub">${esc(subtitle)}</p>` : ''}</div>
-      ${actions ? `<div class="page-actions">${actions}</div>` : ''}
+  return `<div class="q-page-head">
+      <div><h1>${esc(title)}</h1>${subtitle ? `<p class="q-page-sub">${esc(subtitle)}</p>` : ''}</div>
+      ${actions ? `<div class="q-page-actions">${actions}</div>` : ''}
     </div>`;
 }
 
@@ -90,22 +90,22 @@ export function breadcrumbs({ items }) {
       ? `<li aria-current="page">${esc(it.label)}</li>`
       : `<li><a href="${esc(it.href)}">${esc(it.label)}</a></li>`;
   }).join('');
-  return `<nav class="crumbs" aria-label="breadcrumb"><ol>${parts}</ol></nav>`;
+  return `<nav class="q-crumbs" aria-label="breadcrumb"><ol>${parts}</ol></nav>`;
 }
 
 export function alert({ tone = 'info', title, body }) {
-  return `<div class="alert ${esc(tone)}" role="${tone === 'error' ? 'alert' : 'status'}">
+  return `<div class="q-alert q-alert-${esc(tone)}" role="${tone === 'error' ? 'alert' : 'status'}">
       ${title ? `<b>${esc(title)}</b>` : ''}${body ? `<span>${esc(body)}</span>` : ''}
     </div>`;
 }
 
 export function emptyState({ title, body, action }) {
-  return `<div class="empty"><b>${esc(title)}</b>${body ? `<p>${esc(body)}</p>` : ''}${action || ''}</div>`;
+  return `<div class="q-empty"><b>${esc(title)}</b>${body ? `<p>${esc(body)}</p>` : ''}${action || ''}</div>`;
 }
 
 export function skeleton({ lines = 3 }) {
-  const rows = Array.from({ length: Math.max(1, Number(lines) || 1) }, () => '<span class="sk-line" aria-hidden="true"></span>').join('');
-  return `<div class="skeleton" role="status" aria-live="polite"><span class="sr-only">…</span>${rows}</div>`;
+  const rows = Array.from({ length: Math.max(1, Number(lines) || 1) }, () => '<span class="q-sk-line" aria-hidden="true"></span>').join('');
+  return `<div class="q-skeleton" role="status" aria-live="polite"><span class="q-sr-only">…</span>${rows}</div>`;
 }
 
 /* ---------- table ----------
@@ -123,15 +123,15 @@ export function table({ caption, columns, rows, foot, sort }) {
     // marked sortable with no sort object is a label, not a dead link.
     const canLink = Boolean(sort && sort.href && (c.sortable || sorted));
     const label = canLink
-      ? `<a href="${esc(sort.href(c.key))}">${esc(c.label)}${sorted ? `<span class="sort-mark" aria-hidden="true">${sort.dir === 'asc' ? '▲' : '▼'}</span>` : ''}</a>`
+      ? `<a href="${esc(sort.href(c.key))}">${esc(c.label)}${sorted ? `<span class="q-sort-mark" aria-hidden="true">${sort.dir === 'asc' ? '▲' : '▼'}</span>` : ''}</a>`
       : esc(c.label);
-    return `<th scope="col"${c.num ? ' class="num"' : ''}${aria}>${label}</th>`;
+    return `<th scope="col"${c.num ? ' class="q-num"' : ''}${aria}>${label}</th>`;
   }).join('');
   const body = rows.map((r) => `<tr>${r.map((cell, i) => {
     const c = columns[i] || {};
-    return `<td${c.num ? ' class="num"' : ''} data-label="${esc(c.label)}">${cell}</td>`;
+    return `<td${c.num ? ' class="q-num"' : ''} data-label="${esc(c.label)}">${cell}</td>`;
   }).join('')}</tr>`).join('');
-  return `<div class="table-wrap"><table class="table">
+  return `<div class="q-table-wrap"><table class="q-table">
       ${caption ? `<caption>${esc(caption)}</caption>` : ''}
       <thead><tr>${head}</tr></thead>
       <tbody>${body}</tbody>
@@ -142,11 +142,11 @@ export function table({ caption, columns, rows, foot, sort }) {
 export function pagination({ page, pages, href }) {
   if (!pages || pages < 2) return '';
   const link = (n, label, current = false) => (current
-    ? `<span class="page current" aria-current="page">${esc(label)}</span>`
-    : `<a class="page" href="${esc(href(n))}">${esc(label)}</a>`);
-  return `<nav class="pager" aria-label="pagination">
+    ? `<span class="q-pager-page is-current" aria-current="page">${esc(label)}</span>`
+    : `<a class="q-pager-page" href="${esc(href(n))}">${esc(label)}</a>`);
+  return `<nav class="q-pager" aria-label="pagination">
       ${page > 1 ? link(page - 1, '‹') : ''}
-      <span class="page-info">${esc(String(page))} / ${esc(String(pages))}</span>
+      <span class="q-pager-info">${esc(String(page))} / ${esc(String(pages))}</span>
       ${page < pages ? link(page + 1, '›') : ''}
     </nav>`;
 }
@@ -155,28 +155,28 @@ export function pagination({ page, pages, href }) {
    The native dialog element, because it already traps focus, closes on Escape and returns focus
    to whatever opened it. No library reproduces that as reliably. */
 export function dialog({ id, title, body, actions }) {
-  return `<dialog class="modal" id="${esc(id)}" aria-labelledby="${esc(id)}-title">
+  return `<dialog class="q-modal" id="${esc(id)}" aria-labelledby="${esc(id)}-title">
       <h2 id="${esc(id)}-title">${esc(title)}</h2>
-      <div class="modal-body">${body}</div>
-      <div class="modal-actions">${actions || ''}</div>
+      <div class="q-modal-body">${body}</div>
+      <div class="q-modal-actions">${actions || ''}</div>
     </dialog>`;
 }
 
 export function tabs({ items, active, href }) {
   const list = items.map((it) => {
     const on = it.key === active;
-    return `<a role="tab" class="tab${on ? ' active' : ''}" aria-selected="${on ? 'true' : 'false'}" href="${esc(href(it.key))}">${esc(it.label)}</a>`;
+    return `<a role="tab" class="q-tab${on ? ' is-active' : ''}" aria-selected="${on ? 'true' : 'false'}" href="${esc(href(it.key))}">${esc(it.label)}</a>`;
   }).join('');
-  return `<div class="tabs" role="tablist">${list}</div>`;
+  return `<div class="q-tabs" role="tablist">${list}</div>`;
 }
 
 export function tooltip({ label, text, id }) {
-  return `<span class="tip" tabindex="0" aria-describedby="${esc(id)}">${esc(label)}<span class="tip-body" role="tooltip" id="${esc(id)}">${esc(text)}</span></span>`;
+  return `<span class="q-tip" tabindex="0" aria-describedby="${esc(id)}">${esc(label)}<span class="q-tip-body" role="tooltip" id="${esc(id)}">${esc(text)}</span></span>`;
 }
 
 export function dropdown({ label, items }) {
   const list = items.map((i) => `<a role="menuitem" href="${esc(i.href)}">${esc(i.label)}</a>`).join('');
-  return `<details class="menu"><summary class="btn ghost">${esc(label)}</summary><div role="menu">${list}</div></details>`;
+  return `<details class="q-menu"><summary class="q-btn q-btn-ghost">${esc(label)}</summary><div role="menu">${list}</div></details>`;
 }
 
 // The stylesheet. It reads the tokens the page already defines (public-ui.js for the public
@@ -215,124 +215,124 @@ export const COMPONENT_CSS = `
   --c-ok:#15803d; --c-ok-bg:#e7f6ec; --c-warn:#8d6517; --c-warn-bg:#fdf3dd;
   --c-error:#b91c1c; --c-error-bg:#fdeaea;
 }
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2, var(--s1, 8px));border:1px solid transparent;
+.q-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.q-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2, var(--s1, 8px));border:1px solid transparent;
   background:var(--c-brand);color:var(--c-brand-ink);padding:var(--sp-3, var(--s2, 12px)) var(--sp-5, var(--s3, 20px));border-radius:var(--r,9px);
   font:inherit;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;
   transition:background var(--dur,200ms) var(--ease,ease-out),border-color var(--dur,200ms) var(--ease,ease-out)}
-.btn:hover{background:var(--c-brand-deep)}
-.btn:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
-.btn[disabled],.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed;pointer-events:none}
-.btn.sm{padding:var(--sp-2, var(--s1, 8px)) var(--sp-3, var(--s2, 12px));font-size:var(--t-13,13px);border-radius:var(--r-sm,8px)}
-.btn.lg{padding:var(--sp-4, var(--s2, 16px)) var(--sp-6, var(--s3, 24px));font-size:var(--t-16,16px)}
-.btn.ghost{background:transparent;color:var(--c-ink);border-color:var(--c-border)}
-.btn.ghost:hover{background:var(--c-brand-soft)}
-.btn.danger{background:var(--c-error)}
-.btn.danger:hover{filter:brightness(.92)}
-.btn.icon{padding:var(--sp-2, var(--s1, 8px));aspect-ratio:1}
-.btn .ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.q-btn:hover{background:var(--c-brand-deep)}
+.q-btn:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
+.q-btn[disabled],.q-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed;pointer-events:none}
+.q-btn.q-btn-sm{padding:var(--sp-2, var(--s1, 8px)) var(--sp-3, var(--s2, 12px));font-size:var(--t-13,13px);border-radius:var(--r-sm,8px)}
+.q-btn.q-btn-lg{padding:var(--sp-4, var(--s2, 16px)) var(--sp-6, var(--s3, 24px));font-size:var(--t-16,16px)}
+.q-btn.q-btn-ghost{background:transparent;color:var(--c-ink);border-color:var(--c-border)}
+.q-btn.q-btn-ghost:hover{background:var(--c-brand-soft)}
+.q-btn.q-btn-danger{background:var(--c-error)}
+.q-btn.q-btn-danger:hover{filter:brightness(.92)}
+.q-btn.q-btn-icon{padding:var(--sp-2, var(--s1, 8px));aspect-ratio:1}
+.q-btn .ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 
-.field{display:flex;flex-direction:column;gap:var(--sp-1, var(--s1, 4px));min-width:0}
-.field label{font-size:var(--t-13,13px);font-weight:500;color:var(--c-ink)}
-.field .req{color:var(--c-error)}
-.field input,.field select,.field textarea{font:inherit;color:var(--c-ink);background:var(--c-surface);
+.q-field{display:flex;flex-direction:column;gap:var(--sp-1, var(--s1, 4px));min-width:0}
+.q-field label{font-size:var(--t-13,13px);font-weight:500;color:var(--c-ink)}
+.q-field .q-req{color:var(--c-error)}
+.q-field input,.q-field select,.q-field textarea{font:inherit;color:var(--c-ink);background:var(--c-surface);
   border:1px solid var(--c-border);border-radius:var(--r-sm,8px);padding:var(--sp-3, var(--s2, 12px));min-width:0}
-.field input:focus-visible,.field select:focus-visible,.field textarea:focus-visible{outline:3px solid var(--c-ring);outline-offset:1px;border-color:var(--c-brand)}
-.field input:disabled,.field select:disabled,.field textarea:disabled{background:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
-.field .hint{font-size:var(--t-xs,12px);color:var(--c-muted);margin:0}
-.field .err{font-size:var(--t-xs,12px);color:var(--c-error);margin:0;font-weight:500}
-.field.has-error input,.field.has-error select,.field.has-error textarea{border-color:var(--c-error)}
+.q-field input:focus-visible,.q-field select:focus-visible,.q-field textarea:focus-visible{outline:3px solid var(--c-ring);outline-offset:1px;border-color:var(--c-brand)}
+.q-field input:disabled,.q-field select:disabled,.q-field textarea:disabled{background:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
+.q-field .q-hint{font-size:var(--t-xs,12px);color:var(--c-muted);margin:0}
+.q-field .q-err{font-size:var(--t-xs,12px);color:var(--c-error);margin:0;font-weight:500}
+.q-field.q-field-error input,.q-field.q-field-error select,.q-field.q-field-error textarea{border-color:var(--c-error)}
 
-.pill{display:inline-block;font-size:var(--t-xs,12px);font-weight:600;padding:3px var(--sp-2, var(--s1, 8px));border-radius:var(--r-xs,6px);
+.q-pill{display:inline-block;font-size:var(--t-xs,12px);font-weight:600;padding:3px var(--sp-2, var(--s1, 8px));border-radius:var(--r-xs,6px);
   background:var(--c-surface-2);color:var(--c-muted)}
-.pill.ok{background:var(--c-ok-bg);color:var(--c-ok)}
-.pill.warn{background:var(--c-warn-bg);color:var(--c-warn)}
-.pill.bad{background:#fdeaea;color:var(--c-error)}
+.q-pill.q-pill-ok{background:var(--c-ok-bg);color:var(--c-ok)}
+.q-pill.q-pill-warn{background:var(--c-warn-bg);color:var(--c-warn)}
+.q-pill.q-pill-bad{background:#fdeaea;color:var(--c-error)}
 
-.card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-md,12px);padding:var(--sp-5, var(--s3, 20px));min-width:0}
-.card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));margin-bottom:var(--sp-3, var(--s2, 12px))}
-.card-head h2{margin:0;font-size:var(--t-16,16px);font-weight:600}
+.q-card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-md,12px);padding:var(--sp-5, var(--s3, 20px));min-width:0}
+.q-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));margin-bottom:var(--sp-3, var(--s2, 12px))}
+.q-card-head h2{margin:0;font-size:var(--t-16,16px);font-weight:600}
 
-.kpi .k{font-size:var(--t-xs,12px);color:var(--c-muted)}
-.kpi .v{font-size:var(--t-25,25px);font-weight:700;letter-spacing:-.02em}
-.kpi .v .u{font-size:var(--t-xs,12px);color:var(--c-muted);font-weight:500;margin-inline-start:var(--sp-1, var(--s1, 4px))}
-.kpi .n{font-size:var(--t-xs,12px);color:var(--c-muted)}
+.q-kpi .q-kpi-k{font-size:var(--t-xs,12px);color:var(--c-muted)}
+.q-kpi .q-kpi-v{font-size:var(--t-25,25px);font-weight:700;letter-spacing:-.02em}
+.q-kpi .q-kpi-v .q-kpi-u{font-size:var(--t-xs,12px);color:var(--c-muted);font-weight:500;margin-inline-start:var(--sp-1, var(--s1, 4px))}
+.q-kpi .q-kpi-n{font-size:var(--t-xs,12px);color:var(--c-muted)}
 
-.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--sp-4, var(--s2, 16px));flex-wrap:wrap;margin-bottom:var(--sp-5, var(--s3, 20px))}
-.page-head h1{margin:0;font-size:var(--t-23,23px);font-weight:700}
-.page-head .sub{margin:var(--sp-1, var(--s1, 4px)) 0 0;color:var(--c-muted);font-size:var(--t-14,14px)}
-.page-actions{display:flex;gap:var(--sp-2, var(--s1, 8px));flex-wrap:wrap}
+.q-page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--sp-4, var(--s2, 16px));flex-wrap:wrap;margin-bottom:var(--sp-5, var(--s3, 20px))}
+.q-page-head h1{margin:0;font-size:var(--t-23,23px);font-weight:700}
+.q-page-head .q-page-sub{margin:var(--sp-1, var(--s1, 4px)) 0 0;color:var(--c-muted);font-size:var(--t-14,14px)}
+.q-page-actions{display:flex;gap:var(--sp-2, var(--s1, 8px));flex-wrap:wrap}
 
-.crumbs ol{display:flex;gap:var(--sp-2, var(--s1, 8px));list-style:none;margin:0 0 var(--sp-3, var(--s2, 12px));padding:0;font-size:var(--t-13,13px);color:var(--c-muted);flex-wrap:wrap}
-.crumbs li + li::before{content:'/';margin-inline-end:var(--sp-2, var(--s1, 8px));color:var(--c-border,#e4ebe5)}
-.crumbs a{color:var(--c-muted);text-decoration:none}
-.crumbs a:hover{color:var(--c-brand);text-decoration:underline}
+.q-crumbs ol{display:flex;gap:var(--sp-2, var(--s1, 8px));list-style:none;margin:0 0 var(--sp-3, var(--s2, 12px));padding:0;font-size:var(--t-13,13px);color:var(--c-muted);flex-wrap:wrap}
+.q-crumbs li + li::before{content:'/';margin-inline-end:var(--sp-2, var(--s1, 8px));color:var(--c-border,#e4ebe5)}
+.q-crumbs a{color:var(--c-muted);text-decoration:none}
+.q-crumbs a:hover{color:var(--c-brand);text-decoration:underline}
 
-.alert{display:flex;gap:var(--sp-2, var(--s1, 8px));align-items:baseline;padding:var(--sp-3, var(--s2, 12px)) var(--sp-4, var(--s2, 16px));border-radius:var(--r-sm,8px);
+.q-alert{display:flex;gap:var(--sp-2, var(--s1, 8px));align-items:baseline;padding:var(--sp-3, var(--s2, 12px)) var(--sp-4, var(--s2, 16px));border-radius:var(--r-sm,8px);
   border:1px solid var(--c-border);background:var(--c-surface-2);font-size:var(--t-14,14px)}
-.alert.ok{background:var(--c-ok-bg);border-color:var(--c-ok);color:var(--c-ok)}
-.alert.warn{background:var(--c-warn-bg);border-color:var(--c-warn);color:var(--c-warn)}
-.alert.error{background:var(--c-error-bg);border-color:var(--c-error);color:var(--c-error)}
+.q-alert.q-alert-ok{background:var(--c-ok-bg);border-color:var(--c-ok);color:var(--c-ok)}
+.q-alert.q-alert-warn{background:var(--c-warn-bg);border-color:var(--c-warn);color:var(--c-warn)}
+.q-alert.q-alert-error{background:var(--c-error-bg);border-color:var(--c-error);color:var(--c-error)}
 
-.empty{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2, var(--s1, 8px));text-align:center;
+.q-empty{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2, var(--s1, 8px));text-align:center;
   padding:var(--sp-10, var(--s4, 40px)) var(--sp-5, var(--s3, 20px));border:1px dashed var(--c-border);border-radius:var(--r-md,12px);color:var(--c-muted)}
-.empty b{color:var(--c-ink);font-size:var(--t-16,16px)}
-.empty p{margin:0;font-size:var(--t-14,14px);max-width:46ch}
+.q-empty b{color:var(--c-ink);font-size:var(--t-16,16px)}
+.q-empty p{margin:0;font-size:var(--t-14,14px);max-width:46ch}
 
-.skeleton{display:flex;flex-direction:column;gap:var(--sp-2, var(--s1, 8px))}
-.sk-line{display:block;height:12px;border-radius:var(--r-xs,6px);background:linear-gradient(90deg,var(--c-surface-2),var(--c-border),var(--c-surface-2));
+.q-skeleton{display:flex;flex-direction:column;gap:var(--sp-2, var(--s1, 8px))}
+.q-sk-line{display:block;height:12px;border-radius:var(--r-xs,6px);background:linear-gradient(90deg,var(--c-surface-2),var(--c-border),var(--c-surface-2));
   background-size:200% 100%;animation:sk 1.4s ease-in-out infinite}
-.sk-line:last-child{width:60%}
+.q-sk-line:last-child{width:60%}
 @keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
-@media(prefers-reduced-motion:reduce){.sk-line{animation:none}}
+@media(prefers-reduced-motion:reduce){.q-sk-line{animation:none}}
 
-.table-wrap{overflow-x:auto}
-.table{width:100%;border-collapse:collapse;font-size:var(--t-14,14px);font-variant-numeric:tabular-nums}
-.table caption{text-align:start;font-size:var(--t-13,13px);color:var(--c-muted);padding-bottom:var(--sp-2, var(--s1, 8px))}
-.table th,.table td{padding:var(--sp-3, var(--s2, 12px)) var(--sp-2, var(--s1, 8px));border-bottom:1px solid var(--c-border);text-align:start;vertical-align:middle}
-.table th{font-size:var(--t-xs,12px);font-weight:600;color:var(--c-muted);white-space:nowrap}
-.table th a{color:inherit;text-decoration:none}
-.table th a:hover{color:var(--c-brand)}
-.table .sort-mark{margin-inline-start:var(--sp-1, var(--s1, 4px));font-size:9px}
-.table .num{text-align:end;white-space:nowrap}
-.table tbody tr:hover{background:var(--c-surface-2)}
-.table tfoot td{font-weight:700;border-top:2px solid var(--c-border);border-bottom:0}
+.q-table-wrap{overflow-x:auto}
+.q-table{width:100%;border-collapse:collapse;font-size:var(--t-14,14px);font-variant-numeric:tabular-nums}
+.q-table caption{text-align:start;font-size:var(--t-13,13px);color:var(--c-muted);padding-bottom:var(--sp-2, var(--s1, 8px))}
+.q-table th,.q-table td{padding:var(--sp-3, var(--s2, 12px)) var(--sp-2, var(--s1, 8px));border-bottom:1px solid var(--c-border);text-align:start;vertical-align:middle}
+.q-table th{font-size:var(--t-xs,12px);font-weight:600;color:var(--c-muted);white-space:nowrap}
+.q-table th a{color:inherit;text-decoration:none}
+.q-table th a:hover{color:var(--c-brand)}
+.q-table .q-sort-mark{margin-inline-start:var(--sp-1, var(--s1, 4px));font-size:9px}
+.q-table .q-num{text-align:end;white-space:nowrap}
+.q-table tbody tr:hover{background:var(--c-surface-2)}
+.q-table tfoot td{font-weight:700;border-top:2px solid var(--c-border);border-bottom:0}
 @media(max-width:680px){
-  .table thead{display:none}
-  .table,.table tbody,.table tr,.table td{display:block;width:100%}
-  .table tr{border:1px solid var(--c-border);border-radius:var(--r-sm,8px);margin-bottom:var(--sp-2, var(--s1, 8px));padding:var(--sp-2, var(--s1, 8px))}
-  .table td{display:flex;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));border:0;padding:var(--sp-1, var(--s1, 4px)) 0;text-align:end}
-  .table td::before{content:attr(data-label);color:var(--c-muted);font-size:var(--t-xs,12px);text-align:start}
+  .q-table thead{display:none}
+  .q-table,.table tbody,.q-table tr,.q-table td{display:block;width:100%}
+  .q-table tr{border:1px solid var(--c-border);border-radius:var(--r-sm,8px);margin-bottom:var(--sp-2, var(--s1, 8px));padding:var(--sp-2, var(--s1, 8px))}
+  .q-table td{display:flex;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));border:0;padding:var(--sp-1, var(--s1, 4px)) 0;text-align:end}
+  .q-table td::before{content:attr(data-label);color:var(--c-muted);font-size:var(--t-xs,12px);text-align:start}
 }
 
-.pager{display:flex;align-items:center;gap:var(--sp-2, var(--s1, 8px));justify-content:center;padding:var(--sp-4, var(--s2, 16px)) 0}
-.pager .page{min-width:34px;text-align:center;padding:var(--sp-2, var(--s1, 8px));border:1px solid var(--c-border);border-radius:var(--r-sm,8px);color:var(--c-ink);text-decoration:none}
-.pager .page.current{background:var(--c-brand);color:var(--c-brand-ink);border-color:var(--c-brand)}
-.pager .page:hover:not(.current){border-color:var(--c-brand)}
-.pager .page-info{color:var(--c-muted);font-size:var(--t-13,13px)}
+.q-pager{display:flex;align-items:center;gap:var(--sp-2, var(--s1, 8px));justify-content:center;padding:var(--sp-4, var(--s2, 16px)) 0}
+.q-pager .q-pager-page{min-width:34px;text-align:center;padding:var(--sp-2, var(--s1, 8px));border:1px solid var(--c-border);border-radius:var(--r-sm,8px);color:var(--c-ink);text-decoration:none}
+.q-pager .q-pager-page.is-current{background:var(--c-brand);color:var(--c-brand-ink);border-color:var(--c-brand)}
+.q-pager .q-pager-page:hover:not(.is-current){border-color:var(--c-brand)}
+.q-pager .q-pager-info{color:var(--c-muted);font-size:var(--t-13,13px)}
 
-.modal{border:1px solid var(--c-border);border-radius:var(--r-md,12px);padding:var(--sp-5, var(--s3, 20px));max-width:min(520px,92vw);color:var(--c-ink);background:var(--c-surface)}
-.modal::backdrop{background:rgba(16,40,35,.45)}
-.modal h2{margin:0 0 var(--sp-3, var(--s2, 12px));font-size:var(--t-19,19px)}
-.modal-body{font-size:var(--t-14,14px);color:var(--c-muted)}
-.modal-actions{display:flex;justify-content:flex-end;gap:var(--sp-2, var(--s1, 8px));margin-top:var(--sp-5, var(--s3, 20px))}
+.q-modal{border:1px solid var(--c-border);border-radius:var(--r-md,12px);padding:var(--sp-5, var(--s3, 20px));max-width:min(520px,92vw);color:var(--c-ink);background:var(--c-surface)}
+.q-modal::backdrop{background:rgba(16,40,35,.45)}
+.q-modal h2{margin:0 0 var(--sp-3, var(--s2, 12px));font-size:var(--t-19,19px)}
+.q-modal-body{font-size:var(--t-14,14px);color:var(--c-muted)}
+.q-modal-actions{display:flex;justify-content:flex-end;gap:var(--sp-2, var(--s1, 8px));margin-top:var(--sp-5, var(--s3, 20px))}
 
-.tabs{display:flex;gap:var(--sp-1, var(--s1, 4px));border-bottom:1px solid var(--c-border);margin-bottom:var(--sp-4, var(--s2, 16px));overflow-x:auto}
-.tab{padding:var(--sp-2, var(--s1, 8px)) var(--sp-3, var(--s2, 12px));color:var(--c-muted);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
-.tab.active{color:var(--c-brand);border-bottom-color:var(--c-brand);font-weight:600}
+.q-tabs{display:flex;gap:var(--sp-1, var(--s1, 4px));border-bottom:1px solid var(--c-border);margin-bottom:var(--sp-4, var(--s2, 16px));overflow-x:auto}
+.q-tab{padding:var(--sp-2, var(--s1, 8px)) var(--sp-3, var(--s2, 12px));color:var(--c-muted);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+.q-tab.is-active{color:var(--c-brand);border-bottom-color:var(--c-brand);font-weight:600}
 
-.tip{position:relative;border-bottom:1px dotted var(--c-border,#e4ebe5);cursor:help}
-.tip:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
-.tip-body{position:absolute;inset-inline-start:0;top:calc(100% + 6px);z-index:5;display:none;
+.q-tip{position:relative;border-bottom:1px dotted var(--c-border,#e4ebe5);cursor:help}
+.q-tip:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
+.q-tip-body{position:absolute;inset-inline-start:0;top:calc(100% + 6px);z-index:5;display:none;
   background:var(--c-tip-bg);color:var(--c-brand-ink);font-size:var(--t-xs,12px);padding:var(--sp-2, var(--s1, 8px));border-radius:var(--r-xs,6px);width:max-content;max-width:240px}
-.tip:hover .tip-body,.tip:focus .tip-body,.tip:focus-within .tip-body{display:block}
+.tip:hover .q-tip-body,.tip:focus .q-tip-body,.tip:focus-within .q-tip-body{display:block}
 
-.menu{display:inline-block;position:relative}
-.menu summary{list-style:none;cursor:pointer}
-.menu summary::-webkit-details-marker{display:none}
-.menu[open] > div{position:absolute;inset-inline-start:0;top:calc(100% + 4px);z-index:5;min-width:180px;
+.q-menu{display:inline-block;position:relative}
+.q-menu summary{list-style:none;cursor:pointer}
+.q-menu summary::-webkit-details-marker{display:none}
+.q-menu[open] > div{position:absolute;inset-inline-start:0;top:calc(100% + 4px);z-index:5;min-width:180px;
   background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-sm,8px);padding:var(--sp-1, var(--s1, 4px));box-shadow:var(--sh-2,0 8px 30px rgba(20,60,37,.10))}
-.menu a{display:block;padding:var(--sp-2, var(--s1, 8px));border-radius:var(--r-xs,6px);color:var(--c-ink);text-decoration:none;font-size:var(--t-14,14px)}
-.menu a:hover{background:var(--c-brand-soft)}
-@media(prefers-reduced-motion:reduce){.btn,.menu a{transition:none}}
+.q-menu a{display:block;padding:var(--sp-2, var(--s1, 8px));border-radius:var(--r-xs,6px);color:var(--c-ink);text-decoration:none;font-size:var(--t-14,14px)}
+.q-menu a:hover{background:var(--c-brand-soft)}
+@media(prefers-reduced-motion:reduce){.btn,.q-menu a{transition:none}}
 `;
