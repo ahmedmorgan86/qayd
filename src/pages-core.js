@@ -414,8 +414,11 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
       upd();
     })();
     </script>`;
+  // One refusal, not three. The shell already prints the server's sentence in the banner and
+  // places the same sentence against the control it belongs to (attachFieldError in ui.js), so the
+  // form does not add a third copy of it: a single refusal shouted three times reads as a broken
+  // page and makes it longer than it needs to be.
   return C.breadcrumbs({ items: [{ label: L(lang, 'الرئيسية', 'Home'), href: '/' }, { label: L(lang, 'القيود', 'Journal'), href: '/entries' }, { label: L(lang, 'قيد جديد', 'New entry') }] })
-    + (err ? C.alert({ tone: 'error', title: L(lang, 'لم يُرحَّل القيد', 'The entry was not posted'), body: err }) : '')
     + C.card({ title: L(lang, 'قيد جديد', 'New entry'), body: form });
 }
 
