@@ -134,7 +134,7 @@ export const CSS = `
 [data-theme="neutral"]{
   --bg:#f5f6f8; --card:#fdfcfa; --surface-2:#f8f9fb;
   --ink:#101828; --muted:#667085; --line:#e7eaf0; --line-strong:#cfd5e0;
-  --brand:#3f63d6; --brand-ink:#fdfcfa; --brand-soft:#eef3ff;
+  --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed;
   /* The two colours of the approved Qayd mark: the indigo tile and the paper it sits on. They are
      tokens so the head tags and the web manifest read them from here instead of repeating a hex. */
   --icon-tile:#3730a3; --icon-paper:#f6f5f2;
@@ -498,7 +498,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="clean"]{
   --bg:#f6f5f2; --card:#fdfcfa; --surface-2:#f4f2ee;
   --ink:#1a1917; --muted:#6f6b66; --line:#e8e4dd; --line-strong:#d5d0c7;
-  --brand:#3730a3; --brand-ink:#fdfcfa; --brand-soft:#eceafb; --brand-deep:#282377;
+  --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
   --ok:#2f6b4f; --ok-soft:#e9f2ec; --warn:#8a5a1f; --warn-soft:#f9f1e4; --bad:#9c3a35; --bad-soft:#faedec;
   --info:#3730a3; --info-soft:#eceafb;
   --side-bg:#fbfaf7; --side-ink:#6f6b66; --side-strong:#1a1917; --side-active-bg:#eceafb; --side-active-ink:#3730a3; --side-line:#e8e4dd;
@@ -513,7 +513,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="glassy"]{
   --bg:#0a0a0b; --card:#111113; --surface-2:#171719;
   --ink:#ecebe8; --muted:#9c99a2; --line:#232327; --line-strong:#323237;
-  --brand:#918cf6; --brand-ink:#0b0b0d; --brand-soft:#1a1a2e; --brand-deep:#aca7ff;
+  --brand:#75d6af; --brand-ink:#08281e; --brand-soft:#15312a; --brand-deep:#a8ecd1;
   --ok:#5dbb8c; --ok-soft:#11251b; --warn:#cfa063; --warn-soft:#241d12; --bad:#d8837c; --bad-soft:#251515;
   --info:#918cf6; --info-soft:#1a1a2e;
   --side-bg:#0d0d0f; --side-ink:#9c99a2; --side-strong:#ecebe8; --side-active-bg:#171719; --side-active-ink:#ecebe8; --side-line:#1e1e22;
@@ -532,7 +532,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="console"]{
   --bg:#0b0f19; --card:#131a29; --surface-2:#1a2233;
   --ink:#e9edf7; --muted:#9fabbf; --line:#242e44; --line-strong:#35415a;
-  --brand:#8f8aff; --brand-ink:#0b0f19; --brand-soft:#211f47; --brand-deep:#b3afff;
+  --brand:#75d6af; --brand-ink:#08281e; --brand-soft:#15312a; --brand-deep:#a8ecd1;
   --ok:#5fd3a3; --ok-soft:#102a22; --warn:#f0b45e; --warn-soft:#2b2213; --bad:#ff8a80; --bad-soft:#2c1717;
   --info:#8fb8ff; --info-soft:#131f36;
   --side-bg:#0e1421; --side-ink:#a6b1c7; --side-strong:#eef2fb; --side-active-bg:#1b2340; --side-active-ink:#b9b5ff; --side-line:#1e2740;
@@ -553,7 +553,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 [data-theme="console-light"]{
   --bg:#f2f4fa; --card:#fdfcfa; --surface-2:#eef1f8;
   --ink:#101728; --muted:#55617b; --line:#dde3ee; --line-strong:#bfc8d9;
-  --brand:#433cd6; --brand-ink:#fdfcfa; --brand-soft:#ecebfc; --brand-deep:#2f2aa6;
+  --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
   --ok:#1f6b4d; --ok-soft:#e7f3ec; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
   --info:#2b4fb8; --info-soft:#eaf0fd;
   --side-bg:#fdfcfa; --side-ink:#55617b; --side-strong:#101728; --side-active-bg:#ecebfc; --side-active-ink:#3a34c4; --side-line:#dde3ee;
@@ -637,7 +637,7 @@ body[data-menu="open"] .menu-sheet{display:block}
 @media (max-width:900px){ .words .menu-btn{display:inline-flex} }
 /* Direction B: ledger. Warm paper, near-black ink, ruled lines, the table as the centrepiece.
    Cairo at a heavy weight carries the headings; no second typeface is borrowed. */
-.ledger{--bg:#f6f2ea;--card:#fffdf8;--ink:#191510;--muted:#6b6154;--line:#e0d7c7;--side-bg:#efe9dd;--side-ink:#191510;--brand:#3730a3}
+.ledger{--bg:#f6f2ea;--card:#fffdf8;--ink:#191510;--muted:#6b6154;--line:#e0d7c7;--side-bg:#efe9dd;--side-ink:#191510;--brand:#19634d}
 .ledger body,.ledger .app{background:#f6f2ea}
 .ledger .side{background:#efe9dd;border-inline-end:1px solid #d9cfbd}
 .ledger .nav a{border-radius:0;border-inline-start:3px solid transparent}
