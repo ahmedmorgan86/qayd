@@ -841,6 +841,20 @@ const TAX_CODES = [
   ['EXEMPT', 'T1', 'V003', 'معفاة من الضريبة', 'VAT exempt', 0, 0],
 ];
 
+export async function ensureAccountingDefaults(db, companyId) {
+  await setTenant(db, companyId);
+  for (const [code, ar, en, type, parent, postable, side] of COA) {
+    await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, code) DO NOTHING`)
+      .run(companyId, code, ar, en, type, parent, postable, side);
+  }
+  for (const [code, type, sub, ar, en, rate, creditable] of TAX_CODES) {
+    await db.prepare(`INSERT INTO tax_codes (company_id, code, eta_type, eta_subtype, name_ar, name_en, rate_bp, creditable)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, code) DO NOTHING`)
+      .run(companyId, code, type, sub, ar, en, rate, creditable);
+  }
+}
+
 export async function seedCompany(db, cfg) {
   const now = new Date().toISOString();
   const info = await db.prepare(
@@ -850,16 +864,7 @@ export async function seedCompany(db, cfg) {
         cfg.governate || 'الإسكندرية', cfg.region_city || 'سموحة', cfg.street || 'شارع فوزي معاذ',
         cfg.building_number || '12', cfg.postal_code || '21615', cfg.phone || '', now);
   const companyId = Number(info.lastInsertRowid);
-  await setTenant(db, companyId);
-
-  for (const [code, ar, en, type, parent, postable, side] of COA) {
-    await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(companyId, code, ar, en, type, parent, postable, side);
-  }
-  for (const [code, type, sub, ar, en, rate, creditable] of TAX_CODES) {
-    await db.prepare(`INSERT INTO tax_codes (company_id, code, eta_type, eta_subtype, name_ar, name_en, rate_bp, creditable)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(companyId, code, type, sub, ar, en, rate, creditable);
-  }
+  await ensureAccountingDefaults(db, companyId);
   const taxId = async (code) => (await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? AND code = ?').get(companyId, code)).id;
   const items = cfg.items || [];
   for (const it of items) {

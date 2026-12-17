@@ -25,20 +25,26 @@ export function fmtQty(milli) {
   return (Math.round(v * 1000) / 1000).toString();
 }
 
+export function parseFixed(input, places, allowNegative) {
+  const text = String(input ?? '').replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace(/\u066b/g, '.').replace(/[,\s\u066c]/g, '');
+  if (text === '') return 0;
+  const parts = /^(-?)(\d*)(?:\.(\d{0,6}))?$/.exec(text);
+  if (!parts) return NaN;
+  const [, sign, whole, fraction = ''] = parts;
+  if ((!whole && !fraction) || (sign && !allowNegative)) return NaN;
+  const scaled = BigInt(whole + fraction.slice(0, places).padEnd(places, '0'));
+  const rounded = scaled + (Number(fraction[places]) >= 5 ? 1n : 0n);
+  const value = Number(sign ? -rounded : rounded);
+  return Number.isSafeInteger(value) ? value : NaN;
+}
+
 export function parseAmount(input) {
-  if (input === null || input === undefined) return 0;
-  const t = String(input).replace(/[,\s\u066c]/g, '').trim();
-  if (t === '') return 0;
-  if (!/^-?\d*(\.\d{0,6})?$/.test(t)) return NaN;
-  return Math.round(parseFloat(t) * 100);
+  return parseFixed(input, 2, true);
 }
 
 export function parseQty(input) {
-  if (input === null || input === undefined) return 0;
-  const t = String(input).replace(/[,\s]/g, '').trim();
-  if (t === '') return 0;
-  if (!/^\d*(\.\d{0,6})?$/.test(t)) return NaN;
-  return Math.round(parseFloat(t) * 1000);
+  return parseFixed(input, 3, false);
 }
 
 // ETA wants decimals with up to 5 digits.

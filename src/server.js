@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, withConnection, assertIsolation } from './db.js';
+import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
@@ -448,14 +448,15 @@ async function handleAuth(req, res, url, lang, cookies) {
     if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name, plan: String(body.plan || '') })); return true; }
     let created;
     try {
-      created = await withConnection(db, async () => {
+      created = await tx(db, async () => {
         const user = await Auth.createUser(db, { email, password, name });
         const res2 = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
                                        VALUES (?, ?, ?, ?, ?)`)
           .run(companyName, companyName, '', '6201', new Date().toISOString());
         const companyId = Number(res2.lastInsertRowid);
-        // The plan and the trial are records on the company, not a banner: the trial ends on
-        // a date that is written down, and no card is taken to start it.
+        await ensureAccountingDefaults(db, companyId);
+        await Inv.ensureInventory(db, companyId);
+        // The stored date is available for subscription management. Signup collects no payment.
         const chosen = planByCode(String(body.plan || '')) || defaultPlan();
         const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
         await L.setSetting(db, companyId, 'plan', chosen.code);
@@ -481,7 +482,9 @@ async function handleAuth(req, res, url, lang, cookies) {
       // A refusal we did not anticipate says so. Blaming the email address for a failure it
       // did not cause sends the person to fix the wrong field.
       const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
-      send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: known, email, name, plan: String(body.plan || '') }));
+      send(res, known === 'unexpected' ? 500 : 400, authPage({
+        lang, mode: 'signup', theme: authTheme, err: known, email, name, company: companyName, plan: String(body.plan || ''),
+      }));
       return true;
     }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, created.id));
@@ -701,6 +704,18 @@ async function handle(req, res) {
       return;
     }
   }
+  // Existing workspaces created before onboarding prepared the chart can be used immediately
+  // after the owner opens the dashboard. Existing account and tax definitions are kept.
+  if (url.pathname === '/' && req.method === 'GET' && session && role === 'owner' && companyId) {
+    await setTenant(db, companyId);
+    const ready = await db.prepare(`SELECT
+      EXISTS (SELECT 1 FROM v_accounts WHERE code = '4100') AS sales,
+      EXISTS (SELECT 1 FROM v_accounts WHERE code = '1200') AS receivables,
+      EXISTS (SELECT 1 FROM v_tax_codes WHERE code = 'VAT14') AS standard_vat`).get();
+    if (!ready.sales || !ready.receivables || !ready.standard_vat) {
+      await tx(db, () => ensureAccountingDefaults(db, companyId));
+    }
+  }
   // ---- the platform: one person above every company
   // One flag on the user, read in one place, checked at this one door. A company owner is
   // refused whether they type the address, follow a link, or post a form to it.
@@ -781,11 +796,13 @@ async function handle(req, res) {
       const ownerName = String(body.owner_name || '').trim();
       const ownerPassword = String(body.owner_password || '');
       try {
-        const made = await withConnection(db, async () => {
+        const made = await tx(db, async () => {
           const r = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
                                       VALUES (?, ?, ?, ?, ?)`)
             .run(nameAr, nameEn, rin, String(body.activity_code || '6201'), new Date().toISOString());
           const newId = Number(r.lastInsertRowid);
+          await ensureAccountingDefaults(db, newId);
+          await Inv.ensureInventory(db, newId);
           let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
           let created = false;
           if (ownerEmail && !owner) {
