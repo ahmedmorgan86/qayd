@@ -6,9 +6,11 @@ import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
 
-export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail, filters = {}, partners = [] }) {
+// The list of documents, on the component library: one header, one table, one pager. The data
+// is the same rows the old list drew; only the frame changed, so nothing here is a claim the
+// ledger does not already make.
+export function documentsBody({ lang, docs, kind, page, pages, total, filters = {}, partners = [] }) {
   const isPurchase = kind === 'purchase';
-  const list = docs;
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
   const base = isPurchase ? '/purchases' : '/invoices';
   const hasFilters = Object.values(filters).some(Boolean);
@@ -17,55 +19,64 @@ export function documentsBody({ lang, docs, kind, page, pages, total, splitDetai
     for (const [key, value] of Object.entries(filters)) {
       if (value) query.set(key === 'partnerId' ? 'partner' : key, value);
     }
-    return esc(`${base}?${query}`);
+    return `${base}?${query}`;
   };
-  const option = (value, text, selected) => `<option value="${esc(String(value))}"${String(value) === String(selected) ? ' selected' : ''}>${esc(text)}</option>`;
-  const options = (map, selected) => Object.keys(map).map((key) => option(key, label(map, key, lang), selected)).join('');
-  const all = option('', L(lang, 'الكل', 'All'));
-  const nav = (pages > 1) ? `<div class="pager">
-      ${page > 1 ? `<a class="btn ghost sm" href="${pageHref(page - 1)}">${esc(L(lang, 'السابق', 'Previous'))}</a>` : ''}
-      <span class="small muted">${esc(L(lang, 'صفحة', 'Page'))} ${esc(String(page))} / ${esc(String(pages))}</span>
-      ${page < pages ? `<a class="btn ghost sm" href="${pageHref(page + 1)}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
-    </div>` : '';
-  // On a tablet the list and the record a person picked sit side by side, in an 8-column grid:
-  // the list takes three columns, the record takes five. On a phone each is its own screen.
-  return `<div class="split split--list">
-    <div class="split-list"><div class="card">
-    <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
-      <span class="small muted">${esc(count(lang, total == null ? list.length : total, COUNT.document))}</span>
-      <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
+  const all = { value: '', label: L(lang, 'الكل', 'All') };
+  const statuses = (map) => [all, ...Object.keys(map).map((value) => ({ value, label: label(map, value, lang) }))];
+  const filterForm = `<form method="get" action="${base}" class="q-stack" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
+    <div class="q-grid-3">
+      ${C.field({ id: 'doc-number', name: 'number', label: L(lang, 'رقم المستند', 'Document number'), value: filters.number })}
+      ${C.selectField({
+        id: 'doc-partner', name: 'partner', value: filters.partnerId,
+        label: isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'),
+        options: [all, ...partners.map((p) => ({ value: p.id, label: lang === 'en' ? p.name_en : p.name_ar }))],
+      })}
+      ${C.selectField({ id: 'doc-status', name: 'status', value: filters.status, label: L(lang, 'حالة المستند', 'Document status'), options: statuses(STATUS_LABEL) })}
+      ${C.selectField({ id: 'doc-eta', name: 'etaState', value: filters.etaState, label: L(lang, 'حالة الإرسال', 'Submission status'), options: statuses(ETA_STATE_LABEL) })}
+      ${C.field({ id: 'doc-from', name: 'from', type: 'date', value: filters.from, label: L(lang, 'من تاريخ', 'From date') })}
+      ${C.field({ id: 'doc-to', name: 'to', type: 'date', value: filters.to, label: L(lang, 'إلى تاريخ', 'To date') })}
     </div>
-    <form method="get" action="${base}" class="filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
-      <div class="row3">
-        <div class="field"><label for="doc-number">${esc(L(lang, 'رقم المستند', 'Document number'))}</label>
-          <input id="doc-number" name="number" value="${esc(filters.number || '')}" maxlength="80" dir="ltr"></div>
-        <div class="field"><label for="doc-partner">${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
-          <select id="doc-partner" name="partner">${all}${partners.map((p) => option(p.id, lang === 'en' ? p.name_en : p.name_ar, filters.partnerId)).join('')}</select></div>
-        <div class="field"><label for="doc-status">${esc(L(lang, 'حالة المستند', 'Document status'))}</label>
-          <select id="doc-status" name="status">${all}${options(STATUS_LABEL, filters.status)}</select></div>
-        <div class="field"><label for="doc-eta">${esc(L(lang, 'حالة الإرسال', 'Submission status'))}</label>
-          <select id="doc-eta" name="etaState">${all}${options(ETA_STATE_LABEL, filters.etaState)}</select></div>
-        <div class="field"><label for="doc-from">${esc(L(lang, 'من تاريخ', 'From date'))}</label>
-          <input id="doc-from" type="date" name="from" value="${esc(filters.from || '')}"></div>
-        <div class="field"><label for="doc-to">${esc(L(lang, 'إلى تاريخ', 'To date'))}</label>
-          <input id="doc-to" type="date" name="to" value="${esc(filters.to || '')}"></div>
-      </div>
-      <div class="actions" style="margin-bottom:var(--s2)">
-        <button class="btn ghost sm" type="submit">${esc(L(lang, 'تطبيق الفلاتر', 'Apply filters'))}</button>
-        ${hasFilters && list.length ? `<a class="btn ghost sm" href="${base}">${esc(L(lang, 'مسح الفلاتر', 'Clear filters'))}</a>` : ''}
-      </div>
-    </form>
-    ${docList({ lang, docs: list, scroll: true,
-      empty: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
-      emptyBody: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
+    <div class="q-page-actions">
+      ${C.button({ type: 'submit', label: L(lang, 'تطبيق الفلاتر', 'Apply filters'), size: 'sm' })}
+      ${hasFilters && docs.length ? C.button({ href: base, label: L(lang, 'مسح الفلاتر', 'Clear filters'), kind: 'ghost', size: 'sm' }) : ''}
+    </div>
+  </form>`;
+  const title = isPurchase ? L(lang, 'فواتير الشراء', 'Purchase invoices') : L(lang, 'فواتير البيع', 'Sales invoices');
+  const rows = docs.map((d) => [
+    `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,
+    `<span class="q-muted">${esc(fmtDate(d.issue_datetime, lang))}</span>`,
+    esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar),
+    `<span class="q-num">${esc(fmtMoney(d.total_cents))}</span>`,
+    d.status === 'draft'
+      ? C.badge({ label: label(STATUS_LABEL, 'draft', lang), tone: 'warn' })
+      : C.badge({ label: label(ETA_STATE_LABEL, d.eta_state, lang), tone: d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'neutral' }),
+  ]);
+  return `${C.pageHeader({
+    title,
+    subtitle: `${count(lang, total == null ? docs.length : total, COUNT.document)}`,
+    actions: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref }),
+  })}
+  ${C.card({ body: filterForm })}
+  ${C.card({
+    body: docs.length ? `${C.table({
+      // The page heading already names the list; a caption repeating it is a second title.
+      caption: null,
+      columns: [
+        { label: L(lang, 'رقم المستند', 'Document') },
+        { label: L(lang, 'التاريخ', 'Date') },
+        { label: L(lang, 'الطرف', 'Party') },
+        { label: L(lang, 'الإجمالي', 'Total'), num: true },
+        { label: L(lang, 'الحالة', 'Status') },
+      ],
+      rows,
+    })}${C.pagination({ page, pages, href: pageHref })}` : C.emptyState({
+      title: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
+      body: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
         : L(lang, 'أصدر أول فاتورة ليبدأ الترقيم والقيد وحساب الضريبة.', 'Issue your first invoice to start the numbering, the entry and the VAT.'),
-      emptyHref: hasFilters ? base : newHref,
-      emptyCta: hasFilters ? L(lang, 'مسح الفلاتر', 'Clear filters') : isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
-    ${nav}
-  </div></div>
-    <div class="split-detail">${splitDetail || ''}</div>
-  </div>`;
+      action: hasFilters ? C.button({ href: base, label: L(lang, 'مسح الفلاتر', 'Clear filters'), size: 'sm' }) : C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref, size: 'sm' }),
+    }),
+  })}`;
 }
 
 // The line editor below keeps four values on the row and folds three; see .lines7 in ui.js.
