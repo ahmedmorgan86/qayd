@@ -1166,6 +1166,9 @@ details[open]>.co-menu,details[open]>.tb-menu{
   .split--list .split-list,.split--detail .split-list{grid-column:span 2}
   .split--list .split-detail,.split--detail .split-detail{grid-column:span 6;min-width:0}
   .split-detail .card{overflow-x:auto}
+  /* the record's own two-column block was laid out for a full page: inside the split's six
+     columns it made each card narrower than its column and the card scrolled. One column here. */
+  .split-detail .two{grid-template-columns:minmax(0,1fr)}
   .split-detail .stack thead{display:none}
   .split-detail .stack,.split-detail .stack tbody{display:block}
   .split-detail .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
@@ -1178,6 +1181,15 @@ details[open]>.co-menu,details[open]>.tb-menu{
     margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
   .split-detail .stack td.stack-title::before{content:none}
 }
+.backlink{display:inline-flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2);
+  color:var(--brand);font-size:var(--fs-sm);text-decoration:none;min-height:48px}
+.backlink:hover{text-decoration:underline}
+/* from the width where the list sits beside the record, the link is redundant */
+@media (min-width:834px){.backlink{display:none}}
+/* The record's own cards fill their column: inside the split they were shrink-to-fitting, which
+   is what made the card scroll at 960 and 1024 while its column was wide enough. */
+.split-detail{display:block}
+.split-detail > *{width:100%;max-width:100%;box-sizing:border-box}
 `;
 
 

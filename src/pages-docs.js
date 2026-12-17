@@ -148,6 +148,18 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   </script>`;
 }
 
+
+// Where the list is not beside the record, there has to be a named way back to it: a person
+// reading one invoice must be able to reach the next one. It names the list rather than showing
+// a bare arrow, and it disappears from the width where the list is on screen beside the record.
+export function backLink(lang, docType) {
+  const purchase = docType === 'purchase_invoice';
+  const label = purchase ? L(lang, 'رجوع إلى فواتير الشراء', 'Back to purchase invoices')
+    : L(lang, 'رجوع إلى فواتير البيع', 'Back to sales invoices');
+  const href = purchase ? '/purchases' : '/invoices';
+  return `<a class="backlink" href="${href}"><span aria-hidden="true">→</span> ${esc(label)}</a>`;
+}
+
 export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
@@ -165,6 +177,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   // page says that instead of printing a code that points at nothing.
   const qr = documentQr(doc, { size: 112 });
   return `<div class="two">
+  ${backLink(lang, doc.doc_type)}
   <div class="card">
     <div class="actions" style="justify-content:space-between">
       <div>

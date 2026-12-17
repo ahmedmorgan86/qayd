@@ -214,3 +214,12 @@ test('a late answer cannot act on a page the person already left', () => {
   assert.ok(!/window\.location\.href = '\/'/.test(ui), 'no bare redirect from an answer');
   assert.match(ui, /addEventListener\('pageshow', function\(\)\{ b\.removeAttribute\('data-loading'\); \}\)/, 'a returning page clears the loading shape');
 });
+
+// A record that is alone on screen needs a named way back to its list, and the record's cards must
+// fill their column instead of shrink-to-fitting inside the split.
+test('the record offers a named way back, and fills its column in the split', () => {
+  const css = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(css, /\.backlink\{display:inline-flex/, 'the back link exists');
+  assert.match(css, /@media \(min-width:834px\)\{\.backlink\{display:none\}\}/, 'and steps aside when the list is beside it');
+  assert.match(css, /\.split-detail \.two\{grid-template-columns:minmax\(0,1fr\)\}/, 'the record is one column inside the split');
+});
