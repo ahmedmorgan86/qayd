@@ -1436,6 +1436,12 @@ ${HEAD_ICONS}
   gap:var(--sp-2);height:64px;margin-top:var(--sp-4)}
 .auth-fig-bars i{display:block;background:#8fe3b6;border-radius:4px 4px 0 0;opacity:.9}
 .auth-fig-note{margin:var(--sp-3) 0 0;font-size:var(--t-12);color:#a9cdb9}
+/* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
+   the document scrolling, which is a number the gate checks at both heights. */
+@media (max-height:860px){
+  .auth-pane{padding:var(--sp-4) var(--sp-6)}
+  .auth-top{margin-bottom:var(--sp-4)}
+}
 @media (max-width:900px){
   .auth-shell{grid-template-columns:minmax(0,1fr)}
   .auth-art{display:none}
@@ -1445,7 +1451,7 @@ ${HEAD_ICONS}
 }
 /* 440px is a measure, not a spacing step: the widest a sign-in card reads well at. */
 .auth{width:100%;max-width:440px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
-  border-radius:var(--r-lg);padding:var(--sp-6)}
+  border-radius:var(--r-lg);padding:var(--sp-5)}
 .auth-brand{display:inline-flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-6)}
 .auth-brand .mark{display:grid;place-items:center;width:var(--sp-10);height:var(--sp-10);
   border-radius:var(--r-md);background:var(--green);color:#fff;flex:0 0 auto}
@@ -1454,21 +1460,23 @@ ${HEAD_ICONS}
 .auth-brand .wm{font-size:var(--t-25);font-weight:var(--w-7);color:var(--ink)}
 .auth-brand .wm small{display:block;font-size:var(--t-2xs);letter-spacing:var(--ls-wordmark);
   color:var(--muted);margin-top:var(--sp-1);font-weight:var(--w-6)}
-.auth h1{margin:0 0 var(--sp-2);font-size:var(--t-25);font-weight:var(--w-7);color:var(--ink)}
-.auth .muted{color:var(--muted);font-size:var(--t-14);margin:0 0 var(--sp-5)}
+.auth h1{margin:0 0 var(--sp-1);font-size:var(--t-23);font-weight:var(--w-7);color:var(--ink)}
+.auth .muted{color:var(--muted);font-size:var(--t-14);margin:0 0 var(--sp-3)}
 .auth .small{font-size:var(--t-12);color:var(--muted)}
-.auth .field{display:block;margin-bottom:var(--sp-4);font-size:var(--t-14);font-weight:var(--w-6);color:var(--ink)}
+.auth .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3)}
+@media (max-width:560px){.auth .row2{grid-template-columns:minmax(0,1fr)}}
+.auth .field{display:block;margin-bottom:var(--sp-3);font-size:var(--t-14);font-weight:var(--w-6);color:var(--ink)}
 .auth .field input{display:block;width:100%;margin-top:var(--sp-1);padding:var(--sp-3);
   border:1px solid var(--line);border-radius:var(--r-sm);font-family:var(--font);
   font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
 .auth .field input:focus{border-color:var(--green)}
 .auth .btn{width:100%;margin-top:var(--sp-2)}
-.auth .btn + .muted{margin:var(--sp-4) 0 0;text-align:center}
+.auth .btn + .muted{margin:var(--sp-3) 0 0;text-align:center}
 .auth-err{margin:0 0 var(--sp-4);padding:var(--sp-3);border-radius:var(--r-sm);
   background:#fdecec;color:#8f1d1d;font-size:var(--t-14)}
 .auth-plan{margin:0 0 var(--sp-4);padding:var(--sp-3);border:1px solid var(--line);
   border-radius:var(--r-sm);background:var(--green-tint);color:var(--ink);font-size:var(--t-14)}
-.auth-home{margin:var(--sp-5) 0 0;text-align:center;font-size:var(--t-13)}
+.auth-home{margin:var(--sp-3) 0 0;text-align:center;font-size:var(--t-13)}
 .auth-home a{color:var(--green);font-weight:var(--w-6)}
 </style></head>
 <body>${BRAND_SPRITE}<main class="auth-shell">
@@ -1490,9 +1498,7 @@ ${HEAD_ICONS}
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup ? `<label class="field">${esc(ar ? 'الخطة' : 'Plan')}
 <select name="plan" id="plan" data-plan="${esc(chosen ? chosen.code : '')}">${PLANS.map((p) => `<option value="${esc(p.code)}"${chosen && chosen.code === p.code ? ' selected' : ''}>${esc(ar ? p.nameAr : p.nameEn)} · ${esc(p.egpPerMonth.toLocaleString('en-US'))} ${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</option>`).join('')}</select>
-<span class="small muted" style="display:block;margin-top:var(--s1)">${esc(ar
-  ? 'الأسعار كما هي في صفحة الأسعار. يمكنك تغيير الخطة لاحقًا.'
-  : 'The same prices as the pricing page. You can change plan later.')}</span></label>
+</label>
 <p class="auth-plan" data-ar="${ar ? '1' : '0'}" data-plan="${esc(chosen ? chosen.code : '')}">${esc(ar
   ? `الخطة: ${chosen ? chosen.nameAr : PLANS[0].nameAr} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
   : `${chosen ? chosen.nameEn : PLANS[0].nameEn} plan · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
@@ -1500,10 +1506,10 @@ ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" value="${esc(email)}" readonly dir="ltr" style="opacity:.75"></label>` : ''}
-${signup ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
+${signup ? `<div class="row2"><label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
-<input type="text" name="company" required autocomplete="organization"></label>` : ''}
+<input type="text" name="company" required autocomplete="organization"></label></div>` : ''}
 ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>`}
 <label class="field">${esc(ar ? 'كلمة المرور' : 'Password')}
