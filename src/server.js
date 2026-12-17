@@ -11,6 +11,8 @@ import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCre
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod } from './i18n.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
+
+const BOOTED_AT = new Date().toISOString();
 import { layout, esc, authPage, platformBody, pricingPage, refusalPage, refusalBody, signOutPage, money, THEMES } from './ui.js';
 import * as C from './pages-core.js';
 import * as D from './pages-docs.js';
@@ -457,6 +459,19 @@ async function handle(req, res) {
   if (serveStatic(url, res)) return;
   // Browsers ask for /favicon.ico by themselves, whatever a page declares, and a text or
   // JSON answer has no <head> to declare anything. The file is the same icon set.
+  // Which build is serving. Render sets the commit on every deploy, so a plain GET answers
+  // "is what I pushed the thing people are using" without opening a dashboard.
+  if (url.pathname === '/api/version') {
+    const body = JSON.stringify({
+      commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
+      branch: process.env.RENDER_GIT_BRANCH || 'local',
+      started_at: BOOTED_AT,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+    return;
+  }
   if (url.pathname === '/favicon.ico') {
     try {
       const buf = fs.readFileSync(path.join(__dirname, '..', 'public', 'static', 'favicon.ico'));

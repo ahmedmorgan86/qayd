@@ -149,3 +149,13 @@ test('the page ships a skeleton and an empty state that offers one action', () =
   assert.match(list, /href="\/invoices\/new"/);
   assert.ok((pages.match(/emptyState\(\{/g) || []).length >= 4, 'not every empty card got an empty state');
 });
+
+// A document is issued at a moment: a reader in Cairo sees Cairo time, on screen and on paper,
+// and a stored UTC value is never printed as if it were local.
+test('issue times are shown in Cairo time, not UTC', async () => {
+  const { fmtDateTime } = await import('../src/i18n.js');
+  assert.equal(fmtDateTime('2026-12-16T21:30:00Z', 'ar'), '16/12/2026 23:30');
+  assert.equal(fmtDateTime('2026-12-16T23:30:00Z', 'en'), '17/12/2026 01:30', 'the date must roll with the clock');
+  assert.equal(fmtDateTime('2026-12-16 09:00:00', 'en'), '16/12/2026 11:00', 'a naive value is UTC');
+  assert.equal(fmtDateTime('2026-12-16', 'en'), '16/12/2026', 'a plain date is not shifted');
+});
