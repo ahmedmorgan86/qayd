@@ -559,8 +559,12 @@ export function accountBody({ lang, mv, periods }) {
           { key: 'bal', label: L(lang, 'الرصيد', 'Balance'), num: true },
         ],
         rows,
+        // A total row adds up columns. The running-balance column has no total - adding it
+        // would give a number with no meaning - and its last line already ends at the closing
+        // balance, which the card above states in words. Putting the closing balance under a
+        // heading that says Total invited exactly that misreading, so the cell stays empty.
         foot: `<tr><th scope="row" colspan="3">${esc(L(lang, 'الإجمالي', 'Total'))}</th>`
-          + `<th class="q-num">${money(mv.debit)}</th><th class="q-num">${money(mv.credit)}</th><th class="q-num">${money(mv.closing)}</th></tr>`,
+          + `<th class="q-num">${money(mv.debit)}</th><th class="q-num">${money(mv.credit)}</th><th class="q-num"></th></tr>`,
       }),
     })
     : C.emptyState({
