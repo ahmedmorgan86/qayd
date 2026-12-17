@@ -1,7 +1,7 @@
 // Inventory: what is in stock, where, and every movement that got it there. The balance is
 // never stored; it is the signed sum of the movements, so the screen cannot show a number the
 // ledger disagrees with.
-import { L, fmtDate, fmtDayFirst, count, COUNT } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, count, COUNT, refText } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { isTrue } from './db.js';
 import { fmtMoney } from './money.js';
@@ -58,7 +58,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
         : `<span class="pill info">${esc(L(lang, 'صرف', 'Out'))}</span>`}</td>
       <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${esc(qty(m.quantity_milli))}</td>
       <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(m.value_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(m.ref_type)}${m.ref_id ? ' #' + esc(String(m.ref_id)) : ''}</td>
+      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(refText(lang, m.ref_type, m.ref_id))}</td>
       <td class="mono small muted" data-label="${esc(L(lang, 'القيد', 'Entry'))}">${m.journal_entry_id ? '#' + esc(String(m.journal_entry_id)) : '—'}</td>
     </tr>`).join('');
 
@@ -245,7 +245,7 @@ export function itemDetailBody({ lang, item, branches, stock, movements }) {
         : `<span class="pill info">${esc(L(lang, 'صرف', 'Out'))}</span>`}</td>
       <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${esc(qty(m.quantity_milli))}</td>
       <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(m.value_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(m.ref_type)}${m.ref_id ? ' #' + esc(String(m.ref_id)) : ''}</td>
+      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(refText(lang, m.ref_type, m.ref_id))}</td>
     </tr>`).join('');
   // The item's own facts are a definition list, not a table: two columns of short values do
   // not need the card-per-row treatment the tables get on a narrow column, and a stack of

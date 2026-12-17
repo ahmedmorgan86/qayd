@@ -139,3 +139,34 @@ export const COUNT = {
   account: { one: 'حساب', two: 'حسابان', few: 'حسابات', many: 'حسابًا', enOne: 'account', en: 'accounts' },
   branch: { one: 'فرع', two: 'فرعان', few: 'فروع', many: 'فرعًا', enOne: 'branch', en: 'branches' },
 };
+
+// A document kind is written by the program, so it is read in the language of the screen.
+// Only the record's own data keeps the form it was entered in: a customer's name, a supplier's
+// invoice number, a note somebody typed.
+export const REF_LABELS = {
+  opening: { ar: 'رصيد افتتاحي', en: 'Opening balance' },
+  adjustment: { ar: 'تسوية جرد', en: 'Stock adjustment' },
+  invoice: { ar: 'فاتورة', en: 'Invoice' },
+  purchase_invoice: { ar: 'فاتورة شراء', en: 'Purchase invoice' },
+  credit_note: { ar: 'إشعار دائن', en: 'Credit note' },
+  payment: { ar: 'دفعة', en: 'Payment' },
+  stock_movement: { ar: 'حركة مخزون', en: 'Stock movement' },
+  transfer: { ar: 'تحويل بين الفروع', en: 'Branch transfer' },
+  payroll: { ar: 'مرتبات', en: 'Payroll' },
+  manual: { ar: 'قيد يدوي', en: 'Manual entry' },
+  pos: { ar: 'بيع من نقطة البيع', en: 'Point of sale' },
+};
+
+export function refLabel(lang, code) {
+  const key = String(code == null ? '' : code);
+  const l = REF_LABELS[key];
+  if (l) return lang === 'en' ? l.en : l.ar;
+  // An unknown kind is shown as it is rather than invented: a wrong word is worse than a code.
+  return key;
+}
+
+// "فاتورة #14": the kind in the screen's language, the number exactly as recorded.
+export function refText(lang, code, id) {
+  const label = refLabel(lang, code);
+  return id == null || id === '' ? label : `${label} #${id}`;
+}

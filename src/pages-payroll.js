@@ -57,7 +57,7 @@ export function payrollBody({ lang, employees, runs, lines, rates, period, today
   <div class="card">
     <h2>${esc(L(lang, 'تشغيل مرتب شهر', 'Run a month'))}</h2>
     ${blocked ? `<p class="small" style="margin:0 0 var(--s1)">${esc(ar ? rates.note_ar : rates.note_en)}</p>
-      <p class="small muted" style="margin:0">${esc(L(lang, 'المصدر المطلوب', 'Source still to be read'))}: ${esc(rates.source)}</p>
+      <p class="small muted" style="margin:0">${esc(L(lang, 'المصدر المطلوب', 'Source still to be read'))}: ${esc(ar ? rates.source_ar : rates.source_en)}</p>
       <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
         'لن يُرحَّل أي مرتب قبل تثبيت الجدول من المصدر الرسمي، حتى لا يظهر رقم مخالف للقانون على شاشة أو شيك.',
         'No payroll run will post until the table is confirmed from the official source, so no figure that contradicts the law appears on a screen or a payslip.'))}</p>`

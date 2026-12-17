@@ -27,7 +27,8 @@ export const PAYROLL_RATES = {
   verified: false,
   note_ar: 'أسعار ضريبة المرتبات والتأمينات لم تُعتمد بعد من مصدر رسمي، فلا يتم ترحيل الرواتب.',
   note_en: 'Payroll tax brackets and insurance rate are not yet confirmed from an official source, so a run will not post.',
-  source: 'قانون 91 لسنة 2005 المعدل بالقانون 30 لسنة 2023، المادة 8 (جدول أسعار الضريبة على المرتبات)',
+  source_ar: 'قانون 91 لسنة 2005 المعدل بالقانون 30 لسنة 2023، المادة 8 (جدول أسعار الضريبة على المرتبات)',
+  source_en: 'Law 91 of 2005, as amended by Law 30 of 2023, Article 8 (the payroll tax rate table)',
   // Annual slices, in piastres, applied progressively. [{ up_to_cents, rate_bp }]
   brackets: [],
   personal_exemption_cents: 0,

@@ -4,7 +4,7 @@ import { fieldError } from './ui.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
-import { explainCheck } from './eta-schema.js';
+import { explainCheck, whyText } from './eta-schema.js';
 
 export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail }) {
   const isPurchase = kind === 'purchase';
@@ -311,7 +311,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
           </tr></thead><tbody>
           ${[...(check ? check.missing : []).map((m) => ({ ...m, kind: L(lang, 'ناقص', 'Missing') })),
              ...(check ? check.rejected : []).map((r) => ({ ...r, kind: L(lang, 'مرفوض', 'Rejected') }))]
-            .map((p) => `<tr><td class="mono">${esc(p.path)}</td><td>${esc(p.why)}</td><td>${esc(p.kind)}</td></tr>`).join('')}
+            .map((p) => `<tr><td class="mono">${esc(p.path)}</td><td>${esc(whyText(p.why, lang))}</td><td>${esc(p.kind)}</td></tr>`).join('')}
           </tbody></table></div>`}
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'هذه بنية Invoice v1.0 كما تنشرها المصلحة. التوقيع (CAdES-BES) يضيفه وكيل التوقيع على جهاز العميل، لأن الشهادة مرتبطة برقم تسجيله.',

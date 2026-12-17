@@ -920,6 +920,28 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
+// A word the program writes itself is read in the language of the screen. Only the record's
+// own data keeps the form it was entered in: a customer's name, a supplier's number, a note.
+test('the interface never shows its own labels in the other language', async () => {
+  const { refText } = await import('../src/i18n.js');
+  assert.equal(refText('ar', 'opening'), 'رصيد افتتاحي');
+  assert.equal(refText('ar', 'invoice', 14), 'فاتورة #14', 'the kind is translated and the number is not');
+  assert.equal(refText('en', 'purchase_invoice', 1), 'Purchase invoice #1');
+  assert.equal(refText('ar', 'something_new'), 'something_new', 'an unknown kind is shown as it is, never invented');
+
+  const { whyText } = await import('../src/eta-schema.js');
+  const reason = { en: 'required by the structure', ar: 'مطلوب في البنية' };
+  assert.equal(whyText(reason, 'ar'), 'مطلوب في البنية');
+  assert.equal(whyText(reason, 'en'), 'required by the structure');
+
+  // The stock screen prints those kinds, so the Arabic page must not carry the raw codes.
+  const html = await (await get('/inventory')).text();
+  assert.match(html, /رصيد افتتاحي/, 'the opening balance is not named in Arabic');
+  assert.ok(!/>opening</.test(html), 'a raw movement kind is printed on the Arabic page');
+  assert.ok(!/invoice #\d/.test(html), 'a raw movement kind is printed on the Arabic page');
+  assert.ok(!/required by the structure/.test(html), 'an English reason is printed on the Arabic page');
+});
+
 // An item used to exist only as a row in a list: there was nowhere to look at one. On a
 // tablet the list stays beside the record, so a person can move from item to item without
 // going back; on a phone the record has the screen to itself.

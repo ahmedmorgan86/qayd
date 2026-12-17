@@ -48,10 +48,16 @@ export function explainCheck(check, lang = 'ar') {
       path: p.path,
       label: l ? (ar ? l.ar : l.en) : p.path,
       where: l ? (ar ? l.whereAr : l.whereEn) : '',
-      why: ar ? null : p.why,
+      why: whyText(p.why, lang),
     };
   });
 }
+
+// Every refusal the structure gives is a sentence the person reads, so it exists in both
+// languages here, next to the rule that produced it. A field path is the authority's own
+// English and stays as it is; the sentence beside it is ours.
+const why = (en, ar) => ({ en, ar });
+export const whyText = (w, lang) => (typeof w === 'string' ? w : (lang === 'en' ? w.en : w.ar));
 
 const blank = (v) => v === undefined || v === null || v === '';
 
@@ -60,24 +66,24 @@ export function validateInvoicePayload(payload) {
   const rejected = [];
   const need = (obj, keys, where) => {
     for (const k of keys) {
-      if (blank(obj && obj[k])) missing.push({ path: `${where}${where ? '.' : ''}${k}`, why: 'required by the structure and not filled' });
+      if (blank(obj && obj[k])) missing.push({ path: `${where}${where ? '.' : ''}${k}`, why: why('required by the structure and not filled', 'مطلوب في البنية ولم يُملأ') });
     }
   };
 
   need(payload, REQUIRED_CORE, '');
   if (payload && !blank(payload.documentType) && !DOC_TYPES[payload.documentType]) {
-    rejected.push({ path: 'documentType', why: `must be i, c or d, got ${payload.documentType}` });
+    rejected.push({ path: 'documentType', why: why(`must be i, c or d, got ${payload.documentType}`, `يجب أن يكون i أو c أو d، والموجود ${payload.documentType}`) });
   }
   if (payload && !blank(payload.documentTypeVersion) && payload.documentTypeVersion !== '1.0') {
-    rejected.push({ path: 'documentTypeVersion', why: `must be 1.0, got ${payload.documentTypeVersion}` });
+    rejected.push({ path: 'documentTypeVersion', why: why(`must be 1.0, got ${payload.documentTypeVersion}`, `يجب أن تكون 1.0، والموجود ${payload.documentTypeVersion}`) });
   }
   // The issue time is UTC and cannot be in the future, per the structure page.
   if (payload && !blank(payload.dateTimeIssued)) {
     const when = Date.parse(payload.dateTimeIssued);
-    if (Number.isNaN(when)) rejected.push({ path: 'dateTimeIssued', why: 'not a date the structure accepts' });
-    else if (when > Date.now() + 60_000) rejected.push({ path: 'dateTimeIssued', why: 'is in the future; the structure does not allow it' });
+    if (Number.isNaN(when)) rejected.push({ path: 'dateTimeIssued', why: why('not a date the structure accepts', 'تاريخ لا تقبله البنية') });
+    else if (when > Date.now() + 60_000) rejected.push({ path: 'dateTimeIssued', why: why('is in the future; the structure does not allow it', 'في المستقبل، والبنية لا تسمح بذلك') });
     else if (!/[zZ]|[+-]\d\d:?\d\d$/.test(String(payload.dateTimeIssued))) {
-      rejected.push({ path: 'dateTimeIssued', why: 'is not marked with a UTC offset' });
+      rejected.push({ path: 'dateTimeIssued', why: why('is not marked with a UTC offset', 'غير محدد بفارق توقيت UTC') });
     }
   }
 
@@ -85,46 +91,46 @@ export function validateInvoicePayload(payload) {
     need(payload.issuer, REQUIRED_ISSUER, 'issuer');
     need(payload.issuer.address, REQUIRED_ISSUER_ADDRESS, 'issuer.address');
     if (!blank(payload.issuer.type) && !['B', 'P', 'F'].includes(payload.issuer.type)) {
-      rejected.push({ path: 'issuer.type', why: `must be B, P or F, got ${payload.issuer.type}` });
+      rejected.push({ path: 'issuer.type', why: why(`must be B, P or F, got ${payload.issuer.type}`, `يجب أن يكون B أو P أو F، والموجود ${payload.issuer.type}`) });
     }
     if (payload.issuer.address && !blank(payload.issuer.address.country) && payload.issuer.address.country !== 'EG') {
-      rejected.push({ path: 'issuer.address.country', why: 'must be EG for a business in Egypt' });
+      rejected.push({ path: 'issuer.address.country', why: why('must be EG for a business in Egypt', 'يجب أن يكون EG لشركة في مصر') });
     }
   }
   if (payload && payload.receiver) {
     need(payload.receiver, REQUIRED_RECEIVER, 'receiver');
     need(payload.receiver.address, REQUIRED_RECEIVER_ADDRESS, 'receiver.address');
     if (!blank(payload.receiver.type) && !['B', 'P', 'F'].includes(payload.receiver.type)) {
-      rejected.push({ path: 'receiver.type', why: `must be B, P or F, got ${payload.receiver.type}` });
+      rejected.push({ path: 'receiver.type', why: why(`must be B, P or F, got ${payload.receiver.type}`, `يجب أن يكون B أو P أو F، والموجود ${payload.receiver.type}`) });
     }
     if (payload.issuer && payload.receiver.id && payload.issuer.id === payload.receiver.id) {
-      rejected.push({ path: 'receiver.id', why: 'is the issuer: receiver and issuer cannot be the same' });
+      rejected.push({ path: 'receiver.id', why: why('is the issuer: receiver and issuer cannot be the same', 'هو المُصدِر نفسه: لا يمكن أن يكون العميل والمُصدِر واحدًا') });
     }
   }
 
   if (payload && Array.isArray(payload.invoiceLines)) {
-    if (payload.invoiceLines.length === 0) missing.push({ path: 'invoiceLines', why: 'at least one line is required' });
+    if (payload.invoiceLines.length === 0) missing.push({ path: 'invoiceLines', why: why('at least one line is required', 'سطر واحد على الأقل مطلوب') });
     payload.invoiceLines.forEach((line, i) => {
       need(line, REQUIRED_LINE, `invoiceLines[${i}]`);
       if (!blank(line.itemType) && !['GS1', 'EGS'].includes(line.itemType)) {
-        rejected.push({ path: `invoiceLines[${i}].itemType`, why: `must be GS1 or EGS, got ${line.itemType}` });
+        rejected.push({ path: `invoiceLines[${i}].itemType`, why: why(`must be GS1 or EGS, got ${line.itemType}`, `يجب أن يكون GS1 أو EGS، والموجود ${line.itemType}`) });
       }
       if (!blank(line.quantity) && !(Number(line.quantity) > 0)) {
-        rejected.push({ path: `invoiceLines[${i}].quantity`, why: 'must be larger than 0' });
+        rejected.push({ path: `invoiceLines[${i}].quantity`, why: why('must be larger than 0', 'يجب أن يكون أكبر من صفر') });
       }
       if (line.unitValue && blank(line.unitValue.currencySold)) {
-        missing.push({ path: `invoiceLines[${i}].unitValue.currencySold`, why: 'required by the structure' });
+        missing.push({ path: `invoiceLines[${i}].unitValue.currencySold`, why: why('required by the structure', 'مطلوب في البنية') });
       }
       if (Array.isArray(line.taxableItems)) {
         line.taxableItems.forEach((t, j) => {
           need(t, ['taxType', 'amount', 'rate'], `invoiceLines[${i}].taxableItems[${j}]`);
           if (!blank(t.rate) && (Number(t.rate) < 0 || Number(t.rate) > 999)) {
-            rejected.push({ path: `invoiceLines[${i}].taxableItems[${j}].rate`, why: 'must be between 0 and 999' });
+            rejected.push({ path: `invoiceLines[${i}].taxableItems[${j}].rate`, why: why('must be between 0 and 999', 'يجب أن يكون بين 0 و999') });
           }
         });
       }
       if (line.discount && !blank(line.discount.rate) && (Number(line.discount.rate) < 0 || Number(line.discount.rate) > 100)) {
-        rejected.push({ path: `invoiceLines[${i}].discount.rate`, why: 'must be between 0 and 100' });
+        rejected.push({ path: `invoiceLines[${i}].discount.rate`, why: why('must be between 0 and 100', 'يجب أن يكون بين 0 و100') });
       }
     });
   }
@@ -132,11 +138,11 @@ export function validateInvoicePayload(payload) {
   // At least the issuer signature has to be present; a service provider's is optional.
   if (payload && Array.isArray(payload.signatures)) {
     if (!payload.signatures.some((s) => s && s.type === 'I' && !blank(s.value))) {
-      missing.push({ path: 'signatures', why: 'the issuer signature (type I) is required by the structure' });
+      missing.push({ path: 'signatures', why: why('the issuer signature (type I) is required by the structure', 'توقيع المُصدِر (النوع I) مطلوب في البنية') });
     }
     for (const s of payload.signatures) {
       if (s && !blank(s.type) && !['I', 'S'].includes(s.type)) {
-        rejected.push({ path: 'signatures[].type', why: `must be I or S, got ${s.type}` });
+        rejected.push({ path: 'signatures[].type', why: why(`must be I or S, got ${s.type}`, `يجب أن يكون I أو S، والموجود ${s.type}`) });
       }
     }
   }
