@@ -63,24 +63,28 @@ test('the switch is off by default, and a sale still goes through and posts', as
   assert.equal(issued.eta_state, 'not_submitted', 'the document is not claimed as submitted');
 });
 
-test('the printed document says it is a paper copy, in Arabic and English', async () => {
+// The owner's rule: a customer document says nothing about our own configuration. An invoice that
+// has not been submitted simply does not mention submission.
+test('an unsubmitted document says nothing about submission at all', async () => {
   const issued = await issueOne();
   const res = await fetch(url(`/invoices/${issued.id}/print`));
   assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /نسخة ورقية: الربط الإلكتروني غير مفعّل لهذه الشركة/, 'the Arabic line is on the page');
-  assert.match(html, /Paper copy: electronic submission is switched off/, 'and the English one');
+  assert.ok(!/نسخة ورقية/.test(html), 'no paper-copy line');
+  assert.ok(!/Paper copy/.test(html), 'in either language');
+  assert.ok(!/غير مهيأ|Not configured/.test(html), 'and nothing about our configuration');
   assert.ok(!/مُرسلة إلكترونيًا/.test(html), 'nothing claims it was submitted');
+  assert.doesNotMatch(html, /class="eta /, 'there is no notice block on the page');
 });
 
-test('with the switch on, an unsubmitted document says it is awaiting submission', async () => {
+test('with the switch on, an unsubmitted document still says nothing', async () => {
   await L.setSetting(db, companyId, 'eta_enabled', '1');
   assert.equal(await Eta.etaEnabled(db, companyId), true);
   const issued = await issueOne();
   const html = await (await fetch(url(`/invoices/${issued.id}/print`))).text();
-  assert.match(html, /لم تُرسل بعد إلى مصلحة الضرائب/, 'the Arabic waiting line');
-  assert.match(html, /Not yet submitted to the Egyptian Tax Authority/, 'the English waiting line');
-  assert.ok(!/نسخة ورقية/.test(html), 'and it no longer calls itself a paper copy');
+  assert.ok(!/لم تُرسل بعد|Not yet submitted/.test(html), 'no waiting line either');
+  assert.ok(!/نسخة ورقية/.test(html), 'and it does not call itself a paper copy');
+  assert.doesNotMatch(html, /class="eta /, 'there is no notice block on the page');
 });
 
 test('a document with an authority identifier says so instead', async () => {
@@ -92,11 +96,12 @@ test('a document with an authority identifier says so instead', async () => {
   assert.match(html, /UUID-TEST-0001/, 'with the identifier');
 });
 
-test('the receipt carries the same statement', async () => {
+test('the receipt says nothing about submission either', async () => {
   await L.setSetting(db, companyId, 'eta_enabled', '0');
   const issued = await issueOne();
   const html = await (await fetch(url(`/invoices/${issued.id}/receipt`))).text();
-  assert.match(html, /نسخة ورقية/, 'the receipt says it is a paper copy too');
+  assert.ok(!/نسخة ورقية|Paper copy/.test(html), 'no paper-copy line on the receipt');
+  assert.ok(!/غير مهيأ|Not configured/.test(html), 'and nothing about our configuration');
 });
 
 test('turning the switch needs the settings permission, not just a click', async () => {
