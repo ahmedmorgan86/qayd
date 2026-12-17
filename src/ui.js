@@ -1547,7 +1547,7 @@ ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 ${signup ? `<div class="row2"><label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
-<input type="text" name="company" required autocomplete="organization"></label></div>` : ''}
+<input type="text" name="company" value="${esc(company)}" required autocomplete="organization"></label></div>` : ''}
 ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>`}
 <div class="field"><label for="auth-password">${esc(ar ? 'كلمة المرور' : 'Password')}</label>

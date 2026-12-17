@@ -2,7 +2,7 @@
 import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import * as C from './components.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
-import { fmtMoney, fmtQty } from './money.js';
+import { fmtMoney, fmtQty, parseFixed, roundHalfUp } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
 
@@ -141,18 +141,20 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   <script>
   (function(){
     const box=document.getElementById('lines');
+    const parseFixed=${parseFixed.toString()};
+    const roundHalfUp=${roundHalfUp.toString()};
     const fmt=(c)=>(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
     function recalc(){
       let net=0,tax=0;
       box.querySelectorAll('.entryline').forEach(tr=>{
-        const q=parseFloat(tr.querySelector('[name=qty]').value)||0;
-        const p=parseFloat(tr.querySelector('[name=price]').value)||0;
-        const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
+        const q=parseFixed(tr.querySelector('[name=qty]').value,3,false)||0;
+        const p=parseFixed(tr.querySelector('[name=price]').value,2,true)||0;
+        const d=parseFixed(tr.querySelector('[name=discount]').value,2,true)||0;
         const sel=tr.querySelector('[name=tax_code_id]');
         const rate=Number(sel.selectedOptions[0]?.dataset.rate || 0);
-        const gross=Math.round(q*p*100);
-        const netc=Math.max(0,gross-Math.round(d*100));
-        const taxc=Math.round(netc*rate/10000);
+        const gross=roundHalfUp(q*p,1000);
+        const netc=Math.max(0,gross-d);
+        const taxc=roundHalfUp(netc*rate,10000);
         net+=netc; tax+=taxc;
         tr.querySelector('.line-total').textContent=fmt(netc+taxc);
       });
@@ -187,7 +189,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       const counts={}; rates.forEach(r=>{counts[r]=(counts[r]||0)+1;});
       const common=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
       rows.forEach((tr,i)=>{
-        const d=parseFloat(tr.querySelector('[name=discount]').value)||0;
+        const d=parseFixed(tr.querySelector('[name=discount]').value,2,true)||0;
         const odd=String(rates[i])!==String(common);
         const more=tr.querySelector('.line-more');
         if(more) more.classList.toggle('has-extra', d>0||odd);

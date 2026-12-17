@@ -589,7 +589,7 @@ export async function computeLines(db, companyId, rawLines) {
   for (const raw of rawLines) {
     const qty = Number(raw.quantity_milli);
     const price = Number(raw.unit_price_cents);
-    const disc = Number(raw.discount_cents) || 0;
+    const disc = Number(raw.discount_cents ?? 0);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new DomainError('bad_qty', 'الكمية لازم تكون أكبر من صفر', 'Quantity must be greater than zero');
     }
@@ -599,6 +599,9 @@ export async function computeLines(db, companyId, rawLines) {
     const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE id = ?').get(raw.tax_code_id);
     if (!tax) throw new DomainError('bad_tax', 'فئة الضريبة غير موجودة', 'Tax code not found');
     const gross = mulDiv(qty, price, 1000);
+    if (!Number.isSafeInteger(disc) || disc < 0) {
+      throw new DomainError('bad_discount', 'أدخل خصمًا صحيحًا غير سالب', 'Enter a valid non-negative discount');
+    }
     if (disc > gross) throw new DomainError('bad_discount', 'الخصم أكبر من قيمة السطر', 'Discount exceeds the line amount');
     const net = gross - disc;
     const taxCents = roundHalfUp(net * tax.rate_bp, 10000);

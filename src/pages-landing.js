@@ -296,7 +296,7 @@ ${BRAND_SPRITE}
     <section class="lp-close" data-reveal>
       <div>
         <h2>${L10('جاهز تشوف أعمالك بصورة أوضح؟', 'Ready to see your business more clearly?')}</h2>
-        <p>${L10('ابدأ تجربتك على قيد، وخلّي حساباتك في مكان واحد.', 'Start your trial and keep the books in one place.')}</p>
+        <p>${L10('أنشئ حساب شركتك وخلّي حساباتك في مكان واحد.', 'Create your company account and keep the books in one place.')}</p>
       </div>
       <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
     </section>
