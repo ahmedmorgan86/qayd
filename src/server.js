@@ -1178,6 +1178,16 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  const cancelMatch = url.pathname.match(/^\/invoices\/(\d+)\/delete$/);
+  if (cancelMatch && req.method === 'POST') {
+    const id = Number(cancelMatch[1]);
+    const detail = await L.getDocument(db, companyId, id);
+    await L.cancelDraft(db, companyId, id, ctx.me ? ctx.me.id : 'owner');
+    const list = detail.doc.doc_type === 'purchase_invoice' ? '/purchases' : '/invoices';
+    redirect(res, list + '?ok=' + encodeURIComponent(t(lang, 'تم إلغاء المسودة', 'Draft cancelled')));
+    return;
+  }
+
   // ---- document detail and actions
   m = url.pathname.match(/^\/invoices\/(\d+)$/);
   if (m && req.method === 'GET') {
