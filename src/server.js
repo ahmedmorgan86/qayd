@@ -257,6 +257,7 @@ function listLines(body) {
 const STATIC_TYPES = {
   '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
+  '.js': 'text/javascript; charset=utf-8',
 };
 
 function serveStatic(url, res) {

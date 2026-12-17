@@ -192,7 +192,7 @@ ${BRAND_SPRITE}
         <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>
       </div>
       <div class="fine">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
-      <div class="figures">
+      <div class="figures" data-reveal>
         <span><b class="num" data-count="5" data-suffix="">5</b> ${L10('وحدات شغّالة', 'working modules')}</span>
         <span><b class="num" data-count="14" data-suffix="%">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
       </div>
@@ -253,19 +253,19 @@ ${BRAND_SPRITE}
   </section>
 
   <section class="section wrap" id="what">
-    <div class="section-title">
+    <div class="section-title" data-reveal>
       <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
       <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
       <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: كل وحدة بتقرأ من نفس الدفاتر.', 'No scattered files and no second sheet to keep in step: every module reads the same books.')}</p>
     </div>
-    <div class="features">
+    <div class="features" data-reveal>
         ${features}
     </div>
   </section>
 
   <section class="dark-section section" id="how">
     <div class="wrap">
-      <div class="section-title">
+      <div class="section-title" data-reveal>
         <span class="overline">02 / ${L10('بداية بسيطة', 'A simple start')}</span>
         <h2>${L10('من أول حساب إلى أول فاتورة.', 'From a new account to a first invoice.')}</h2>
         <p>${L10('ثلاث خطوات علشان تبدأ شغلك على قيد.', 'Three steps to get your work onto Qayd.')}</p>
@@ -277,7 +277,7 @@ ${BRAND_SPRITE}
   </section>
 
   <section class="section wrap" id="price">
-    <div class="section-title">
+    <div class="section-title" data-reveal>
       <span class="overline">03 / ${L10('أسعار واضحة', 'Straight pricing')}</span>
       <h2>${L10('خطة تناسب حجم أعمالك.', 'A plan that fits the size of your business.')}</h2>
       <p>${L10('ثلاث خطط شهرية بالجنيه المصري.', 'Three monthly plans in Egyptian pounds.')}</p>
@@ -289,7 +289,7 @@ ${BRAND_SPRITE}
   </section>
 
   <div class="wrap">
-    <section class="lp-close">
+    <section class="lp-close" data-reveal>
       <div>
         <h2>${L10('جاهز تشوف أعمالك بصورة أوضح؟', 'Ready to see your business more clearly?')}</h2>
         <p>${L10('ابدأ تجربتك على قيد، وخلّي حساباتك في مكان واحد.', 'Start your trial and keep the books in one place.')}</p>
@@ -311,29 +311,7 @@ ${BRAND_SPRITE}
     </footer>
   </div>
 </main>
-<script>
-// The page is complete before this runs: both figures are printed in the markup, and this only
-// counts them up to the value that is already there. If it never runs, nothing is missing, and a
-// reader who asked for less motion gets no animation at all.
-(function () {
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) return;
-  document.documentElement.classList.add('js');
-  [].forEach.call(document.querySelectorAll('[data-count]'), function (el) {
-    var target = Number(el.getAttribute('data-count'));
-    var suffix = el.getAttribute('data-suffix') || '';
-    if (!isFinite(target) || target === 0) return;
-    var start = null;
-    var step = function (ts) {
-      if (start === null) start = ts;
-      var p = Math.min(1, (ts - start) / 700);
-      el.textContent = Math.round(target * p) + suffix;
-      if (p < 1) requestAnimationFrame(step); else el.textContent = target + suffix;
-    };
-    requestAnimationFrame(step);
-  });
-})();
-</script>
+<script src="/static/motion.js" defer></script>
 </body>
 </html>`;
 }

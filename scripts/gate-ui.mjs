@@ -381,6 +381,36 @@ async function checkNumberColumns(route, lang, width) {
   if (v.off.length) failures.push(`${where}: a money column does not line up -> ${v.off.join(', ')}`);
 }
 
+// Switching language must not repaint the app. The theme is the person's choice and the
+// language is a different choice; the walk above checks both themes in both languages but
+// never asks whether the switch itself moves the theme, which is the way a bug would hide.
+async function checkLangKeepsTheme(route, lang, theme) {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cookiesFor(lang, theme);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result && st.result.result.value === 'complete') break;
+  }
+  const before = await send('Runtime.evaluate', { expression: 'document.documentElement.dataset.theme', returnByValue: true });
+  const other = lang === 'ar' ? 'en' : 'ar';
+  await send('Page.navigate', { url: base + '/lang/' + other });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result && st.result.result.value === 'complete') break;
+  }
+  const after = await send('Runtime.evaluate', { expression: '({ theme: document.documentElement.dataset.theme, lang: document.documentElement.lang })', returnByValue: true });
+  const a = before.result.result && before.result.result.value;
+  const b = after.result.result && after.result.result.value;
+  checked += 1;
+  const where = `language switch ${route} ${lang}->${other} ${theme}`;
+  if (!b) { failures.push(`${where}: the page after the switch could not be read`); return; }
+  if (b.theme !== a) failures.push(`${where}: the theme changed from ${a} to ${b.theme}`);
+  if (b.lang !== other) failures.push(`${where}: the language did not switch, it is still ${b.lang}`);
+}
+
 // The phone menu is a fixed sheet, so the page measurement above never sees it. It is the
 // only place the navigation exists below 900px, and a sideways scrollbar there is the same
 // defect as one on the page: a control the thumb has to chase.
@@ -746,6 +776,7 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
 }
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
 for (const lang of LANGS) for (const width of WIDTHS) await checkNumberColumns('/entries/1', lang, width);
+for (const lang of LANGS) for (const theme of THEMES) await checkLangKeepsTheme('/entries', lang, theme);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 for (const lang of LANGS) await checkCardTitles(lang, 390);
 for (const lang of LANGS) {

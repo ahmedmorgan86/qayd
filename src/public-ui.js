@@ -306,6 +306,15 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 @media(prefers-reduced-motion:reduce){
   *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+/* Motion. The hidden state exists only once motion.js has decided the page may animate:
+   without that class, and without JavaScript, everything is simply visible. */
+html.motion [data-reveal]{opacity:0;transform:translateY(10px)}
+html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity .45s ease,transform .45s ease}
+@media (prefers-reduced-motion:reduce){
+  html.motion [data-reveal],html.motion [data-reveal].in{opacity:1;transform:none;transition:none}
+}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
 `;
 
 // The brand mark and the icon set, as one sprite. The mark is the geometric ledger: three

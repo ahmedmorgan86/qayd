@@ -70,12 +70,16 @@ test('nothing on the page claims something we cannot show', async () => {
 test('motion is an enhancement: nothing on the page is hidden behind a script', async () => {
   // The stylesheet lives in the public design system now; the page carries the markup and the
   // one script. Both are read, so a rule cannot escape by moving between them.
-  const source = ['../src/pages-landing.js', '../src/public-ui.js']
+  const source = ['../src/pages-landing.js', '../src/public-ui.js', '../public/static/motion.js']
     .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
-  // The page used to fade its sections in on scroll, which meant a reader without a script, or a
-  // screenshot taken before the scroll, saw a blank page. The redesign animates nothing that
-  // hides words: there is no hidden state in the stylesheet at all.
-  assert.ok(!/opacity\s*:\s*0(?![.\d])/.test(source), 'no rule hides content by opacity');
+  // The page used to fade its sections in on scroll with no guard, which meant a reader without a
+  // script, or a screenshot taken before the scroll, saw a blank page. The motion phase brings a
+  // hidden state back, but only behind html.motion: the class exists only when motion.js has
+  // decided the page may animate, so without a script there is no rule that hides anything.
+  for (const rule of source.split('}')) {
+    if (!/opacity\s*:\s*0(?![.\d])/.test(rule)) continue;
+    assert.match(rule, /html\.motion /, `a rule that hides content must be scoped to html.motion: ${rule.trim().slice(0, 70)}`);
+  }
   assert.match(source, /@media\(prefers-reduced-motion:reduce\)/, 'reduced motion is honoured');
   assert.match(source, /matchMedia\(.\(prefers-reduced-motion: reduce\).\)/, 'the script asks before animating');
   // The number each figure shows is in the markup, so it is the number a reader without a script
