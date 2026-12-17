@@ -118,8 +118,10 @@ test('no plan card sells a feature that is not built yet', async () => {
 
 test('the signup page names the plan and its price before anything is typed', async () => {
   const html = await (await fetch(base + '/signup?plan=growth')).text();
-  assert.match(html, /الخطة: النمو/, 'the chosen plan is named on the form');
-  assert.match(html, /950/, 'its price is on the form');
+  // The control itself names the plan and its price, in full, before anything is typed. It is
+  // said once: a second row repeating the same name and price was removed as noise.
+  assert.match(html, /id="plan-val">النمو · 950 جنيه \/ شهر</, 'the chosen plan and its price are on the control');
+  assert.equal((html.match(/النمو · 950/g) || []).length, 2, 'the plan is named on the control and once in the open list, and nowhere else');
   // It used to promise a 30-day trial here. Nothing reads the trial date and there is no
   // billing, so the promise described a step that never comes. The date is still recorded;
   // the sentence is gone until the trial is a real feature.

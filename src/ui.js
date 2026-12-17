@@ -1488,8 +1488,6 @@ ${HEAD_ICONS}
 .auth .btn + .muted{margin:var(--sp-3) 0 0;text-align:center}
 .auth-err{margin:0 0 var(--sp-4);padding:var(--sp-3);border-radius:var(--r-sm);
   background:#fdecec;color:#8f1d1d;font-size:var(--t-14)}
-.auth-plan{margin:0 0 var(--sp-4);padding:var(--sp-3);border:1px solid var(--line);
-  border-radius:var(--r-sm);background:var(--green-tint);color:var(--ink);font-size:var(--t-14)}
 .auth-home{margin:var(--sp-3) 0 0;text-align:center;font-size:var(--t-13)}
 .auth-home a{color:var(--green);font-weight:var(--w-6)}
 /* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
@@ -1529,10 +1527,7 @@ ${signup ? `<fieldset class="field plan-field">
     ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${chosen && chosen.code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${pl.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span></label>`).join('')}
   </div>
 </details>
-</fieldset>
-<p class="auth-plan" data-ar="${ar ? '1' : '0'}" data-plan="${esc(chosen ? chosen.code : '')}">${esc(ar
-  ? `الخطة: ${chosen ? chosen.nameAr : PLANS[0].nameAr} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
-  : `${chosen ? chosen.nameEn : PLANS[0].nameEn} plan · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
+</fieldset>` : ''}
 ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
@@ -1569,18 +1564,13 @@ ${signup ? `<script>
 // The plan line follows the selector, so what the page says and what the form posts are the
 // same value at every moment. Prices are read from the option's own text, never retyped.
 (function () {
-  var pick = document.querySelector('.plan-pick'), val = document.getElementById('plan-val'),
-      line = document.querySelector('.auth-plan');
+  var pick = document.querySelector('.plan-pick'), val = document.getElementById('plan-val');
   if (!pick || !val) return;
   pick.addEventListener('change', function (e) {
     var radio = e.target;
     if (!radio || radio.name !== 'plan') return;
     var text = radio.parentElement.querySelector('span').textContent.trim();
     val.textContent = text;
-    if (line) {
-      line.textContent = (line.dataset.ar === '1' ? 'الخطة: ' : '') + text;
-      line.dataset.plan = radio.value;
-    }
     pick.removeAttribute('open');
     pick.querySelector('summary').focus();
   });
