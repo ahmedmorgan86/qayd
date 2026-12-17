@@ -307,14 +307,34 @@ for (const theme of THEMES.slice(1)) {
   }
 }
 
+// Teardown is not a test result. This gate once went red on the runner while every page it
+// checked was clean: the browser was still writing its profile when the directory was
+// removed, rmSync threw ENOTEMPTY, and the job exited 1. So the browser is asked to close
+// and is waited for, the removal retries while a file is still in flight, and a cleanup
+// that still fails is printed loudly without turning a green walk into a red job.
 ws.close();
-proc.kill();
-rmSync(profile, { recursive: true, force: true });
+const exited = new Promise((resolve) => {
+  if (proc.exitCode !== null || proc.signalCode) { resolve(true); return; }
+  proc.once('exit', () => resolve(true));
+  setTimeout(() => resolve(false), 10000);
+});
+proc.kill('SIGTERM');
+let closed = await exited;
+if (!closed) {
+  proc.kill('SIGKILL');
+  closed = await exited;
+}
+let cleanupError = null;
+try {
+  rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+} catch (err) {
+  cleanupError = err;
+}
+if (cleanupError) {
+  console.log(`note: the browser profile at ${profile} could not be removed (${cleanupError.code || cleanupError.message}). The walk itself is unaffected.`);
+}
 
 for (const f of failures.slice(0, 40)) console.log(`FAIL ${f}`);
 console.log(`${failures.length ? 'FAIL' : 'ok  '} ${checked} pages checked at ${WIDTHS.join('/')} in ${LANGS.join('/')}, themes ${THEMES.join('/')}`);
+if (!closed) console.log('note: the browser did not confirm exit within ten seconds; it was killed.');
 process.exit(failures.length ? 1 : 0);
-
-// A trivial commit, pushed on purpose: the first push after Auto-Deploy was set to
-// "After CI Checks Pass". It exists to prove the gate can stop a deploy, and that a green
-// gate lets one through, end to end.
