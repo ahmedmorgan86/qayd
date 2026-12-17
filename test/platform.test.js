@@ -75,7 +75,7 @@ test('the platform owner opens another company and works inside it', async () =>
   assert.match(html, /شركة دلتا/);
   // owner rights inside a company he is not a member of, so the books can actually be worked
   const save = await post('/settings/company', { name_ar: 'شركة دلتا', name_en: 'Delta', rin: '100200301' }, `${cookieA}; ${cookie}`);
-  assert.equal(save.status, 302, 'not refused as a stranger');
+  assert.equal(save.status, 302, 'not refused as a stranger, got ' + save.status);
 });
 
 test('a company owner is refused the platform page, its enter form and its create form', async () => {

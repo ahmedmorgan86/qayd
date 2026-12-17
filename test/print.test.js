@@ -14,6 +14,9 @@ delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
+// The server keeps the process alive, so a file that starts it has to stop it: without this
+// the tests all pass and the runner never exits, which reads as a hang.
+test.after(() => { try { mod.server.closeAllConnections?.(); mod.server.close(); } catch { /* already closed */ } });
 
 const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
 const form = (fields, cookie) => {

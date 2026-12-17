@@ -183,8 +183,13 @@ test('the people page: an owner adds an accountant, who can read but not manage'
   const report = await fetch(base + '/reports/vat', { headers: { cookie: accCookie } });
   assert.equal(report.status, 200, 'an accountant reads the books');
 
+  // An accountant may read the people page - it names who else is in the company - but the
+  // page offers them nothing to change, and the server refuses the change itself.
   const manage = await fetch(base + '/people', { headers: { cookie: accCookie } });
-  assert.equal(manage.status, 403, 'but cannot open the people page');
+  assert.equal(manage.status, 200, 'an accountant can see who is in the company');
+  const manageHtml = await manage.text();
+  assert.ok(!/<form[^>]*action="\/people\/add"/.test(manageHtml), 'but is offered no way to add anybody');
+  assert.ok(!/<form[^>]*action="\/people\/remove"/.test(manageHtml), 'and no way to remove anybody');
 
   const addSelf = await fetch(base + '/people/add', {
     ...form({ email: 'acc2@nile.example', role: 'owner' }),

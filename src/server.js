@@ -587,8 +587,11 @@ async function handle(req, res) {
       send(res, 403, 'forbidden');
       return;
     }
+    // The platform owner is the operator of Qayd itself: he enters a company from the platform
+    // page with owner rights, which is the whole point of that page, and every action he takes
+    // is written to that company's audit log with his own name.
     const mine = await Perm.permsFor(db, session && session.user ? session.user.id : 0, companyId);
-    const verdict = Perm.check(mine ? mine.perms : null, url.pathname, req.method);
+    const verdict = platformOwner ? { allowed: true } : Perm.check(mine ? mine.perms : null, url.pathname, req.method);
     if (!verdict.allowed) {
       res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(layout({
