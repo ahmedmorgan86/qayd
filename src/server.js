@@ -944,6 +944,19 @@ document.getElementById('f').addEventListener('load', function () {
     // are saved and which are missing. It never claims a connection nobody has made.
     const cfg = await etaConfig(db, companyId);
     const missing = await missingCredentials(cfg);
+    const trialEnds = role === 'owner' && !company.rin
+      ? await L.getSetting(db, companyId, 'trial_ends_at', '') : '';
+    const setup = trialEnds ? `<section class="card">
+      <h2>${esc(t(lang, 'ابدأ إعداد شركتك', 'Set up your company'))}</h2>
+      <p>${esc(t(lang, 'تاريخ انتهاء التجربة', 'Trial end date'))} · ${esc(trialEnds)}</p>
+      <p>${esc(t(lang, 'تفعيل الاشتراك المدفوع يتم يدويًا.', 'Paid subscriptions are activated manually.'))}</p>
+      <div class="actions">
+        <a href="/settings">${esc(t(lang, 'راجع بيانات الشركة', 'Review company details'))}</a>
+        <a href="/partners?kind=customer">${esc(t(lang, 'أضف أول عميل', 'Add your first customer'))}</a>
+        <a href="/items#new-item">${esc(t(lang, 'أضف أول صنف', 'Add your first item'))}</a>
+        <a href="/invoices/new">${esc(t(lang, 'أنشئ أول مسودة', 'Create your first draft'))}</a>
+      </div>
+    </section>` : '';
     // The dashboard is the first screen drawn inside the application shell: the same frame,
     // the same navigation, the same company and person, on the component library.
     const flashHtml = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
@@ -954,7 +967,7 @@ document.getElementById('f').addEventListener('load', function () {
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: flashHtml,
-      body: C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
+      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
         demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),
     }));
     return;
