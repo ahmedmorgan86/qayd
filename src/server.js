@@ -21,7 +21,7 @@ import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
-import { inventoryBody, itemsBody } from './pages-inventory.js';
+import { inventoryBody, itemsBody, itemsList, itemDetailBody } from './pages-inventory.js';
 import { payrollBody } from './pages-payroll.js';
 import { posBody, receiptBody } from './pages-pos.js';
 import * as Inv from './inventory.js';
@@ -1272,6 +1272,24 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الأصناف', 'Items'),
       t(lang, 'ما تبيعه وتشتريه، ووحدته وسعره وتكلفته', 'What you sell and buy, with its unit, price and cost'),
       itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock }), flash);
+    return;
+  }
+  m = url.pathname.match(/^\/items\/(\d+)$/);
+  if (m && req.method === 'GET') {
+    const allItems = await L.listItems(db, companyId);
+    const item = allItems.find((i) => Number(i.id) === Number(m[1]));
+    if (!item) { send(res, 404, 'not found'); return; }
+    const branches = await Inv.ensureInventory(db, companyId);
+    const allStock = await Inv.stockOnHand(db, companyId, {});
+    const stock = allStock.filter((s) => Number(s.item_id) === Number(item.id));
+    const movements = await Inv.listMovements(db, companyId, { itemId: item.id, limit: 20 });
+    // On a tablet the list stays beside the item, so a person can move from one item to the
+    // next without going back. On a phone the list is hidden and the item has the screen.
+    page(res, ctx, lang !== 'en' ? item.name_ar : (item.name_en || item.name_ar), item.code,
+      `<div class="split split--detail">
+        <div class="split-list">${itemsList({ lang, items: allItems, stock: allStock, selectedId: item.id })}</div>
+        <div class="split-detail">${itemDetailBody({ lang, item, branches, stock, movements })}</div>
+      </div>`, flash);
     return;
   }
   if (url.pathname === '/items' && req.method === 'POST') {

@@ -34,7 +34,7 @@ const ROUTES = [
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
-  '/pos', '/payroll', '/inventory', '/items', '/notifications', '/pricing', '/plans',
+  '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
 ];
 
 // The pages that carry every kind of layout, repeated for each direction: a dashboard, a

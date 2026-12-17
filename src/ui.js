@@ -668,6 +668,26 @@ body[data-menu="open"] .menu-sheet{display:block}
    so nothing cuts it. It is not clipped and not truncated: only whole months are dropped. */
 .chart .grid-line{stroke:var(--line-strong);stroke-width:1;opacity:.9}
 .chart .grid-soft{stroke:var(--line);stroke-width:1;opacity:.7}
+/* The facts of one record: a name on the right, a value on the left, two columns, no boxes.
+   A table here would be stacked into one card per row by the split's own rules, and a short
+   record would become three screens long. */
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s1) var(--s2);margin:0 0 var(--s1);align-items:baseline}
+.facts dt{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+.facts dd{margin:0;font-size:var(--fs-sm)}
+/* A list column beside a record is narrow at every width it appears: 208px at 1024, 354 at
+   1280. A six-column table cannot live there, so the list shows one card per row - the same
+   shape the phone uses, with the column names beside the values. */
+.split-list .stack thead{display:none}
+.split-list .stack,.split-list .stack tbody{display:block}
+.split-list .stack tr{display:flex;flex-direction:column;border:1px solid var(--line);
+  border-radius:var(--r-2,10px);padding:var(--s1);margin-bottom:var(--s1);background:var(--card-2,transparent)}
+.split-list .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);
+  border:0;padding:0 0 var(--s1);text-align:start}
+.split-list .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
+.split-list .stack td.stack-title{order:-1;font-weight:var(--w-bold);font-size:var(--fs-sm);
+  padding-bottom:var(--s1);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
+.split-list .stack td.stack-title::before{content:none}
+.split-list .stack tr.picked{border-color:var(--brand)}
 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.kpis{grid-template-columns:1fr 1fr;gap:var(--s1)}}
@@ -1196,13 +1216,13 @@ details[open]>.co-menu,details[open]>.tb-menu{
   .split-detail .two{grid-template-columns:minmax(0,1fr)}
   .split-detail .stack thead{display:none}
   .split-detail .stack,.split-detail .stack tbody{display:block}
-  .split-detail .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
-    padding:var(--s1);margin-bottom:var(--s1)}
+  .split-detail .stack tr{display:flex;flex-direction:column;border:1px solid var(--line);
+    border-radius:var(--r-2,10px);padding:var(--s1);margin-bottom:var(--s1)}
   .split-detail .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);
     border:0;padding:0 0 var(--s1);text-align:start}
   .split-detail .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
   .split-detail .stack td:empty{display:none}
-  .split-detail .stack td.stack-title{display:block;font-weight:var(--w-bold);padding-bottom:var(--s1);
+  .split-detail .stack td.stack-title{display:block;order:-1;font-weight:var(--w-bold);padding-bottom:var(--s1);
     margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
   .split-detail .stack td.stack-title::before{content:none}
 }

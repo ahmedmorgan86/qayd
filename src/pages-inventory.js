@@ -144,26 +144,27 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
   </div>`;
 }
 
-export function itemsBody({ lang, items, units, taxCodes, stock }) {
+// The list of items on its own, so the page that shows them all and the page that shows one
+// of them draw the same list: on a tablet they sit side by side and a person moves from item
+// to item without going back to the list.
+export function itemsList({ lang, items, stock, selectedId }) {
   const ar = lang !== 'en';
   const byItem = new Map();
   for (const s of stock) byItem.set(s.item_id, (byItem.get(s.item_id) || 0) + Number(s.quantity_milli));
-  const unitOptions = units.map((u) => `<option value="${esc(u.code)}">${esc(u.code)} — ${esc(ar ? u.name_ar : u.name_en)}</option>`).join('');
-  const taxOptions = taxCodes.map((t) => `<option value="${esc(t.code)}">${esc(t.code)} — ${esc(String(t.rate_bp / 100))}%</option>`).join('');
   const rows = items.map((i) => {
     const onHand = byItem.get(i.id) || 0;
-    return `<tr>
+    const name = ar ? i.name_ar : i.name_en;
+    const picked = Number(selectedId) === Number(i.id);
+    return `<tr${picked ? ' class="picked"' : ''}>
       <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(i.code)}</td>
-      <td data-label="${esc(L(lang, 'الاسم', 'Name'))}">${esc(ar ? i.name_ar : i.name_en)}</td>
+      <td class="stack-title"><a href="/items/${esc(String(i.id))}"${picked ? ' aria-current="page"' : ''}>${esc(name)}</a></td>
       <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
       <td class="num mono" data-label="${esc(L(lang, 'سعر البيع', 'Sale price'))}">${esc(fmtMoney(i.unit_price_cents, ar ? 'ar' : 'en'))}</td>
       <td class="num mono" data-label="${esc(L(lang, 'التكلفة', 'Cost'))}">${esc(fmtMoney(i.unit_cost_cents, ar ? 'ar' : 'en'))}</td>
       <td class="num mono" data-label="${esc(L(lang, 'الرصيد', 'On hand'))}">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
     </tr>`;
   }).join('');
-  return `<a class="btn mobile-action" href="#new-item">${esc(L(lang, 'صنف جديد', 'New item'))}</a>
-  <div class="two">
-    <div class="card">
+  return `<div class="card">
       <h2>${esc(L(lang, 'الأصناف', 'Items'))}</h2>
       ${items.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الوحدة', 'Unit'))}</th>
@@ -178,7 +179,19 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'الخدمة ليست مخزونًا: علّم عليها خدمة فلا تحتاج رصيدًا ولا تُخصم من المخزون عند البيع.',
         'A service is not stock: mark it as a service and it needs no balance and is not taken out of stock when it is sold.'))}</p>
-    </div>
+    </div>`;
+}
+
+export function itemsBody({ lang, items, units, taxCodes, stock }) {
+  const ar = lang !== 'en';
+  const unitOptions = units.map((u) => `<option value="${esc(u.code)}">${esc(u.code)} — ${esc(ar ? u.name_ar : u.name_en)}</option>`).join('');
+  const taxOptions = taxCodes.map((t) => `<option value="${esc(t.code)}">${esc(t.code)} — ${esc(String(t.rate_bp / 100))}%</option>`).join('');
+  return `<a class="btn mobile-action" href="#new-item">${esc(L(lang, 'صنف جديد', 'New item'))}</a>
+  <div class="split split--list">
+    <div class="split-list">${itemsList({ lang, items, stock })}</div>
+    <div class="split-detail"></div>
+  </div>
+  <div class="two">
     <div class="card" id="new-item">
       <h2>${esc(L(lang, 'صنف جديد', 'New item'))}</h2>
       <form method="post" action="/items">
@@ -186,18 +199,84 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
           <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required maxlength="32" dir="ltr" placeholder="SKU-100"></div>
           <div class="field"><label>${esc(L(lang, 'الوحدة', 'Unit'))}</label><select name="unit">${unitOptions}</select></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'سعر البيع', 'Sale price'))}</label><input name="price" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
-          <div class="field"><label>${esc(L(lang, 'التكلفة', 'Cost'))}</label><input name="cost" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required maxlength="120"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" maxlength="120" dir="ltr"></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'فئة الضريبة', 'Tax code'))}</label><select name="tax_code">${taxOptions}</select></div>
-        <label class="field" style="display:flex;gap:var(--s1);align-items:center">
-          <input type="checkbox" name="track_stock" value="1" checked> <span>${esc(L(lang, 'يُخزَّن في المخزون', 'Kept in stock'))}</span>
-        </label>
-        <button class="btn">${esc(L(lang, 'إضافة الصنف', 'Add the item'))}</button>
+        <div class="row2">
+          <div class="field"><label>${esc(L(lang, 'سعر البيع (جنيه)', 'Sale price (EGP)'))}</label><input name="price" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
+          <div class="field"><label>${esc(L(lang, 'التكلفة (جنيه)', 'Cost (EGP)'))}</label><input name="cost" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
+        </div>
+        <div class="field"><label>${esc(L(lang, 'كود الضريبة', 'Tax code'))}</label><select name="tax_code">${taxOptions}</select></div>
+        <div class="field"><label style="display:flex;gap:var(--s1);align-items:center"><input type="checkbox" name="track_stock" value="1" checked> ${esc(L(lang, 'صنف مخزون', 'Track stock'))}</label></div>
+        <button class="btn">${esc(L(lang, 'أضف الصنف', 'Add the item'))}</button>
       </form>
+    </div>
+  </div>`;
+}
+
+// One item on its own: what it is, what it holds in each branch, and the movements that put
+// it there. The stock figure is the sum of the movements, so this page cannot show a balance
+// the ledger disagrees with.
+export function itemDetailBody({ lang, item, branches, stock, movements }) {
+  const ar = lang !== 'en';
+  const per = new Map();
+  let total = 0;
+  let value = 0;
+  for (const s of stock) {
+    if (Number(s.item_id) !== Number(item.id)) continue;
+    per.set(Number(s.branch_id), Number(s.quantity_milli));
+    total += Number(s.quantity_milli);
+    value += Number(s.value_cents);
+  }
+  const service = !isTrue(item.track_stock);
+  const branchRows = branches.map((b) => {
+    const q = per.get(Number(b.id)) || 0;
+    return `<tr>
+      <td class="stack-title">${esc(ar ? b.name_ar : b.name_en)}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : esc(qty(q))}</td>
+    </tr>`;
+  }).join('');
+  const mvRows = movements.map((m) => `<tr>
+      <td class="mono" data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(m.moved_on, lang))}</td>
+      <td class="stack-title">${esc(ar ? (m.branch_name_ar || '') : (m.branch_name_en || ''))}</td>
+      <td data-label="${esc(L(lang, 'الاتجاه', 'Direction'))}">${m.kind === 'in'
+        ? `<span class="pill ok">${esc(L(lang, 'إضافة', 'In'))}</span>`
+        : `<span class="pill info">${esc(L(lang, 'صرف', 'Out'))}</span>`}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${esc(qty(m.quantity_milli))}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(m.value_cents, ar ? 'ar' : 'en'))}</td>
+      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(m.ref_type)}${m.ref_id ? ' #' + esc(String(m.ref_id)) : ''}</td>
+    </tr>`).join('');
+  // The item's own facts are a definition list, not a table: two columns of short values do
+  // not need the card-per-row treatment the tables get on a narrow column, and a stack of
+  // one-row cards would make a short record three screens long.
+  const fact = (label, val) => `<dt>${esc(label)}</dt><dd>${val}</dd>`;
+  return `<div class="card">
+    <p class="small muted">${esc(service
+      ? L(lang, 'خدمة: لا رصيد لها ولا تُخصم من المخزون عند البيع.', 'A service: it holds no stock and is not taken out of it when it is sold.')
+      : L(lang, 'صنف مخزون: رصيده مجموع حركاته، لا رقم يُكتب بيد.', 'A stock item: its balance is the sum of its movements, never a number typed by hand.'))}</p>
+    <dl class="facts">
+      ${fact(L(lang, 'الكود', 'Code'), `<span class="mono">${esc(item.code)}</span>`)}
+      ${fact(L(lang, 'الوحدة', 'Unit'), esc(item.unit))}
+      ${fact(L(lang, 'سعر البيع', 'Sale price'), esc(fmtMoney(item.unit_price_cents, ar ? 'ar' : 'en')))}
+      ${fact(L(lang, 'التكلفة', 'Cost'), esc(fmtMoney(item.unit_cost_cents, ar ? 'ar' : 'en')))}
+      ${fact(L(lang, 'الرصيد', 'On hand'), service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(total))}</b>`)}
+      ${fact(L(lang, 'قيمة المخزون', 'Stock value'), esc(fmtMoney(value, ar ? 'ar' : 'en')))}
+    </dl>
+    <h3 style="margin-top:var(--s2)">${esc(L(lang, 'في كل فرع', 'In each branch'))}</h3>
+    <div class="tscroll"><table class="stack"><thead><tr>
+      <th>${esc(L(lang, 'الفرع', 'Branch'))}</th><th class="num">${esc(L(lang, 'الكمية', 'Quantity'))}</th>
+    </tr></thead><tbody>${branchRows}</tbody></table></div>
+    <h3 style="margin-top:var(--s2)">${esc(L(lang, 'آخر الحركات', 'Recent movements'))}</h3>
+    ${movements.length ? `<div class="tscroll"><table class="stack"><thead><tr>
+      <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الفرع', 'Branch'))}</th>
+      <th>${esc(L(lang, 'الاتجاه', 'Direction'))}</th><th class="num">${esc(L(lang, 'الكمية', 'Quantity'))}</th>
+      <th class="num">${esc(L(lang, 'القيمة', 'Value'))}</th><th>${esc(L(lang, 'المستند', 'Source'))}</th>
+    </tr></thead><tbody>${mvRows}</tbody></table></div>`
+      : `<p class="small muted">${esc(L(lang, 'لا حركات على هذا الصنف بعد.', 'No movements on this item yet.'))}</p>`}
+    <div class="actions" style="margin-top:var(--s2)">
+      <a class="btn ghost" href="/inventory">${esc(L(lang, 'سجّل حركة مخزون', 'Record a stock movement'))}</a>
+      <a class="btn ghost" href="/items">${esc(L(lang, 'كل الأصناف', 'All items'))}</a>
     </div>
   </div>`;
 }

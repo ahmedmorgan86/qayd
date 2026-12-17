@@ -920,6 +920,23 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
+// An item used to exist only as a row in a list: there was nowhere to look at one. On a
+// tablet the list stays beside the record, so a person can move from item to item without
+// going back; on a phone the record has the screen to itself.
+test('an item has its own page, and the list links to it', async () => {
+  const list = await (await get('/items')).text();
+  const link = list.match(/<a href="\/items\/(\d+)"/);
+  assert.ok(link, 'the items list does not link to any item');
+  const res = await get('/items/' + link[1]);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /class="split split--detail"/, 'the item page is not a list-and-record page');
+  assert.match(html, /class="facts"/, 'the item page has no facts block');
+  assert.match(html, /aria-current="page"/, 'the item being shown is not marked in the list');
+  const missing = await get('/items/999999');
+  assert.equal(missing.status, 404, 'a missing item answered with a page instead of a 404');
+});
+
 // On a phone the stock screens are read standing up, one hand, in a hurry. Every table on
 // them becomes one card per row, and a cell without a column name is a number with no
 // meaning beside it. Both the stock table and the movements log have to carry it, because
