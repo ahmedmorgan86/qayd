@@ -16,3 +16,6 @@ data/
 .vercel
 .DS_Store
 *.log
+
+# scratch scripts run from the repo root during design work
+wide.mjs
