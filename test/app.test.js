@@ -1045,3 +1045,23 @@ test('the tenant is scoped to the transaction, not to the connection', async (t)
     client.release();
   }
 });
+
+// A date typed the way the field shows it - 17/12/2026 - must be read as the 17th of December,
+// never as a month of 17 and never rejected as unparseable. Earlier tests in this file close a
+// period, so a refusal that names the period is allowed; a refusal about the date is not.
+test('a day-first date typed into the form is read as that day', async () => {
+  const r = await post('/entries', {
+    date: '17/12/2026', memo: 'قيد بتاريخ مكتوب يوم أولاً',
+    'account_code': ['1110', '4100'], 'debit': ['250.00', '0'], 'credit': ['0', '250.00'],
+    'description': ['تحصيل', 'إيراد'],
+  });
+  const where = decodeURIComponent(r.headers.get('location') || '');
+  const posted = /\/entries\/\d+/.test(where);
+  if (posted) {
+    const detail = await (await get(where.split('?')[0])).text();
+    assert.ok(detail.includes('17/12/2026'), 'the entry reads as the 17th of December');
+  } else {
+    assert.ok(!/تاريخ|date/i.test(where), 'the date itself was refused: ' + where);
+    assert.match(where, /الفترة|period/i, 'the only allowed refusal is a closed period: ' + where);
+  }
+});
