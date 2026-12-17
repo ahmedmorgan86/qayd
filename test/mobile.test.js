@@ -108,3 +108,13 @@ test('a typed day-first date is read as day, month, year', async () => {
   assert.throws(() => parseDayFirst('12/17/2026'), 'month 17 is not a date');
   assert.equal(fmtDayFirst('2026-12-17'), '17/12/2026');
 });
+
+// In a stacked card the first column is the card's own title: the row reads "Revenue" with its
+// figures labelled, never "Line: Revenue" with a column header used as a field name.
+test('a stacked card takes its title from the first column, and labels only the rest', () => {
+  const ui = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /tds\[0\]\.classList\.add\('stack-title'\)/, 'the first cell becomes the title');
+  assert.match(ui, /for\(var c=1;c<tds\.length;c\+\+\)/, 'labelling starts at the second column');
+  assert.match(ui, /\.stack td\.stack-title\{/, 'the title has its own rule');
+  assert.match(ui, /\.stack td\.stack-title::before\{content:none\}/, 'and carries no label of its own');
+});

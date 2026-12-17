@@ -215,6 +215,9 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
     border:0;padding:0 0 var(--s1);text-align:start}
   .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
   .stack td:empty{display:none}
+  .stack td.stack-title{display:block;font-weight:var(--w-bold);font-size:var(--fs-sm);
+    padding-bottom:var(--s1);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
+  .stack td.stack-title::before{content:none}
   /* The primary action of a screen stays reachable at the top on a phone. */
   a.mobile-action{display:flex;margin-bottom:var(--s1)}
 }
@@ -1591,7 +1594,10 @@ ${HEAD_ICONS}
     var rows=heads[i].querySelectorAll('tbody tr');
     for(var r=0;r<rows.length;r++){
       var tds=rows[r].children;
-      for(var c=0;c<tds.length;c++){
+      // The first column names the card; only the columns after it are labelled fields, so a
+      // card never reads "Line: Revenue" with a column header as if it were a field name.
+      if(tds[0]) tds[0].classList.add('stack-title');
+      for(var c=1;c<tds.length;c++){
         if(!tds[c].getAttribute('data-label')&&names[c]) tds[c].setAttribute('data-label',names[c]);
       }
     }
