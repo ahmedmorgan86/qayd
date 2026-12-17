@@ -89,12 +89,12 @@ test('motion is an enhancement: nothing on the page is hidden behind a script', 
   const { html } = await get('/landing');
   assert.ok(!/data-count=/.test(html), 'no figure on the page counts up any more');
   assert.match(html, />14%</, 'and the value itself is printed, not left to the script');
-  assert.match(html, />5</, 'as is the module count');
+  assert.ok(!/وحدات شغّالة|working modules/.test(html), 'no module count: a hand-typed tally drifted from the six cards under it');
 });
 
 test('the figures are true ones, and nothing on the page contradicts another line', async () => {
   const { html } = await get('/landing');
-  assert.match(html, /<b class="num">5<\/b>/, 'five working modules, printed: payroll is the sixth and the card marks it as coming');
+  assert.match(html, /<b class="num">14%<\/b>/, 'the rate is the figure under the hero');
   assert.match(html, />14%</, 'and the general VAT rate is printed');
   // The "nothing waits on the authority" figure went: with submission off an invoice does wait,
   // and the e-invoicing card says so. Two sentences on one page must not disagree.
@@ -175,10 +175,8 @@ test('a statutory rate is never counted up', async () => {
   // statement about the law. The rate is printed and left alone.
   const { html } = await get('/landing');
   assert.match(html, /<b class="num">14%<\/b>/, 'it is printed as a plain figure');
-  // The module count does not count either: counting to five shows zero first, and a page
-  // saying the product works cannot say zero modules work on the way.
-  assert.match(html, /<b class="num">5<\/b>/, 'the module count is printed too');
   assert.ok(!/data-count=/.test(html), 'nothing on the page counts up');
+  assert.ok(!/وحدات شغّالة/.test(html), 'and there is no module tally to count');
 });
 
 test('no module that exists carries a coming badge, anywhere on the public site', async () => {

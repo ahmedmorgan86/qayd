@@ -3,7 +3,7 @@
 // The layout and the palette come from the owner's own prototype, which is the visual source of
 // truth for this redesign. What stays from the previous version is the discipline underneath it:
 // every word, every section and every link is in the markup, so the page is complete before any
-// script runs; the only script here counts two true figures up to the values already printed; and
+// script runs; the one figure in the hero is a rate from the law, printed not counted; and
 // nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
 // no feature sold as working when the plans call it coming.
 import { PLANS } from './plans.js';
@@ -149,7 +149,7 @@ ${HEAD_ICONS}
 <meta property="og:description" content="${L10('نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Accounting and e-invoicing for Egyptian businesses.')}">
 <link rel="canonical" href="/landing">
 <style>${PUBLIC_CSS}
-/* The two true figures under the hero, drawn quietly: they are context, not a headline. */
+/* The figure under the hero, drawn quietly: it is context, not a headline. */
 .figures{display:flex;justify-content:center;gap:var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-6);
   color:var(--muted);font-size:var(--t-13)}
 .figures span{display:inline-flex;align-items:baseline;gap:6px}
@@ -193,9 +193,9 @@ ${BRAND_SPRITE}
       </div>
       <div class="fine" data-intro style="--i:4">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
       <div class="figures" data-intro style="--i:5">
-        <!-- Five is a fact, not a story: counting to it means showing 0, 2 and 3 first, and a
-             page whose job is to say the product works must not say zero modules work. -->
-        <span><b class="num">5</b> ${L10('وحدات شغّالة', 'working modules')}</span>
+        <!-- One figure, and it is a law rather than a tally: a module count next to six cards
+             invites the question of which six, and a number that is typed by hand drifts from
+             the page under it. The rate is checked against the gazette (docs/eta/vat-rate.md). -->
         <!-- The rate is printed and never counted: a number that climbs to 14 shows 0, 7 and 13
              on the way, and every one of those is a false statement about tax law. -->
         <span><b class="num">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
