@@ -396,6 +396,27 @@ async function checkLineTable(route, lang, width) {
   })()` });
   const o = opened.result.result.value || {};
   if (o.visible !== 6) failures.push(`${where}: opening a line shows ${o.visible} of its 6 fields`);
+  // A field that leaves its column loses the heading that named it, so it needs its own label
+  // or a value that says what it is. An unlabelled box is a field the user has to guess at.
+  const labelled = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const vis = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+    const heads = { 'c-item': 'h-item', 'c-desc2': 'h-desc', 'c-qty': 'h-qty', 'c-price': 'h-price',
+      'c-disc': 'h-disc', 'c-tax': 'h-tax' };
+    const row = document.querySelector('.entryline');
+    const out = [];
+    for (const f of row.querySelectorAll('input,select')) {
+      if (!vis(f)) continue;
+      const cell = f.closest('[class*="c-"]');
+      const own = cell && [...cell.querySelectorAll('.fl')].some(vis);
+      const cls = cell ? [...cell.classList].find((c) => heads[c]) : null;
+      const headEl = cls ? document.querySelector('.lines7 .entryhead .' + heads[cls]) : null;
+      const named = own || vis(headEl);
+      if (!named) out.push(f.name);
+    }
+    return out;
+  })()` });
+  const unlabelled = labelled.result.result.value || [];
+  if (unlabelled.length) failures.push(`${where}: fields with nothing naming them on an open line: ${unlabelled.join(', ')}`);
   if (o.expanded !== 'true') failures.push(`${where}: the details control did not report itself open`);
 }
 

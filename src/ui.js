@@ -451,6 +451,12 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   .lines7 .entryline.open .c-desc2{grid-area:desc;display:block}
   .lines7 .entryline.open .c-disc{grid-area:disc;display:block}
   .lines7 .entryline.open .c-tax{grid-area:tax;display:block}
+  /* A revealed field sits outside its column, so the column heading no longer names it: the
+     description and the discount are then an empty box and a 0.00 box with nothing to tell
+     them apart. Each carries its own short label on the line instead. */
+  .lines7 .entryline.open .c-desc2 .fl,
+  .lines7 .entryline.open .c-disc .fl,
+  .lines7 .entryline.open .c-tax .fl{display:block;font-size:var(--fs-2xs);color:var(--muted);line-height:var(--lh-1)}
   .line-more{display:inline-flex;align-items:center;gap:var(--s1);background:none;border:1px solid var(--line);
     color:var(--muted);border-radius:8px;padding:var(--s1);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
   .line-more[aria-expanded="true"]{border-color:var(--ring);color:var(--ink)}
