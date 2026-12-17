@@ -215,6 +215,10 @@ async function cookiesFor(lang, theme) {
 
 // A cached response would hand back the page as another theme drew it, and the gate would
 // pass while measuring the wrong thing. Nothing here may come from the cache.
+// A headless page that was never clicked is not a focused document, and Chrome does not paint
+// :focus in an unfocused document. Without this the ring check below would report a defect
+// that only exists because nobody had clicked the window.
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 await send('Network.enable');
 await send('Network.setCacheDisabled', { cacheDisabled: true });
 
@@ -288,6 +292,36 @@ for (const theme of THEMES) {
   }
 }
 
+// A focus ring that never paints is a keyboard user with no idea which field they are in.
+// This is measured the way a person sees it: focus the first field on a form page, then read
+// the shadow the browser is actually painting, not the rule that was meant to paint it.
+const RING_ROUTES = ['/invoices/new', '/items', '/settings/eta'];
+async function checkRing(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const expr = `(() => {
+    const el = document.querySelector('input:not([type="hidden"]), select, textarea');
+    if (!el) return { none: true };
+    el.focus();
+    const cs = getComputedStyle(el);
+    return { shadow: cs.boxShadow, outline: cs.outlineWidth, ring: cs.getPropertyValue('--ring').trim() };
+  })()`;
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+  const v = r.result.result.value || {};
+  checked += 1;
+  const where = `${route} ${lang} ${THEMES[0]} ${width}`;
+  if (v.none) { failures.push(`${where}: no field to focus, so the ring was not checked`); return; }
+  const paints = v.shadow && v.shadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(v.shadow);
+  if (!paints) failures.push(`${where}: the focus ring does not paint -> box-shadow: ${v.shadow}`);
+  if (v.outline === '0px') failures.push(`${where}: the focus ring has no outline`);
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -312,6 +346,10 @@ for (const theme of THEMES.slice(1)) {
 // removed, rmSync threw ENOTEMPTY, and the job exited 1. So the browser is asked to close
 // and is waited for, the removal retries while a file is still in flight, and a cleanup
 // that still fails is printed loudly without turning a green walk into a red job.
+for (const route of RING_ROUTES) {
+  for (const lang of LANGS) await checkRing(route, lang, 390);
+}
+
 ws.close();
 const exited = new Promise((resolve) => {
   if (proc.exitCode !== null || proc.signalCode) { resolve(true); return; }

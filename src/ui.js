@@ -369,7 +369,11 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-sm);padding:var(--s
 /* A 2px ring and a soft halo, so the focused control is obvious on a dark surface as well as
    a light one: the ring carries the contrast, the halo carries the glow. */
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;box-shadow:var(--sh-ring)}
-input:focus,select:focus,textarea:focus{outline:2px solid var(--ring);outline-offset:1px;border-color:var(--ring);box-shadow:var(--sh-ring)}
+/* The ring appears at once: a focus indicator that fades in over 240ms is a ring a person
+   tabbing quickly never sees, so box-shadow is left out of the transition that every control
+   carries. The colour and the background still ease. */
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ring);outline-offset:1px;border-color:var(--ring);box-shadow:var(--sh-ring);
+  transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),opacity var(--dur) var(--ease)}
 label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(--s1)}
 .field{margin-bottom:var(--s1)}
 .field-err{color:var(--bad);font-size:var(--fs-xs);margin-top:var(--s1);line-height:var(--lh-2)}
@@ -735,6 +739,14 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @media (prefers-reduced-motion:reduce){.sk::after{animation:none}}
 
 
+
+/* On a phone a scrolling box inside a scrolling page cuts a card in half at its own edge:
+   the record's lists let the page do the scrolling, and the bottom padding that clears the
+   navigation is what keeps the last card reachable. */
+@media (max-width:717px){
+  .split-detail .tscroll{max-height:none;overflow:visible}
+  .split-detail .tscroll thead th{position:static}
+}
 
 /* ---------- tablet: list and record side by side ----------
    8-column grid. Below 718 each is its own screen; from 718 the list takes three columns and the
