@@ -653,7 +653,7 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   // wordmark reads قيد and the dots on the ق and the ي survive at the rendered size.
   assert.ok(signin.includes('/static/qayd-lockup-ar-horizontal'), 'the sign-in header does not use the approved lockup');
   assert.ok(signin.includes('qayd-lockup-ar-horizontal-white'), 'the white lockup for the dark surface is missing');
-  assert.ok(signin.includes('height="32"') && signin.includes('width="73"'), 'the lockup tag carries its own size');
+  assert.ok(signin.includes('height="32"') && signin.includes('width="69"'), 'the lockup tag carries its own size');
   assert.ok(!signin.includes('جيد'), 'the wordmark reads جيد');
   const mark = await get('/static/qayd-mark.svg');
   assert.equal(mark.status, 200, 'the vector mark is not served');

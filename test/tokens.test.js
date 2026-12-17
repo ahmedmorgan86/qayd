@@ -32,14 +32,29 @@ test('type sizes come from the ramp, never a raw px', () => {
   assert.deepEqual(bad, [], 'font-size must be var(--fs-*) or a role alias');
 });
 
-test('weights are 400, 500, 700 and one display 800', () => {
-  const bad = off('font-weight', /^(var\(--(w-(body|label|bold|display)|h1-w|h2-w|kpi-w)\)|inherit|100 900)$/);
-  assert.deepEqual(bad, [], 'font-weight must be var(--w-body|--w-label|--w-bold|--w-display)');
-  assert.match(ui, /--w-body:400; --w-label:500; --w-bold:700; --w-display:800;/);
+// Two weights only: 400 for reading, 700 for a heading. Anything between them is a third weight
+// the type scale does not have.
+test('two weights only, 400 and 700', () => {
+  const weights = [...new Set([...css.matchAll(/font-weight:\s*([^;}\n]+)/g)].map((m) => m[1].trim()))];
+  for (const w of weights) {
+    // "100 900" is the variable font's own range in @font-face, not a weight a rule chooses.
+    assert.ok(/^(var\(--[a-z0-9-]+\)|inherit|normal|bold|100 900)$/.test(w), `a raw weight: ${w}`);
+  }
+  // Every weight token in the sheet must resolve to one of the two weights.
+  for (const m of css.matchAll(/(--[a-z0-9-]*w[a-z0-9-]*):(\d{3});/g)) {
+    assert.ok(m[2] === '400' || m[2] === '700', `${m[1]} is ${m[2]}`);
+  }
+  assert.match(css, /--w-body:400; --w-label:400; --w-bold:700; --w-display:700;/,
+    'the two weights are 400 and 700');
+  for (const name of ['--w-body', '--w-label', '--w-bold', '--w-display']) {
+    const value = css.match(new RegExp(name + ':(\\d+)'))[1];
+    assert.ok(value === '400' || value === '700', `${name} is ${value}`);
+  }
 });
 
 test('line-height and letter-spacing are on their scales', () => {
   assert.deepEqual(off('line-height', /^var\(--lh-[1-4]\)$/), []);
+  assert.match(css, /--lh-1:1\.2; --lh-2:1\.2; --lh-3:1\.5; --lh-4:1\.5;/, 'line heights are 1.2 and 1.5 only');
   assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0)\)|inherit)$/), []);
 });
 

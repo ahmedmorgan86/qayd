@@ -95,16 +95,13 @@ export const CSS = `
 
   /* type: one size ramp, one weight scale, one line-height scale, one tracking scale.
      Nothing outside these is allowed; test/tokens.test.js fails the build otherwise. */
-  --fs-2xs:11.5px;   /* meta, chips, chart axis */
-  --fs-xs:12.5px;    /* labels, table heads, pills */
-  --fs-sm:13.5px;    /* secondary text, controls */
-  --fs-base:14.5px;  /* body */
-  --fs-md:16px;      /* card titles */
-  --fs-lg:18px;      /* section and phone page titles */
-  --fs-xl:24px;      /* page titles */
-  --fs-2xl:32px;     /* KPI values, document totals */
-  --w-body:400; --w-label:500; --w-bold:700; --w-display:800; /* display only: Cairo at 800 carries the ledger headings */
-  --lh-1:1.1; --lh-2:1.3; --lh-3:1.55; --lh-4:1.7;
+  /* One type scale, four sizes: 14 for every piece of reading, 16 for a card title, 20 for a
+     section or page title, 28 for the one figure a screen is about. Two weights: 400 for the
+     text, 700 for a heading. Line height 1.5 for reading and 1.2 for a heading, nothing between. */
+  --fs-2xs:14px; --fs-xs:14px; --fs-sm:14px; --fs-base:14px;
+  --fs-md:16px; --fs-lg:20px; --fs-xl:20px; --fs-2xl:28px;
+  --w-body:400; --w-label:400; --w-bold:700; --w-display:700;
+  --lh-1:1.2; --lh-2:1.2; --lh-3:1.5; --lh-4:1.5;
   --ls-num:-.02em;   /* the big numbers only */
   --ls-title:-.01em; /* page titles only */
   --ls-label:.01em;  /* small caps-ish labels */
@@ -1190,7 +1187,7 @@ ${HEAD_ICONS}
 .auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
 </style></head>
 <body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"></div>
+<div class="auth-brand"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
