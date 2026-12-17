@@ -132,3 +132,23 @@ test('a field error renders under its own field, and the summary keeps it too', 
   const other = await (await fetch(url('/invoices/new?err=' + encodeURIComponent('تاريخ غير صحيح') + '&errf=issue_date'))).text();
   assert.equal((other.match(/class="field-err"/g) || []).length, 1, 'exactly one field shows the message');
 });
+
+// The icon set: every tag the artwork's own integration note asks for, the manifest carrying the
+// maskable entry and the 1024 master, and both colours read from the app's tokens.
+test('the icon set is wired with the sizes the artwork needs', async () => {
+  const head = await (await fetch(url('/signin'))).text();
+  for (const tag of ['/static/favicon.ico', '/static/favicon-32.png', '/static/favicon-16.png',
+    '/static/qayd-ios-180.png', '/manifest.webmanifest', 'sizes="180x180"', 'sizes="32x32"', 'sizes="16x16"']) {
+    assert.ok(head.includes(tag), `the head carries ${tag}`);
+  }
+  assert.match(head, /<meta name="theme-color" content="#3730a3">/, 'theme colour comes from the token');
+  assert.match(head, /qayd-lockup-ar-horizontal\.png/, 'the sign-in screen shows the real lockup');
+
+  const manifest = await (await fetch(url('/manifest.webmanifest'))).json();
+  const purposes = manifest.icons.map((i) => `${i.sizes}:${i.purpose}`);
+  assert.ok(purposes.includes('192x192:any') && purposes.includes('512x512:any'), 'the two any icons');
+  assert.ok(purposes.includes('512x512:maskable'), 'the maskable icon');
+  assert.ok(purposes.includes('1024x1024:any'), 'the 1024 master');
+  assert.equal(manifest.theme_color, '#3730a3');
+  assert.equal(manifest.background_color, '#f6f5f2');
+});

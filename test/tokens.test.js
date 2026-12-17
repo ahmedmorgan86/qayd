@@ -91,7 +91,9 @@ test('motion follows the six rules and never falls back to linear', () => {
 });
 
 test('every interactive element carries the focus ring', () => {
-  assert.match(css, /:focus-visible\{outline:2px solid var\(--ring\);outline-offset:2px\}/);
+  // A ring plus a soft halo: the ring carries the contrast on a dark surface, the halo the glow.
+  assert.match(css, /:focus-visible\{outline:2px solid var\(--ring\);outline-offset:2px;box-shadow:var\(--sh-ring\)\}/,
+    'the focus state is a 2px ring and a soft halo');
   assert.match(css, /input:focus,select:focus,textarea:focus\{outline:2px solid var\(--ring\)/);
   assert.ok(!/outline:\s*none/.test(css), 'a focus outline is removed somewhere');
   assert.ok(!/outline:\s*0/.test(css), 'a focus outline is removed somewhere');

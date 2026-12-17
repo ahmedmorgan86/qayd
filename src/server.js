@@ -10,7 +10,7 @@ import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { L as t, fmtPeriod, fmtDateTime, parseDayFirst } from './i18n.js';
-import { linkFieldLabels, fieldForError } from './ui.js';
+import { linkFieldLabels, fieldForError, ICON_TILE } from './ui.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
@@ -236,19 +236,24 @@ function serveStatic(url, res) {
   return true;
 }
 
+// The manifest is read by the phone's launcher, not by the stylesheet, so its two colours are
+// copied from the app's own tokens at boot rather than typed here a second time.
+const ICON_PAPER = (await import('./ui.js')).CSS.match(/--icon-paper:(#[0-9a-f]{6})/i)?.[1] || '#f6f5f2';
+
 const MANIFEST = {
   name: 'Qayd — قيد',
   short_name: 'قيد',
   start_url: '/',
   display: 'standalone',
-  background_color: '#f6f5f2',
-  theme_color: '#3730a3',
+  background_color: ICON_PAPER,
+  theme_color: ICON_TILE,
   dir: 'rtl',
   lang: 'ar',
   icons: [
     { src: '/static/qayd-pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/static/qayd-pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
     { src: '/static/qayd-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    { src: '/static/qayd-app-icon-1024.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
   ],
 };
 

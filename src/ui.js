@@ -134,6 +134,9 @@ export const CSS = `
   --bg:#f5f6f8; --card:#fdfcfa; --surface-2:#f8f9fb;
   --ink:#101828; --muted:#667085; --line:#e7eaf0; --line-strong:#cfd5e0;
   --brand:#3f63d6; --brand-ink:#fdfcfa; --brand-soft:#eef3ff;
+  /* The two colours of the approved Qayd mark: the indigo tile and the paper it sits on. They are
+     tokens so the head tags and the web manifest read them from here instead of repeating a hex. */
+  --icon-tile:#3730a3; --icon-paper:#f6f5f2;
   --ok:#067647; --ok-soft:#ecfdf3; --warn:#b54708; --warn-soft:#fffaeb; --bad:#b42318; --bad-soft:#fef3f2; --info:#175cd3; --info-soft:#eff8ff;
   --side-bg:#fdfcfa; --side-ink:#475467; --side-strong:#101828; --side-active-bg:#eef3ff; --side-active-ink:#1d4ed8; --side-line:#e7eaf0;
   --card-border:0; --card-shadow:var(--sh-1);
@@ -360,7 +363,9 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-sm);padding:var(--s
 [data-theme="editorial"] input,[data-theme="editorial"] select,[data-theme="editorial"] textarea{border-radius:0;background:#fdfcfa}
 [data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:#0f141a}
 /* One ring, visible on every interactive element, keyboard or not. */
-:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+/* A 2px ring and a soft halo, so the focused control is obvious on a dark surface as well as
+   a light one: the ring carries the contrast, the halo carries the glow. */
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px;box-shadow:var(--sh-ring)}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ring);outline-offset:1px;border-color:var(--ring);box-shadow:var(--sh-ring)}
 label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(--s1)}
 .field{margin-bottom:var(--s1)}
@@ -1159,6 +1164,12 @@ ${HEAD_ICONS}
 .auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
 .auth{width:100%;max-width:440px;padding:var(--card-pad)}
 .auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
+/* The lockup is a picture at its own size, never stretched: the tag carries width and height and
+   the image keeps its 913x400 proportions. The white lockup takes over on a dark surface. */
+.auth-brand .lockup{height:32px;width:auto;display:block}
+.auth-brand .lockup-dark{display:none}
+[data-theme="console-dark"] .auth-brand .lockup-light,[data-theme="neon"] .auth-brand .lockup-light{display:none}
+[data-theme="console-dark"] .auth-brand .lockup-dark,[data-theme="neon"] .auth-brand .lockup-dark{display:block}
 /* The mark is the vector, drawn as a mask so it takes the theme's colour and stays sharp at
    any size on any screen. The wordmark is Cairo text for the same reason: no small picture
    is ever scaled up. */
@@ -1178,7 +1189,7 @@ ${HEAD_ICONS}
 .auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
 </style></head>
 <body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<div class="auth-brand"><span class="mark" aria-hidden="true"></span><b class="wm">${esc(ar ? 'قيد' : 'Qayd')}</b></div>
+<div class="auth-brand"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="73"></div>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
@@ -1432,14 +1443,15 @@ ${HEAD_ICONS}
 
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
 // the app shell and the sign-in page cannot drift apart.
-const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
-<link rel="icon" href="/static/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png" media="(prefers-color-scheme: light)">
-<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png" media="(prefers-color-scheme: light)">
-<link rel="icon" type="image/png" sizes="32x32" href="/static/qayd-icon-white-on-dark-1024.png" media="(prefers-color-scheme: dark)">
+export const ICON_TILE = (CSS.match(/--icon-tile:(#[0-9a-f]{6})/i) || [])[1] || '#3730a3';
+
+const HEAD_ICONS = `<link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/qayd-ios-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#3730a3">`;
+<meta name="theme-color" content="${ICON_TILE}">
+<link rel="apple-touch-startup-image" href="/static/qayd-app-icon-1024.png">`;
 
 // A label that sits beside its control instead of wrapping it names nothing: the browser
 // cannot tell which field it belongs to, and a screen reader announces an unnamed input. The
