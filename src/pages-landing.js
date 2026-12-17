@@ -57,8 +57,13 @@ const FEATURES = [
     icon: 'q-wallet',
     ar: 'الرواتب والربط الضريبي',
     en: 'Payroll and the authority link',
-    bodyAr: 'مرتّب شهري بقيده، وضريبة كسب العمل والتأمينات على طريقة القانون المصري.',
-    bodyEn: 'A monthly payroll that posts its own entry, with income tax and social insurance worked the Egyptian way.',
+    // The run posts its own entry - that is the reason this card belongs in this section - but
+    // the tax and insurance tables are empty until the official Article 8 table is read, and a
+    // run refuses to post while they are. Both halves are said here, in that order.
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيده في الدفاتر. جدول ضريبة كسب العمل والتأمينات لسه بيتأكد من مصدر رسمي، والمسيّر مش بيترحّل قبل كده.',
+    bodyEn: 'A monthly payroll run that posts its own entry to the books. The income-tax and insurance tables are still being confirmed from an official source, and a run will not post until they are.',
+    extraAr: 'الربط المباشر بالمصلحة',
+    extraEn: 'The direct link to the authority',
     soon: true,
   },
 ];
@@ -104,7 +109,7 @@ export function landingPage({ lang }) {
 
   const features = FEATURES.map((f) => `<article class="feature">
           <div class="feature-icon"><svg class="ico" aria-hidden="true" focusable="false"><use href="#${f.icon}"/></svg></div>
-          <h3>${L10(f.ar, f.en)}${f.soon && f.icon === 'q-wallet' ? ` <span class="soon">${L10('قريبًا', 'Coming soon')}</span>` : ''}</h3>
+          <h3>${L10(f.ar, f.en)}</h3>
           <p>${L10(f.bodyAr, f.bodyEn)}${f.soon && f.extraAr ? ` ${L10(f.extraAr, f.extraEn)} <span class="soon">${L10('قريبًا', 'Coming soon')}</span>.` : ''}</p>
         </article>`).join('\n        ');
 
@@ -174,7 +179,7 @@ ${BRAND_SPRITE}
     </div>
     <div class="actions">
       <a class="lang" href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
-      <a class="btn small" href="/signup">${L10('ابدأ مجانًا', 'Start free')}</a>
+      <a class="btn small" href="/signup">${L10('ابدأ الآن', 'Start now')}</a>
     </div>
   </nav>
 </header>
@@ -294,7 +299,7 @@ ${BRAND_SPRITE}
         <h2>${L10('جاهز تشوف أعمالك بصورة أوضح؟', 'Ready to see your business more clearly?')}</h2>
         <p>${L10('ابدأ تجربتك على قيد، وخلّي حساباتك في مكان واحد.', 'Start your trial and keep the books in one place.')}</p>
       </div>
-      <a class="btn" href="/signup">${L10('ابدأ مجانًا', 'Start free')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
+      <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
     </section>
     <footer class="footer">
       <a class="brand" href="/landing">

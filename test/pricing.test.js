@@ -108,11 +108,14 @@ test('no plan card sells a feature that is not built yet', async () => {
   assert.ok(lastCard > -1 && comingAt > lastCard, 'the coming list sits outside the cards, after them');
 });
 
-test('the signup page names the plan, its price and the trial before anything is typed', async () => {
+test('the signup page names the plan and its price before anything is typed', async () => {
   const html = await (await fetch(base + '/signup?plan=growth')).text();
   assert.match(html, /الخطة: النمو/, 'the chosen plan is named on the form');
   assert.match(html, /950/, 'its price is on the form');
-  assert.match(html, /تجربة 30 يومًا بلا بطاقة/, 'the trial is stated on the form');
+  // It used to promise a 30-day trial here. Nothing reads the trial date and there is no
+  // billing, so the promise described a step that never comes. The date is still recorded;
+  // the sentence is gone until the trial is a real feature.
+  assert.ok(!/تجربة \d+ يومًا/.test(html), 'no trial is promised on the form');
 });
 
 // A signup whose answer never reaches the browser is retried by the page. The retry must not

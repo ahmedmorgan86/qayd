@@ -12,7 +12,7 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
-import { PLANS, TRIAL_DAYS, planByCode } from './plans.js';
+import { PLANS, planByCode } from './plans.js';
 
 export function esc(v) {
   return String(v == null ? '' : v)
@@ -1441,8 +1441,8 @@ ${HEAD_ICONS}
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup && chosen ? `<p class="auth-plan" data-plan="${esc(chosen.code)}">${esc(ar
-  ? `الخطة: ${chosen.nameAr} · ${chosen.egpPerMonth.toLocaleString('en-US')} جنيه / شهر · تجربة ${TRIAL_DAYS} يومًا بلا بطاقة`
-  : `${chosen.nameEn} plan · ${chosen.egpPerMonth.toLocaleString('en-US')} EGP / month · a ${TRIAL_DAYS}-day trial with no card`)}</p>` : ''}
+  ? `الخطة: ${chosen.nameAr} · ${chosen.egpPerMonth.toLocaleString('en-US')} جنيه / شهر`
+  : `${chosen.nameEn} plan · ${chosen.egpPerMonth.toLocaleString('en-US')} EGP / month`)}</p>` : ''}
 ${signup && plan ? `<input type="hidden" name="plan" value="${esc(plan)}">` : ''}
 ${invite ? `<label class="field">${esc(ar ? 'الاسم' : 'Name')}
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
@@ -1636,7 +1636,7 @@ export function pricingPage({ lang, theme }) {
       <div class="pc-blurb">${esc(ar ? plan.blurbAr : plan.blurbEn)}</div>
       <div class="pc-price"><b class="mono">${plan.egpPerMonth.toLocaleString('en-US')}</b><span>${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</span></div>
       <ul class="pc-list">${(ar ? plan.featuresAr : plan.featuresEn).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-      <a class="btn" href="/signup?plan=${esc(plan.code)}">${esc(ar ? 'ابدأ التجربة' : 'Start the trial')}</a>
+      <a class="btn" href="/signup?plan=${esc(plan.code)}">${esc(ar ? 'ابدأ الآن' : 'Start now')}</a>
     </div>`).join('');
   return `<!doctype html>
 <html lang="${lang}" dir="${d}" data-theme="${th}">
@@ -1677,7 +1677,7 @@ ${HEAD_ICONS}
 <body class="${th}"><main class="pub">
   <div class="pub-brand"><span class="mark" aria-hidden="true"></span><b>${esc(ar ? 'قيد' : 'Qayd')}</b></div>
   <h1>${esc(ar ? 'دفاتر شركتك، والفاتورة الضريبية، في مكان واحد' : 'Your books and your tax invoice, in one place')}</h1>
-  <p class="lead">${esc(ar ? `ثلاث خطط. تجربة ${TRIAL_DAYS} يومًا بلا بطاقة.` : `Three plans. A ${TRIAL_DAYS}-day trial with no card.`)}</p>
+  <p class="lead">${esc(ar ? 'ثلاث خطط شهرية بالجنيه المصري، من غير بطاقة بنكية.' : 'Three monthly plans in Egyptian pounds, with no card.')}</p>
   <div class="plans">${cards}</div>
   <p class="pub-note">${esc(ar
     ? 'ما يظهر داخل كل خطة هو ما يعمل على الموقع اليوم.'
