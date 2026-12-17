@@ -1465,7 +1465,9 @@ ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكترو�
   ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</label>
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
-<p class="auth-home"><a href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a></p>
+<p class="auth-home"><a href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
+  <span aria-hidden="true">·</span>
+  <a href="/lang/${ar ? 'en' : 'ar'}?next=${encodeURIComponent(invite ? `/invite/${token}` : signup ? `/signup${plan ? `?plan=${plan}` : ''}` : '/signin')}" hreflang="${ar ? 'en' : 'ar'}">${esc(ar ? 'English' : 'العربية')}</a></p>
 </form></main>
 ${signup ? `<script>
 // A signup that reaches the server but loses its answer is the worst case: the account

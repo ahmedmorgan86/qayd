@@ -173,7 +173,7 @@ ${BRAND_SPRITE}
       <a href="/signin">${L10('تسجيل الدخول', 'Sign in')}</a>
     </div>
     <div class="actions">
-      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
+      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}?next=/landing" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
       <a class="btn small" href="/signup">${L10('ابدأ الآن', 'Start now')}</a>
     </div>
   </nav>
@@ -309,7 +309,7 @@ ${BRAND_SPRITE}
         <a href="#what">${L10('المزايا', 'Features')}</a>
         <a href="/pricing">${L10('الأسعار', 'Pricing')}</a>
         <a href="/signin">${L10('تسجيل الدخول', 'Sign in')}</a>
-        <a href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
+        <a href="/lang/${ar ? 'en' : 'ar'}?next=/landing" hreflang="${ar ? 'en' : 'ar'}">${L10('English', 'العربية')}</a>
       </nav>
       <span>${L10(`© ${new Date().getFullYear()} قيد · نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية`, `© ${new Date().getFullYear()} Qayd · accounting and e-invoicing for Egyptian businesses`)}</span>
     </footer>

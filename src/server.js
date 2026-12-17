@@ -587,6 +587,29 @@ async function handle(req, res) {
     return;
   }
 
+  // ---- language and company switching
+  if (url.pathname === '/lang/ar' || url.pathname === '/lang/en') {
+    const langWanted = url.pathname.endsWith('en') ? 'en' : 'ar';
+    // Where to come back to. A page says so explicitly with ?next=; the referer is the fallback;
+    // and the last resort is the public site, never '/', because '/' is the dashboard and a
+    // visitor who is not signed in was being sent to the sign-in screen in the new language -
+    // which is what "English on the landing opened sign-in" was.
+    const asked = url.searchParams.get('next') || '';
+    const referer = req.headers.referer || '';
+    let back = '';
+    if (asked.startsWith('/') && !asked.startsWith('//')) back = asked;
+    else if (referer) {
+      try {
+        const u = new URL(referer);
+        if (u.host === req.headers.host && u.pathname !== '/') back = u.pathname + u.search;
+      } catch { /* a malformed referer is not a destination */ }
+    }
+    // Someone already inside the application carries its cookies, so the root is where they
+    // belong; a visitor who has only ever seen the public site goes back to the public site.
+    const inside = Boolean(cookies.qayd_theme || cookies.qayd_company);
+    redirect(res, back || (inside ? '/' : '/landing'), [`qayd_lang=${langWanted}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+    return;
+  }
   // ---- accounts and sessions
   if (await handleAuth(req, res, url, lang, cookies)) return;
   const session = await readSession(cookies);
@@ -807,12 +830,6 @@ async function handle(req, res) {
   const errField = url.searchParams.get('errf');
   const flash = { ok, err, errField };
 
-  // ---- language and company switching
-  if (url.pathname === '/lang/ar' || url.pathname === '/lang/en') {
-    const next = url.pathname.endsWith('en') ? 'en' : 'ar';
-    redirect(res, req.headers.referer || '/', [`qayd_lang=${next}; Path=/; Max-Age=31536000; SameSite=Lax`]);
-    return;
-  }
   if (url.pathname === '/switch') {
     const themeWanted = url.searchParams.get('theme');
     if (THEMES.includes(themeWanted)) {

@@ -76,7 +76,7 @@ ${BRAND_SPRITE}
       <a href="/signin">${L('تسجيل الدخول', 'Sign in')}</a>
     </div>
     <div class="actions">
-      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}" hreflang="${ar ? 'en' : 'ar'}">${L('English', 'العربية')}</a>
+      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}?next=/pricing" hreflang="${ar ? 'en' : 'ar'}">${L('English', 'العربية')}</a>
       <a class="btn small" href="/signup">${L('ابدأ الآن', 'Start now')}</a>
     </div>
   </nav>
