@@ -11,19 +11,17 @@ import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 
-// What Qayd does today, in the owner's voice. The payroll card carries the same "coming" badge
-// the plans carry, for the same reason: it posts an entry but will not run until the tax and
-// insurance rates are confirmed, so it is not sold as working.
+// What Qayd does today, in the owner's voice. No card carries a "coming" badge: the modules in
+// this section exist. Where something inside one is gated, the card says which part and why, in
+// the product's own terms - a rate table waiting on an official source is a fact about the rate
+// table, not evidence that the module is missing.
 const FEATURES = [
   {
     icon: 'q-doc',
     ar: 'فاتورة إلكترونية للمصلحة',
     en: 'E-invoicing to the authority',
-    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو PDF من المتصفح.',
-    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or as a PDF from the browser.',
-    extraAr: 'الإرسال المباشر للمصلحة',
-    extraEn: 'Direct submission to the authority',
-    soon: true,
+    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو PDF من المتصفح. الإرسال المباشر للمصلحة اختياري: تشغّله من الإعدادات لما تكون بيانات اعتماد المصلحة جاهزة، والفاتورة شغّالة من غيره.',
+    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or as a PDF from the browser. Submitting it directly to the authority is optional: switch it on in settings once the authority’s credentials are in place, and the invoice works without it.',
   },
   {
     icon: 'q-box',
@@ -57,14 +55,11 @@ const FEATURES = [
     icon: 'q-wallet',
     ar: 'الرواتب والربط الضريبي',
     en: 'Payroll and the authority link',
-    // One sentence, in the future, because nothing posts today: the tax table and the insurance
-    // rate are law, they are not confirmed from an official source yet, and a run is refused
-    // until they are. The pricing page lists payroll under "coming" for the same reason.
-    bodyAr: 'مسيّر مرتب شهري هيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات، لما جدول الضريبة والتأمينات يتأكد من مصدر رسمي.',
-    bodyEn: 'A monthly payroll run will post one entry to the books, with income tax and social insurance, once the tax and insurance tables are confirmed from an official source.',
-    extraAr: 'الربط المباشر بالمصلحة',
-    extraEn: 'The direct link to the authority',
-    soon: true,
+    // The module is built: a run posts one entry to the books. What is not settled is the rate
+    // table itself - income tax and insurance are law, and the table has not been read from an
+    // official source yet, so a run is refused until it is. That is a sentence about the table.
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل الترحيل.',
+    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance. The tax and insurance tables are being confirmed from an official source before a run posts.',
   },
 ];
 

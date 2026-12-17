@@ -154,15 +154,15 @@ test('the lead does not claim payroll posts, because a payroll run refuses to po
   assert.match(html, /الفواتير والمخزون/, 'invoices and stock are the ones that do post');
 });
 
-test('the payroll card speaks about payroll in the future, and says what holds it', async () => {
-  // Nothing posts today, so the card may not describe a run in the present tense. It says what
-  // the run will do, and the condition that holds it: the tables are not confirmed yet.
+test('the payroll card says what a run does, and names the rate table separately', async () => {
+  // The module is built and posts its entry. What is unsettled is the rate table itself, so the
+  // card says that in its own sentence rather than badging the module as absent.
   const { html } = await get('/landing');
-  assert.match(html, /هيترحّل[^<]*لما جدول الضريبة والتأمينات يتأكد من مصدر رسمي/, 'future tense, with the condition');
-  assert.ok(!/بيترحّل بقيد واحد/.test(html), 'and not the present tense it had before');
+  assert.match(html, /مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر/, 'the module says what a run does');
+  assert.match(html, /جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل الترحيل/, 'and names the rate table as the thing being verified');
   const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();
-  assert.match(en, /will post one entry[^<]*once the tax and insurance tables are confirmed/i, 'the same in English');
-  // The pricing page already lists payroll under what is coming; the two pages must agree.
+  assert.match(en, /A monthly payroll run posts one entry[^<]*tax and insurance tables are being confirmed/i, 'the same in English');
+  // The pricing page lists payroll as part of the plan; the two pages agree.
   const pricing = (await get('/pricing')).html;
   assert.match(pricing, /الرواتب/, 'payroll is on the pricing page');
 });
@@ -177,4 +177,24 @@ test('a statutory rate is never counted up', async () => {
   // saying the product works cannot say zero modules work on the way.
   assert.match(html, /<b class="num">5<\/b>/, 'the module count is printed too');
   assert.ok(!/data-count=/.test(html), 'nothing on the page counts up');
+});
+
+test('no module that exists carries a coming badge, anywhere on the public site', async () => {
+  // The owner found four «قريبًا» badges on payroll and e-invoicing, both of which are built.
+  for (const route of ['/landing', '/pricing', '/plans']) {
+    for (const lang of ['ar', 'en']) {
+      const html = await (await fetch(url(route), { headers: { cookie: 'qayd_lang=' + lang } })).text();
+      assert.ok(!/قريبًا/.test(html), `${route} ${lang}: no Arabic coming badge`);
+      assert.ok(!/Coming soon/.test(html), `${route} ${lang}: no English coming badge`);
+    }
+  }
+});
+
+test('the authority link reads as an option, never as a requirement', async () => {
+  const { html } = await get('/landing');
+  assert.match(html, /الإرسال المباشر للمصلحة اختياري/, 'the e-invoice card says it is optional');
+  assert.match(html, /والفاتورة شغّالة من غيره/, 'and that the invoice works without it');
+  const pricing = (await get('/pricing')).html;
+  assert.match(pricing, /\(اختياري\)/, 'the plan list marks it optional too');
+  assert.ok(!/بدون الربط بالمصلحة لا|لازم تربط بالمصلحة|required for e-invoicing/i.test(html + pricing), 'nothing says the product needs it');
 });

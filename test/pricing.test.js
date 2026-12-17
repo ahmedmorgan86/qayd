@@ -84,10 +84,11 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
 // Stock, branches and the point of sale are built and are sold as included now. What is still not
 // finished end to end: payroll refuses to run until the tax and insurance rates are confirmed, and
 // the authority link has never been through a real submission. Those two stay in this list.
-const UNBUILT = [
-  { ar: 'الرواتب', en: 'payroll' },
-  { ar: 'المصلحة', en: 'eta' },
-];
+// Payroll and the authority link came off this list when the owner corrected the page: both are
+// built. What is still not finished is the payroll rate table, which is why the landing card
+// says so in words instead of carrying a badge. Nothing is on this list today; it stays as the
+// place to put the next genuinely absent feature.
+const UNBUILT = [];
 
 test('no plan card sells a feature that is not built yet', async () => {
   for (const p of PLANS) {
@@ -101,12 +102,15 @@ test('no plan card sells a feature that is not built yet', async () => {
     }
   }
   const html = await (await fetch(base + '/pricing')).text();
-  assert.match(html, /قادم/, 'the page marks the not-yet-built list as coming');
+  // The list is empty now: payroll and the authority link are built, and the owner corrected the
+  // page for badging them as coming. The block only appears when something is genuinely absent.
+  assert.ok(!/قادم/.test(html), 'nothing is badged as coming while every listed feature exists');
   // Compare the markup, not the stylesheet: both class names appear in the CSS too. The page
   // was rebuilt on the public design system, so the card is .price now.
   const lastCard = html.lastIndexOf('<article class="price');
+  assert.ok(lastCard > -1, 'the cards are on the page');
   const comingAt = html.indexOf('class="wrap coming-block"');
-  assert.ok(lastCard > -1 && comingAt > lastCard, 'the coming list sits outside the cards, after them');
+  assert.ok(comingAt === -1 || comingAt > lastCard, 'if a coming list exists it sits outside the cards, after them');
 });
 
 test('the signup page names the plan and its price before anything is typed', async () => {

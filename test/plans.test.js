@@ -14,13 +14,15 @@ test('stock and branches are included, not coming', () => {
   assert.ok(!has(growth.comingAr, 'المخزون') && !has(growth.comingEn, 'Stock'), 'and no longer as coming');
 });
 
-test('the point of sale is included, and payroll still is not', () => {
+test('the point of sale, payroll and the authority link are included', () => {
   const pro = byCode('pro');
   assert.ok(has(pro.featuresAr, 'نقطة البيع') && has(pro.featuresEn, 'Point of sale'), 'the till is built and reads as included');
-  // Payroll refuses to run until the rates are confirmed, so it stays "coming" rather than
-  // being sold as a feature a customer can use.
-  assert.ok(has(pro.comingAr, 'الرواتب') && has(pro.comingEn, 'Payroll'), 'payroll still reads as coming');
-  assert.ok(has(pro.comingAr, 'مصلحة الضرائب') && has(pro.comingEn, 'ETA'), 'and so does the authority link');
+  // The owner corrected this: payroll is built and the authority link is built. Neither is a
+  // module waiting to exist. What payroll waits on is the rate table, which is a fact about the
+  // table, and the authority link is optional rather than a step the product needs.
+  assert.ok(has(pro.featuresAr, 'الرواتب') && has(pro.featuresEn, 'Payroll'), 'payroll reads as included');
+  assert.ok(pro.featuresAr.some((f) => f.includes('اختياري')), 'the authority link is listed as optional');
+  assert.deepEqual(pro.comingAr, [], 'and nothing on this plan is badged as coming');
 });
 
 test('nothing is both included and coming in the same plan', () => {

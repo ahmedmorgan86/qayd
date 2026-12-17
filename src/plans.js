@@ -65,17 +65,22 @@ export const PLANS = [
       'كل ما في النمو',
       'مستخدمون بلا حد',
       'نقطة البيع',
+      'الرواتب',
+      'الإرسال المباشر للمصلحة (اختياري)',
     ],
     featuresEn: [
       'Everything in Growth',
       'Unlimited users',
       'Point of sale',
+      'Payroll',
+      'Direct submission to the authority (optional)',
     ],
-    // Payroll posts an entry but refuses to run until the tax and insurance rates are confirmed,
-    // and the authority link has never been through a real submission. Both stay "coming" until
-    // they work end to end, rather than being sold as included.
-    comingAr: ['الرواتب', 'ربط مصلحة الضرائب والتوقيع الإلكتروني'],
-    comingEn: ['Payroll', 'ETA integration and e-invoice signing'],
+    // Payroll and the authority link are built and are part of this plan. Payroll waits on one
+    // thing that is not a feature: the tax and insurance rate table, which has to be read from
+    // an official source before a run posts. The authority link is optional - a customer can
+    // issue, print and export invoices without ever switching it on.
+    comingAr: [],
+    comingEn: [],
   },
 ];
 
