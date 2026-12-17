@@ -57,11 +57,11 @@ const FEATURES = [
     icon: 'q-wallet',
     ar: 'الرواتب والربط الضريبي',
     en: 'Payroll and the authority link',
-    // The run posts its own entry - that is the reason this card belongs in this section - but
-    // the tax and insurance tables are empty until the official Article 8 table is read, and a
-    // run refuses to post while they are. Both halves are said here, in that order.
-    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيده في الدفاتر. جدول ضريبة كسب العمل والتأمينات لسه بيتأكد من مصدر رسمي، والمسيّر مش بيترحّل قبل كده.',
-    bodyEn: 'A monthly payroll run that posts its own entry to the books. The income-tax and insurance tables are still being confirmed from an official source, and a run will not post until they are.',
+    // Not switched on, and the pricing page lists payroll under "coming", so this card says so
+    // too. The reason is worth printing: the tax table and the insurance rate are law, they are
+    // not confirmed from an official source yet, and a run refuses to post until they are.
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. لسه مش شغّال لأن جدول الضريبة والتأمينات ما اتأكدش من مصدر رسمي.',
+    bodyEn: 'A monthly payroll run that posts one entry to the books, with income tax and social insurance. Not switched on yet, because the tax and insurance tables are not confirmed from an official source.',
     extraAr: 'الربط المباشر بالمصلحة',
     extraEn: 'The direct link to the authority',
     soon: true,
@@ -261,7 +261,7 @@ ${BRAND_SPRITE}
     <div class="section-title" data-reveal>
       <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
       <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
-      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: الفواتير والمخزون والمرتبات بتترحّل كلها على نفس القيود، والتقارير المالية بتتقرأ منها.', 'No scattered files and no second sheet to keep in step: invoices, stock and payroll all post to the same entries, and the financial reports read from them.')}</p>
+      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: الفواتير والمخزون بيتحطّوا على نفس القيود، والتقارير المالية بتتقرأ منها.', 'No scattered files and no second sheet to keep in step: invoices and stock post to the same entries, and the financial reports read from them.')}</p>
     </div>
     <div class="features" data-reveal>
         ${features}

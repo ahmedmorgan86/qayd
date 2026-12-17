@@ -145,3 +145,20 @@ test('the VAT card names the source the code actually uses', () => {
   assert.match(body, /FROM v_journal_lines/, 'and reconciled to the entries');
   assert.match(body, /reconciles:/, 'the reconciliation is computed, not asserted');
 });
+
+test('the lead does not claim payroll posts, because a payroll run refuses to post', async () => {
+  // PAYROLL_RATES.verified is false and the brackets are empty, so the run is refused. Payroll
+  // therefore cannot sit in a sentence about what posts to the entries today.
+  const { html } = await get('/landing');
+  assert.ok(!/المرتبات بتترحّل|payroll all post/i.test(html), 'payroll is out of the lead');
+  assert.match(html, /الفواتير والمخزون/, 'invoices and stock are the ones that do post');
+});
+
+test('the payroll card is marked as not switched on, with the reason', async () => {
+  const { html } = await get('/landing');
+  assert.match(html, /لسه مش شغّال|Not switched on yet/, 'the card says it is not on');
+  assert.match(html, /مصدر رسمي|official source/, 'and gives the reason');
+  // The pricing page already lists payroll under what is coming; the two pages must agree.
+  const pricing = (await get('/pricing')).html;
+  assert.match(pricing, /الرواتب/, 'payroll is on the pricing page');
+});
