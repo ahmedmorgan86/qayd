@@ -145,15 +145,26 @@ From the brief, and already enforced in this repository:
 | Phase | Scope | State |
 |---|---|---|
 | 1 | this audit | done |
-| 2 | tokens, type, brand mark | done in the same change as phase 4, because the landing is what proves them |
-| 3 | component library | next: extract what the landing and pricing need, then the app's |
-| 4 | public site and auth pages | landing done; pricing, sign-in, sign-up next |
-| 5 | app shell: sidebar, top bar, command palette | not started |
+| 2 | tokens, type, brand mark | done with phase 4, because the landing is what proves them |
+| 3 | component library | primitives done and tested (q- namespace, --c- tokens); more arrive with each screen |
+| 4 | public site and auth pages | landing and pricing rebuilt on the public system; sign-in and sign-up wait on the brand-lockup decision |
+| 5 | app shell | next. Prerequisite landed: esc and money moved to src/html.js, so the shell does not need ui.js |
 | 6 | dashboard on real data | not started |
-| 7 | internal modules | not started |
-| 8 | localisation and dark mode | partial: Arabic/English exist; dark mode for the public site not built |
-| 9 | responsive and accessibility pass | the gate covers this continuously |
-| 10 | performance, security, regression | gate and tests run on every change |
+| 7 | internal modules | not started: journal list, entry form, entry detail and the account ledger are on the library, the rest are still on ui.js |
+| 8 | localisation and dark mode | Arabic and English everywhere; dark mode for the public site not built |
+| 9 | responsive and accessibility pass | continuous: the gate checks every page at 390, 768 and 1280 in both languages and both themes |
+| 10 | performance, security, regression | continuous: 251 tests and a 226-page gate on every change |
+
+### Where ui.js stands
+
+ui.js is 2145 lines: 1261 CSS, 885 JavaScript, 24 exports. The shell is layout(), 212
+lines, and it needs four of those exports (esc, CSS, HEAD_ICONS, THEMES) plus three internal
+helpers (L, dir, icon). About 110 of the CSS lines are shell chrome.
+
+The screens that have not been rebuilt still import esc and money from ui.js, which now
+re-exports them from src/html.js. Nothing in those six modules had to change. As each one is
+rebuilt it imports html.js directly and drops its ui.js import; when the last one goes, ui.js
+is a stylesheet with nothing importing it and is deleted in one commit.
 
 ## 7. What Phase 2 and 4 changed
 
