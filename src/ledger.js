@@ -6,6 +6,19 @@ import { randomUUID } from 'node:crypto';
 import { setTenant, tx, flag, isTrue } from './db.js';
 import { mulDiv, roundHalfUp } from './money.js';
 
+// One wording for the unbalanced refusal, in three pieces so the form can build the same sentence
+// in the browser before the server ever sees it. The server and the screen must not disagree about
+// what is wrong, and the only way to guarantee that is to write it once.
+export const unbalancedParts = (lang) => (lang === 'en'
+  ? { pre: 'Entry is not balanced: debit ', mid: ' vs credit ', post: '' }
+  : { pre: 'القيد غير متوازن: مدين ', mid: ' ودائن ', post: '' });
+
+export const unbalancedText = (lang, debitCents, creditCents) => {
+  const p = unbalancedParts(lang);
+  const f = (cents) => (Number(cents) / 100).toFixed(2);
+  return p.pre + f(debitCents) + p.mid + f(creditCents) + p.post;
+};
+
 export class DomainError extends Error {
   constructor(code, ar, en, status = 400) {
     super(code);
@@ -516,9 +529,7 @@ export async function postEntry(db, companyId, input, actor) {
     credit += c;
   }
   if (debit !== credit) {
-    throw new DomainError('unbalanced',
-      `القيد غير متوازن: مدين ${(debit / 100).toFixed(2)} ودائن ${(credit / 100).toFixed(2)}`,
-      `Entry is not balanced: debit ${(debit / 100).toFixed(2)} vs credit ${(credit / 100).toFixed(2)}`, 422);
+    throw new DomainError('unbalanced', unbalancedText('ar', debit, credit), unbalancedText('en', debit, credit), 422);
   }
   if (debit === 0) throw new DomainError('zero', 'القيد بقيمة صفر', 'Entry amount is zero');
 

@@ -916,13 +916,17 @@ document.getElementById('f').addEventListener('load', function () {
     const cre = arr(body.credit);
     const dsc = arr(body.description);
     const cc = arr(body.cost_center);
+    // A row with nothing in it is not a line. The form shows three rows and a person may use two;
+    // sending the third as a zero line made the ledger refuse the whole entry for a row nobody
+    // filled in. Only rows that carry an amount are posted, and the ledger still refuses a real
+    // line that is both debit and credit, or zero on both sides.
     const lines = acc.map((a, i) => ({
       account_code: a,
       debit_cents: parseAmount(deb[i] || 0),
       credit_cents: parseAmount(cre[i] || 0),
       description: dsc[i] || '',
       cost_center: (cc[i] || '').trim() || null,
-    }));
+    })).filter((l) => l.debit_cents !== 0 || l.credit_cents !== 0);
     const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines }, 'owner');
     redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
     return;

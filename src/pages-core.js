@@ -3,6 +3,7 @@ import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT,
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import * as C from './components.js';
 import { fmtMoney } from './money.js';
+import { unbalancedParts, unbalancedText } from './ledger.js';
 
 // ---------- dashboard ----------
 // One screen, read top to bottom: who you are, the four figures that matter this month,
@@ -337,40 +338,85 @@ export function entriesBody({ lang, entries }) {
       }));
 }
 
+// The entry form, on the library. Two things here are not decoration:
+//
+// 1. The line grid is a real table of inputs: account, debit, credit, cost centre, description,
+//    with a totals row that always shows both sides, so a person can see the imbalance before
+//    they post rather than after they are refused.
+// 2. The refusal the browser shows and the refusal the server returns are the same sentence,
+//    built from the same three pieces (unbalancedParts in ledger.js). The server is still the
+//    only thing that decides: the browser's line is a warning, and posting is never blocked here.
 export function entryFormBody({ lang, accounts, today, values, costCenters, err, errField }) {
   const postable = accounts.filter((a) => a.postable);
   const centers = costCenters || [];
-  const rows = (values && values.lines) || [{}, {}, {}];
+  const lines = (values && values.lines) || [{}, {}, {}];
+  const parts = unbalancedParts(lang);
+  const cents = (v) => {
+    const n = Number(String(v == null ? '' : v).replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  };
+  const totD = lines.reduce((s, l) => s + cents(l.debit), 0);
+  const totC = lines.reduce((s, l) => s + cents(l.credit), 0);
   const rowHtml = (l, i) => `<div class="entryline">
-    <div class="c-acc"><span class="fl">${esc(L(lang, 'الحساب', 'Account'))}</span><select name="account_code" required>
+    <div class="c-acc"><span class="fl">${esc(L(lang, 'الحساب', 'Account'))}</span><select name="account_code" aria-label="${esc(L(lang, 'الحساب', 'Account'))}" required>
       ${postable.map((a) => `<option value="${esc(a.code)}" ${l.account_code === a.code ? 'selected' : ''}>${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}
     </select></div>
-    <div class="c-deb"><span class="fl">${esc(L(lang, 'مدين', 'Debit'))}</span><input name="debit" inputmode="decimal" value="${esc(l.debit || '')}" placeholder="0.00"></div>
-    <div class="c-cre"><span class="fl">${esc(L(lang, 'دائن', 'Credit'))}</span><input name="credit" inputmode="decimal" value="${esc(l.credit || '')}" placeholder="0.00"></div>
-    <div class="c-cc"><span class="fl">${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span><select name="cost_center">
+    <div class="c-deb"><span class="fl">${esc(L(lang, 'مدين', 'Debit'))}</span><input name="debit" inputmode="decimal" aria-label="${esc(L(lang, 'مدين', 'Debit'))}" value="${esc(l.debit || '')}" placeholder="0.00"></div>
+    <div class="c-cre"><span class="fl">${esc(L(lang, 'دائن', 'Credit'))}</span><input name="credit" inputmode="decimal" aria-label="${esc(L(lang, 'دائن', 'Credit'))}" value="${esc(l.credit || '')}" placeholder="0.00"></div>
+    <div class="c-cc"><span class="fl">${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span><select name="cost_center" aria-label="${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}">
       <option value="">${esc(L(lang, 'بدون', 'None'))}</option>
       ${centers.map((c) => `<option value="${esc(c.code)}" ${l.cost_center === c.code ? 'selected' : ''}>${esc(c.code)} — ${esc(lang === 'en' ? c.name_en : c.name_ar)}</option>`).join('')}
     </select></div>
-    <div class="c-desc"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" value="${esc(l.description || '')}"></div>
+    <div class="c-desc"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}" value="${esc(l.description || '')}"></div>
   </div>`;
-  return `<div class="card">
-    <form method="post" action="/entries">
+  const form = `<form method="post" action="/entries" data-entry-form data-unbalanced="${esc(JSON.stringify(parts))}">
       <div class="row2">
-        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst((values && values.date) || today))}" required></div>
-        <div class="field"><label>${esc(L(lang, 'البيان', 'Memo'))}</label><input name="memo" value="${esc((values && values.memo) || '')}" required></div>
+        ${C.field({ id: 'je-date', label: L(lang, 'التاريخ', 'Date'), name: 'date', value: fmtDayFirst((values && values.date) || today), placeholder: 'DD/MM/YYYY', required: true, autocomplete: 'off', inputmode: 'numeric' })}
+        ${C.field({ id: 'je-memo', label: L(lang, 'البيان', 'Memo'), name: 'memo', value: (values && values.memo) || '', required: true })}
       </div>
       <div class="entrylines" data-field="lines">
-        <div class="entryhead"><span>${esc(L(lang, 'الحساب', 'Account'))}</span><span>${esc(L(lang, 'مدين', 'Debit'))}</span>
+        <div class="entryhead" aria-hidden="true"><span>${esc(L(lang, 'الحساب', 'Account'))}</span><span>${esc(L(lang, 'مدين', 'Debit'))}</span>
           <span>${esc(L(lang, 'دائن', 'Credit'))}</span><span>${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</span>
           <span>${esc(L(lang, 'الوصف', 'Description'))}</span></div>
-        ${rows.map(rowHtml).join('')}
+        ${lines.map(rowHtml).join('')}
       </div>
-      <div class="actions" style="margin-top:var(--s2)">
-        <button class="btn">${esc(L(lang, 'ترحيل القيد', 'Post entry'))}</button>
+      <div class="je-totals">
+        <span>${esc(L(lang, 'إجمالي المدين', 'Total debit'))} <b class="mono" data-tot="debit">${money(totD)}</b></span>
+        <span>${esc(L(lang, 'إجمالي الدائن', 'Total credit'))} <b class="mono" data-tot="credit">${money(totC)}</b></span>
+      </div>
+      <p class="je-msg small" data-msg role="status"${totD !== totC && (totD || totC) ? ' data-bad="1"' : ''}>${totD !== totC && (totD || totC) ? esc(unbalancedText(lang, totD, totC)) : ''}</p>
+      <div class="actions">
+        ${C.button({ label: L(lang, 'ترحيل القيد', 'Post entry'), type: 'submit' })}
         <span class="small muted">${esc(L(lang, 'لازم يتساوى المدين والدائن، وبعد الترحيل لا يُعدّل.', 'Debit must equal credit; after posting the entry cannot be changed.'))}</span>
       </div>
     </form>
-  </div>`;
+    <script>
+    // A warning, not a gate: the server still decides, and the form still posts when the browser
+    // thinks it is balanced. The sentence it shows is assembled from the same three pieces the
+    // server uses, which is why the two can never word it differently.
+    (function () {
+      var box = document.querySelector('[data-entry-form]');
+      if (!box) return;
+      var p = JSON.parse(box.getAttribute('data-unbalanced'));
+      var cents = function (v) { var n = Number(String(v || '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) : 0; };
+      var fmt = function (c) { return (c / 100).toFixed(2); };
+      var upd = function () {
+        var d = 0, cr = 0;
+        Array.prototype.forEach.call(box.querySelectorAll('input[name="debit"]'), function (i) { d += cents(i.value); });
+        Array.prototype.forEach.call(box.querySelectorAll('input[name="credit"]'), function (i) { cr += cents(i.value); });
+        box.querySelector('[data-tot="debit"]').textContent = fmt(d);
+        box.querySelector('[data-tot="credit"]').textContent = fmt(cr);
+        var msg = box.querySelector('[data-msg]');
+        if ((d || cr) && d !== cr) { msg.textContent = p.pre + fmt(d) + p.mid + fmt(cr) + p.post; msg.setAttribute('data-bad', '1'); }
+        else { msg.textContent = ''; msg.removeAttribute('data-bad'); }
+      };
+      box.addEventListener('input', upd);
+      upd();
+    })();
+    </script>`;
+  return C.breadcrumbs({ items: [{ label: L(lang, 'الرئيسية', 'Home'), href: '/' }, { label: L(lang, 'القيود', 'Journal'), href: '/entries' }, { label: L(lang, 'قيد جديد', 'New entry') }] })
+    + (err ? C.alert({ tone: 'error', title: L(lang, 'لم يُرحَّل القيد', 'The entry was not posted'), body: err }) : '')
+    + C.card({ title: L(lang, 'قيد جديد', 'New entry'), body: form });
 }
 
 export function entryViewBody({ lang, entry, lines }) {

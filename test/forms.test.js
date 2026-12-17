@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-forms-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -178,4 +179,23 @@ test('an unbalanced entry puts its message on the lines, not on a field that is 
   const near = html.slice(at, at + 300);
   assert.match(near, /class="field-err"[^>]*>[^<]+</, 'the message sits at the lines');
   assert.equal((html.match(/class="field-err"/g) || []).length, 1, 'and not against a field that is fine');
+});
+
+test('the browser and the server word an unbalanced entry the same way', async () => {
+  const { unbalancedParts, unbalancedText } = await import('../src/ledger.js');
+  // One source: the server's refusal, and the sentence the form assembles, are built from the same
+  // three pieces. If either side ever gets its own copy, this fails.
+  for (const lang of ['ar', 'en']) {
+    const p = unbalancedParts(lang);
+    const built = p.pre + '100.00' + p.mid + '50.00' + p.post;
+    assert.equal(built, unbalancedText(lang, 10000, 5000), `${lang}: the two sentences differ`);
+  }
+  assert.match(unbalancedText('ar', 10000, 5000), /^القيد غير متوازن: مدين 100\.00 ودائن 50\.00$/);
+  assert.match(unbalancedText('en', 10000, 5000), /^Entry is not balanced: debit 100\.00 vs credit 50\.00$/);
+  // The form carries those pieces to the page, and the server's own throw uses the helper.
+  const page = fs.readFileSync(new URL('../src/pages-core.js', import.meta.url), 'utf8');
+  const ledger = fs.readFileSync(new URL('../src/ledger.js', import.meta.url), 'utf8');
+  assert.match(page, /data-unbalanced="\$\{esc\(JSON\.stringify\(parts\)\)\}"/, 'the form ships the pieces');
+  assert.match(ledger, /new DomainError\('unbalanced', unbalancedText\('ar'/, 'the server uses the helper');
+  assert.ok(!/القيد غير متوازن/.test(page), 'the form does not carry a second copy of the wording');
 });
