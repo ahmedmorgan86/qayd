@@ -2251,7 +2251,7 @@ function skeletonFor(body) {
       </div>
     </div>`;
   }
-  if (has('<form') && !has('<table')) {
+  if (has('<form') && !has('<table') && !has('split--list')) {
     // A form that sits in two columns gets two boxes, not one wide one.
     const card = `<div class="sk-card">${skField().repeat(3)}<div class="sk-line sk sk-button"></div></div>`;
     return `<div class="navsk" data-skel="form" aria-hidden="true">
@@ -2259,7 +2259,7 @@ function skeletonFor(body) {
       ${has('class="two"') ? `<div class="sk-two">${card}${card}</div>` : card}
     </div>`;
   }
-  if (has('<table') || has('class="doclist')) {
+  if (has('<table') || has('class="doclist') || has('split--list')) {
     // The action row above the list is part of the shape: without it the first real row lands
     // a row lower than the placeholder promised and the page shifts as it arrives.
     const actions = `<div class="sk-actions">${skLine('w20')}<div class="sk-line sk sk-button sm"></div></div>`;
