@@ -649,11 +649,13 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   // theme's colour. The wordmark is Cairo text, which is why the two dots on the ق and the
   // two on the ي survive at every size: at 73x32 a raster lockup merged them and the word
   // read as "جيد". This pins that outcome, not a file.
-  // The approved lockup is used as supplied, at its own proportions, and it is legible: the
-  // wordmark reads قيد and the dots on the ق and the ي survive at the rendered size.
-  assert.ok(signin.includes('/static/qayd-lockup-ar-horizontal'), 'the sign-in header does not use the approved lockup');
-  assert.ok(signin.includes('qayd-lockup-ar-horizontal-white'), 'the white lockup for the dark surface is missing');
-  assert.ok(signin.includes('height="32"') && signin.includes('width="69"'), 'the lockup tag carries its own size');
+  // This used to require the approved indigo PNG lockup. The owner then decided the mark stays
+  // his while the identity changes: same shape, new colour and new type. So what is pinned now
+  // is the artwork itself - the traced vector, drawn as a mask so it takes the surface's colour -
+  // and the wordmark as Cairo text, which keeps the dots on the ق and the ي at any size.
+  assert.ok(signin.includes("url('/static/qayd-mark.svg')"), 'the sign-in header draws the approved artwork');
+  assert.ok(!signin.includes('qayd-lockup-ar-horizontal'), 'the raster lockup is no longer used there');
+  assert.match(signin, /class="wm">[^<]*(قيد|Qayd)<small>QAYD<\/small>/, 'the wordmark is text, not a picture');
   assert.ok(!signin.includes('جيد'), 'the wordmark reads جيد');
   const mark = await get('/static/qayd-mark.svg');
   assert.equal(mark.status, 200, 'the vector mark is not served');

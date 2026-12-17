@@ -28,7 +28,9 @@ function values(prop) {
 const off = (prop, allowed) => values(prop).filter((v) => !allowed.test(v));
 
 test('type sizes come from the ramp, never a raw px', () => {
-  const bad = off('font-size', /^(var\(--(fs-(2xs|xs|sm|base|md|lg|xl|2xl)|h1|h2|body|small|kpi)\)|inherit)$/);
+  // Two ramps, one rule: the app's --fs-* scale and the public site's --t-* scale. The auth
+  // pages moved onto the public design system, so their sizes come from that ramp now.
+  const bad = off('font-size', /^(var\(--(fs-(2xs|xs|sm|base|md|lg|xl|2xl)|t-[0-9a-z]+|h1|h2|body|small|kpi)\)|inherit)$/);
   assert.deepEqual(bad, [], 'font-size must be var(--fs-*) or a role alias');
 });
 
@@ -55,7 +57,7 @@ test('two weights only, 400 and 700', () => {
 test('line-height and letter-spacing are on their scales', () => {
   assert.deepEqual(off('line-height', /^var\(--lh-[1-4]\)$/), []);
   assert.match(css, /--lh-1:1\.2; --lh-2:1\.2; --lh-3:1\.5; --lh-4:1\.5;/, 'line heights are 1.2 and 1.5 only');
-  assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0)\)|inherit)$/), []);
+  assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0|wordmark)\)|inherit)$/), []);
 });
 
 test('depth is three steps and a ring, nothing in between', () => {

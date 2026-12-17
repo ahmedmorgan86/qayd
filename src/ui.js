@@ -59,6 +59,7 @@ const ICONS = {
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
 
 import { COMPONENT_CSS } from './components.js';
+import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 
 export const CSS = `
 @font-face{
@@ -1397,40 +1398,44 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}
+<meta name="theme-color" content="#102823">
 <title>${esc(signup ? (ar ? 'قيد · حساب جديد' : 'Qayd · Create account') : (ar ? 'قيد · الدخول' : 'Qayd · Sign in'))}</title>
-<style>${CSS}
-.auth-shell{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:var(--s3)}
-.auth{width:100%;max-width:440px;padding:var(--card-pad)}
-.auth-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s2)}
-/* The lockup is a picture at its own size, never stretched: the tag carries width and height and
-   the image keeps its 913x400 proportions. The white lockup takes over on a dark surface. */
-.auth-brand .lockup{height:32px;width:auto;display:block}
-/* The sign-in surface is dark, so the white lockup is the one that reads on it; the indigo one is
-   kept in the markup for a light surface rather than recolouring the artwork. */
-.auth-brand .lockup-light{display:none}
-.auth-brand .lockup-dark{display:block}
-/* The mark is the vector, drawn as a mask so it takes the theme's colour and stays sharp at
-   any size on any screen. The wordmark is Cairo text for the same reason: no small picture
-   is ever scaled up. */
-.auth-brand .mark{width:34px;height:34px;background:currentColor;color:var(--brand);display:block;
-  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
-  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
-.auth-brand .wm{font-size:var(--fs-2xl);font-weight:var(--w-display);letter-spacing:var(--ls-title);color:var(--ink)}
-/* The approved lockup is indigo on cream. On a dark surface the same artwork is shown in
-   its light cut: the same shapes, the palette swapped, so the word still reads and the mark
-   is still the mark. */
-
-.auth-mark{width:var(--s3);height:var(--s3);border-radius:var(--s1);background:var(--brand);color:#fdfcfa;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
-.auth .field{display:block;margin-bottom:var(--s2)}
-.auth .field input{display:block;width:100%;margin-top:var(--s1)}
-.auth .btn{width:100%}
-.auth-err{color:var(--bad);margin-bottom:var(--s2)}
-.auth-plan{margin:0 0 var(--s2);padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-2,8px);color:var(--ink);font-size:var(--fs-sm)}
-.auth-home{margin:var(--s2) 0 0;text-align:center;font-size:var(--fs-sm)}
-.auth-home a{color:var(--brand)}
+<style>${PUBLIC_CSS}
+/* The sign-in pages sit on the same paper as the landing and the pricing page: one palette, one
+   type ramp, one button, written from the public tokens and from nothing else. The card is the
+   only thing here with rules of its own. */
+.auth-shell{min-height:100vh;display:flex;align-items:center;justify-content:center;
+  padding:var(--sp-6) var(--sp-4);background:var(--paper)}
+/* 440px is a measure, not a spacing step: the widest a sign-in card reads well at. */
+.auth{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-lg);box-shadow:var(--sh-1);padding:var(--sp-7)}
+.auth-brand{display:inline-flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-6)}
+.auth-brand .mark{display:grid;place-items:center;width:var(--sp-10);height:var(--sp-10);
+  border-radius:var(--r-md);background:var(--green);color:#fff;flex:0 0 auto}
+.auth-brand .mark i{display:block;width:var(--sp-6);height:var(--sp-6);background:currentColor;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
+.auth-brand .wm{font-size:var(--t-25);font-weight:var(--w-7);color:var(--ink)}
+.auth-brand .wm small{display:block;font-size:var(--t-2xs);letter-spacing:var(--ls-wordmark);
+  color:var(--muted);margin-top:var(--sp-1);font-weight:var(--w-6)}
+.auth h1{margin:0 0 var(--sp-2);font-size:var(--t-25);font-weight:var(--w-7);color:var(--ink)}
+.auth .muted{color:var(--muted);font-size:var(--t-14);margin:0 0 var(--sp-5)}
+.auth .small{font-size:var(--t-12);color:var(--muted)}
+.auth .field{display:block;margin-bottom:var(--sp-4);font-size:var(--t-14);font-weight:var(--w-6);color:var(--ink)}
+.auth .field input{display:block;width:100%;margin-top:var(--sp-1);padding:var(--sp-3);
+  border:1px solid var(--line);border-radius:var(--r-sm);font-family:var(--font);
+  font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
+.auth .field input:focus{border-color:var(--green)}
+.auth .btn{width:100%;margin-top:var(--sp-2)}
+.auth .btn + .muted{margin:var(--sp-4) 0 0;text-align:center}
+.auth-err{margin:0 0 var(--sp-4);padding:var(--sp-3);border-radius:var(--r-sm);
+  background:#fdecec;color:#8f1d1d;font-size:var(--t-14)}
+.auth-plan{margin:0 0 var(--sp-4);padding:var(--sp-3);border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--green-tint);color:var(--ink);font-size:var(--t-14)}
+.auth-home{margin:var(--sp-5) 0 0;text-align:center;font-size:var(--t-13)}
+.auth-home a{color:var(--green);font-weight:var(--w-6)}
 </style></head>
-<body data-theme="${THEMES.includes(theme) ? theme : 'clean'}"><main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
-<a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><img class="lockup lockup-light" src="/static/qayd-lockup-ar-horizontal.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"><img class="lockup lockup-dark" src="/static/qayd-lockup-ar-horizontal-white.png" alt="${esc(ar ? 'قيد' : 'Qayd')}" height="32" width="69"></a>
+<body>${BRAND_SPRITE}<main class="auth-shell"><form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'Qayd')}<small>QAYD</small></span></a>
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`

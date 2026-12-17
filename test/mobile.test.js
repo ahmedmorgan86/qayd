@@ -159,7 +159,10 @@ test('the icon set is wired with the sizes the artwork needs', async () => {
     assert.ok(head.includes(tag), `the head carries ${tag}`);
   }
   assert.match(head, /<meta name="theme-color" content="#3730a3">/, 'theme colour comes from the token');
-  assert.match(head, /qayd-lockup-ar-horizontal\.png/, 'the sign-in screen shows the real lockup');
+  // The lockup decision: the mark is the owner's, drawn from the traced vector and coloured by the
+  // new palette. The raster lockup was retired with that decision, not weakened out of this test.
+  assert.match(head, /qayd-mark\.svg/, 'the sign-in screen draws the real mark');
+  assert.ok(!/qayd-lockup-ar-horizontal\.png/.test(head), 'and not the old raster lockup');
 
   const manifest = await (await fetch(url('/manifest.webmanifest'))).json();
   const purposes = manifest.icons.map((i) => `${i.sizes}:${i.purpose}`);

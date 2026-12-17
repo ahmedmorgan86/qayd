@@ -60,6 +60,7 @@ export const PUBLIC_CSS = `
   /* The ramp's four weights. Cairo is tight in the counters, so nothing lighter than 400
      is used for reading and nothing heavier than 700 for a heading. */
   --w-4:400; --w-5:500; --w-6:600; --w-7:700;
+  --ls-wordmark:.18em;
   --font:'Cairo',Tahoma,Arial,sans-serif;
   --font-num:'Cairo',Tahoma,Arial,sans-serif;
 }
