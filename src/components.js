@@ -262,6 +262,12 @@ export const COMPONENT_CSS = `
 .q-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));margin-bottom:var(--sp-3, var(--s2, 12px))}
 .q-card-head h2{margin:0;font-size:var(--t-16,16px);font-weight:600}
 
+.q-grid-2,.q-grid-3,.q-grid-4{display:grid;gap:var(--sp-3, 12px);min-width:0}
+.q-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.q-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.q-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.q-grid-3,.q-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.q-grid-2,.q-grid-3,.q-grid-4{grid-template-columns:minmax(0,1fr)}}
 .q-kpi .q-kpi-k{font-size:var(--t-xs,12px);color:var(--c-muted)}
 .q-kpi .q-kpi-v{font-size:var(--t-25,25px);font-weight:700;letter-spacing:-.02em}
 .q-kpi .q-kpi-v .q-kpi-u{font-size:var(--t-xs,12px);color:var(--c-muted);font-weight:500;margin-inline-start:var(--sp-1, var(--s1, 4px))}

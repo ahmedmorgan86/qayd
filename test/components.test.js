@@ -158,3 +158,15 @@ test('the console action colour is the system green, not the palette it replaced
   // a component must be given its own ink explicitly, whatever any link rule says.
   assert.match(COMPONENT_CSS, /a\.q-btn\{color:var\(--c-brand-ink\)\}/, 'a button inside a component keeps its own ink');
 });
+
+test('the KPI grid actually lays out in columns', () => {
+  const css = COMPONENT_CSS;
+  assert.match(css, /\.q-grid-4\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/, 'four KPIs on one row, with a zero minimum so a long figure cannot widen the card');
+  assert.match(css, /max-width:900px\)\{\.q-grid-3,\.q-grid-4\{grid-template-columns:repeat\(2/, 'two across on a tablet');
+  assert.match(css, /max-width:520px\)\{\.q-grid-2,\.q-grid-3,\.q-grid-4\{grid-template-columns:minmax\(0,1fr\)/, 'one across on a phone');
+});
+
+test('kpi escapes its value, so markup is printed as text, not rendered', () => {
+  const html = C.kpi({ label: 'x', value: '<span class="mono">1.00</span>' });
+  assert.match(html, /&lt;span/, 'the caller must pass a plain figure');
+});
