@@ -32,6 +32,9 @@ const ROUTES = [
   '/reports/trial-balance', '/reports/vat', '/reports/account/4100',
   '/partners', '/search?q=INV', '/settings', '/settings/company', '/settings/eta',
   '/platform', '/platform/new', '/signin', '/signup',
+  // The screens that arrived with the till, payroll, stock and the notification centre were
+  // built after this list was written, so the gate walked past them for weeks.
+  '/pos', '/payroll', '/inventory', '/items', '/notifications', '/pricing', '/plans',
 ];
 
 // The pages that carry every kind of layout, repeated for each direction: a dashboard, a
@@ -44,7 +47,14 @@ function checkRouteCoverage() {
   const literals = [...server.matchAll(/url\.pathname === '(\/[^']*)'/g)].map((m) => m[1]);
   // Action routes: they answer with a redirect, so there is no page to measure.
   const skip = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
-    '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter']);
+    '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
+    // The same kind of route: a form posts, the server answers with a redirect, and there is
+    // no page to measure. They are listed one by one, so a new page cannot hide in a pattern.
+    '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
+    '/people/invite', '/people/perm', '/settings/eta-switch',
+    '/notifications/read', '/notifications/read-all',
+    // Not pages at all: a version string, a crawler file and an icon.
+    '/api/version', '/robots.txt', '/favicon.ico']);
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
     .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/') || x.startsWith(r + '?')));
@@ -97,6 +107,17 @@ const MEASURE = `(() => {
     }
     return false;
   };
+  // A wide table inside a box that scrolls sideways is reachable: the person swipes it. What
+  // must never happen is content pushed off the edge with no way to get to it, so the check
+  // follows the ancestors and lets a real scroller through.
+  const inScroller = (el) => {
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const ox = getComputedStyle(n).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+      if (ox === 'hidden') return false;
+    }
+    return false;
+  };
   const name = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim()
     ? '.' + el.className.trim().split(/\\s+/).join('.') : '');
   const off = [];
@@ -106,7 +127,7 @@ const MEASURE = `(() => {
     if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') continue;
     if (inFixed(el)) continue;
     const r = el.getBoundingClientRect();
-    if (r.width && (r.right > innerWidth + 1 || r.left < -1)) {
+    if (r.width && (r.right > innerWidth + 1 || r.left < -1) && !inScroller(el)) {
       off.push(name(el) + ' [' + Math.round(r.left) + '..' + Math.round(r.right) + ']');
     }
     if (!el.children.length && el.textContent.trim() && s.overflow !== 'visible'
@@ -160,7 +181,12 @@ const MEASURE = `(() => {
   const axis = document.querySelector('.chart-x');
   const axisBad = [];
   if (axis) {
-    const row = axis.getBoundingClientRect();
+    let clip = axis;
+    for (let n = axis.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const cs2 = getComputedStyle(n);
+      if (cs2.overflowX !== 'visible' || cs2.overflowY !== 'visible') { clip = n; break; }
+    }
+    const row = clip.getBoundingClientRect();
     const items = [...axis.querySelectorAll('span')]
       .filter((s) => getComputedStyle(s).visibility !== 'hidden')
       .map((s) => {

@@ -6,7 +6,7 @@
   "description": "Qayd \u2014 Egyptian accounting and e-invoicing core (multi-tenant).",
   "scripts": {
     "gate:ui": "node scripts/gate-ui.mjs",
-    "test": "NODE_NO_WARNINGS=1 node --test test/app.test.js test/auth.test.js test/auth-http.test.js test/spacing.test.js test/tokens.test.js test/contrast.test.js test/platform.test.js test/pricing.test.js test/company-delete.test.js test/inventory.test.js",
+    "test": "NODE_NO_WARNINGS=1 node --test test/*.test.js",
     "migrate": "node scripts/migrate.mjs",
     "seed": "node scripts/seed.mjs",
     "serve": "NODE_NO_WARNINGS=1 node src/server.js"
