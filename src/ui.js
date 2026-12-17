@@ -634,13 +634,36 @@ body[data-menu="open"] .menu-sheet{display:block}
 .chart-x{display:grid;margin-top:var(--s1);font-size:var(--fs-xs);color:var(--muted)}
 @media (max-width:600px){.chart-x{font-size:var(--fs-2xs)}}
 .chart-x span{text-align:center;white-space:nowrap}
-/* A label is never cut: when the axis runs out of room, whole months are dropped. The
-   dropped cells keep their width (visibility, not display), so every label that is shown
-   still sits over its own bar. Truncating the word would leave it saying something it is not. */
+/* A label is never cut and never touches its neighbour. When the axis runs out of room,
+   whole months are dropped: the dropped cells keep their width (visibility, not display),
+   so every label that is shown still sits over its own bar. Truncating the word would
+   leave it saying something it is not.
+   The decision is measured against the width of the plot, not the width of the screen:
+   the same screen gives the chart 532px beside the rail and 266px on a phone, and a screen
+   query would thin the labels on a wide phone and crowd them on a narrow desktop.
+   The numbers are the longest month names measured in Cairo at the axis size: أغسطس 52px,
+   سبتمبر 38px, ديسمبر 40px, مارس 34px; English Mar 24px. A label needs its own width plus
+   8px of air before another may sit beside it, so twelve Arabic months need 12 x 60 = 720px,
+   six need 360px; twelve English months need 12 x 32 = 384px, six need 192px. */
+.chart-plot{container-type:inline-size;min-width:0}
 /* Labels thin out from the current month backwards, so the newest month is always named:
    the bar with the highlight on it never stands without its own label. */
-@media (min-width:431px) and (max-width:760px){.chart-x span:nth-last-child(even){visibility:hidden}}
-@media (max-width:430px){.chart-x span:nth-last-child(3n+2),.chart-x span:nth-last-child(3n+3){visibility:hidden}}
+@container (min-width: 360px) and (max-width: 719px){
+  .chart-x[data-lang="ar"] span:nth-last-child(even){visibility:hidden}
+}
+@container (max-width: 359px){
+  .chart-x[data-lang="ar"] span:nth-last-child(3n+2),
+  .chart-x[data-lang="ar"] span:nth-last-child(3n+3){visibility:hidden}
+}
+@container (min-width: 192px) and (max-width: 383px){
+  .chart-x[data-lang="en"] span:nth-last-child(even){visibility:hidden}
+}
+@container (max-width: 191px){
+  .chart-x[data-lang="en"] span:nth-last-child(3n+2),
+  .chart-x[data-lang="en"] span:nth-last-child(3n+3){visibility:hidden}
+}
+/* A word wider than its own cell spills into the chart's gutter, which is inside the card,
+   so nothing cuts it. It is not clipped and not truncated: only whole months are dropped. */
 .chart .grid-line{stroke:var(--line-strong);stroke-width:1;opacity:.9}
 .chart .grid-soft{stroke:var(--line);stroke-width:1;opacity:.7}
 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}

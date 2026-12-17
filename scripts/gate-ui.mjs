@@ -153,8 +153,32 @@ const MEASURE = `(() => {
     const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
     if (r < need) low.push(text.slice(0, 24) + ' ' + r.toFixed(2) + ':1 <' + need + ':1');
   }
+  // The month axis: a label is drawn nowrap over its own bar, so when the axis runs out of
+  // room the words collide before anything overflows a box. Two labels that touch are two
+  // labels nobody can read, and a width check never sees it. This measured defect shipped
+  // once: at 1280 in Arabic أغسطس and سبتمبر were drawn as one word.
+  const axis = document.querySelector('.chart-x');
+  const axisBad = [];
+  if (axis) {
+    const row = axis.getBoundingClientRect();
+    const items = [...axis.querySelectorAll('span')]
+      .filter((s) => getComputedStyle(s).visibility !== 'hidden')
+      .map((s) => {
+        const rg = document.createRange();
+        rg.selectNodeContents(s);
+        const t = rg.getBoundingClientRect();
+        return { text: s.textContent.trim(), left: t.left, right: t.right };
+      })
+      .sort((a, b) => a.left - b.left);
+    for (let i = 0; i < items.length - 1; i += 1) {
+      if (items[i].right > items[i + 1].left + 1) axisBad.push(items[i].text + '/' + items[i + 1].text);
+    }
+    for (const it of items) {
+      if (it.left < row.left - 1 || it.right > row.right + 1) axisBad.push(it.text + ' off the axis');
+    }
+  }
   return { theme: document.documentElement.dataset.theme, lowCount: low.length, scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
-    cut: [...new Set(cut)].slice(0, 8), low: [...new Set(low)].slice(0, 6) };
+    cut: [...new Set(cut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
 async function cookiesFor(lang, theme) {
@@ -196,6 +220,7 @@ async function check(route, lang, theme, width) {
   if (v.scrollWidth > width) failures.push(`${where}: the page is ${v.scrollWidth} wide, wider than the ${width} screen`);
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
+  if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
 }
 

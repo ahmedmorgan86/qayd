@@ -62,7 +62,7 @@ function trendChart({ lang, series }) {
   const axis = [4, 3, 2, 1, 0].map((i) => `<span>${Math.round((max * i) / 4).toLocaleString('en-US')}</span>`).join('');
   const oneYear = new Set(series.map((s) => String(s.period).slice(0, 4))).size === 1;
   const short = (p) => (oneYear ? fmtMonthShort(p, lang) : fmtPeriod(p, lang));
-  const labels = `<div class="chart-x" data-periods="${series.map((s) => esc(s.period)).join(',')}" style="grid-template-columns:repeat(${series.length},minmax(0,1fr))">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
+  const labels = `<div class="chart-x" data-lang="${lang}" data-periods="${series.map((s) => esc(s.period)).join(',')}" style="grid-template-columns:repeat(${series.length},minmax(0,1fr))">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
   return `<div class="chart-body">
     <div class="chart-plot">
       <svg class="chart" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, 'الإيرادات والضريبة، آخر 12 شهراً', 'Revenue and VAT, last 12 months'))}">

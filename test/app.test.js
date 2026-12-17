@@ -927,7 +927,7 @@ test('the dashboard plots twelve months and every label fits', async () => {
   assert.equal(bars.length, 12, `the chart drew ${bars.length} revenue bars, not twelve`);
   const vatBars = [...html.matchAll(/<rect class="bar-b([^"]*)" x="([\d.]+)"/g)];
   assert.equal(vatBars.length, 12, `the chart drew ${vatBars.length} VAT bars, not twelve`);
-  const block = html.match(/<div class="chart-x" data-periods="([^"]*)"[^>]*>([\s\S]*?)<\/div>/);
+  const block = html.match(/<div class="chart-x"[^>]*data-periods="([^"]*)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(block, 'no chart axis');
   const periods = block[1].split(',');
   const labels = [...block[2].matchAll(/<span title="([^"]*)">([^<]*)<\/span>/g)].map((m) => m[2]);
