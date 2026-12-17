@@ -84,10 +84,12 @@ export const CSS = `
    Rhythm: 8 / 16 / 24 / 32. Sections are further apart than cards; a number sits one
    step (8px) from its label. */
 :root{
-  --s1:8px; --s2:16px; --s3:24px; --s4:32px;
+  /* one scale, three steps, nothing else: 8 inside a group, 16 between fields, 24 between groups */
+  --s1:8px; --s2:16px; --s3:24px;
+  --bar-clear:calc(var(--s3) * 3);   /* room under a fixed bottom action */
   --card-pad:var(--s3);      /* inside every card, identical everywhere */
   --card-gap:var(--s3);      /* between cards in a grid */
-  --section-gap:var(--s4);   /* between sections */
+  --section-gap:var(--s3);   /* between groups */
   --num-gap:var(--s1);       /* a number and its label */
   --row-pad:var(--s1);       /* rhythm inside a row or list item */
 
@@ -163,7 +165,7 @@ export const CSS = `
   --ok:#0f5132; --ok-soft:#f2f5f3; --warn:#8a4b00; --warn-soft:#fdf6ec; --bad:#8c1d1d; --bad-soft:#fbf1f1; --info:#1f4e79; --info-soft:#f1f5f9;
   --side-bg:#fff; --side-ink:#3f3f3f; --side-strong:#0a0a0a; --side-active-bg:transparent; --side-active-ink:#0a0a0a; --side-line:#0a0a0a;
   --card-border:0; --card-shadow:none;
-  --radius:0; --pad:var(--card-pad) 0 0; --side-w:222px; --gap:var(--card-gap);
+  --radius:0; --pad:var(--card-pad); --side-w:222px; --gap:var(--card-gap);
   --kpi-bg:transparent; --kpi-border:0; --kpi-shadow:none;
   --nav-radius:0; --ic-op:.55;
   --ring:#0f5132; --ring-soft:rgba(15,81,50,.14); --row-hover:rgba(15,81,50,.04);
@@ -234,7 +236,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
   .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);bottom:calc(var(--s1) + env(safe-area-inset-bottom,0px));
     z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}
-  body{padding-bottom:72px}
+  body{padding-bottom:var(--bar-clear)}
 }
 .nav{display:flex;flex-direction:column;gap:var(--s1)}
 .nav a{display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s1);border-radius:var(--nav-radius);
@@ -261,7 +263,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
 .themes a.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink);font-weight:var(--w-label)}
 
 /* ---------- main ---------- */
-.main{flex:1;min-width:0;padding:var(--s3) var(--s3) var(--s4)}
+.main{flex:1;min-width:0;padding:var(--s3) var(--s3) var(--s3)}
 @media (min-width:1180px){.main{max-width:1240px;margin-inline:auto;width:100%}}
 .top{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2);flex-wrap:wrap}
 h1{font-size:var(--h1);font-weight:var(--h1-w);margin:0 0 var(--s1);letter-spacing:var(--ls-title);line-height:var(--lh-2)}
@@ -337,10 +339,16 @@ tfoot th,tfoot td{font-weight:var(--w-bold)}
 .pill.warn{background:var(--warn-soft);border-color:var(--warn-soft);color:var(--warn)}
 .pill.bad{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
 .pill.info{background:var(--info-soft);border-color:var(--info-soft);color:var(--info)}
-.btn{display:inline-block;padding:var(--s1) var(--s2);border-radius:9px;border:1px solid var(--brand);
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 var(--s2);
+  border-radius:9px;border:1px solid var(--brand);
   background:var(--brand);color:var(--brand-ink);font-size:var(--fs-sm);cursor:pointer;font-family:inherit;font-weight:var(--w-label);line-height:var(--lh-2)}
 [data-theme="editorial"] .btn{border-radius:0}
 .btn:hover{text-decoration:none;filter:brightness(1.06)}
+/* One button height everywhere, and 8 between them, so a row of actions sits on one line. */
+button.btn,button[type="submit"],button[type="button"]:not(.menu-btn):not(.menu-x):not(.linkbtn),
+a.btn,.row-act,.seg a,.seg button{min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.btn+.btn,a.btn+a.btn,button+button.btn,.actions>.btn+.btn,.actions>a+.btn,.actions>button+button{margin-inline-start:0}
+.actions{gap:var(--s1)}
 .btn.ghost{background:transparent;color:var(--brand);border-color:var(--line-strong)}
 .btn.sm{padding:var(--s1) var(--s1);font-size:var(--fs-xs)}
 .btn.danger{background:transparent;border-color:var(--bad);color:var(--bad)}
@@ -584,7 +592,7 @@ body[data-menu="open"] .menu-sheet{display:block}
 .kcard{position:relative;background:var(--kpi-bg);border-radius:var(--radius);padding:var(--s2) var(--s2) var(--s2);
   box-shadow:var(--kpi-shadow);overflow:hidden}
 .kcard .kc-ic{position:absolute;inset-block-start:var(--s2);inset-inline-end:var(--s2)}
-.kcard .kc-k{display:block;font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-2);padding-inline-end:var(--s4)}
+.kcard .kc-k{display:block;font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-2);padding-inline-end:var(--s3)}
 .kcard .kc-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:0 0 30px}
 .kcard .kc-ic svg{width:16px;height:16px}
 .kcard .kc-v{margin-top:var(--num-gap);font-size:var(--kpi);font-weight:var(--w-bold);letter-spacing:var(--ls-num);line-height:var(--lh-1);
@@ -706,7 +714,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
 }
 
 /* ---------- empty state: a sentence and one action, never a blank card ---------- */
-.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s1);padding:var(--s4) var(--s2)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s1);padding:var(--s3) var(--s2)}
 .empty .empty-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
   background:var(--surface-2);color:var(--muted);border:1px solid var(--line);margin-bottom:var(--s1)}
 .empty .empty-ic svg{width:20px;height:20px}
@@ -740,7 +748,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
   .side .who .rin{font-size:var(--fs-2xs)}
   .themes{display:inline-flex;width:auto;margin:var(--s1) 0 0;padding-top:0;border:none;gap:var(--s1)}
   .themes a{flex:0 0 auto;padding:var(--s1) var(--s1);font-size:var(--fs-2xs)}
-  .main{padding:var(--s2) var(--s2) var(--s4);max-width:none}
+  .main{padding:var(--s2) var(--s2) var(--s3);max-width:none}
   h1{font-size:var(--fs-lg)}
   .two{grid-template-columns:1fr}
   .row2,.row3{grid-template-columns:1fr}
@@ -823,7 +831,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
 .console{--tb-h:64px;--side-w:248px}
 .console .shell{flex:1;min-width:0;display:flex;flex-direction:column;max-width:1560px;margin-inline:auto;width:100%}
 .console .card{background:var(--card);border:1px solid var(--line);box-shadow:none;border-radius:var(--radius)}
-.console .main{max-width:none;width:100%;padding:var(--s3) var(--s3) var(--s4)}
+.console .main{max-width:none;width:100%;padding:var(--s3) var(--s3) var(--s3)}
 .console table{font-variant-numeric:tabular-nums;border-collapse:collapse;width:100%}
 .console th{background:transparent;color:var(--muted);font-size:var(--fs-xs);font-weight:var(--w-label);
   text-align:start;padding:var(--s1)}
@@ -1016,7 +1024,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
 @media (max-width:900px){
   .console .side{display:none}
   .console .shell{max-width:none}
-  .console .main{padding:var(--s2) var(--s2) var(--s4)}
+  .console .main{padding:var(--s2) var(--s2) var(--s3)}
   .console .topbar{flex-wrap:wrap;padding:var(--s1) var(--s2);row-gap:var(--s1)}
   .console .tb-search{order:3;flex:1 0 100%;max-width:none}
   .console .co-nm{max-width:46vw}
@@ -1158,7 +1166,7 @@ ${HEAD_ICONS}
    its light cut: the same shapes, the palette swapped, so the word still reads and the mark
    is still the mark. */
 
-.auth-mark{width:var(--s4);height:var(--s4);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
+.auth-mark{width:var(--s3);height:var(--s3);border-radius:var(--s1);background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:var(--w-bold)}
 .auth .field{display:block;margin-bottom:var(--s2)}
 .auth .field input{display:block;width:100%;margin-top:var(--s1)}
 .auth .btn{width:100%}
@@ -1256,7 +1264,7 @@ export function refusalPage({ lang, title, body, href, cta }) {
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
 <style>${CSS}
-.rf{max-width:560px;margin:0 auto;padding:var(--s4) var(--s3)}
+.rf{max-width:560px;margin:0 auto;padding:var(--s3) var(--s3)}
 .rf-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .rf-brand img{display:block;width:32px;height:32px}
 </style></head>
@@ -1331,7 +1339,7 @@ export function signOutPage({ lang, theme }) {
 ${HEAD_ICONS}
 <title>${esc(ar ? 'تسجيل الخروج' : 'Sign out')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
 <style>${CSS}
-.so{max-width:440px;margin:0 auto;padding:var(--s4) var(--s3)}
+.so{max-width:440px;margin:0 auto;padding:var(--s3) var(--s3)}
 .so-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .so-brand img{display:block;width:32px;height:32px}
 .so .btn{width:100%;margin-top:var(--s2)}
@@ -1374,7 +1382,7 @@ export function pricingPage({ lang, theme }) {
 ${HEAD_ICONS}
 <title>${esc(ar ? 'الأسعار' : 'Pricing')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
 <style>${CSS}
-.pub{max-width:1040px;margin:0 auto;padding:var(--s4) var(--s3)}
+.pub{max-width:1040px;margin:0 auto;padding:var(--s3) var(--s3)}
 .pub-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .pub-brand .mark{width:34px;height:34px;background:currentColor;color:var(--brand);display:block;
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
@@ -1399,7 +1407,7 @@ ${HEAD_ICONS}
 .pc-coming-list{margin:0;padding-inline-start:var(--s3)}
 .pub-note{margin:var(--s3) 0 0;color:var(--muted);font-size:var(--fs-sm);max-width:60ch}
 .price-card .btn{width:100%}
-.pub-foot{margin-top:var(--s4);color:var(--muted);font-size:var(--fs-sm);display:flex;gap:var(--s2);flex-wrap:wrap;justify-content:space-between}
+.pub-foot{margin-top:var(--s3);color:var(--muted);font-size:var(--fs-sm);display:flex;gap:var(--s2);flex-wrap:wrap;justify-content:space-between}
 </style>
 </head>
 <body class="${th}"><main class="pub">

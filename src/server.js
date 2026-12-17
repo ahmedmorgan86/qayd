@@ -474,9 +474,10 @@ async function handle(req, res) {
     res.end(body);
     return;
   }
-  // An accounting book has no business in a search index.
+  // An accounting book has no business in a search index. Only the two pages a stranger may
+  // legitimately reach are open; everything behind a sign-in stays out.
   if (url.pathname === '/robots.txt') {
-    const body = 'User-agent: *\nDisallow: /\n';
+    const body = 'User-agent: *\nAllow: /pricing$\nAllow: /signin$\nDisallow: /\n';
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
     res.end(body);
     return;
