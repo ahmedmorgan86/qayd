@@ -85,7 +85,7 @@ test('motion is an enhancement: nothing on the page is hidden behind a script', 
   // The number each figure shows is in the markup, so it is the number a reader without a script
   // sees: the animation only counts up to it.
   const { html } = await get('/landing');
-  assert.match(html, /data-count="14"/, 'the figures carry their real values in the markup');
+  assert.match(html, /data-count="5"/, 'a figure that counts carries its real value in the markup');
   assert.match(html, />14%</, 'and the value itself is printed, not left to the script');
   assert.match(html, />5</, 'as is the module count');
 });
@@ -93,7 +93,7 @@ test('motion is an enhancement: nothing on the page is hidden behind a script', 
 test('the figures are true ones, and nothing on the page contradicts another line', async () => {
   const { html } = await get('/landing');
   assert.match(html, /data-count="5"/, 'five working modules: payroll is the sixth and the page badges it as coming');
-  assert.match(html, /data-count="14"/, 'and the general VAT rate');
+  assert.match(html, />14%</, 'and the general VAT rate is printed');
   // The "nothing waits on the authority" figure went: with submission off an invoice does wait,
   // and the e-invoicing card says so. Two sentences on one page must not disagree.
   assert.ok(!/بتستنى الاتصال|waiting on the authority/.test(html), 'no figure claims nothing waits on the authority');
@@ -165,4 +165,14 @@ test('the payroll card speaks about payroll in the future, and says what holds i
   // The pricing page already lists payroll under what is coming; the two pages must agree.
   const pricing = (await get('/pricing')).html;
   assert.match(pricing, /الرواتب/, 'payroll is on the pricing page');
+});
+
+test('a statutory rate is never counted up', async () => {
+  // The figures animate from zero to their value. For a count that is harmless; for a tax rate
+  // it means the page shows 0%, 7% and 13% on the way to 14%, and each of those is a false
+  // statement about the law. The rate is printed and left alone.
+  const { html } = await get('/landing');
+  assert.ok(!/data-count="14"/.test(html), 'the VAT rate carries no counter');
+  assert.match(html, /<b class="num">14%<\/b>/, 'it is printed as a plain figure');
+  assert.match(html, /data-count="5"/, 'the module count may still count');
 });

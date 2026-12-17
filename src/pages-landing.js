@@ -199,7 +199,9 @@ ${BRAND_SPRITE}
       <div class="fine">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
       <div class="figures" data-reveal>
         <span><b class="num" data-count="5" data-suffix="">5</b> ${L10('وحدات شغّالة', 'working modules')}</span>
-        <span><b class="num" data-count="14" data-suffix="%">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
+        <!-- The rate is printed and never counted: a number that climbs to 14 shows 0, 7 and 13
+             on the way, and every one of those is a false statement about tax law. -->
+        <span><b class="num">14%</b> ${L10('ضريبة القيمة المضافة', 'VAT, the general rate')}</span>
       </div>
 
       <div class="preview" id="product">
