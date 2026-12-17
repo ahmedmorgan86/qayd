@@ -183,8 +183,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">${doc.partner_rin ? 'RIN ' + esc(doc.partner_rin) : esc(L(lang, 'عميل غير مسجل بالضريبة (فرد)', 'Individual customer, not VAT-registered'))}</div></dd>
       </dl></div>
       <div><dl class="dl">
-        <dt>${esc(L(lang, 'تاريخ الإصدار (UTC)', 'Issued (UTC)'))}</dt><dd class="mono">${esc(doc.issue_datetime)}</dd>
-        <dt>internalId</dt><dd class="mono">${esc(doc.internal_id || '')}</dd>
+        <dt>${esc(L(lang, 'تاريخ الإصدار', 'Issued'))}</dt><dd class="mono">${esc(fmtDateTime(doc.issue_datetime, lang))}</dd>
         ${doc.reference_document_id ? `<dt>${esc(L(lang, 'الفاتورة الأصلية', 'Original invoice'))}</dt><dd><a class="mono" href="/invoices/${doc.reference_document_id}">#${esc(doc.reference_document_id)}</a></dd>` : ''}
       </dl></div>
     </div>
