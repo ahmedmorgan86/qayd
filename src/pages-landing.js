@@ -185,8 +185,8 @@ ${BRAND_SPRITE}
       <span class="eyebrow"><i class="dot" aria-hidden="true"></i> ${L10('نظام محاسبة مصمم للشركات المصرية', 'Accounting built for Egyptian businesses')}</span>
       <h1>${L10('أعمالك أوضح.', 'Finance, made clear.')}<span>${L10('وأرقامك تحت السيطرة.', 'And your numbers under control.')}</span></h1>
       <p>${L10(
-        'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة، وكل رقم مالي فيها جاي من نفس القيود.',
-        'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place, where every financial figure comes out of the same entries.')}</p>
+        'قيد نظام محاسبة وERP للمنشآت المصرية. أدر دفاتر شركتك وفواتيرك ومخزونك وتقاريرك المالية من منصة واحدة.',
+        'Qayd is an accounting and ERP system for Egyptian businesses. Run your books, invoices, stock and reports from one place.')}</p>
       <div class="lp-cta">
         <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
         <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>

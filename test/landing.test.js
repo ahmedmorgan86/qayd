@@ -110,3 +110,16 @@ test('the sections are in the markup in order, each with its own heading', async
   }
   assert.ok(html.indexOf('class="lp-close') > at, 'and the closing call to action is last');
 });
+
+test('the hero does not promise that the figures on the page come from the entries', async () => {
+  // They do not: the dashboard preview's revenue, expenses, profit, growth, chart and three
+  // invoices are typed into the markup as an illustration, and the page says so beside them.
+  // The reports inside the product are computed from posted entries; a sentence about the
+  // marketing page cannot borrow that property.
+  for (const lang of ['ar', 'en']) {
+    const { html } = await get('/landing?lang=' + lang);
+    assert.ok(!/كل رقم مالي/.test(html), 'no blanket claim about every financial figure');
+    assert.ok(!/every financial figure/i.test(html), 'in English either');
+    assert.match(html, /ليست بيانات حقيقية|not real data/, 'the preview says its figures are an illustration');
+  }
+});
