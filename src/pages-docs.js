@@ -251,6 +251,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         : L(lang, 'الربط غير مفعّل: ورقي', 'Submission off: paper'))}</span>${statePill}
         <a class="btn ghost sm" href="/invoices/${doc.id}/print" target="_blank" rel="noopener">${esc(L(lang, 'طباعة أو PDF', 'Print or PDF'))}</a>
         ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
+        ${doc.status === 'draft' ? `<details><summary>${esc(L(lang, 'إلغاء المسودة', 'Cancel draft'))}</summary><form method="post" action="/invoices/${doc.id}/delete"><button class="btn ghost sm" type="submit">${esc(L(lang, 'تأكيد إلغاء المسودة', 'Confirm draft cancellation'))}</button></form></details>` : ''}
       </div>
     </div>
     <div class="hr"></div>
