@@ -250,7 +250,9 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
   }
 }
 @keyframes q-draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes q-warm{from{color:var(--dark-line)}to{color:var(--mint)}}
+/* The start of the warm is the muted ink, not the rule colour: a number has to stay above
+   the contrast floor at every frame of the animation, and #4b6555 on the dark ground is 2.44:1. */
+@keyframes q-warm{from{color:var(--dark-muted)}to{color:var(--mint)}}
 /* The bento cards arrive one after another instead of as one block. */
 html.motion .features[data-reveal] .feature{opacity:0;transform:translateY(10px)}
 html.motion .features[data-reveal].in .feature{opacity:1;transform:none;
