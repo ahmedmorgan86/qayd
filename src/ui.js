@@ -424,8 +424,6 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .c-status{justify-self:start}
 .doclist .docrow:last-child{border-bottom:none}
 
-/* deliberate gate failure: 3px is not on the 8px scale */
-.selftest-bad-spacing{margin-top:3px}
 /* ---------- journal entry editor ---------- */
 .entrylines{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:var(--s1) 0 var(--s1)}
 .entryhead,.entryline{display:grid;grid-template-columns:1.6fr .8fr .8fr 1fr 1.2fr;gap:var(--s1);align-items:center;
