@@ -1440,6 +1440,12 @@ ${HEAD_ICONS}
   .auth-top{margin-bottom:var(--sp-4)}
   .auth{padding:var(--sp-5)}
 }
+@media (max-width:560px){
+  .auth-pane{padding:var(--sp-2) var(--sp-3)}
+  .auth-top{margin-bottom:var(--sp-2)}
+  .auth h1{font-size:var(--t-20)}
+  .auth .muted{font-size:var(--t-13)}
+}
 /* 440px is a measure, not a spacing step: the widest a sign-in card reads well at. */
 .auth{width:100%;max-width:440px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
   border-radius:var(--r-lg);padding:var(--sp-5)}
@@ -1493,8 +1499,8 @@ ${HEAD_ICONS}
 /* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
    the document scrolling, which is a number the gate checks at both heights. */
 @media (max-height:860px){
-  .auth-pane{padding:var(--sp-3) var(--sp-6)}
-  .auth-top{margin-bottom:var(--sp-4)}
+  .auth-pane{padding:var(--sp-2) var(--sp-4)}
+  .auth-top{margin-bottom:var(--sp-2)}
   .auth{padding:var(--sp-3)}
   .auth .field{margin-bottom:var(--sp-2)}
   .auth .muted{margin-bottom:var(--sp-2)}
