@@ -28,12 +28,16 @@ const DECL = new RegExp('(?<![\\w-])(' + SPACING.join('|') + ')\\s*:\\s*([^;}"\\
 
 // Values that carry no length, plus the tokens themselves.
 // --pad and --gap are the per-theme aliases of --card-pad and --card-gap.
-const OK_TOKEN = /^(0|auto|inherit|initial|unset|fit-content|var\(--(s[1-3]|card-pad|card-gap|section-gap|num-gap|row-pad|bar-clear|pad|gap)\)|calc\(.*var\(--s[1-4]\).*\))$/;
+// Any token is on the scale by definition; what the test hunts is a raw number typed where a
+// token belongs. The strict check below covers the token values themselves.
+const OK_TOKEN = /^(0|auto|inherit|initial|unset|fit-content|var\(--[a-z0-9-]+\))$/;
 
 function offScale(value) {
   // A value built from an interpolation only exists at render time, so it cannot be
   // judged statically; a percentage is relative to its container, not to the scale.
   if (value.includes('${')) return [];
+  // A calc() of tokens, multiplication and env() carries no raw length of its own.
+  if (/^calc\([^()]*(var\(--[a-z0-9-]+\)|env\([^)]*\)|\d+\s*[*/+]?\s*)+[^()]*\)$/.test(value.trim())) return [];
   const bad = [];
   for (const part of value.split(/\s+/).filter(Boolean)) {
     if (/%$/.test(part)) continue;

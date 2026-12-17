@@ -87,6 +87,8 @@ export const CSS = `
   /* one scale, three steps, nothing else: 8 inside a group, 16 between fields, 24 between groups */
   --s1:8px; --s2:16px; --s3:24px;
   --bar-clear:calc(var(--s3) * 3);   /* room under a fixed bottom action */
+  --nav-pad-b:calc(var(--s1) + env(safe-area-inset-bottom,0px));  /* clears the home indicator */
+  --nav-clear:calc(var(--bar-clear) + var(--s3));                 /* room under the bottom bar */
   --card-pad:var(--s3);      /* inside every card, identical everywhere */
   --card-gap:var(--s3);      /* between cards in a grid */
   --section-gap:var(--s3);   /* between groups */
@@ -693,14 +695,14 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 @media (max-width:717px){
   .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;
     z-index:50;background:var(--card);border-top:1px solid var(--line);
-    padding:var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom,0px));gap:var(--s1)}
+    padding:var(--s1) var(--s2) var(--nav-pad-b);gap:var(--s1)}
   .bottomnav a,.bottomnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s1);
     min-height:48px;padding:var(--s1) 0;border:0;background:none;color:var(--muted);font:inherit;
     font-size:var(--fs-2xs);text-decoration:none;cursor:pointer}
   .bottomnav a.on,.bottomnav a[aria-current="page"]{color:var(--brand)}
   .bottomnav svg{width:20px;height:20px}
   /* the bar sits above the page, so the page keeps room for it */
-  body{padding-bottom:calc(var(--bar-clear) + var(--s3))}
+  body{padding-bottom:var(--nav-clear)}
 }
 /* ---------- motion: press, entrance, popover origin, reduced motion ----------
    Five rules, shared by every screen so they cannot drift apart:
