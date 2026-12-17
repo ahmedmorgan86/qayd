@@ -920,6 +920,31 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
+// The shape a page shows while the next one loads has to be the shape of the page that is
+// coming. One generic block for every screen makes the page jump when the real content
+// arrives, which is the thing a loading shape exists to prevent.
+test('the loading shape matches the page it is loading', async () => {
+  const expected = {
+    '/': 'dashboard',
+    '/invoices': 'list',
+    '/inventory': 'list',
+    '/accounts': 'list',
+    '/invoices/new': 'form',
+    '/invoices/1': 'split',
+    '/items': 'list',
+    '/items/1': 'split',
+  };
+  for (const [route, shape] of Object.entries(expected)) {
+    const html = await (await get(route)).text();
+    const m = html.match(/<div class="navsk" data-skel="([a-z]+)"/);
+    assert.ok(m, `${route}: no loading shape at all`);
+    assert.equal(m[1], shape, `${route}: the loading shape is ${m[1]}, but the page is a ${shape}`);
+  }
+  // It is decoration for the eye only: a screen reader must not read a placeholder.
+  const html = await (await get('/')).text();
+  assert.match(html, /<div class="navsk" data-skel="dashboard" aria-hidden="true">/);
+});
+
 // A label has to agree with the value beside it. A column of figures that answers "service"
 // is a label promising a number and a value refusing to be one, and a header asking about
 // posting whose values say "header account" answers a different question than it asks.

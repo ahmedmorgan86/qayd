@@ -731,6 +731,21 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 .navsk .sk-line.w50{width:50%}
 .navsk .sk-line.w70{width:70%}
 .navsk .sk-block{height:180px}
+/* The pieces each shape is built from. A field is a label over a box the height of a real
+   input; a list row is the height of a real row, so nothing jumps when the page arrives. */
+.navsk .sk-field{margin-bottom:var(--s2)}
+.navsk .sk-input{height:40px;border-radius:8px}
+.navsk .sk-rowitem{display:flex;align-items:center;gap:var(--s2);height:44px;border-bottom:1px solid var(--line)}
+.navsk .sk-cell{height:10px;border-radius:6px;display:block}
+.navsk .w15{width:15%}
+.navsk .w20{width:20%}
+.navsk .sk-button{height:40px;width:140px;border-radius:8px;margin-top:var(--s2)}
+.navsk .sk-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+@media (max-width:833px){.navsk .sk-two{grid-template-columns:minmax(0,1fr)}}
+.navsk .sk-split{display:grid;grid-template-columns:repeat(8,1fr);gap:var(--s3);align-items:start}
+.navsk .sk-split .sk-card:first-child{grid-column:span 3}
+.navsk .sk-split .sk-card:last-child{grid-column:span 5}
+@media (max-width:833px){.navsk .sk-split{grid-template-columns:minmax(0,1fr)}.navsk .sk-split .sk-card:first-child{display:none}.navsk .sk-split .sk-card:last-child{grid-column:auto}}
 @media (max-width:600px){.navsk .sk-row{grid-template-columns:1fr 1fr;gap:var(--s1)}.navsk .sk-block{height:120px}}
 .sk{position:relative;overflow:hidden;background:var(--sk-base);border-radius:8px}
 .sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--sk-hi),transparent);
@@ -1794,7 +1809,7 @@ ${HEAD_ICONS}
   <div class="shell">
     ${topbar}
     <main class="main">
-      ${navSkeleton()}
+      ${skeletonFor(body)}
       ${hideTop ? '' : `<div class="top"><div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div></div>`}
       ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
       ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
@@ -1906,16 +1921,54 @@ export function emptyState({ icon, title, body, href, cta }) {
   </div>`;
 }
 
-// The shape of a page while the next one is on its way: KPI row, one wide block, a
-// list. No spinner; the placeholder matches what is about to arrive.
-function navSkeleton() {
-  const kpi = `<div class="sk-card"><div class="sk-line sk w50"></div><div class="sk-line sk big"></div><div class="sk-line sk w30"></div></div>`;
-  const rows = `<div class="sk-card"><div class="sk-line sk"></div><div class="sk-line sk"></div><div class="sk-line sk"></div><div class="sk-line sk"></div><div class="sk-line sk w70"></div></div>`;
-  return `<div class="navsk" aria-hidden="true">
-    <div class="sk-line sk w30" style="margin-bottom:var(--s2)"></div>
-    <div class="sk-row">${kpi.repeat(4)}</div>
-    <div class="sk-card" style="margin-bottom:var(--card-gap)"><div class="sk-line sk w30" style="margin-bottom:var(--s2)"></div><div class="sk-block sk"></div></div>
-    ${rows}
+// The shape of a page while the next one is on its way. One generic block for every screen
+// is a lie about what is coming: a form that arrives after a row of KPI cards makes the page
+// jump. So the shape is read from the page that is about to be shown, and each kind has its
+// own: four figures and a chart for the dashboard, table rows for a list, labelled boxes for
+// a form, a narrow list beside a record for a split. No spinner.
+const skLine = (w) => `<div class="sk-line sk ${w || ''}"></div>`;
+const skField = () => `<div class="sk-field">${skLine('w30')}<div class="sk-input sk"></div></div>`;
+const skRowItem = () => `<div class="sk-rowitem"><span class="sk sk-cell w20"></span><span class="sk sk-cell w30"></span><span class="sk sk-cell w15"></span><span class="sk sk-cell w20"></span></div>`;
+
+function skeletonFor(body) {
+  const has = (t) => typeof body === 'string' && body.includes(t);
+  if (has('class="kpis"')) {
+    const kpi = `<div class="sk-card">${skLine('w50')}<div class="sk-line sk big"></div>${skLine('w30')}</div>`;
+    return `<div class="navsk" data-skel="dashboard" aria-hidden="true">
+      ${skLine('w30')}
+      <div class="sk-row">${kpi.repeat(4)}</div>
+      <div class="sk-card sk-gap"><div class="sk-block sk"></div></div>
+      <div class="sk-card">${skRowItem().repeat(4)}</div>
+    </div>`;
+  }
+  // A split page with no record picked is a list page: the record column is empty until
+  // somebody chooses a row, so the shape that arrives is the list.
+  if (has('split--detail')) {
+    return `<div class="navsk" data-skel="split" aria-hidden="true">
+      ${skLine('w30')}
+      <div class="sk-split">
+        <div class="sk-card">${skRowItem().repeat(4)}</div>
+        <div class="sk-card">${skLine('w30')}${skLine('w70')}${skLine('w50')}${skLine('w70')}${skLine('w30')}</div>
+      </div>
+    </div>`;
+  }
+  if (has('<form') && !has('<table')) {
+    // A form that sits in two columns gets two boxes, not one wide one.
+    const card = `<div class="sk-card">${skField().repeat(3)}<div class="sk-line sk sk-button"></div></div>`;
+    return `<div class="navsk" data-skel="form" aria-hidden="true">
+      ${skLine('w30')}
+      ${has('class="two"') ? `<div class="sk-two">${card}${card}</div>` : card}
+    </div>`;
+  }
+  if (has('<table') || has('class="doclist')) {
+    return `<div class="navsk" data-skel="list" aria-hidden="true">
+      ${skLine('w30')}
+      <div class="sk-card">${skLine('w20')}${skRowItem().repeat(6)}</div>
+    </div>`;
+  }
+  return `<div class="navsk" data-skel="text" aria-hidden="true">
+    ${skLine('w30')}
+    <div class="sk-card">${skLine('w70')}${skLine('w50')}${skLine('w70')}${skLine('w30')}</div>
   </div>`;
 }
 
