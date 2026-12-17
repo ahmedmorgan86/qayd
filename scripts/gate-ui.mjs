@@ -538,7 +538,13 @@ async function checkLanding(lang, width) {
           bad.push('link ' + (a.textContent || '').trim().slice(0, 16));
         }
       }
-      return { isLanding: !!document.querySelector('.lp-hero'), sections: secs.length, links: links.length, bad,
+      // The header navigation must be the same in both languages: a phone visitor in English
+      // cannot reach the page's own sections if the links are missing there and present in Arabic.
+      const nav = [...document.querySelectorAll('.lp-nav a')].filter((a) => {
+        const box = a.getBoundingClientRect();
+        return box.width > 10 && box.height > 10 && getComputedStyle(a).visibility !== 'hidden';
+      }).length;
+      return { isLanding: !!document.querySelector('.lp-hero'), sections: secs.length, links: links.length, bad, nav,
         overflow: document.documentElement.scrollWidth - window.innerWidth };
     })()` });
     return r.result.result.value || {};
@@ -560,6 +566,7 @@ async function checkLanding(lang, width) {
     if (!still.sections) failures.push(`${where}: no sections on the page`);
     if (still.bad && still.bad.length) failures.push(`${where}: not visible with motion off: ${still.bad.slice(0, 4).join(', ')}`);
     if (still.overflow > 0) failures.push(`${where}: the page scrolls sideways by ${still.overflow}px`);
+    if (still.nav !== 4) failures.push(`${where}: the header exposes ${still.nav} links, not the four the other language has`);
   }
 
   // 2. Scripting off. Same page, same rule.

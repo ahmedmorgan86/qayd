@@ -81,6 +81,15 @@ test('motion is an enhancement: the page is styled to hide nothing until a scrip
   assert.match(html, /data-count="14"/, 'the figures carry their real values in the markup');
 });
 
+test('the figures are true ones, and nothing on the page contradicts another line', async () => {
+  const { html } = await get('/landing');
+  assert.match(html, /data-count="6"/, 'six working modules');
+  assert.match(html, /data-count="14"/, 'and the general VAT rate');
+  // The "nothing waits on the authority" figure went: with submission off an invoice does wait,
+  // and the e-invoicing card says so. Two sentences on one page must not disagree.
+  assert.ok(!/بتستنى الاتصال|waiting on the authority/.test(html), 'no figure claims nothing waits on the authority');
+});
+
 test('the sections are in the markup in order, each with its own heading', async () => {
   const { html } = await get('/landing');
   const order = ['class="lp-hero"', 'id="what"', 'id="how"', 'id="price"'];

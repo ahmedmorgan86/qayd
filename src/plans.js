@@ -42,15 +42,17 @@ export const PLANS = [
       'ثلاثة مستخدمين',
       'مراكز التكلفة',
       'إغلاق الفترات',
+      'المخزون والفروع',
     ],
     featuresEn: [
       'Everything in Starter',
       'Three users',
       'Cost centres',
       'Period close',
+      'Stock and branches',
     ],
-    comingAr: ['المخزون والفروع'],
-    comingEn: ['Stock and branches'],
+    comingAr: [],
+    comingEn: [],
   },
   {
     code: 'pro',
@@ -62,13 +64,18 @@ export const PLANS = [
     featuresAr: [
       'كل ما في النمو',
       'مستخدمون بلا حد',
+      'نقطة البيع',
     ],
     featuresEn: [
       'Everything in Growth',
       'Unlimited users',
+      'Point of sale',
     ],
-    comingAr: ['نقطة البيع والرواتب', 'ربط مصلحة الضرائب والتوقيع الإلكتروني'],
-    comingEn: ['Point of sale and payroll', 'ETA integration and e-invoice signing'],
+    // Payroll posts an entry but refuses to run until the tax and insurance rates are confirmed,
+    // and the authority link has never been through a real submission. Both stay "coming" until
+    // they work end to end, rather than being sold as included.
+    comingAr: ['الرواتب', 'ربط مصلحة الضرائب والتوقيع الإلكتروني'],
+    comingEn: ['Payroll', 'ETA integration and e-invoice signing'],
   },
 ];
 

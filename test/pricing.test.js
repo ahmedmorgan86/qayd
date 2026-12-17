@@ -81,9 +81,10 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
 // What a plan sells is what works on the site today. A feature that has not shipped yet can
 // only appear under the page's own "coming" label, never inside a card's feature list, so the
 // page cannot promise a customer something the site will not do.
+// Stock, branches and the point of sale are built and are sold as included now. What is still not
+// finished end to end: payroll refuses to run until the tax and insurance rates are confirmed, and
+// the authority link has never been through a real submission. Those two stay in this list.
 const UNBUILT = [
-  { ar: 'المخزون', en: 'stock' },
-  { ar: 'نقطة البيع', en: 'point of sale' },
   { ar: 'الرواتب', en: 'payroll' },
   { ar: 'المصلحة', en: 'eta' },
 ];

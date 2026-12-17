@@ -72,12 +72,13 @@ const STEPS = [
   },
 ];
 
-// Three figures that are true and stay true: the number of things the product does, the general
-// VAT rate in Egypt, and the fact that nothing in Qayd waits on the authority's connection.
+// Two figures, both true and both countable: the number of things the product does, and the
+// general VAT rate in Egypt. There was a third - "nothing waits on the authority" - and it went,
+// because with submission switched off an invoice genuinely does wait, and the card below says so
+// in plain words. Two sentences on one page cannot disagree about the same thing.
 const FIGURES = [
   { value: 6, suffix: '', ar: 'وحدات شغّالة', en: 'working modules' },
   { value: 14, suffix: '%', ar: 'ضريبة القيمة المضافة', en: 'VAT, the general rate' },
-  { value: 0, suffix: '', ar: 'حاجة بتستنى الاتصال بالمصلحة', en: 'things waiting on the authority' },
 ];
 
 export function landingPage({ lang, theme }) {
@@ -137,7 +138,7 @@ ${HEAD_ICONS}
 .lp-hero p{margin:0 0 var(--s3);max-width:60ch;font-size:var(--fs-md);line-height:var(--lh-3);color:var(--muted)}
 .lp-cta{display:flex;gap:var(--s1);flex-wrap:wrap}
 .lp-cta .btn{padding:var(--s1) var(--s2)}
-.lp-figs{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lp-figs{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s2);padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .lp-fig b{display:block;font-size:clamp(24px,5vw,34px);font-weight:var(--w-display);color:var(--ink);line-height:var(--lh-1)}
 .lp-fig span{display:block;margin-top:var(--s1);color:var(--muted);font-size:var(--fs-sm)}
 .lp-sec{padding:var(--s4) 0}
