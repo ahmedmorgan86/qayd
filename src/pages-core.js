@@ -268,12 +268,20 @@ export function accountsBody({ lang, accounts }) {
     <td class="small muted">${esc(a.normal_side === 'debit' ? L(lang, 'مدين', 'Debit') : L(lang, 'دائن', 'Credit'))}</td>
   </tr>`).join('');
   return `
-  <div class="two">
+  <style>
+    .account-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+    .account-table-scroll{overflow-x:auto}
+    .account-table{width:100%;min-width:32rem;display:table;border-collapse:collapse}
+    .account-table th,.account-table td{padding-block:var(--s2);padding-inline:var(--s2);text-align:start}
+    .account-table th[scope=col]{white-space:nowrap}
+    @media(max-width:1050px){.account-layout{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <div class="two account-layout">
     <div class="card">
       <div class="small muted" style="margin-bottom:var(--s1)">${esc(String(accounts.length))} ${esc(L(lang, 'حساب', 'accounts'))}</div>
-      ${accounts.length ? `<div class="tscroll"><table class="stack"><thead><tr>
-        <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th>
-        <th>${esc(L(lang, 'النوع', 'Type'))}</th><th>${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th>${esc(L(lang, 'الطبيعة', 'Side'))}</th>
+      ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table"><thead><tr>
+        <th scope="col">${esc(L(lang, 'الكود', 'Code'))}</th><th scope="col">${esc(L(lang, 'الاسم', 'Name'))}</th>
+        <th scope="col">${esc(L(lang, 'النوع', 'Type'))}</th><th scope="col">${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th scope="col">${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
         icon: '/accounts',
         title: L(lang, 'لا توجد حسابات بعد', 'No accounts yet'),
