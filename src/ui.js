@@ -117,7 +117,7 @@ export const CSS = `
   --sh-1:0 1px 2px rgba(28,25,23,.05);
   --sh-2:0 1px 2px rgba(28,25,23,.04),0 4px 12px rgba(28,25,23,.06);
   --sh-3:0 2px 6px rgba(28,25,23,.05),0 16px 32px rgba(28,25,23,.09);
-  --sh-ring:0 0 0 3px var(--ring-soft);
+  --sh-ring:0 0 0 3px var(--ring-soft, rgba(67,60,214,.16));
   --sh-underline:inset 0 -2px 0 currentColor;
 
   /* motion: one scale of durations, an ease-out curve for anything that enters or moves,
