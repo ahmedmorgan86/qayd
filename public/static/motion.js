@@ -8,24 +8,8 @@
 
   root.className += ' motion';
 
-  var count = function (el) {
-    var target = Number(el.getAttribute('data-count'));
-    if (!isFinite(target) || !target) return;
-    var suffix = el.getAttribute('data-suffix') || '';
-    var start = null;
-    var step = function (ts) {
-      if (start === null) start = ts;
-      var p = Math.min(1, (ts - start) / 700);
-      el.textContent = Math.round(target * p) + suffix;
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  };
-
   var show = function (el) {
     el.classList.add('in');
-    [].forEach.call(el.querySelectorAll('[data-count]'), count);
-    if (el.hasAttribute('data-count')) count(el);
   };
 
   var pending = [];
