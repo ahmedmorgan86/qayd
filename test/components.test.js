@@ -121,3 +121,33 @@ test('motion in the library is optional: reduced motion turns it off', () => {
   // The guard has to come after the animation it cancels, so it is the last word in the cascade.
   assert.ok(COMPONENT_CSS.lastIndexOf('prefers-reduced-motion') > COMPONENT_CSS.indexOf('animation:'), 'the reduced-motion block comes after the animation');
 });
+
+test('the library reads its own colour tokens and no surface palette', () => {
+  // A component that reaches for the page's palette inherits whichever stylesheet loaded first.
+  // That is how a violet button appeared in a green system: the app's old --brand won the cascade.
+  const legacy = ['--brand', '--green', '--ink', '--muted', '--line', '--card', '--surface', '--ok', '--warn', '--error'];
+  for (const name of legacy) {
+    const hit = new RegExp('var\\(\\s*' + name + '\\b').test(COMPONENT_CSS);
+    assert.ok(!hit, `a component rule reads the surface's ${name}, which the library must not depend on`);
+  }
+  assert.ok(COMPONENT_CSS.includes('var(--c-brand)'), 'the action colour comes from a component token');
+});
+
+test('every component token is declared in every theme, so nothing falls back to an old value', () => {
+  const used = new Set([...COMPONENT_CSS.matchAll(/var\((--c-[a-z0-9-]+)/g)].map((m) => m[1]));
+  assert.ok(used.size >= 12, `the library should be reading a real token set, found ${used.size}`);
+  const blocks = { 'public :root': /:root\{([\s\S]*?)\}/, 'console': /\[data-theme="console"[^{]*\{([\s\S]*?)\}/, 'console-light': /\[data-theme="console-light"[^{]*\{([\s\S]*?)\}/ };
+  for (const [name, re] of Object.entries(blocks)) {
+    const body = (COMPONENT_CSS.match(re) || [])[1] || '';
+    const declared = new Set([...body.matchAll(/(--c-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+    const missing = [...used].filter((tok) => !declared.has(tok));
+    assert.deepEqual(missing, [], `${name} does not declare ${missing.join(', ')}`);
+  }
+});
+
+test('the console action colour is the system green, not the palette it replaced', () => {
+  const console_ = (COMPONENT_CSS.match(/\[data-theme="console"[^{]*\{([\s\S]*?)\}/) || [])[1] || '';
+  assert.match(console_, /--c-brand:#baf4d3/, 'the dark console takes the mint accent');
+  assert.match(console_, /--c-brand-ink:#103c2b/, 'and its label ink, so the button text stays readable');
+  assert.ok(!/#3730a3|#433cd6|#6366f1/i.test(COMPONENT_CSS), 'none of the old violet survives in the library');
+});

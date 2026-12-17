@@ -2,18 +2,9 @@
 // library can be looked at in both themes and both directions before a real screen uses it.
 import * as C from './components.js';
 
-// The component tokens, per theme. The library reads these first and falls back to the public
-// palette, which is how one component set serves a light marketing page and a dark console
-// without either one leaking into the other.
-export const CSS = `${C.COMPONENT_CSS}
-[data-theme="console"]{
-  --c-surface:#151d2b; --c-surface-2:#1b2536; --c-border:#26334a;
-  --c-ok:#6ee7a8; --c-ok-bg:#10281c; --c-warn:#fbbf24; --c-warn-bg:#2a2110; --c-error:#fca5a5;
-}
-[data-theme="console-light"]{
-  --c-surface:#fff; --c-surface-2:#f6f8fb; --c-border:#dde3ec;
-  --c-ok:#15803d; --c-ok-bg:#e7f6ec; --c-warn:#8d6517; --c-warn-bg:#fdf3dd; --c-error:#b91c1c;
-}`;
+// The library brings its own token blocks for the console's two themes; nothing extra is needed
+// here, and adding a second copy would be a second place to forget.
+export const CSS = C.COMPONENT_CSS;
 
 export function demo({ lang }) {
   const ar = lang !== 'en';
