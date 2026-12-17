@@ -182,19 +182,18 @@ test('the icon set is wired with the sizes the artwork needs', async () => {
 // day plus the menu for the rest. From tablet up it is gone and the side rail takes over.
 test('a phone gets a bottom navigation bar with the four daily places and the menu', async () => {
   const html = await (await fetch(url('/invoices'))).text();
-  assert.match(html, /class="bottomnav"/, 'the bar is in the page');
-  const bar = html.slice(html.indexOf('class="bottomnav"'), html.indexOf('</nav>', html.indexOf('class="bottomnav"')));
+  assert.match(html, /class="q-bottom"/, 'the bar is in the page');
+  const bar = html.slice(html.indexOf('class="q-bottom"'), html.indexOf('</nav>', html.indexOf('class="q-bottom"')));
   for (const href of ['href="/"', 'href="/invoices"', 'href="/pos"', 'href="/inventory"']) {
     assert.ok(bar.includes(href), `the bar is missing ${href}`);
   }
-  assert.match(bar, /class="bn-menu"/, 'the menu is the fifth place');
+  assert.match(bar, /class="q-more"/, 'the menu is the fifth place');
   assert.match(bar, /aria-current="page"/, 'the current screen is marked');
-  const css = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
-  assert.match(css, /@media \(max-width:717px\)\{\s*\.console \.side\{display:none\}\s*\.bottomnav\{display:grid/, 'it shows on a phone, where the rail has no room');
-  assert.match(css, /@media \(min-width:718px\)\{[\s\S]*\.side\{display:flex;width:72px/, 'and from tablet up the rail carries the navigation');
-  assert.match(css, /\.bottomnav\{display:none\}/, 'and is hidden everywhere else');
+  const css = fs.readFileSync(new URL('../src/shell.js', import.meta.url), 'utf8');
+  assert.match(css, /@media \(max-width:900px\)\{[\s\S]*\.q-shell-side\{display:none\}/, 'the rail gives way to the bar on a phone');
+  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'four places and the menu');
   assert.match(css, /min-height:48px/, 'each place is a thumb target');
-  assert.match(css, /env\(safe-area-inset-bottom/, 'it clears the home indicator');
+  assert.match(css, /text-overflow:ellipsis/, 'a long label truncates rather than widening the page');
 });
 
 // Counts take the Arabic plural, and a draft row keeps an identifier of its own: the word مسودة

@@ -1004,13 +1004,21 @@ document.getElementById('f').addEventListener('load', function () {
     const total = await L.countDocuments(db, companyId, filter);
     const pages = Math.max(1, Math.ceil(total / perPage));
     const pageNo = Math.min(wanted, pages);
-    page(res, ctx,
-      t(lang, isPurchase ? 'فواتير الشراء' : 'فواتير البيع', isPurchase ? 'Purchase invoices' : 'Sales invoices'), null,
-      D.documentsBody({
+    // The list is the second screen on the application shell, after the dashboard.
+    const listFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
+      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    send(res, 200, shellPage({
+      lang, theme, head: HEAD_ICONS, active: url.pathname, skel: 'list',
+      title: t(lang, isPurchase ? 'فواتير الشراء' : 'فواتير البيع', isPurchase ? 'Purchase invoices' : 'Sales invoices'),
+      company, companies, people: canManagePeople, platform: platformOwner,
+      me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
+      flash: listFlash,
+      body: D.documentsBody({
         lang, kind: isPurchase ? 'purchase' : 'sales',
         docs: await L.listDocuments(db, companyId, { ...filter, limit: perPage, offset: (pageNo - 1) * perPage }),
         page: pageNo, pages, total,
-      }), flash);
+      }),
+    }));
     return;
   }
   if ((url.pathname === '/invoices/new' || url.pathname === '/purchases/new') && req.method === 'GET') {

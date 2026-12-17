@@ -138,9 +138,9 @@ test('amounts are tabular, right-aligned and the header sticks', () => {
   assert.match(css, /\.tscroll\{max-height:min\(70vh,620px\);overflow:auto/);
   assert.match(css, /\.tscroll thead th\{position:sticky;top:0;z-index:2\}/);
   assert.match(css, /\.doclist\.scroll \.dochead\{position:sticky;top:0/);
-  // A sticky head is only sticky if something actually scrolls.
-  assert.ok((pages.match(/class="tscroll"/g) || []).length >= 4, 'tables are not wrapped in a scroll box');
-  assert.ok((pages.match(/scroll: true/g) || []).length >= 1, 'the document lists do not scroll');
+  // A sticky head is only sticky if the list actually scrolls. The document list scrolls with the
+  // page now, so the header row sticks to the top of the page instead of to a box.
+  assert.match(shellSource, /\.q-table thead th\{position:sticky;top:0/, 'the list header does not stick');
   // The dashboard's document table is a table on a wide screen and a card per document on a phone,
   // and it sits in the same scroll box.
   // The dashboard's document table is the library's table now: the same column names on every

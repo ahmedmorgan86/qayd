@@ -6,35 +6,48 @@ import { fmtMoney, fmtQty } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
 
-export function documentsBody({ lang, docs, kind, page, pages, total, splitDetail }) {
+// The list of documents, on the component library: one header, one table, one pager. The data
+// is the same rows the old list drew; only the frame changed, so nothing here is a claim the
+// ledger does not already make.
+export function documentsBody({ lang, docs, kind, page, pages, total }) {
   const isPurchase = kind === 'purchase';
-  const list = docs;
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
   const base = isPurchase ? '/purchases' : '/invoices';
-  const nav = (pages > 1) ? `<div class="pager">
-      ${page > 1 ? `<a class="btn ghost sm" href="${base}?page=${page - 1}">${esc(L(lang, 'السابق', 'Previous'))}</a>` : ''}
-      <span class="small muted">${esc(L(lang, 'صفحة', 'Page'))} ${esc(String(page))} / ${esc(String(pages))}</span>
-      ${page < pages ? `<a class="btn ghost sm" href="${base}?page=${page + 1}">${esc(L(lang, 'التالي', 'Next'))}</a>` : ''}
-    </div>` : '';
-  // On a tablet the list and the record a person picked sit side by side, in an 8-column grid:
-  // the list takes three columns, the record takes five. On a phone each is its own screen.
-  return `<div class="split split--list">
-    <div class="split-list"><div class="card">
-    <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
-      <span class="small muted">${esc(count(lang, total == null ? list.length : total, COUNT.document))}</span>
-      <a class="btn" href="${newHref}">${esc(isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'))}</a>
-    </div>
-    ${docList({ lang, docs: list, scroll: true,
-      empty: isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
-      emptyBody: isPurchase
+  const title = isPurchase ? L(lang, 'فواتير الشراء', 'Purchase invoices') : L(lang, 'فواتير البيع', 'Sales invoices');
+  const rows = docs.map((d) => [
+    `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,
+    `<span class="q-muted">${esc(fmtDate(d.issue_datetime, lang))}</span>`,
+    esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar),
+    `<span class="q-num">${esc(fmtMoney(d.total_cents))}</span>`,
+    d.status === 'draft'
+      ? C.badge({ label: label(STATUS_LABEL, 'draft', lang), tone: 'warn' })
+      : C.badge({ label: label(ETA_STATE_LABEL, d.eta_state, lang), tone: d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'neutral' }),
+  ]);
+  return `${C.pageHeader({
+    title,
+    subtitle: `${count(lang, total == null ? docs.length : total, COUNT.document)}`,
+    actions: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref }),
+  })}
+  ${C.card({
+    body: docs.length ? `${C.table({
+      // The page heading already names the list; a caption repeating it is a second title.
+      caption: null,
+      columns: [
+        { label: L(lang, 'رقم المستند', 'Document') },
+        { label: L(lang, 'التاريخ', 'Date') },
+        { label: L(lang, 'الطرف', 'Party') },
+        { label: L(lang, 'الإجمالي', 'Total'), num: true },
+        { label: L(lang, 'الحالة', 'Status') },
+      ],
+      rows,
+    })}${C.pagination({ page, pages, href: (n) => `${base}?page=${n}` })}` : C.emptyState({
+      title: isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
+      body: isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
         : L(lang, 'أصدر أول فاتورة ليبدأ الترقيم والقيد وحساب الضريبة.', 'Issue your first invoice to start the numbering, the entry and the VAT.'),
-      emptyHref: newHref,
-      emptyCta: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice') })}
-    ${nav}
-  </div></div>
-    <div class="split-detail">${splitDetail || ''}</div>
-  </div>`;
+      action: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref, size: 'sm' }),
+    }),
+  })}`;
 }
 
 // The line editor below keeps four values on the row and folds three; see .lines7 in ui.js.
