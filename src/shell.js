@@ -49,7 +49,9 @@ export const SHELL_CSS = `
   background:var(--c-surface);padding:16px 16px;display:flex;flex-direction:column;gap:16px}
 .q-shell-brand{display:flex;align-items:center;gap:16px;padding:0 8px;color:var(--c-ink);font-weight:700;font-size:22px;line-height:1}
 .q-shell-brand .m{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--c-brand);color:var(--c-brand-ink)}
-.q-shell-brand .m svg{width:22px;height:22px}
+.q-shell-brand .m::before{content:'';width:22px;height:22px;background:currentColor;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .q-shell-brand small{display:block;font-size:10px;letter-spacing:2.4px;color:var(--c-muted);margin-top:3px;font-weight:600}
 .q-nav{display:flex;flex-direction:column;gap:8px}
 .q-nav-gl{font-size:11px;letter-spacing:.4px;color:var(--c-muted);padding:16px 8px var(--sp-1,4px);font-weight:600}
@@ -218,7 +220,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
   return `<div class="q-shell">
   <aside class="q-shell-side">
     <a class="q-shell-brand" href="/">
-      <span class="m"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3a13 13 0 1 0 0 26 13 13 0 0 0 0-26zm0 5a8 8 0 1 1 0 16 8 8 0 0 1 0-16z" fill="currentColor"/></svg></span>
+      <span class="m" aria-hidden="true"></span>
       <span>${esc(L('قيد', 'Qayd'))}<small>QAYD</small></span>
     </a>
     <nav class="q-nav" aria-label="${esc(L('التنقل', 'Navigation'))}">${nav()}</nav>
@@ -281,6 +283,7 @@ ${head}
     if(!a || a.target || a.hasAttribute('download')) return;
     var u = new URL(a.href, location.href);
     if(u.origin !== location.origin) return;
+    if(u.hash && u.pathname === location.pathname && u.search === location.search) return;
     if(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     document.body.setAttribute('data-loading','1');
   });
