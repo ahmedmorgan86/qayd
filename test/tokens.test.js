@@ -176,3 +176,17 @@ test('issue times are shown in Cairo time, not UTC', async () => {
   assert.equal(fmtDateTime('2026-12-16 09:00:00', 'en'), '16/12/2026 11:00', 'a naive value is UTC');
   assert.equal(fmtDateTime('2026-12-16', 'en'), '16/12/2026', 'a plain date is not shifted');
 });
+
+// A table is a list of rows, not a grid: one thin line between rows, no box around every cell.
+// The header is quiet, the numbers are tabular and on one edge, and a status is a colour, a dot
+// and one word.
+test('tables are rows, not a grid, with a quiet header and a dotted status', () => {
+  assert.match(css, /th,td\{padding:var\(--s1\) var\(--s1\);border-bottom:1px solid var\(--line\)/,
+    'cells carry one bottom line, not a border on four sides');
+  assert.ok(!/td\{[^}]*border:\s*1px solid/.test(css), 'a cell is boxed');
+  assert.match(css, /th\{[^}]*color:var\(--muted\)[^}]*text-transform:uppercase/, 'the header is quiet');
+  assert.match(css, /td\.num,th\.num\{text-align:right/, 'amounts sit on one edge');
+  assert.match(css, /font-variant-numeric:tabular-nums/, 'and in one width');
+  assert.match(css, /\.pill::before\{content:"";width:6px;height:6px;border-radius:50%;background:currentColor/,
+    'a status pill carries a dot');
+});
