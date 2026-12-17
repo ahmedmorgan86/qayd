@@ -420,6 +420,55 @@ async function checkLineTable(route, lang, width) {
   if (o.expanded !== 'true') failures.push(`${where}: the details control did not report itself open`);
 }
 
+// The dashboard's latest-documents table is a table on a wide screen and one card per document on a
+// phone, like every other list. It was missed: at 390 the five columns were squeezed until a date
+// wrapped one character per line and the status pill sat on top of the amount.
+async function checkDashboardDocs(lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + '/' });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const h = [...document.querySelectorAll('h2')].find((x) => x.textContent.includes('آخر المستندات') || x.textContent.includes('Latest documents'));
+    if (!h) return { none: true };
+    const card = h.closest('.card');
+    const table = card.querySelector('table');
+    if (!table) return { none: true };
+    const rows = [...card.querySelectorAll('tbody tr')];
+    const ths = [...table.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+    const head = table.querySelector('thead');
+    const cells = rows.flatMap((tr) => [...tr.children].map((td) => ({
+      label: td.getAttribute('data-label') || (td.classList.contains('stack-title') ? 'title' : ''),
+      h: Math.round(td.getBoundingClientRect().height),
+      wrap: Math.round(td.getBoundingClientRect().width) < 40,
+    })));
+    return {
+      rows: rows.length,
+      headShown: head ? getComputedStyle(head).display !== 'none' : false,
+      headerLabels: ths.filter(Boolean).length,
+      unlabelled: cells.filter((c) => !c.label).length,
+      tall: cells.filter((c) => c.h > 60).length,
+      squeezed: cells.filter((c) => c.wrap).length,
+      rowHeights: rows.map((tr) => Math.round(tr.getBoundingClientRect().height)),
+      overflow: Math.round(table.parentElement.scrollWidth - table.parentElement.clientWidth),
+    };
+  })()` });
+  const c = r.result.result.value || {};
+  checked += 1;
+  const where = `dashboard documents ${lang} ${width}`;
+  if (c.none) { failures.push(`${where}: no documents table to check`); return; }
+  if (c.headShown) failures.push(`${where}: the column header is still drawn on a phone`);
+  if (c.headerLabels !== 5) failures.push(`${where}: the table header lost its labels (${c.headerLabels} of 5)`);
+  if (c.unlabelled) failures.push(`${where}: ${c.unlabelled} cells have no label on their card`);
+  if (c.tall) failures.push(`${where}: ${c.tall} cells wrap over more than a line`);
+  if (c.squeezed) failures.push(`${where}: ${c.squeezed} cells are squeezed under 40px wide`);
+  if (c.overflow > 0) failures.push(`${where}: the list scrolls sideways by ${c.overflow}px`);
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -451,6 +500,7 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
   for (const lang of LANGS) await checkOneColumn(route, lang, 768);
 }
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
+for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 
 ws.close();
 const exited = new Promise((resolve) => {

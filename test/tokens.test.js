@@ -137,8 +137,9 @@ test('amounts are tabular, right-aligned and the header sticks', () => {
   // A sticky head is only sticky if something actually scrolls.
   assert.ok((pages.match(/class="tscroll"/g) || []).length >= 4, 'tables are not wrapped in a scroll box');
   assert.ok((pages.match(/scroll: true/g) || []).length >= 1, 'the document lists do not scroll');
-  // The dashboard's document table is a table now, and it sits in the same scroll box.
-  assert.match(pages, /<div class="tscroll"><table class="doc-t">/, 'the dashboard document table does not scroll');
+  // The dashboard's document table is a table on a wide screen and a card per document on a phone,
+  // and it sits in the same scroll box.
+  assert.match(pages, /<div class="tscroll"><table class="doc-t stack">/, 'the dashboard document table does not scroll');
 });
 
 test('the KPI value and document totals are the bold ones', () => {

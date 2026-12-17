@@ -24,6 +24,22 @@ test('the items table becomes labelled cards on a phone, not a squeezed table', 
   assert.match(html, /data-label="سعر البيع"/, 'including the money columns');
 });
 
+// The dashboard's latest-documents list was the one table that never learned the card rule: at 390
+// a date wrapped one character per line and the status pill sat on the amount. It is a stack now,
+// with the column names carried on each cell.
+test('the dashboard documents list becomes cards on a phone', async () => {
+  const html = await (await fetch(url('/'))).text();
+  const at = html.indexOf('آخر المستندات');
+  assert.ok(at > -1, 'the card is on the dashboard');
+  const table = html.slice(at, html.indexOf('</table>', at));
+  assert.match(table, /<table class="doc-t stack">/, 'the list carries the stack class');
+  for (const label of ['الطرف', 'الإجمالي', 'الحالة', 'التاريخ']) {
+    assert.ok(table.includes(`data-label="${label}"`), `each cell carries the column name: ${label}`);
+  }
+  assert.match(table, /<td class="stack-title">/, 'the document number is the card title');
+  assert.match(table, /<thead>/, 'and the wide screen still gets a real header');
+});
+
 test('the primary action sits above the list on a phone', async () => {
   const html = await (await fetch(url('/items'))).text();
   const action = html.indexOf('class="btn mobile-action"');

@@ -153,7 +153,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
         <h2>${esc(L(lang, 'آخر المستندات', 'Latest documents'))}</h2>
         <a class="more" href="/invoices">${esc(L(lang, 'عرض الكل', 'View all'))} <span aria-hidden="true">←</span></a>
       </div>
-      ${recent.length ? `<div class="tscroll"><table class="doc-t">
+      ${recent.length ? `<div class="tscroll"><table class="doc-t stack">
         <thead><tr>
           <th>${esc(L(lang, 'رقم المستند', 'Document'))}</th>
           <th>${esc(L(lang, 'الطرف', 'Party'))}</th>
@@ -162,13 +162,13 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
           <th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
         </tr></thead>
         <tbody>${recent.map((d) => `<tr>
-          <td><a class="docno" href="/invoices/${d.id}"><span class="di" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${KICON.doc}</svg></span><span class="mono">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a></td>
-          <td>${esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar)}</td>
-          <td class="num mono">${esc(fmtMoney(d.total_cents))}</td>
-          <td>${d.status === 'draft'
+          <td class="stack-title"><a class="docno" href="/invoices/${d.id}"><span class="di" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${KICON.doc}</svg></span><span class="mono">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a></td>
+          <td data-label="${esc(L(lang, 'الطرف', 'Party'))}">${esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar)}</td>
+          <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${esc(fmtMoney(d.total_cents))}</td>
+          <td data-label="${esc(L(lang, 'الحالة', 'Status'))}">${d.status === 'draft'
             ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
             : pill(label(ETA_STATE_LABEL, d.eta_state, lang), d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'info')}</td>
-          <td class="small muted">${esc(fmtDate(d.issue_datetime, lang))}</td>
+          <td class="small muted" data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(d.issue_datetime, lang))}</td>
         </tr>`).join('')}</tbody></table></div>` : emptyState({
           icon: '/invoices',
           title: L(lang, 'لا توجد مستندات بعد', 'No documents yet'),
