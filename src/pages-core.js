@@ -202,7 +202,7 @@ export function accountsBody({ lang, accounts }) {
     <td class="small muted">${esc(L(lang,
       ({ asset: 'أصول', liability: 'التزامات', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' })[a.type] || a.type,
       a.type))}</td>
-    <td>${a.postable ? pill(L(lang, 'يُقيَّد عليه', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '')}</td>
+    <td>${a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '')}</td>
     <td class="small muted">${esc(a.normal_side === 'debit' ? L(lang, 'مدين', 'Debit') : L(lang, 'دائن', 'Credit'))}</td>
   </tr>`).join('');
   return `
@@ -211,7 +211,7 @@ export function accountsBody({ lang, accounts }) {
       <div class="small muted" style="margin-bottom:var(--s1)">${esc(String(accounts.length))} ${esc(L(lang, 'حساب', 'accounts'))}</div>
       ${accounts.length ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th>
-        <th>${esc(L(lang, 'النوع', 'Type'))}</th><th>${esc(L(lang, 'الترحيل', 'Posting'))}</th><th>${esc(L(lang, 'الطبيعة', 'Side'))}</th>
+        <th>${esc(L(lang, 'النوع', 'Type'))}</th><th>${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th>${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
         icon: '/accounts',
         title: L(lang, 'لا توجد حسابات بعد', 'No accounts yet'),

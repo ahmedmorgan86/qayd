@@ -920,6 +920,27 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
+// A label has to agree with the value beside it. A column of figures that answers "service"
+// is a label promising a number and a value refusing to be one, and a header asking about
+// posting whose values say "header account" answers a different question than it asks.
+test('a numeric column holds numbers, and a header asks the question its values answer', async () => {
+  const pages = ['/inventory', '/items', '/accounts', '/entries', '/reports/trial-balance'];
+  for (const route of pages) {
+    const html = await (await get(route)).text();
+    for (const [, attrs, body] of [...html.matchAll(/<td([^>]*class="[^"]*\bnum\b[^"]*"[^>]*)>([\s\S]*?)<\/td>/g)]) {
+      const text = body.replace(/<[^>]*>/g, '').trim();
+      if (!text) continue;
+      assert.match(text, /^[\d.,\u0660-\u0669#%٪\s—\-]+$/,
+        `${route}: a numeric cell says ${JSON.stringify(text)}, which is not a number`);
+    }
+  }
+  // The chart of accounts column that says whether an account takes entries.
+  const accounts = await (await get('/accounts')).text();
+  assert.ok(!/نوع الحساب/.test(accounts) || !/الترحيل/.test(accounts), 'two headers for one column');
+  assert.match(accounts, /نوع الحساب/, 'the account kind column is not named for what it shows');
+  assert.match(accounts, /قابل للترحيل/, 'the postable account is not described in words');
+});
+
 // A word the program writes itself is read in the language of the screen. Only the record's
 // own data keeps the form it was entered in: a customer's name, a supplier's number, a note.
 test('the interface never shows its own labels in the other language', async () => {

@@ -39,7 +39,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       <td class="stack-title">${esc(ar ? i.name_ar : i.name_en)}</td>
       <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
       ${service ? branches.map((b, bi) => `<td class="num muted" data-label="${esc(branchNames[bi])}">—</td>`).join('') : cells}
-      <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(row.total))}</b>`}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${service ? `<span class="muted">—</span>` : `<b>${esc(qty(row.total))}</b>`}</td>
       <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(row.value, ar ? 'ar' : 'en'))}</td>
     </tr>`;
   }).join('');
@@ -161,7 +161,7 @@ export function itemsList({ lang, items, stock, selectedId }) {
       <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
       <td class="num mono" data-label="${esc(L(lang, 'سعر البيع', 'Sale price'))}">${esc(fmtMoney(i.unit_price_cents, ar ? 'ar' : 'en'))}</td>
       <td class="num mono" data-label="${esc(L(lang, 'التكلفة', 'Cost'))}">${esc(fmtMoney(i.unit_cost_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="num mono" data-label="${esc(L(lang, 'الرصيد', 'On hand'))}">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>`}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الرصيد', 'On hand'))}">${isTrue(i.track_stock) ? esc(qty(onHand)) : `<span class="muted">—</span>`}</td>
     </tr>`;
   }).join('');
   return `<div class="card">
@@ -234,7 +234,7 @@ export function itemDetailBody({ lang, item, branches, stock, movements }) {
     const q = per.get(Number(b.id)) || 0;
     return `<tr>
       <td class="stack-title">${esc(ar ? b.name_ar : b.name_en)}</td>
-      <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : esc(qty(q))}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${service ? `<span class="muted">—</span>` : esc(qty(q))}</td>
     </tr>`;
   }).join('');
   const mvRows = movements.map((m) => `<tr>
@@ -260,8 +260,8 @@ export function itemDetailBody({ lang, item, branches, stock, movements }) {
       ${fact(L(lang, 'الوحدة', 'Unit'), esc(item.unit))}
       ${fact(L(lang, 'سعر البيع', 'Sale price'), esc(fmtMoney(item.unit_price_cents, ar ? 'ar' : 'en')))}
       ${fact(L(lang, 'التكلفة', 'Cost'), esc(fmtMoney(item.unit_cost_cents, ar ? 'ar' : 'en')))}
-      ${fact(L(lang, 'الرصيد', 'On hand'), service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(total))}</b>`)}
-      ${fact(L(lang, 'قيمة المخزون', 'Stock value'), esc(fmtMoney(value, ar ? 'ar' : 'en')))}
+      ${fact(L(lang, 'الرصيد', 'On hand'), service ? `<span class="muted">—</span>` : `<b>${esc(qty(total))}</b>`)}
+      ${fact(L(lang, 'قيمة المخزون', 'Stock value'), service ? `<span class="muted">—</span>` : esc(fmtMoney(value, ar ? 'ar' : 'en')))}
     </dl>
     <h3 style="margin-top:var(--s2)">${esc(L(lang, 'في كل فرع', 'In each branch'))}</h3>
     <div class="tscroll"><table class="stack"><thead><tr>
