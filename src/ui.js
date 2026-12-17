@@ -1422,20 +1422,17 @@ ${HEAD_ICONS}
 .auth-art-in{width:100%;max-width:420px}
 .auth-art h2{margin:0 0 var(--sp-3);font-size:var(--t-31);line-height:var(--lh-1);font-weight:var(--w-7)}
 .auth-art p{margin:0 0 var(--sp-5);color:#cfe8d9;font-size:var(--t-15)}
-.auth-fig{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);
-  border-radius:var(--r-lg);padding:var(--sp-4)}
-.auth-fig-lab{display:inline-block;margin:0 0 var(--sp-3);padding:var(--sp-1) var(--sp-2);
-  border:1px solid rgba(255,255,255,.35);border-radius:var(--r-sm);font-size:var(--t-12);
-  font-weight:var(--w-6);letter-spacing:var(--ls-wordmark);color:#eafaf0}
-.auth-fig-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);
-  padding:var(--sp-1) 0;font-size:var(--t-14);color:#cfe8d9}
-.auth-fig-row b{color:#fff;font-weight:var(--w-6);font-variant-numeric:tabular-nums}
-.auth-fig-row.tot{border-top:1px solid rgba(255,255,255,.18);margin-top:var(--sp-2);
-  padding-top:var(--sp-2);color:#fff}
-.auth-fig-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end;
-  gap:var(--sp-2);height:64px;margin-top:var(--sp-4)}
-.auth-fig-bars i{display:block;background:#8fe3b6;border-radius:4px 4px 0 0;opacity:.9}
-.auth-fig-note{margin:var(--sp-3) 0 0;font-size:var(--t-12);color:#a9cdb9}
+.auth-shot{margin:0}
+.auth-shot img{display:block;width:100%;height:auto;border-radius:var(--r-lg);
+  border:1px solid rgba(255,255,255,.22);box-shadow:var(--sh-3)}
+.auth-shot figcaption{margin:var(--sp-3) 0 0;font-size:var(--t-12);color:#a9cdb9}
+
+
+
+
+
+
+
 /* A laptop screen is the common case for this page: at 800 and 900 tall the form fits without
    the document scrolling, which is a number the gate checks at both heights. */
 @media (max-height:860px){
@@ -1526,14 +1523,11 @@ ${other}
   <div class="auth-art-in">
     <h2>${esc(ar ? 'أعمالك أوضح. وأرقامك تحت السيطرة.' : 'Your work, clearer. Your numbers, under control.')}</h2>
     <p>${esc(ar ? 'دفاتر مزدوجة، ضريبة قيمة مضافة، وفاتورة إلكترونية في شاشة واحدة.' : 'Double-entry books, VAT and e-invoicing on one screen.')}</p>
-    <div class="auth-fig">
-      <div class="auth-fig-lab">${esc(ar ? 'بيانات توضيحية' : 'Illustrative figures')}</div>
-      <div class="auth-fig-row"><span>${esc(ar ? 'المبيعات' : 'Sales')}</span><b>248,500.00</b></div>
-      <div class="auth-fig-row"><span>${esc(ar ? 'المصروفات' : 'Expenses')}</span><b>164,200.00</b></div>
-      <div class="auth-fig-row tot"><span>${esc(ar ? 'الصافي' : 'Net')}</span><b>84,300.00</b></div>
-      <div class="auth-fig-bars" aria-hidden="true"><i style="height:40%"></i><i style="height:46%"></i><i style="height:52%"></i><i style="height:60%"></i><i style="height:68%"></i><i style="height:76%"></i></div>
-      <p class="auth-fig-note">${esc(ar ? 'أرقام من شركة تجريبية، وليست دفاترك.' : 'Figures from a sample company, not your books.')}</p>
-    </div>
+    <figure class="auth-shot">
+      <img src="/static/app-dashboard.png" width="1016" height="1032"
+        alt="${esc(ar ? 'لقطة من لوحة تحكم قيد: الفترة، والمستحق للمصلحة، وضريبة المشتريات والمبيعات، ومخطط الإيرادات والضريبة، وآخر المستندات.' : 'A capture of the Qayd dashboard: the period, net VAT due, input and output VAT, the revenue and VAT chart, and the latest documents.')}">
+      <figcaption>${esc(ar ? 'لقطة من البرنامج ببيانات تجريبية، وليست دفاترك.' : 'A capture of the product with sample data, not your books.')}</figcaption>
+    </figure>
   </div>
 </aside>
 </main>
