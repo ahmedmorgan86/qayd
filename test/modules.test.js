@@ -41,7 +41,8 @@ test('the sign-in page has a way back to the site', async () => {
   const { authPage } = await import('../src/ui.js');
   const html = authPage({ lang: 'ar', mode: 'signin' });
   assert.match(html, /<a class="auth-brand" href="\/landing"/, 'the brand is the way home');
-  assert.match(html, /class="auth-home"><a href="\/landing"/, 'and a plain link under the form, for anyone who does not read the logo as a link');
+  assert.match(html, /class="auth-back" href="\/landing">العودة إلى الموقع<\/a>/, 'a visible return link accompanies the brand');
+  assert.equal((html.match(/العودة إلى الموقع/g) || []).length, 1, 'the return link appears once');
   const en = authPage({ lang: 'en', mode: 'signin' });
   assert.match(en, /Back to the site/);
 });

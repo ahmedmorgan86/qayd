@@ -715,11 +715,20 @@ export async function getDocument(db, companyId, id) {
   return { doc, lines, submissions, journal, credited };
 }
 
-async function docFilter(opts) {
+function docFilter(opts) {
   const where = [];
   const params = [];
   if (opts.docType) { where.push('d.doc_type = ?'); params.push(opts.docType); }
   if (opts.excludeType) { where.push('d.doc_type <> ?'); params.push(opts.excludeType); }
+  if (opts.number) {
+    where.push("LOWER(d.doc_no) LIKE LOWER(?) ESCAPE '!'");
+    params.push(`%${opts.number.replace(/[!%_]/g, '!$&')}%`);
+  }
+  if (opts.status) { where.push('d.status = ?'); params.push(opts.status); }
+  if (opts.etaState) { where.push("d.status <> 'draft' AND d.eta_state = ?"); params.push(opts.etaState); }
+  if (opts.partnerId) { where.push('d.partner_id = ?'); params.push(opts.partnerId); }
+  if (opts.from) { where.push('substr(d.issue_datetime, 1, 10) >= ?'); params.push(opts.from); }
+  if (opts.to) { where.push('substr(d.issue_datetime, 1, 10) <= ?'); params.push(opts.to); }
   return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
 }
 
@@ -727,7 +736,7 @@ async function docFilter(opts) {
 // reads the whole ledger to show fifty documents.
 export async function listDocuments(db, companyId, opts = {}) {
   await setTenant(db, companyId);
-  const f = await docFilter(opts);
+  const f = docFilter(opts);
   const rows = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
       FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
       ${f.sql}
@@ -739,7 +748,7 @@ export async function listDocuments(db, companyId, opts = {}) {
 
 export async function countDocuments(db, companyId, opts = {}) {
   await setTenant(db, companyId);
-  const f = await docFilter(opts);
+  const f = docFilter(opts);
   return (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents d ${f.sql}`).get(...f.params)).n;
 }
 

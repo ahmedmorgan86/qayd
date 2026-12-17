@@ -4,7 +4,7 @@
 // What a card lists is what works on the site today. Anything not built sits under its own
 // "coming" heading below the grid, with the plan it will land in, so nothing on this page
 // reads as part of what a plan buys.
-import { PLANS } from './plans.js';
+import { PLANS, subscriptionTerms } from './plans.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 import { esc, HEAD_ICONS } from './ui.js';
 
@@ -85,6 +85,7 @@ ${BRAND_SPRITE}
   <section class="wrap pub-hero">
     <h1>${L('أسعار واضحة.', 'Straight pricing.')}</h1>
     <p>${L('ثلاث خطط شهرية بالجنيه المصري، من غير بطاقة بنكية.', 'Three monthly plans in Egyptian pounds, with no card.')}</p>
+    <p class="pub-note">${esc(subscriptionTerms(lang))}</p>
   </section>
   <section class="wrap">
     <div class="pricing">
@@ -96,7 +97,7 @@ ${BRAND_SPRITE}
 </main>
 <footer class="wrap">
   <div class="pub-foot">
-    <span>${L('الأسعار بالجنيه المصري، تُدفع شهريًا.', 'Prices in Egyptian pounds, billed monthly.')}</span>
+    <span>${L('الأسعار الشهرية بالجنيه المصري.', 'Monthly prices in Egyptian pounds.')}</span>
     <span><a href="/signin">${L('لديك حساب؟ الدخول', 'Already have an account? Sign in')}</a></span>
   </div>
 </footer>
