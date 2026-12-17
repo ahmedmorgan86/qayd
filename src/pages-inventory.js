@@ -36,7 +36,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
     const service = !isTrue(i.track_stock);
     return `<tr>
       <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(i.code)}</td>
-      <td data-label="${esc(L(lang, 'الصنف', 'Item'))}">${esc(ar ? i.name_ar : i.name_en)}</td>
+      <td class="stack-title">${esc(ar ? i.name_ar : i.name_en)}</td>
       <td data-label="${esc(L(lang, 'الوحدة', 'Unit'))}">${esc(i.unit)}</td>
       ${service ? branches.map((b, bi) => `<td class="num muted" data-label="${esc(branchNames[bi])}">—</td>`).join('') : cells}
       <td class="num mono" data-label="${esc(L(lang, 'الإجمالي', 'Total'))}">${service ? `<span class="muted">${esc(L(lang, 'خدمة', 'Service'))}</span>` : `<b>${esc(qty(row.total))}</b>`}</td>
@@ -49,17 +49,17 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
   const unitOptions = units.map((u) => `<option value="${esc(u.code)}">${esc(u.code)} — ${esc(ar ? u.name_ar : u.name_en)}</option>`).join('');
 
   const mvRows = movements.map((m) => `<tr>
-      <td class="mono">${esc(fmtDate(m.moved_on, lang))}</td>
-      <td class="mono">${esc(m.item_code || '')}</td>
-      <td>${esc(ar ? (m.item_name_ar || '') : (m.item_name_en || ''))}</td>
-      <td>${esc(ar ? (m.branch_name_ar || '') : (m.branch_name_en || ''))}</td>
-      <td>${m.kind === 'in'
+      <td class="mono" data-label="${esc(L(lang, 'التاريخ', 'Date'))}">${esc(fmtDate(m.moved_on, lang))}</td>
+      <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(m.item_code || '')}</td>
+      <td class="stack-title">${esc(ar ? (m.item_name_ar || '') : (m.item_name_en || ''))}</td>
+      <td data-label="${esc(L(lang, 'الفرع', 'Branch'))}">${esc(ar ? (m.branch_name_ar || '') : (m.branch_name_en || ''))}</td>
+      <td data-label="${esc(L(lang, 'الاتجاه', 'Direction'))}">${m.kind === 'in'
         ? `<span class="pill ok">${esc(L(lang, 'إضافة', 'In'))}</span>`
         : `<span class="pill info">${esc(L(lang, 'صرف', 'Out'))}</span>`}</td>
-      <td class="num mono">${esc(qty(m.quantity_milli))}</td>
-      <td class="num mono">${esc(fmtMoney(m.value_cents, ar ? 'ar' : 'en'))}</td>
-      <td class="mono small muted">${esc(m.ref_type)}${m.ref_id ? ' #' + esc(String(m.ref_id)) : ''}</td>
-      <td class="mono small muted">${m.journal_entry_id ? '#' + esc(String(m.journal_entry_id)) : '—'}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'الكمية', 'Quantity'))}">${esc(qty(m.quantity_milli))}</td>
+      <td class="num mono" data-label="${esc(L(lang, 'القيمة', 'Value'))}">${esc(fmtMoney(m.value_cents, ar ? 'ar' : 'en'))}</td>
+      <td class="mono small muted" data-label="${esc(L(lang, 'المستند', 'Source'))}">${esc(m.ref_type)}${m.ref_id ? ' #' + esc(String(m.ref_id)) : ''}</td>
+      <td class="mono small muted" data-label="${esc(L(lang, 'القيد', 'Entry'))}">${m.journal_entry_id ? '#' + esc(String(m.journal_entry_id)) : '—'}</td>
     </tr>`).join('');
 
   return `<div class="card">
@@ -128,14 +128,14 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
     <div class="card">
       <h2>${esc(L(lang, 'الوحدات', 'Units'))}</h2>
       <p class="small muted">${esc(L(lang, 'وحدة الصنف واحدة من هذه. الوحدة تدخل في الفاتورة الضريبية كما هي.', 'An item\'s unit is one of these, and it goes on the tax invoice as it is.'))}</p>
-      <div class="tscroll"><table><thead><tr><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th></tr></thead>
-      <tbody>${units.map((u) => `<tr><td class="mono">${esc(u.code)}</td><td>${esc(ar ? u.name_ar : u.name_en)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="tscroll"><table class="stack"><thead><tr><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th></tr></thead>
+      <tbody>${units.map((u) => `<tr><td class="mono">${esc(u.code)}</td><td data-label="${esc(L(lang, 'الاسم', 'Name'))}">${esc(ar ? u.name_ar : u.name_en)}</td></tr>`).join('')}</tbody></table></div>
     </div>
   </div>
 
   <div class="card">
     <h2>${esc(L(lang, 'آخر الحركات', 'Recent movements'))}</h2>
-    ${movements.length ? `<div class="tscroll"><table><thead><tr>
+    ${movements.length ? `<div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الصنف', 'Item'))}</th>
       <th>${esc(L(lang, 'الفرع', 'Branch'))}</th><th>${esc(L(lang, 'الاتجاه', 'Direction'))}</th>
       <th class="num">${esc(L(lang, 'الكمية', 'Qty'))}</th><th class="num">${esc(L(lang, 'القيمة', 'Value'))}</th>

@@ -920,6 +920,31 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
 // The trend used to plot only the months that had entries, so its bars drifted apart as
 // the ledger filled. It is a fixed twelve-month window now, and every label has to fit:
 // a month name clipped to an ellipsis on a phone is the same as no label at all.
+// On a phone the stock screens are read standing up, one hand, in a hurry. Every table on
+// them becomes one card per row, and a cell without a column name is a number with no
+// meaning beside it. Both the stock table and the movements log have to carry it, because
+// the log is the one that grows: a table added later without .stack silently brings back a
+// sideways scroll.
+test('every table on the stock screens stacks on a phone, and names its columns', async () => {
+  const html = await (await get('/inventory')).text();
+  const tables = [...html.matchAll(/<table([^>]*)>([\s\S]*?)<\/table>/g)];
+  assert.ok(tables.length >= 2, `the stock screen has ${tables.length} tables`);
+  for (const [, attrs, body] of tables) {
+    assert.match(attrs, /class="[^"]*\bstack\b/, 'a table on this screen is missing .stack');
+    const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].slice(1); // skip the head row
+    for (const [, row] of rows) {
+      const cells = [...row.matchAll(/<td([^>]*)>/g)].map((m) => m[1]);
+      assert.ok(cells.length, 'a row has no cells');
+      // One cell may be the card's title - the server may name it, or the page may promote the
+      // first cell itself. Every other cell must say which column it is.
+      const titled = cells.filter((a) => /stack-title/.test(a)).length;
+      assert.ok(titled <= 1, `a row has ${titled} title cells, it can have at most one`);
+      const named = cells.filter((a) => /data-label="/.test(a)).length;
+      assert.ok(cells.length - named <= 1, `${cells.length - named} cells have no column name`);
+    }
+  }
+});
+
 test('the dashboard plots twelve months and every label fits', async () => {
   const html = await (await get('/')).text();
   // Two series per month: the revenue bar and the VAT bar. Twelve of each, no more.

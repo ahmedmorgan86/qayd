@@ -211,13 +211,15 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
 @media (max-width:717px){
   .stack thead{display:none}
   .stack,.stack tbody{display:block}
-  .stack tr{display:block;border:1px solid var(--line);border-radius:var(--r-2,10px);
+  .stack tr{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-2,10px);
     padding:var(--s1);margin-bottom:var(--s1);background:var(--card-2,transparent)}
   .stack td{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2);
     border:0;padding:0 0 var(--s1);text-align:start}
   .stack td::before{content:attr(data-label);color:var(--muted);font-size:var(--fs-2xs);flex:0 0 auto}
   .stack td:empty{display:none}
-  .stack td.stack-title{display:block;font-weight:var(--w-bold);font-size:var(--fs-sm);
+  /* The name of the thing leads the card even when the table puts a date or a code first:
+     a card headed "05/12/2026" makes the person read three lines to find out what it is. */
+  .stack td.stack-title{display:block;order:-1;font-weight:var(--w-bold);font-size:var(--fs-sm);
     padding-bottom:var(--s1);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
   .stack td.stack-title::before{content:none}
   /* The primary action of a screen stays reachable at the top on a phone. */
@@ -1794,7 +1796,9 @@ ${HEAD_ICONS}
       var tds=rows[r].children;
       // The first column names the card; only the columns after it are labelled fields, so a
       // card never reads "Line: Revenue" with a column header as if it were a field name.
-      if(tds[0]) tds[0].classList.add('stack-title');
+      // A screen that names its own title keeps it: the first column is often a date or a
+      // code, and a card headed "05/12/2026" says less than the item it belongs to.
+      if(tds[0]&&!rows[r].querySelector('.stack-title')) tds[0].classList.add('stack-title');
       for(var c=1;c<tds.length;c++){
         if(!tds[c].getAttribute('data-label')&&names[c]) tds[c].setAttribute('data-label',names[c]);
       }
