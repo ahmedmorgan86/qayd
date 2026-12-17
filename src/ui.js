@@ -222,6 +222,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:da
   .stack td.stack-title{display:block;order:-1;font-weight:var(--w-bold);font-size:var(--fs-sm);
     padding-bottom:var(--s1);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
   .stack td.stack-title::before{content:none}
+  /* A card's first line is the thing the card is about, even when it happens to be a code. A Latin
+     string inside an RTL card otherwise takes its own direction and jumps to the far edge, so the
+     one element that leads the card is the one element on the wrong side. */
+  [dir="rtl"] .stack td.stack-title, [dir="rtl"] .stack td.stack-title > *{text-align:right}
+  [dir="ltr"] .stack td.stack-title, [dir="ltr"] .stack td.stack-title > *{text-align:left}
   /* The primary action of a screen stays reachable at the top on a phone. */
   a.mobile-action{display:flex;margin-bottom:var(--s1)}
 }

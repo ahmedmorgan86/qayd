@@ -469,6 +469,44 @@ async function checkDashboardDocs(lang, width) {
   if (c.overflow > 0) failures.push(`${where}: the list scrolls sideways by ${c.overflow}px`);
 }
 
+// A card's first line is the thing the card is about. When that line happens to be a code - an
+// account number, a cost-centre code - the Latin string takes its own direction inside an RTL card
+// and jumps to the far edge, so the element that leads the card is the one element on the wrong
+// side. Measured on the text itself, not on its box.
+async function checkCardTitles(lang, width) {
+  const routes = ['/', '/items', '/accounts', '/inventory', '/entries', '/cost-centers', '/partners'];
+  for (const route of routes) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await cookiesFor(lang, THEMES[0]);
+    await send('Page.navigate', { url: base + route });
+    for (let i = 0; i < 40; i += 1) {
+      await sleep(100);
+      const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+      if (st.result.result.value === 'complete') break;
+    }
+    const r = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+      const rtl = document.documentElement.dir === 'rtl';
+      return [...document.querySelectorAll('.stack td.stack-title')].slice(0, 4).map((td) => {
+        const card = td.closest('tr').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        const t = range.getBoundingClientRect();
+        return { text: td.textContent.trim().slice(0, 14),
+          near: Math.round(rtl ? card.right - t.right : t.left - card.left),
+          far: Math.round(rtl ? t.left - card.left : card.right - t.right) };
+      });
+    })()` });
+    const titles = r.result.result.value || [];
+    checked += 1;
+    const where = `card titles ${route} ${lang} ${width}`;
+    if (!titles.length) continue;
+    for (const t of titles) {
+      if (t.near > 24) failures.push(`${where}: the title "${t.text}" sits ${t.near}px from the card edge, on the wrong side`);
+      if (t.far < t.near) failures.push(`${where}: the title "${t.text}" leans away from the reading edge`);
+    }
+  }
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -501,6 +539,7 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
 }
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
+for (const lang of LANGS) await checkCardTitles(lang, 390);
 
 ws.close();
 const exited = new Promise((resolve) => {
