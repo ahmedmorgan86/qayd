@@ -1154,8 +1154,9 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- reports
   if (url.pathname === '/reports/vat' && req.method === 'GET') {
-    const periods = await L.listPeriods(db, companyId);
     const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
+    const periods = await L.listPeriods(db, companyId);
+    if (!periods.some((p) => p.period === period)) periods.unshift({ period, status: 'open' });
     const report = await L.vatReport(db, companyId, period);
     page(res, ctx, t(lang, 'الإقرار الضريبي', 'VAT summary'),
       t(lang, 'يُحسب من نفس القيود ويطابقها', 'Computed from the same entries, and reconciled to them'),
