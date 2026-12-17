@@ -123,3 +123,25 @@ test('the hero does not promise that the figures on the page come from the entri
     assert.match(html, /ليست بيانات حقيقية|not real data/, 'the preview says its figures are an illustration');
   }
 });
+
+test('the page does not claim every module reads the ledgers', async () => {
+  // Stock, payroll and partners keep their own tables. What is true is narrower and still
+  // worth saying: invoices, stock movements and payroll runs each post to the same entries,
+  // and the financial reports read those entries.
+  for (const lang of ['ar', 'en']) {
+    const { html } = await get('/landing?lang=' + lang);
+    assert.ok(!/كل وحدة بتقرأ/.test(html), 'no claim that every module reads the books');
+    assert.ok(!/every module reads/i.test(html), 'in English either');
+  }
+});
+
+test('the VAT card names the source the code actually uses', () => {
+  // The card says the return is built from the invoices themselves. vatReport reads the
+  // document tables and then reconciles the tax to the ledger, so the sentence holds and the
+  // reconciliation is real rather than a promise.
+  const ledger = fs.readFileSync(new URL('../src/ledger.js', import.meta.url), 'utf8');
+  const body = ledger.slice(ledger.indexOf('export async function vatReport'), ledger.indexOf('export async function vatReport') + 6000);
+  assert.match(body, /FROM v_documents/, 'the return is built from the documents');
+  assert.match(body, /FROM v_journal_lines/, 'and reconciled to the entries');
+  assert.match(body, /reconciles:/, 'the reconciliation is computed, not asserted');
+});

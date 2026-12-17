@@ -256,7 +256,7 @@ ${BRAND_SPRITE}
     <div class="section-title" data-reveal>
       <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
       <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
-      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: كل وحدة بتقرأ من نفس الدفاتر.', 'No scattered files and no second sheet to keep in step: every module reads the same books.')}</p>
+      <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: الفواتير والمخزون والمرتبات بتترحّل كلها على نفس القيود، والتقارير المالية بتتقرأ منها.', 'No scattered files and no second sheet to keep in step: invoices, stock and payroll all post to the same entries, and the financial reports read from them.')}</p>
     </div>
     <div class="features" data-reveal>
         ${features}
