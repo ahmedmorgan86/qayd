@@ -1370,7 +1370,7 @@ export function peopleBody({ lang, members, me }) {
 }
 
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
-export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '', token = '', company = '', role = '' } = {}) {
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '', token = '', company = '', role = '', next = '' } = {}) {
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
@@ -1521,6 +1521,7 @@ ${HEAD_ICONS}
   <a class="auth-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
 </div>
 <form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
+  ${!invite && !signup && next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
