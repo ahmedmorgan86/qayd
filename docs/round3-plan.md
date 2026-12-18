@@ -33,3 +33,23 @@ Still to do:
    the first row. On 390 they belong in a "فلترة" sheet behind one button that shows how many
    filters are active, and the screen opens on the data. On 1280 they stay visible.
 10. Then: screenshots per item, the full suite, and one deploy for the round.
+
+## Open: there is no mail sender
+
+Found while building the role test company. `POST /people/invite` answers with a success message
+and a link, but nothing is ever sent: there is no mail sender configured on Qayd. An invitation to
+an address nobody tells by hand sits in the database and the person never hears about it, while the
+form says the invitation is ready. That is a silent failure in the one flow a new company uses to
+add its staff.
+
+Options, none built yet (the owner has to choose):
+
+1. A sending account. Either an Agent Mail identity for Qayd's own notifications, or the owner's
+   own connected mailbox. Needs a decision on the From address, and on what happens to bounces.
+2. Say it plainly instead of pretending: the invite screen states that the link is shown once and
+   must be sent by hand, and the success message stops implying delivery. Cheap, honest, and it
+   leaves the door open for option 1 later.
+3. Both: option 2 now, option 1 when the owner picks a sending identity.
+
+Do not build a sender without the owner's choice: the From address is his identity, and an
+unapproved sender is the kind of mistake that cannot be taken back.
