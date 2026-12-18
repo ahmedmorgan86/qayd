@@ -545,6 +545,16 @@ GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO qayd_app;
 -- A small key/value row for facts about this installation. auth_required is set the first
 -- time anybody signs up and is never cleared: once the app has accounts it stays locked,
 -- even if the users table were emptied by hand.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email        text PRIMARY KEY,
+  count        integer NOT NULL,
+  first_at     text NOT NULL,
+  locked_until text
+);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_seen_at text;
+
 CREATE TABLE IF NOT EXISTS app_state (
   name text PRIMARY KEY,
   value text NOT NULL

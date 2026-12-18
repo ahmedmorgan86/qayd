@@ -102,6 +102,15 @@ CREATE TABLE IF NOT EXISTS sessions (
   revoked_at TEXT
 );
 
+-- Failed sign-ins, per email. A record and not a counter in memory: a restart must not hand
+-- an attacker a fresh five tries. Global, like users: it is about the door, not a company.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email        TEXT PRIMARY KEY,
+  count        INTEGER NOT NULL,
+  first_at     TEXT NOT NULL,
+  locked_until TEXT
+);
+
 CREATE TABLE IF NOT EXISTS app_state (
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -633,6 +642,9 @@ function addMissingColumns(raw) {
     ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
     ['documents', 'branch_id', 'INTEGER'],
     ['memberships', 'perms', 'TEXT'],
+    ['sessions', 'ip', 'TEXT'],
+    ['sessions', 'user_agent', 'TEXT'],
+    ['sessions', 'last_seen_at', 'TEXT'],
     ['partners', 'code', 'TEXT'],
     ['partners', 'account_code', 'TEXT'],
     ['partners', 'opening_cents', 'INTEGER NOT NULL DEFAULT 0'],

@@ -14,7 +14,7 @@ export const PAGE_ROUTES = [
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
-  '/assistant', '/shift', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
+  '/assistant', '/shift', '/account/sessions', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
 ];
 
 // The documents search in the top bar belongs to the list screens and nowhere else: it looks for an
@@ -27,7 +27,7 @@ export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').repl
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
   '/invoices/credit', '/platform/subscribe',
-  '/pos/sell', '/shift/open', '/shift/close', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
+  '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
   '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect

@@ -74,12 +74,16 @@ export async function getUser(db, id) {
 
 const tokenHash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
-export async function createSession(db, userId) {
+export async function createSession(db, userId, { ip = '', userAgent = '' } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
   const expires = new Date(now + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
-  await db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, NULL)')
-    .run(tokenHash(token), userId, new Date(now).toISOString(), expires);
+  // The device is recorded so the person can recognise a session they did not open. It is a
+  // description, not an identity: nothing here decides whether a request is allowed.
+  await db.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, revoked_at, ip, user_agent, last_seen_at)
+                    VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`)
+    .run(tokenHash(token), userId, new Date(now).toISOString(), expires, String(ip || '').slice(0, 60),
+      String(userAgent || '').slice(0, 300), new Date(now).toISOString());
   return { token, expiresAt: expires };
 }
 

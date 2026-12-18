@@ -371,6 +371,24 @@ async function authConfigured() {
 
 // Sign in, sign up and sign out. They are answered before the session check, and they are
 // found by a query marker because a platform rewrite does not always keep the path.
+// The page a person sees while the door is waiting. It says the number of minutes, because
+// "too many attempts" with no number is the message people retry against.
+function lockedPage({ lang, minutes }) {
+  const ar = lang !== 'en';
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>${ar ? 'قيد · الدخول متوقف مؤقتًا' : 'Qayd · Sign-in paused'}</title>
+<style>body{font-family:"Segoe UI",Tahoma,system-ui,sans-serif;background:#f6f7f9;color:#14161a;margin:0;display:grid;place-items:center;min-height:100vh}
+.card{background:#fff;border:1px solid #e3e5e9;border-radius:12px;padding:24px;max-width:26rem;margin:16px}
+h1{font-size:18px;margin:0 0 8px}p{margin:0 0 16px;line-height:1.6}a{display:inline-flex;min-height:44px;align-items:center;padding:0 16px;border:1px solid #e3e5e9;border-radius:10px;color:inherit;text-decoration:none}</style>
+</head><body><div class="card">
+<h1>${ar ? 'الدخول متوقف مؤقتًا' : 'Sign-in is paused'}</h1>
+<p>${ar
+    ? `محاولات كلمة المرور كثُرت على هذا البريد. جرّب تاني بعد ${minutes} دقيقة، أو اطلب من صاحب الشركة إعادة تعيين كلمة المرور.`
+    : `Too many password attempts for this address. Try again in ${minutes} minute(s), or ask the company owner to reset the password.`}</p>
+<a href="/signin">${ar ? 'رجوع' : 'Back'}</a></div></body></html>`;
+}
+
 function signInDestination(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '';
   const destination = new URL(value, 'https://internal.invalid');
@@ -382,6 +400,8 @@ import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink,
 import { statementPage, portalRefusalPage } from './pages-portal.js';
 import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftError } from './shift.js';
 import { shiftBody } from './pages-shift.js';
+import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice } from './security.js';
+import { sessionsBody } from './pages-security.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -523,12 +543,28 @@ async function handleAuth(req, res, url, lang, cookies) {
     const body = await readBody(req);
     const email = String(body.email || '');
     const password = String(body.password || '');
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || '');
+    const userAgent = String(req.headers['user-agent'] || '');
+    // The door waits after five wrong passwords in fifteen minutes, and says how long is left
+    // rather than pretending the password is wrong again. The record is in the database, so a
+    // restart does not hand the attacker a fresh set of tries.
+    const lock = await lockState(db, email);
+    if (lock.locked) {
+      send(res, 429, lockedPage({ lang, minutes: lock.minutesLeft }));
+      return true;
+    }
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
+      const failure = await recordFailure(db, email);
+      if (failure.locked) {
+        send(res, 429, lockedPage({ lang, minutes: failure.minutesLeft }));
+        return true;
+      }
       send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, next: signInDestination(body.next) }));
       return true;
     }
-    const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id));
+    await clearFailures(db, email);
+    const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id, { ip, userAgent }));
     const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
     redirect(res, signInDestination(body.next) || '/', [sessionCookie(token, maxAge)]);
     return true;
@@ -1531,6 +1567,34 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'المساعد', 'Assistant'),
       t(lang, 'اسأل عن شاشة، أو عن رقم في دفاترك', 'Ask about a screen, or about a number in your books'),
       assistantBody({ lang, question, result }), flash);
+    return;
+  }
+
+  // ---- the sessions this account is signed in on
+  // With auth on, an anonymous request never reaches here: the gate above sends it to the door.
+  // In the demo (no auth) there is no account to list, so the page says that instead of failing.
+  if (url.pathname === '/account/sessions' && req.method === 'GET') {
+    const rows = session && session.user
+      ? await listSessions(db, session.user.id, cookies.qayd_session || '') : [];
+    page(res, ctx, t(lang, 'الجلسات والأجهزة', 'Sessions and devices'),
+      t(lang, 'من أين الحساب مفتوح الآن', 'Where this account is signed in'),
+      sessionsBody({ lang, sessions: rows.map((s) => ({ ...s, device: describeDevice(s.userAgent) })) }), flash);
+    return;
+  }
+  if (url.pathname === '/account/sessions/revoke' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/account/sessions'); return; }
+    const body = await readBody(req);
+    const rows = await listSessions(db, session.user.id, cookies.qayd_session || '');
+    const target = rows.find((s) => s.id === String(body.id || ''));
+    if (target) await revokeSession(db, session.user.id, target.tokenHash);
+    redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang, 'تم إنهاء الجلسة', 'That session was ended')));
+    return;
+  }
+  if (url.pathname === '/account/sessions/revoke-others' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/account/sessions'); return; }
+    const ended = await revokeOtherSessions(db, session.user.id, cookies.qayd_session || '');
+    redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang,
+      `تم إنهاء ${ended} جلسة أخرى`, `${ended} other sessions ended`)));
     return;
   }
 

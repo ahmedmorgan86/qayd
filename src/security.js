@@ -1,0 +1,105 @@
+// Sign-in security: how many times a password may be wrong before the door waits, and the
+// list of sessions a person is signed in on.
+//
+// Both are records, not counters in memory: a restart must not hand an attacker a fresh five
+// tries, and a person must be able to see a session they do not recognise.
+import crypto from 'node:crypto';
+
+export const MAX_FAILURES = 5;
+export const WINDOW_MINUTES = 15;
+export const LOCK_MINUTES = 15;
+
+const tokenHash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+export const sessionTokenHash = tokenHash;
+
+const minutes = (ms) => Math.max(1, Math.ceil(ms / 60000));
+
+// ---------- failed sign-ins ----------
+export async function lockState(db, email, now = new Date()) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return { locked: false, failures: 0 };
+  const row = await db.prepare('SELECT count, first_at, locked_until FROM login_attempts WHERE email = ?').get(key);
+  if (!row) return { locked: false, failures: 0 };
+  if (row.locked_until) {
+    const until = Date.parse(row.locked_until);
+    if (until > now.getTime()) return { locked: true, minutesLeft: minutes(until - now.getTime()), failures: Number(row.count) };
+    // The lock ran out: the count starts again rather than continuing to climb.
+    await db.prepare('DELETE FROM login_attempts WHERE email = ?').run(key);
+    return { locked: false, failures: 0 };
+  }
+  const first = Date.parse(row.first_at);
+  if (now.getTime() - first > WINDOW_MINUTES * 60000) {
+    await db.prepare('DELETE FROM login_attempts WHERE email = ?').run(key);
+    return { locked: false, failures: 0 };
+  }
+  return { locked: false, failures: Number(row.count) };
+}
+
+export async function recordFailure(db, email, now = new Date()) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return { locked: false, failures: 0 };
+  const state = await lockState(db, email, now);
+  const count = state.failures + 1;
+  const lockedUntil = count >= MAX_FAILURES ? new Date(now.getTime() + LOCK_MINUTES * 60000).toISOString() : null;
+  if (!state.failures) {
+    await db.prepare(`INSERT INTO login_attempts (email, count, first_at, locked_until) VALUES (?, ?, ?, ?)
+                      ON CONFLICT (email) DO UPDATE SET count = excluded.count,
+                        first_at = excluded.first_at, locked_until = excluded.locked_until`)
+      .run(key, count, now.toISOString(), lockedUntil);
+  } else {
+    await db.prepare('UPDATE login_attempts SET count = ?, locked_until = ? WHERE email = ?').run(count, lockedUntil, key);
+  }
+  return { locked: Boolean(lockedUntil), failures: count, minutesLeft: lockedUntil ? LOCK_MINUTES : 0 };
+}
+
+export async function clearFailures(db, email) {
+  await db.prepare('DELETE FROM login_attempts WHERE email = ?').run(String(email || '').trim().toLowerCase());
+}
+
+// ---------- sessions ----------
+// What a person sees on the sessions screen: the device they are on, marked, and the rest
+// with enough detail to recognise one they did not open.
+export async function listSessions(db, userId, currentToken, now = new Date()) {
+  const current = currentToken ? tokenHash(currentToken) : '';
+  const rows = await db.prepare(`SELECT token_hash, created_at, expires_at, last_seen_at, ip, user_agent
+                                   FROM sessions
+                                  WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+                                  ORDER BY COALESCE(last_seen_at, created_at) DESC`)
+    .all(userId, now.toISOString());
+  return rows.map((r) => ({
+    id: String(r.token_hash).slice(0, 12),
+    tokenHash: r.token_hash,
+    createdAt: r.created_at,
+    lastSeenAt: r.last_seen_at || r.created_at,
+    expiresAt: r.expires_at,
+    ip: r.ip || '',
+    userAgent: r.user_agent || '',
+    current: current ? r.token_hash === current : false,
+  }));
+}
+
+export async function revokeSession(db, userId, tokenHashValue, now = new Date()) {
+  const info = await db.prepare(`UPDATE sessions SET revoked_at = ?
+                                  WHERE user_id = ? AND token_hash = ? AND revoked_at IS NULL`)
+    .run(now.toISOString(), userId, tokenHashValue);
+  return Number(info.changes || 0);
+}
+
+export async function revokeOtherSessions(db, userId, currentToken, now = new Date()) {
+  const keep = currentToken ? tokenHash(currentToken) : '';
+  const info = await db.prepare(`UPDATE sessions SET revoked_at = ?
+                                  WHERE user_id = ? AND revoked_at IS NULL AND token_hash <> ?`)
+    .run(now.toISOString(), userId, keep);
+  return Number(info.changes || 0);
+}
+
+// A readable device line, without pretending to identify the person.
+export function describeDevice(userAgent) {
+  const ua = String(userAgent || '');
+  if (!ua) return '';
+  const os = /Windows/i.test(ua) ? 'Windows' : /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iOS/i.test(ua) ? 'iOS'
+    : /Mac OS X/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : '';
+  const browser = /Edg\//i.test(ua) ? 'Edge' : /Chrome\//i.test(ua) ? 'Chrome' : /Firefox\//i.test(ua) ? 'Firefox'
+    : /Safari\//i.test(ua) ? 'Safari' : '';
+  return [browser, os].filter(Boolean).join(' · ') || ua.slice(0, 40);
+}
