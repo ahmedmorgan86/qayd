@@ -14,7 +14,7 @@ export const PAGE_ROUTES = [
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
-  '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
+  '/assistant', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
 ];
 
 // The documents search in the top bar belongs to the list screens and nowhere else: it looks for an

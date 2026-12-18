@@ -33,6 +33,7 @@ const GROUPS = (lang, people, platform) => [
   ] },
   { label: ['الإعدادات', 'Settings'], items: [
     ['/settings', ['الإعدادات والتكامل', 'Settings and integration'], 'settings'],
+    ['/assistant', ['المساعد', 'Assistant'], 'book'],
     ...(people ? [['/people', ['الأشخاص', 'People'], 'people']] : []),
     ...(platform ? [['/platform', ['المنصّة', 'Platform'], 'settings']] : []),
   ] },

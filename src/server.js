@@ -380,6 +380,8 @@ function signInDestination(value) {
 
 import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink, signInvoiceLink, verifyInvoiceLink } from './portal.js';
 import { statementPage, portalRefusalPage } from './pages-portal.js';
+import { ask } from './assistant.js';
+import { assistantBody } from './pages-assistant.js';
 
 async function handleAuth(req, res, url, lang, cookies) {
   // The sign-in page wears the same mode as the app, so a person who works in the dark mode
@@ -1511,6 +1513,16 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `حالة الإرسال: ${result.state}`, `Submission state: ${result.state}`)));
+    return;
+  }
+
+  // ---- the assistant: answers from the guide and from the company's own numbers
+  if (url.pathname === '/assistant' && req.method === 'GET') {
+    const question = String(url.searchParams.get('q') || '').trim();
+    const result = await ask(db, companyId, { question, lang, role });
+    page(res, ctx, t(lang, 'المساعد', 'Assistant'),
+      t(lang, 'اسأل عن شاشة، أو عن رقم في دفاترك', 'Ask about a screen, or about a number in your books'),
+      assistantBody({ lang, question, result }), flash);
     return;
   }
 
