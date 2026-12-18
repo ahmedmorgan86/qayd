@@ -91,7 +91,9 @@ export const SHELL_CSS = `
   .q-body{padding:16px 16px 96px}
   .q-bottom{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;bottom:0;z-index:30;
     background:var(--c-surface);border-top:1px solid var(--c-border);padding:8px}
-  .q-bottom a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;
+  /* The icon and its word in the phone bar: four pixels put the word against the icon, which reads
+     as one shape rather than two. Eight is the floor the design asks for between an icon and text. */
+  .q-bottom a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:52px;
     font-size:11px;color:var(--c-muted);text-decoration:none;min-width:0}
   .q-bottom a span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .q-bottom a[aria-current="page"]{color:var(--c-brand);font-weight:700}
