@@ -374,7 +374,9 @@ tfoot th,tfoot td{font-weight:var(--w-bold)}
 .pill.warn{background:var(--warn-soft);border-color:var(--warn-soft);color:var(--warn)}
 .pill.bad{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
 .pill.info{background:var(--info-soft);border-color:var(--info-soft);color:var(--info)}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 var(--s2);
+/* A button label needs air on both sides: 16 was a label touching its own edge on a two-word
+   button. 20 inline, and the height does the vertical work. */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;
   border-radius:var(--r-in);border:1px solid var(--brand);
   background:var(--brand);color:var(--brand-ink);font-size:var(--fs-sm);cursor:pointer;font-family:inherit;font-weight:var(--w-label);line-height:var(--lh-2)}
 [data-theme="editorial"] .btn{border-radius:0}

@@ -242,7 +242,9 @@ export const COMPONENT_CSS = `
 .q-btn:hover{background:var(--c-brand-deep)}
 .q-btn:focus-visible{outline:3px solid var(--c-ring);outline-offset:2px}
 .q-btn[disabled],.q-btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed;pointer-events:none}
-.q-btn.q-btn-sm{padding:var(--sp-2, var(--s1, 8px)) var(--sp-3, var(--s2, 12px));font-size:var(--t-13,13px);border-radius:var(--r-in,16px)}
+/* A small button keeps the same air on both sides as a full one: 8/12 left a two-word label
+   pressed against its edge. */
+.q-btn.q-btn-sm{padding:8px 24px;font-size:var(--t-13,13px);border-radius:var(--r-in,16px)}
 .q-btn.q-btn-lg{padding:var(--sp-4, var(--s2, 16px)) var(--sp-6, var(--s3, 24px));font-size:var(--t-16,16px)}
 .q-btn.q-btn-ghost{background:transparent;color:var(--c-ink);border-color:var(--c-border)}
 .q-btn.q-btn-ghost:hover{background:var(--c-brand-soft)}
