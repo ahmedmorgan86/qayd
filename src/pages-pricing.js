@@ -30,8 +30,8 @@ export function pricingPage({ lang }) {
   const comingList = coming.length
     ? `<section class="wrap coming-block">
       <h2>${L('قادم', 'Coming')}</h2>
-      <p>${L('تحت العنوان ده حاجات مش متاحة في أي باقة دلوقتي — مش في المبتدئ ولا النمو ولا الاحترافي. كل سطر مكتوب جنبه اللي ناقصه، وأول ما يشتغل بينزل في الاحترافي.', 'Nothing under this heading is available in any plan today — not Starter, not Growth, not Pro. Each line says what it is waiting for, and it lands in Pro when it works.')}</p>
-      <ul>${coming.map((c) => `<li>${esc(c.f)}. <span class="soon">${L('بينزل في', 'lands in')} ${esc(c.plan)}</span></li>`).join('')}</ul>
+      <p>${L('تحت العنوان ده حاجات مش متاحة في أي باقة دلوقتي — مش في المبتدئ ولا النمو ولا الاحترافي. كل سطر بيقول اللي ناقصه، وأول ما يشتغل بينزل في الاحترافي.', 'Nothing under this heading is available in any plan today — not Starter, not Growth, not Pro. Each line says what it is waiting for; each one lands in Pro when it works.')}</p>
+      <ul>${coming.map((c) => `<li>${esc(c.f)}</li>`).join('')}</ul>
     </section>`
     : '';
 
