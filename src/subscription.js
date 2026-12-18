@@ -6,6 +6,7 @@
 // and an account with no date left is readable and closed to new writing until a person turns it
 // back on. That is the whole state machine.
 import { getSetting } from './ledger.js';
+import { TRIAL_DAYS } from './plans.js';
 
 // How many days before the end the account starts saying so, on every page, in its own banner.
 export const WARN_DAYS = 7;
@@ -25,6 +26,17 @@ export function daysBetween(from, to) {
   const b = Date.parse(`${to}T00:00:00Z`);
   if (Number.isNaN(a) || Number.isNaN(b)) return null;
   return Math.round((b - a) / 86400000);
+}
+
+// Adding days to a calendar day, not to an instant. Signing up at half past one in the morning in
+// Cairo is still 18 December in UTC, and a trial counted from the UTC instant ended a day early in
+// the person's own calendar: fourteen days read as thirteen on the very first screen.
+export function addDays(dateStr, days) {
+  return new Date(Date.parse(`${dateStr}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+export function trialEndFor(now = new Date(), days = TRIAL_DAYS) {
+  return addDays(todayCairo(now), days);
 }
 
 // trial | active | expired. `readOnly` is the single field the write lock reads.

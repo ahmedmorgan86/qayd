@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
+import { trialEndFor } from './subscription.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { auditBody } from './pages-audit.js';
@@ -638,7 +639,7 @@ async function handleAuth(req, res, url, lang, cookies) {
         await mountHandsChart(db, companyId);
         // The stored date is available for subscription management. Signup collects no payment.
         const chosen = planByCode(String(body.plan || '')) || defaultPlan();
-        const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
+        const trialEnds = trialEndFor();
         await L.setSetting(db, companyId, 'plan', chosen.code);
         await L.setSetting(db, companyId, 'trial_ends_at', trialEnds);
         await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
@@ -1149,7 +1150,7 @@ async function handle(req, res) {
           // The plan he chose, and the same 30-day trial a signup gets: a company made here is
           // not left with no record at all, which is what "لا سجل اشتراك — مفتوح" was.
           const chosen = planByCode(String(body.plan || '')) || defaultPlan();
-          const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
+          const trialEnds = trialEndFor();
           await L.setSetting(db, newId, 'plan', chosen.code);
           await L.setSetting(db, newId, 'trial_ends_at', trialEnds);
           // Nobody's password is set here and none is handed over: an email that already has an

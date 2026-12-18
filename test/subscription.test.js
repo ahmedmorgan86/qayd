@@ -127,3 +127,18 @@ test.after(async () => {
   await db.close();
   for (const f of [dbFile, dbFile + '-wal', dbFile + '-shm']) { try { fs.unlinkSync(f); } catch { /* gone */ } }
 });
+
+// The trial is counted in the person's own calendar. Signing up at 01:38 in Cairo is 22:38 the
+// previous day in UTC, and a trial counted from the UTC instant showed thirteen days on the first
+// screen instead of fourteen. This is that hour, held still.
+test('a trial that starts after midnight in Cairo still has its full fourteen days', async () => {
+  const S = await import('../src/subscription.js');
+  const lateNight = new Date('2026-12-18T23:38:00Z'); // 01:38 on 19 December in Cairo
+  assert.equal(S.todayCairo(lateNight), '2026-12-19', 'the local day is the nineteenth');
+  const end = S.trialEndFor(lateNight);
+  assert.equal(end, '2027-01-02', 'fourteen days after the local day');
+  assert.equal(S.daysBetween(S.todayCairo(lateNight), end), 14, 'and it reads as fourteen, not thirteen');
+  // The same instant through the old arithmetic, to show what the test is holding.
+  const utcEnd = new Date(lateNight.getTime() + 14 * 86400000).toISOString().slice(0, 10);
+  assert.equal(S.daysBetween(S.todayCairo(lateNight), utcEnd), 13, 'the UTC count was one short');
+});
