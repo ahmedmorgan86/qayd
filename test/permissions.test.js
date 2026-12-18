@@ -175,3 +175,26 @@ test('turning a switch on for one person lets them through the same route', asyn
   });
   assert.notEqual(after.status, 403, 'allowed after the owner turns it on');
 });
+
+// The owner's decision, 2026-12-18: an accountant keeps the books and does not manage people.
+// Settings stays readable, because the chart and the tax setup have to be visible to whoever
+// posts entries, and it stays unwritable, because changing them is not their job either.
+test('an accountant cannot open people, and can read settings without saving', () => {
+  const perms = Perm.defaultPerms('accountant');
+  assert.equal(Perm.check(perms, '/people', 'GET').allowed, false, 'people must be closed');
+  assert.equal(Perm.check(perms, '/people/invite', 'POST').allowed, false, 'and its invite form');
+  assert.equal(Perm.check(perms, '/people/perm', 'POST').allowed, false, 'and its switches');
+  assert.equal(Perm.check(perms, '/settings', 'GET').allowed, true, 'settings is readable');
+  assert.equal(Perm.check(perms, '/settings', 'POST').allowed, false, 'and cannot be saved');
+  assert.equal(Perm.check(perms, '/entries/new', 'POST').allowed, true, 'the books are the job');
+});
+
+test('a cashier and a storekeeper are unchanged by that decision', () => {
+  for (const role of ['cashier', 'storekeeper']) {
+    const perms = Perm.defaultPerms(role);
+    assert.equal(Perm.check(perms, '/people', 'GET').allowed, false, `${role}: people stays closed`);
+    assert.equal(Perm.check(perms, '/settings', 'GET').allowed, false, `${role}: settings stays closed`);
+    assert.equal(Perm.check(perms, '/entries/new', 'POST').allowed, false, `${role}: no journal entries`);
+  }
+  assert.equal(Perm.check(Perm.defaultPerms('cashier'), '/pos', 'GET').allowed, true, 'a cashier still sells');
+});

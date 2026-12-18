@@ -45,8 +45,12 @@ const ROLE_DEFAULTS = {
   manager: () => Object.fromEntries(AREA_CODES.map((a) => [a,
     a === 'people' ? { ...NONE } : { ...ALL },
   ])),
+  // An accountant keeps the books. Managing who is in the company is not that, so people is
+  // closed to them entirely; settings is open to read and closed to write, because the chart and
+  // the tax setup have to be visible to the person posting entries and must not be changed by them.
   accountant: () => Object.fromEntries(AREA_CODES.map((a) => [a,
-    ['settings', 'people', 'payroll'].includes(a) ? { ...READ } : { ...ALL },
+    a === 'people' ? { ...NONE }
+      : ['settings', 'payroll'].includes(a) ? { ...READ } : { ...ALL },
   ])),
   cashier: () => Object.fromEntries(AREA_CODES.map((a) => [a,
     ['pos', 'invoices'].includes(a) ? { view: true, create: true, edit: false, delete: false }

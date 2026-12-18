@@ -68,6 +68,10 @@ export const SHELL_CSS = `
 .q-top{display:flex;align-items:center;gap:16px;padding:10px 24px;border-bottom:1px solid var(--c-border);
   background:var(--c-surface);position:sticky;top:0;z-index:20;flex-wrap:wrap}
 .q-top h1{margin:0;font-size:17px;font-weight:700;color:var(--c-ink)}
+/* On a phone the app bar and the page heading were saying the same words one above the other,
+   and the pair cost the first 120px of a screen that had rows to show. When the page draws its
+   own heading the bar keeps only the controls; a page without one keeps its title in the bar. */
+@media (max-width:717px){body:has(main .q-page-head) .q-top h1{display:none}}
 .q-top .sub{color:var(--c-muted);font-size:12px}
 .q-top .grow{flex:1 1 auto}
 .q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);

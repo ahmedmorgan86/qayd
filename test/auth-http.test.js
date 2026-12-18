@@ -156,7 +156,7 @@ test('a sign-up can only create its own company, never attach to an existing one
   assert.equal(mems[0].role, 'owner');
 });
 
-test('the people page: an owner adds an accountant, who can read but not manage', async () => {
+test('the people page: an owner adds an accountant, who cannot open the people page at all', async () => {
   const { hashPassword } = await import('../src/auth.js');
   const owner = await fetch(base + '/signin', form({ email: 'owner@nile.example', password: 'a-long-password' }));
   assert.equal(owner.status, 302);
@@ -185,13 +185,18 @@ test('the people page: an owner adds an accountant, who can read but not manage'
   const report = await fetch(base + '/reports/vat', { headers: { cookie: accCookie } });
   assert.equal(report.status, 200, 'an accountant reads the books');
 
-  // An accountant may read the people page - it names who else is in the company - but the
-  // page offers them nothing to change, and the server refuses the change itself.
+  // The owner's decision, 2026-12-18: managing who is in the company is not an accountant's
+  // work, so the page is closed to them rather than shown read-only. Settings stays readable and
+  // unwritable: the chart and the tax setup have to be visible to whoever posts the entries.
   const manage = await fetch(base + '/people', { headers: { cookie: accCookie } });
-  assert.equal(manage.status, 200, 'an accountant can see who is in the company');
-  const manageHtml = await manage.text();
-  assert.ok(!/<form[^>]*action="\/people\/add"/.test(manageHtml), 'but is offered no way to add anybody');
-  assert.ok(!/<form[^>]*action="\/people\/remove"/.test(manageHtml), 'and no way to remove anybody');
+  assert.equal(manage.status, 403, 'an accountant cannot open the people page');
+  const settingsRead = await fetch(base + '/settings', { headers: { cookie: accCookie } });
+  assert.equal(settingsRead.status, 200, 'an accountant can read the settings');
+  const settingsSave = await fetch(base + '/settings', {
+    ...form({ company_name: 'x' }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: accCookie },
+  });
+  assert.equal(settingsSave.status, 403, 'and cannot save them');
 
   const addSelf = await fetch(base + '/people/add', {
     ...form({ email: 'acc2@nile.example', role: 'owner' }),
