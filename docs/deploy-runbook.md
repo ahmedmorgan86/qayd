@@ -88,10 +88,15 @@ user 16), not remembered:
 | documents | 10 | company 11: 8 invoices + 1 purchase invoice; company 12: 1 invoice |
 | accounts | 708 | the chart is mounted per company |
 | journal_entries | 17 | |
-| sessions | 133 | |
+| sessions | 141 | 133 before the role test; the sign-ins of the four test accounts added 8 |
 | audit_log | 43 | |
 
 All ten documents carry a 2026-12-16 timestamp, so none of them came from the rounds on the 18th.
+
+The role test company (id 21, users 17-20, the four role accounts) was created and then deleted on
+2026-12-18: the same one-transaction delete as company 20, with `SET qayd.company_id = '21'` first
+because the tenant tables refuse a write without it. After it, every count above is back to the
+measured value except sessions, which keeps the eight sign-ins the test made.
 
 An earlier version of this table said "3 documents (one per company)". That was an assumption
 dressed as a record: the real count was 10, and every one of them was created on the 16th, before
