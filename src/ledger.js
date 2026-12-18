@@ -597,7 +597,33 @@ export async function getEntry(db, companyId, id) {
 
 const DOC_STATUS = ['draft', 'issued', 'cancelled'];
 
-export async function computeLines(db, companyId, rawLines) {
+// The account a line posts to depends on what the document is. A sales line earns revenue, a
+// purchase line brings stock in: using the sales account for a purchase made the inventory
+// account stand still and revenue fall by the amount bought.
+
+// A line's account, in order of what is most specific: the account the line names, the account
+// the item carries when it is not the plain sales default, then the document's own default.
+async function lineAccount(db, raw, opts) {
+  const named = String(raw.account_code || '').trim();
+  if (named) {
+    const acc = await db.prepare('SELECT code, postable FROM v_accounts WHERE code = ?').get(named);
+    if (!acc) throw new DomainError('bad_account', `الحساب غير موجود: ${named}`, `Account not found: ${named}`);
+    if (!isTrue(acc.postable)) {
+      throw new DomainError('header_account', `الحساب ${named} تجميعي، اختر حسابًا تفصيليًا`, `Account ${named} is a header; choose a detail account`);
+    }
+    return named;
+  }
+  const isPurchase = opts.docType === 'purchase_invoice';
+  if (raw.item_id) {
+    const item = await db.prepare('SELECT account_code, track_stock FROM v_items WHERE id = ?').get(raw.item_id);
+    if (item && item.account_code && String(item.account_code) !== '4100') return String(item.account_code);
+    if (item && isTrue(item.track_stock) && isPurchase) return ACCOUNTS.inventory;
+  }
+  if (isPurchase) return ACCOUNTS.inventory;
+  return '4100';
+}
+
+export async function computeLines(db, companyId, rawLines, opts = {}) {
   await setTenant(db, companyId);
   const out = [];
   for (const raw of rawLines) {
@@ -633,7 +659,7 @@ export async function computeLines(db, companyId, rawLines) {
       tax_rate_bp: tax.rate_bp,
       tax_cents: taxCents,
       total_cents: net + taxCents,
-      account_code: raw.account_code || '4100',
+      account_code: await lineAccount(db, raw, opts),
     });
   }
   if (out.length === 0) throw new DomainError('no_lines', 'الفاتورة تحتاج بندًا واحدًا على الأقل', 'A document needs at least one line');
@@ -658,7 +684,7 @@ export async function createDocument(db, companyId, input, actor) {
   const date = issueDatetime.slice(0, 10);
   await ensurePeriodOpen(db, companyId, await periodOf(date));
 
-  const lines = await computeLines(db, companyId, input.lines || []);
+  const lines = await computeLines(db, companyId, input.lines || [], { docType });
 
   let reference = null;
   if (docType === 'credit_note') {
@@ -676,6 +702,31 @@ export async function createDocument(db, companyId, input, actor) {
       throw new DomainError('credit_exceeds',
         'قيمة الإشعار الدائن أكبر من المتبقي من الفاتورة الأصلية',
         'The credit note exceeds what remains of the original invoice', 422);
+    }
+    // The value is not the whole story: ten units returned against an invoice of one unit is a
+    // smaller amount and a bigger error. Each returned line must come from a line of that invoice,
+    // and the quantities credited so far plus this note may not exceed what was invoiced.
+    const invoiced = await db.prepare('SELECT item_id, description, quantity_milli, account_code FROM v_document_lines WHERE document_id = ?').all(reference.id);
+    const credited = await db.prepare(`SELECT l.item_id, l.description, SUM(l.quantity_milli) AS q
+        FROM v_document_lines l JOIN v_documents d ON d.id = l.document_id AND d.company_id = l.company_id
+        WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = 'credit_note'
+        GROUP BY l.item_id, l.description`).all(reference.id);
+    const same = (a, b) => (a.item_id && b.item_id ? Number(a.item_id) === Number(b.item_id) : String(a.description).trim() === String(b.description).trim());
+    for (const line of lines) {
+      const from = invoiced.find((i) => same(i, line));
+      if (!from) {
+        throw new DomainError('credit_line',
+          `البند «${line.description}» مش من بنود الفاتورة الأصلية`,
+          `The line "${line.description}" is not one of the original invoice's lines`, 422);
+      }
+      const done = credited.filter((c) => same(c, line)).reduce((n, c) => n + Number(c.q), 0);
+      if (done + line.quantity_milli > Number(from.quantity_milli)) {
+        throw new DomainError('credit_qty',
+          `الكمية المرتجعة من «${line.description}» أكبر من الكمية المفوترة`,
+          `More of "${line.description}" is being returned than was invoiced`, 422);
+      }
+      // The credit note reverses the same account the invoice posted to.
+      if (!String(line.account_code || '').trim()) line.account_code = String(from.account_code);
     }
   }
 
@@ -884,6 +935,19 @@ export async function issueDocument(db, companyId, id, actor) {
             throw new DomainError('no_stock',
               `لا يوجد رصيد كافٍ من ${item.name_ar} في هذا الفرع: المتاح ${Number(onHand) / 1000}`,
               `Not enough ${item.name_en} in this branch: ${Number(onHand) / 1000} on hand`, 409);
+          }
+        }
+        if (isPurchase && value) {
+          // A moving average: what the stock cost before, plus what this purchase paid, over the
+          // quantity held after it. Selling at the item's latest purchase price instead would
+          // make the profit on the next sale depend on the last delivery rather than on the stock.
+          const held = Number((await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
+                                                    FROM v_stock_movements WHERE item_id = ?`).get(item.id)).q) || 0;
+          const heldValue = Math.round((held * (item.unit_cost_cents || 0)) / 1000);
+          const after = held + l.quantity_milli;
+          if (after > 0) {
+            const avg = Math.round(((heldValue + value) * 1000) / after);
+            await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE company_id = ? AND id = ?').run(avg, companyId, item.id);
           }
         }
         if (!isPurchase && value) cogsCents += doc.doc_type === 'credit_note' ? -value : value;
