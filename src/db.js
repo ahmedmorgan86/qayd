@@ -40,6 +40,7 @@ export const TENANT_TABLES = [
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
+  'bank_accounts', 'bank_reconciliations',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -356,6 +357,36 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- A bank account is a name for one of the company's asset accounts, plus what the bank itself says
+-- the balance is at a month end. Reconciliation is the act of saying the two agree, or of writing
+-- down why they do not: the row keeps the difference, the note and who signed it off.
+CREATE TABLE IF NOT EXISTS bank_accounts (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  code         TEXT NOT NULL,
+  name_ar      TEXT NOT NULL,
+  name_en      TEXT NOT NULL,
+  account_code TEXT NOT NULL,
+  currency     TEXT NOT NULL DEFAULT 'EGP',
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS bank_reconciliations (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  bank_account_id  INTEGER NOT NULL,
+  period           TEXT NOT NULL,
+  statement_cents  INTEGER NOT NULL,
+  book_cents       INTEGER NOT NULL,
+  difference_cents INTEGER NOT NULL,
+  note             TEXT,
+  done_by          TEXT,
+  done_at          TEXT NOT NULL,
+  UNIQUE (company_id, bank_account_id, period)
 );
 
 -- A recurring entry is a template plus the day it falls on each month. Posting it creates an
