@@ -288,7 +288,7 @@ function bindable(value, driver) {
   return value;
 }
 
-async function clearAndLoad(db, dump) {
+export async function clearAndLoad(db, dump) {
   const existing = new Set(await tableNames(db));
   const triggers = db.driver === 'sqlite'
     ? await db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL`).all()
