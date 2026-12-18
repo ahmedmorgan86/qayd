@@ -102,3 +102,20 @@ test('a device is described, not identified', () => {
   assert.equal(S.describeDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/605.1'), 'Safari · iOS');
   assert.equal(S.describeDevice(''), '');
 });
+
+// A session that has never been used has no last_seen_at. The screen used to order by
+// COALESCE(last_seen_at, created_at), which Postgres refuses because one column is a timestamp
+// and the other is text, so the whole page failed for every user. This covers the shape of that
+// row and the sentence a failure may show.
+test('a session that was never used still lists, and a failure never shows the driver text', async () => {
+  const signed = await post('/signup', { name: 'سلمى', company: 'شركة الجلسات', email: 'salma@sessions.example', password: 'a-long-password' });
+  const cookie = cookieOf(signed);
+  const me = await db.prepare('SELECT id FROM users WHERE email = ?').get('salma@sessions.example');
+  // The row the screen broke on: a session with no last_seen_at at all.
+  await db.prepare('UPDATE sessions SET last_seen_at = NULL WHERE user_id = ?').run(me.id);
+  const page = await fetch(base + '/account/sessions', { headers: { cookie } });
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /الجلسات والأجهزة|Sessions and devices/);
+  assert.ok(!/COALESCE|cannot be matched|syntax error|SQLSTATE/.test(html), 'no database sentence reaches the page');
+});

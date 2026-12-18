@@ -1684,8 +1684,21 @@ document.getElementById('f').addEventListener('load', function () {
   // With auth on, an anonymous request never reaches here: the gate above sends it to the door.
   // In the demo (no auth) there is no account to list, so the page says that instead of failing.
   if (url.pathname === '/account/sessions' && req.method === 'GET') {
-    const rows = session && session.user
-      ? await listSessions(db, session.user.id, cookies.qayd_session || '') : [];
+    // A driver error must never reach the person as the database's own sentence: it names
+    // columns and types, and it is not something they can act on. The detail goes to the log.
+    let rows = [];
+    try {
+      rows = session && session.user
+        ? await listSessions(db, session.user.id, cookies.qayd_session || '') : [];
+    } catch (error) {
+      console.error('sessions: the list could not be read', error && error.message ? error.message : error);
+      page(res, ctx, t(lang, 'الجلسات والأجهزة', 'Sessions and devices'),
+        t(lang, 'من أين الحساب مفتوح الآن', 'Where this account is signed in'),
+        `<div class="q-note q-note-bad">${esc(t(lang,
+          'تعذر قراءة الجلسات دلوقتي. جرّب تاني بعد شوية.',
+          'The sessions could not be read just now. Try again in a moment.'))}</div>`, flash);
+      return;
+    }
     page(res, ctx, t(lang, 'الجلسات والأجهزة', 'Sessions and devices'),
       t(lang, 'من أين الحساب مفتوح الآن', 'Where this account is signed in'),
       sessionsBody({ lang, sessions: rows.map((s) => ({ ...s, device: describeDevice(s.userAgent) })) }), flash);

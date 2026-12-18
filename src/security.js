@@ -61,11 +61,14 @@ export async function clearFailures(db, email) {
 // with enough detail to recognise one they did not open.
 export async function listSessions(db, userId, currentToken, now = new Date()) {
   const current = currentToken ? tokenHash(currentToken) : '';
+  // No COALESCE across the two columns: created_at is a timestamp and last_seen_at is text, so
+  // Postgres refuses to coalesce them and the whole screen fails. The order is decided here, in
+  // one place, on values both engines return the same way.
   const rows = await db.prepare(`SELECT token_hash, created_at, expires_at, last_seen_at, ip, user_agent
                                    FROM sessions
-                                  WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
-                                  ORDER BY COALESCE(last_seen_at, created_at) DESC`)
+                                  WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`)
     .all(userId, now.toISOString());
+  rows.sort((a, b) => String(b.last_seen_at || b.created_at).localeCompare(String(a.last_seen_at || a.created_at)));
   return rows.map((r) => ({
     id: String(r.token_hash).slice(0, 12),
     tokenHash: r.token_hash,
