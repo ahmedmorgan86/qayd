@@ -402,6 +402,7 @@ import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftErro
 import { shiftBody } from './pages-shift.js';
 import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice } from './security.js';
 import { sessionsBody } from './pages-security.js';
+import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -1062,7 +1063,9 @@ async function handle(req, res) {
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const errField = url.searchParams.get('errf');
-  const flash = { ok, err, errField };
+  // A warning is neither a success nor a failure: the link was made, the mail was not sent.
+  const info = url.searchParams.get('warn');
+  const flash = { ok, err, errField, info };
 
   if (url.pathname === '/switch') {
     const themeWanted = url.searchParams.get('theme');
@@ -2115,9 +2118,33 @@ document.getElementById('f').addEventListener('load', function () {
       const made = await withConnection(db, () => Invites.createInvite(db, companyId, {
         email: body.email, role: String(body.role || 'viewer'),
       }, session && session.user ? session.user.id : 0));
+      const link = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || ''}/invite/${made.token}`;
+      // With a mailbox configured the invitation is actually sent. Without one the product says
+      // so plainly and shows the link: a form that reports success while nothing was sent is the
+      // one failure a person cannot see.
+      const cfg = mailConfig();
+      if (!mailReady(cfg)) {
+        redirect(res, `/people?invite=${encodeURIComponent(made.token)}&warn=` + encodeURIComponent(t(lang,
+          `رابط الدعوة جاهز، بس مفيش مُرسل بريد متظبط على السيرفر (ناقص: ${mailMissing(cfg).join(', ')}) — الدعوة مش هتوصل لوحدها. انسخ الرابط وابعته بنفسك.`,
+          `The invitation link is ready, but no mail sender is configured on the server (missing: ${mailMissing(cfg).join(', ')}), so it will not be delivered on its own. Copy the link and send it yourself.`)));
+        return;
+      }
+      const sent = await sendMail({
+        to: made.email || body.email,
+        subject: t(lang, 'دعوة للانضمام إلى قيد', 'An invitation to join Qayd'),
+        text: t(lang,
+          `تمت دعوتك للانضمام إلى ${(ctx.company && (ctx.company.name_ar || ctx.company.name_en)) || 'قيد'}. افتح الرابط لتصبح عضوًا: ${link}`,
+          `You have been invited to join ${(ctx.company && (ctx.company.name_en || ctx.company.name_ar)) || 'Qayd'}. Open this link to join: ${link}`),
+      }, cfg);
+      if (!sent.ok) {
+        redirect(res, `/people?invite=${encodeURIComponent(made.token)}&warn=` + encodeURIComponent(t(lang,
+          `الرابط جاهز، لكن الإرسال فشل (${sent.code}). ابعت الرابط بنفسك.`,
+          `The link is ready, but sending failed (${sent.code}). Send it yourself.`)));
+        return;
+      }
       redirect(res, `/people?invite=${encodeURIComponent(made.token)}&ok=` + encodeURIComponent(t(lang,
-        'تم إنشاء رابط الدعوة. أرسله إلى الشخص، وسيضع كلمة مروره ويدخل مباشرة.',
-        'The invitation link is ready. Send it to them; they set a password and go straight in.')));
+        'تم إنشاء رابط الدعوة وإرساله بالبريد. لو ماوصلش، انسخ الرابط من تحت وابعته بنفسك.',
+        'The invitation was created and sent by email. If it does not arrive, copy the link below and send it yourself.')));
     } catch (err) {
       const msg = err && err.code === 'email_invalid'
         ? t(lang, 'البريد غير صحيح', 'That email address is not valid')
