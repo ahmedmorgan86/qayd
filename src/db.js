@@ -138,6 +138,9 @@ CREATE TABLE IF NOT EXISTS partners (
   street       TEXT,
   building_number TEXT,
   phone        TEXT,
+  code         TEXT,
+  account_code TEXT,
+  opening_cents INTEGER NOT NULL DEFAULT 0,
   active       INTEGER NOT NULL DEFAULT 1,
   UNIQUE (company_id, id)
 );
@@ -536,11 +539,18 @@ function addMissingColumns(raw) {
     ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
     ['documents', 'branch_id', 'INTEGER'],
     ['memberships', 'perms', 'TEXT'],
+    ['partners', 'code', 'TEXT'],
+    ['partners', 'account_code', 'TEXT'],
+    ['partners', 'opening_cents', 'INTEGER NOT NULL DEFAULT 0'],
   ];
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
     if (!cols.includes(column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+  // A partner's own code is the code of its sub-account in the chart, so it is unique per company
+  // and stays empty for partners entered by hand without one. It is indexed after the columns
+  // above, because an older database does not have the column until they run.
+  raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_code_uq ON partners (company_id, code) WHERE code IS NOT NULL');
 }
 
 function openSqlite(file) {

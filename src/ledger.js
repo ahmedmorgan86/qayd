@@ -155,7 +155,9 @@ export async function createAccount(db, companyId, input, actor) {
   const nameAr = String(input.name_ar || '').trim();
   const nameEn = String(input.name_en || '').trim() || nameAr;
   const type = String(input.type || '');
-  if (!/^\d{1,10}$/.test(code)) throw new DomainError('bad_code', 'كود الحساب لازم يكون أرقام من خانة واحدة إلى 10 خانات', 'Account code must be 1 to 10 digits');
+  // A control account is digits; a sub-account of a customer or supplier is that code plus a
+  // dash and its own number (110301-001), which is how the workbook writes them.
+  if (!/^\d{1,10}(-\d{1,4})?$/.test(code)) throw new DomainError('bad_code', 'كود الحساب أرقام من خانة إلى 10 خانات، والحساب الفرعي بشرطة بعده', 'Account code is 1 to 10 digits, and a sub-account adds a dash and its number');
   if (!nameAr) throw new DomainError('bad_name', 'اسم الحساب مطلوب', 'Account name is required');
   if (!['asset', 'liability', 'equity', 'revenue', 'expense'].includes(type)) {
     throw new DomainError('bad_type', 'نوع الحساب غير صحيح', 'Invalid account type');
@@ -166,7 +168,10 @@ export async function createAccount(db, companyId, input, actor) {
   const parentCode = String(input.parent_code || '').trim();
   if (parentCode) {
     const parent = await db.prepare('SELECT postable FROM v_accounts WHERE code = ?').get(parentCode);
-    if (!parent || isTrue(parent.postable)) {
+    // A partner's sub-account (110301-001) hangs under the control account it belongs to, and a
+    // control account can itself be posted to. Any other new account still needs a header parent.
+    const isSubAccount = code.includes('-');
+    if (!parent || (isTrue(parent.postable) && !isSubAccount)) {
       throw new DomainError('bad_parent', 'اختر حسابًا أب تجميعيًا موجودًا', 'Choose an existing header account as the parent');
     }
   }

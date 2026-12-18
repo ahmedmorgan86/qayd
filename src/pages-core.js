@@ -544,11 +544,19 @@ export function entryViewBody({ lang, entry, lines }) {
 export function partnersBody({ lang, partners, kind }) {
   const rows = partners.map((p) => `<tr>
     <td>${p.kind === 'supplier' ? pill(L(lang, 'مورد', 'Supplier'), 'info') : pill(L(lang, 'عميل', 'Customer'), 'ok')}</td>
-    <td>${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.name_en && p.name_ar && lang !== 'en' ? `<div class="small muted" dir="ltr">${esc(p.name_en)}</div>` : ''}</td>
+    <td class="mono" style="white-space:nowrap">${esc(p.code || '—')}</td>
+    <td class="p-name">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.name_en && p.name_ar && p.name_en !== p.name_ar && lang !== 'en' ? `<div class="small muted" dir="ltr">${esc(p.name_en)}</div>` : ''}</td>
     <td class="mono">${esc(p.rin || '—')}</td>
+    <td class="num mono">${p.opening_cents ? esc(fmtMoney(p.opening_cents)) : '—'}</td>
   </tr>`).join('');
   return `
-  <div class="two">
+  <style>
+    .parties-table-card{margin-block-start:var(--s3)}
+    .parties-table{min-width:46rem}
+    .parties-table th,.parties-table td{white-space:nowrap}
+    .parties-table td.p-name{white-space:normal;min-width:12rem}
+  </style>
+  <div>
     <div class="card">
       <div class="card-head"><h2>${esc(L(lang, 'أضف طرفاً', 'Add a party'))}</h2></div>
       <form method="post" action="/partners">
@@ -563,10 +571,10 @@ export function partnersBody({ lang, partners, kind }) {
         <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
       </form>
     </div>
-    <div class="card">
+    <div class="card parties-table-card">
       <div class="card-head"><h2>${esc(L(lang, 'الأطراف', 'Parties'))}</h2><span class="small muted">${esc(String(partners.length))}</span></div>
-      ${partners.length ? `<div class="tscroll"><table class="stack">
-        <thead><tr><th>${esc(L(lang, 'النوع', 'Kind'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الرقم الضريبي', 'RIN'))}</th></tr></thead>
+      ${partners.length ? `<div class="tscroll"><table class="stack parties-table">
+        <thead><tr><th>${esc(L(lang, 'النوع', 'Kind'))}</th><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الرقم الضريبي', 'RIN'))}</th><th>${esc(L(lang, 'رصيد أول المدة', 'Opening balance'))}</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : emptyState({
           icon: '/partners',
           title: L(lang, 'لا يوجد أطراف بعد', 'No parties yet'),

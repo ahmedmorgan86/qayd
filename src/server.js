@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll } from './chart-mount.js';
+import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport } from './import.js';
+import { importPanel } from './pages-import.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
 import { COMPONENT_CSS } from './components.js';
@@ -979,10 +981,48 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // ---- import from Excel: a template, a preview that writes nothing, and one atomic save
+  const impPath = url.pathname.match(/^\/import\/([a-z-]+)\/(template\.xlsx|preview|commit)$/);
+  if (impPath && IMPORT_ENTITIES[impPath[1]]) {
+    const entity = impPath[1];
+    const what = impPath[2];
+    if (what === 'template.xlsx' && req.method === 'GET') {
+      const buf = importTemplate(entity, lang);
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="qayd-${entity}-${lang}.xlsx"`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+      });
+      res.end(buf);
+      return;
+    }
+    if (req.method === 'POST' && (what === 'preview' || what === 'commit')) {
+      const body = await readJsonBody(req);
+      const b64 = body && typeof body.file === 'string' ? body.file : '';
+      if (!b64) { sendJson(res, 400, { error: t(lang, 'مفيش ملف مرفوع', 'No file was uploaded') }); return; }
+      const buf = Buffer.from(b64, 'base64');
+      if (!buf.length) { sendJson(res, 400, { error: t(lang, 'الملف فاضي', 'The file is empty') }); return; }
+      if (buf.length > 4 * 1024 * 1024) { sendJson(res, 413, { error: t(lang, 'الملف أكبر من 4 ميجا', 'The file is larger than 4 MB') }); return; }
+      const mode = body.mode === 'update' ? 'update' : 'skip';
+      const kind = body.kind === 'supplier' ? 'supplier' : body.kind === 'customer' ? 'customer' : undefined;
+      const actor = ctx.me ? (ctx.me.name || ctx.me.email || 'owner') : 'owner';
+      try {
+        const result = what === 'preview'
+          ? await previewImport(db, companyId, entity, buf, { mode, kind })
+          : await commitImport(db, companyId, entity, buf, { mode, kind, actor });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 400, { error: (lang === 'en' ? err.en || err.message : err.ar || err.message) || 'import failed' });
+      }
+      return;
+    }
+  }
+
   // ---- accounts
   if (url.pathname === '/accounts' && req.method === 'GET') {
     page(res, ctx, t(lang, 'دليل الحسابات', 'Chart of accounts'), null,
-      C.accountsBody({ lang, accounts: await L.listAccounts(db, companyId) }), flash);
+      C.accountsBody({ lang, accounts: await L.listAccounts(db, companyId) }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
     return;
   }
   if (url.pathname === '/accounts' && req.method === 'POST') {
@@ -1443,7 +1483,7 @@ document.getElementById('f').addEventListener('load', function () {
     const month = new Date().toISOString().slice(0, 7);
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
-      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, period: month, today: new Date().toISOString().slice(0, 10) }), flash);
+      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, period: month, today: new Date().toISOString().slice(0, 10) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
     return;
   }
   if (url.pathname === '/payroll/employee' && req.method === 'POST') {
@@ -1511,7 +1551,7 @@ document.getElementById('f').addEventListener('load', function () {
     const stock = await Inv.stockOnHand(db, companyId, {});
     page(res, ctx, t(lang, 'الأصناف', 'Items'),
       t(lang, 'ما تبيعه وتشتريه، ووحدته وسعره وتكلفته', 'What you sell and buy, with its unit, price and cost'),
-      itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock }), flash);
+      itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock }) + importPanel({ lang, entity: 'items', title: 'items' }), flash);
     return;
   }
   m = url.pathname.match(/^\/items\/(\d+)$/);
@@ -1583,7 +1623,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/cost-centers' && req.method === 'GET') {
     page(res, ctx, t(lang, 'مراكز التكلفة', 'Cost centres'),
       t(lang, 'أي جزء من النشاط تحمّل المصروف أو حقق الإيراد', 'Which part of the business carried the expense or earned the revenue'),
-      C.costCentersBody({ lang, centers: await L.listCostCenters(db, companyId) }), flash);
+      C.costCentersBody({ lang, centers: await L.listCostCenters(db, companyId) }) + importPanel({ lang, entity: 'cost-centers', title: 'cost-centers' }), flash);
     return;
   }
   if (url.pathname === '/cost-centers' && req.method === 'POST') {
@@ -1822,7 +1862,7 @@ document.getElementById('f').addEventListener('load', function () {
     const kind = url.searchParams.get('kind') === 'supplier' ? 'supplier' : 'customer';
     page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
       t(lang, 'الأطراف التي تُصدر لها الفواتير وتشتري منها', 'The parties you invoice and buy from'),
-      C.partnersBody({ lang, partners: await L.listPartners(db, companyId), kind }), flash);
+      C.partnersBody({ lang, partners: await L.listPartners(db, companyId), kind }) + importPanel({ lang, entity: 'partners', title: 'partners' }), flash);
     return;
   }
   if (url.pathname === '/partners' && req.method === 'POST') {
