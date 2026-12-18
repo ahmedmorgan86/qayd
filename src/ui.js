@@ -894,8 +894,12 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
    takes it. The invoice page's own two-up block then goes single, which is what gives the table
    the full width instead of half of it. */
 @media (min-width:1100px){
-  .split--detail .split-list{grid-column:span 2}
-  .split--detail .split-detail{grid-column:span 6}
+  /* Nine columns, not eight: the record takes six and the list keeps three. Giving the record a
+     sixth of an eight-column grid took the list down to a quarter of the page, where its amounts
+     were cut to "5.00"; this way the table gets its 620px and the list keeps its numbers. */
+  .split--detail.split{grid-template-columns:repeat(10,1fr)}
+  .split--detail .split-list{grid-column:span 3}
+  .split--detail .split-detail{grid-column:span 7}
   .split--detail .split-detail .two{grid-template-columns:minmax(0,1fr)}
 }
 /* ---------- bottom navigation ----------
