@@ -22,11 +22,14 @@ Still to do:
 6. Brand versus status colour. The brand green may not carry a status meaning: success, warning,
    error and neutral each need their own colour, and the contrast test has to cover the four on
    their own surfaces in both modes.
-7. The eight UX rules: label above the field with every field on one line; a button whose text
+7. Spacing, settled 2026-12-18 by the owner: 8 inside a group, 24 outside, and the 8px scale keeps
+   exactly 8/16/24/32 with no 12 step. The 12 in the round-three list was an example of the
+   principle, not a new token, and the scale's failing test stays as it is. Do not reopen this.
+8. The eight UX rules: label above the field with every field on one line; a button whose text
    says the verb; every search box with a placeholder that says what it searches; OTP in
    separate boxes; long option lists become type-and-scroll pickers; padding inside buttons;
    12 inside a group and 24-32 outside; inner radius smaller than outer (done in item 2).
-8. Layout, phone only: the six filter fields on /invoices stack and cost a full screen before
+9. Layout, phone only: the six filter fields on /invoices stack and cost a full screen before
    the first row. On 390 they belong in a "فلترة" sheet behind one button that shows how many
    filters are active, and the screen opens on the data. On 1280 they stay visible.
-9. Then: screenshots per item, the full suite, and one deploy for the round.
+10. Then: screenshots per item, the full suite, and one deploy for the round.

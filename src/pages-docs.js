@@ -23,7 +23,13 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
   };
   const all = { value: '', label: L(lang, 'الكل', 'All') };
   const statuses = (map) => [all, ...Object.keys(map).map((value) => ({ value, label: label(map, value, lang) }))];
-  const filterForm = `<form method="get" action="${base}" class="q-stack q-filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
+  const activeCount = Object.entries(filters).filter(([, value]) => value).length;
+  // On a phone six filters stack into a full screen before the first row, so the whole form moves
+  // behind one button that says how many filters are on. It is a details element: it opens without
+  // JavaScript, it closes with the keyboard, and the same markup stays a plain row on a desktop.
+  const filterForm = `<details class="q-filters-sheet"${activeCount ? ' open' : ''}>
+    <summary class="q-filters-open">${esc(L(lang, 'فلترة', 'Filter'))}${activeCount ? ` <span class="q-filters-count">${activeCount}</span>` : ''}</summary>
+    <form method="get" action="${base}" class="q-stack q-filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
     <div class="q-grid-3">
       ${C.field({ id: 'doc-number', name: 'number', label: L(lang, 'رقم المستند', 'Document number'), value: filters.number })}
       ${C.selectField({
@@ -40,7 +46,8 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
       ${C.button({ type: 'submit', label: L(lang, 'تطبيق الفلاتر', 'Apply filters'), size: 'sm' })}
       ${hasFilters && docs.length ? C.button({ href: base, label: L(lang, 'مسح الفلاتر', 'Clear filters'), kind: 'ghost', size: 'sm' }) : ''}
     </div>
-  </form>`;
+    </form>
+  </details>`;
   const title = isPurchase ? L(lang, 'فواتير الشراء', 'Purchase invoices') : L(lang, 'فواتير البيع', 'Sales invoices');
   const rows = docs.map((d) => [
     `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,

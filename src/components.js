@@ -286,6 +286,20 @@ export const COMPONENT_CSS = `
 .q-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 /* Six filters belong on one line on a desktop screen: a filter row that wraps to two lines asks
    the eye to scan twice for one question. Below 1100 there is no room, so it keeps two columns. */
+/* The filter sheet: a row of fields on a desktop screen, one button on a phone. The button is a
+   control, so it is 44 high, and it carries the number of filters that are on so the screen never
+   hides a filter that is changing the rows below it. */
+.q-filters-sheet>summary{display:none}
+.q-filters-sheet>form{display:block}
+@media (max-width:900px){
+  .q-filters-sheet>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+    padding:8px 24px;border:1px solid var(--c-border);border-radius:var(--r-in,16px);cursor:pointer;
+    font-weight:600;color:var(--c-ink);list-style:none}
+  .q-filters-sheet>summary::-webkit-details-marker{display:none}
+  .q-filters-sheet:not([open])>form{display:none}
+  .q-filters-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;
+    border-radius:999px;background:var(--c-brand);color:var(--c-brand-ink);font-size:12px;font-weight:700}
+}
 @media (min-width:1100px){.q-filters .q-grid-3{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:900px){.q-grid-3,.q-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.q-grid-2,.q-grid-3,.q-grid-4{grid-template-columns:minmax(0,1fr)}}
