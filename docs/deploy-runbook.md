@@ -77,10 +77,25 @@ forced, a policy present) and by the app role's own attributes (not owner, no BY
 
 ## What production held on 2026-12-18
 
-Recorded so a number quoted from memory can be checked instead of trusted: 3 companies, 4 users,
-5 memberships, 3 documents (one per company), 126 sessions. The cleanup of the accidental
-company 19 (and user 15) removed 71 rows, which are archived in the cleanup JSON; the document
-count did not change, because that company had no documents.
+Measured in the Neon SQL editor after the cleanup of the accidental role-test company (id 20,
+user 16), not remembered:
+
+| table | rows | note |
+| --- | --- | --- |
+| companies | 3 | ids 11, 12, 14 |
+| users | 4 | |
+| memberships | 5 | 4 on company 11, 1 on company 14 |
+| documents | 10 | company 11: 8 invoices + 1 purchase invoice; company 12: 1 invoice |
+| accounts | 708 | the chart is mounted per company |
+| journal_entries | 17 | |
+| sessions | 133 | |
+| audit_log | 43 | |
+
+All ten documents carry a 2026-12-16 timestamp, so none of them came from the rounds on the 18th.
+
+An earlier version of this table said "3 documents (one per company)". That was an assumption
+dressed as a record: the real count was 10, and every one of them was created on the 16th, before
+that line was written. A number in this file has to come from a query, or it does not belong here.
 
 ## A table that becomes tenant-scoped needs its policy before the deploy, not after
 
