@@ -98,6 +98,36 @@ export function decryptBuffer(payload, passphrase) {
   }
 }
 
+// The history row is written on its own connection too. The request that asked for the backup
+// owns a transaction, and anything earlier in that request that failed and was caught leaves it
+// aborted; the backup must not inherit that. Its own short transaction commits on its own.
+async function onOwnConnection(db, fn) {
+  if (db.driver !== 'postgres') return await fn(db);
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const writer = {
+      driver: 'postgres',
+      prepare: (sql) => ({
+        get: async (...p) => (await client.query(sql, p)).rows[0],
+        all: async (...p) => (await client.query(sql, p)).rows,
+        run: async (...p) => {
+          const r = await client.query(sql, p);
+          return { changes: r.rowCount, lastInsertRowid: r.rows[0] && r.rows[0].id != null ? Number(r.rows[0].id) : undefined };
+        },
+      }),
+    };
+    const out = await fn(writer);
+    await client.query('COMMIT');
+    return out;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* the connection is gone */ }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 // A dump reads every table, so it runs on its own connection and its own read-only snapshot. Run
 // inside the request's transaction it had two faults: a long read held the request's transaction
 // open, and one failed statement aborted that transaction so the row written at the end answered
@@ -273,7 +303,7 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
   // person reading it learns nothing.
   let id;
   try {
-    id = await recordStart(db, { kind, now });
+    id = await onOwnConnection(db, (h) => recordStart(h, { kind, now }));
   } catch (error) {
     const why = String((error && (error.code || error.message)) || error).slice(0, 160);
     throw new BackupError('backup_history_unwritable',
@@ -288,17 +318,17 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
     const file = path.join(config.dir, name);
     fs.writeFileSync(file, sealed, { mode: 0o600 });
     const sha256 = crypto.createHash('sha256').update(sealed).digest('hex');
-    await recordFinish(db, id, {
+    await onOwnConnection(db, (h) => recordFinish(h, id, {
       finished_at: new Date().toISOString(), status: 'ok', file: name,
       bytes: sealed.length, sha256, rows: dump.rows,
-    });
-    await pruneBackups(db, config);
+    }));
+    await onOwnConnection(db, (h) => pruneBackups(h, config));
     return { id, file: name, path: file, bytes: sealed.length, sha256, rows: dump.rows, kind };
   } catch (error) {
-    await recordFinish(db, id, {
+    await onOwnConnection(db, (h) => recordFinish(h, id, {
       finished_at: new Date().toISOString(), status: 'failed',
       error: String(error && error.code ? error.code : error && error.message || error).slice(0, 300),
-    });
+    }));
     throw error;
   }
 }

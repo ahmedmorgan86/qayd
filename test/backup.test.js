@@ -193,22 +193,26 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
     query: async (sql) => {
       statements.push(String(sql));
       if (/information_schema\.tables/.test(sql)) return { rows: [] };
-      return { rows: [] };
+      if (/INSERT INTO backup_runs/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
     },
     release: () => released.push(true),
   };
+  let connects = 0;
   const fake = Object.create(db);
   fake.driver = 'postgres';
-  fake.pool = { connect: async () => client };
+  fake.pool = { connect: async () => { connects += 1; return { ...client, release: () => released.push(true) }; } };
   fake.prepare = (sql) => ({
     run: async () => ({ changes: 1, lastInsertRowid: 1 }),
     all: async () => [],
   });
   const made = await B.createBackup(fake, { kind: 'manual', config: { dir: '/tmp', key: 'k'.repeat(20), keep: 7, rescueKeep: 3 } });
   assert.ok(made.id >= 1, 'the run was recorded');
-  assert.equal(statements[0], 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'the dump opens its own read-only snapshot');
-  assert.ok(statements.includes('COMMIT'), 'and closes it');
-  assert.ok(released.length === 1, 'the connection went back to the pool');
+  assert.ok(statements.includes('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'),
+    `the dump opens its own read-only snapshot, saw ${JSON.stringify(statements.slice(0, 3))}`);
+  assert.ok(statements.filter((x) => x === 'COMMIT').length >= 2, 'the dump and the history row each commit on their own');
+  assert.equal(released.length, connects, 'every connection taken went back to the pool');
+  assert.ok(connects >= 4, 'the dump and each history write take their own connection');
   await db.close();
   (await import('node:fs')).rmSync(file, { force: true });
 });
