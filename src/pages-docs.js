@@ -23,7 +23,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
   };
   const all = { value: '', label: L(lang, 'الكل', 'All') };
   const statuses = (map) => [all, ...Object.keys(map).map((value) => ({ value, label: label(map, value, lang) }))];
-  const filterForm = `<form method="get" action="${base}" class="q-stack" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
+  const filterForm = `<form method="get" action="${base}" class="q-stack q-filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
     <div class="q-grid-3">
       ${C.field({ id: 'doc-number', name: 'number', label: L(lang, 'رقم المستند', 'Document number'), value: filters.number })}
       ${C.selectField({

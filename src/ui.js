@@ -447,6 +447,10 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .entrylines{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-in);overflow:hidden;margin:var(--s1) 0 var(--s1)}
 .entryhead,.entryline{display:grid;grid-template-columns:1.6fr .8fr .8fr 1fr 1.2fr;gap:var(--s1);align-items:center;
   padding:var(--s1) var(--s1);border-bottom:1px solid var(--line)}
+/* The account filter sits above its select: a 158-row list is a scroll, not a choice. It is a
+   field like any other, so it keeps the 44 floor and the field height. */
+.entryline .acc-filter{min-height:44px;width:100%;margin-bottom:var(--s1);font:inherit;font-size:var(--fs-xs);
+  padding:0 var(--s1);border:1px solid var(--line);border-radius:var(--r-in);background:var(--surface);color:var(--ink)}
 .entryhead{background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
 .entryline:last-child{border-bottom:none}
 .lines7 .entryhead,.lines7 .entryline{grid-template-columns:1.5fr 1.5fr .7fr .9fr .7fr 1fr .8fr}

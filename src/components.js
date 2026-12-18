@@ -284,6 +284,9 @@ export const COMPONENT_CSS = `
 .q-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .q-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .q-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* Six filters belong on one line on a desktop screen: a filter row that wraps to two lines asks
+   the eye to scan twice for one question. Below 1100 there is no room, so it keeps two columns. */
+@media (min-width:1100px){.q-filters .q-grid-3{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:900px){.q-grid-3,.q-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.q-grid-2,.q-grid-3,.q-grid-4{grid-template-columns:minmax(0,1fr)}}
 .q-kpi .q-kpi-k{font-size:var(--t-xs,12px);color:var(--c-muted)}
