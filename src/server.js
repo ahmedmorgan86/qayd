@@ -2496,7 +2496,7 @@ document.getElementById('f').addEventListener('load', function () {
       // is a dead end for the person reading it and for whoever has to fix it.
       const known = error instanceof BackupError;
       const detail = String((error && (error.code || error.message)) || error).slice(0, 160);
-      console.error(`backup: manual run failed: ${detail}`);
+      console.error(`backup: manual run failed: ${detail}\n${String((error && error.stack) || '').split('\n').slice(0, 6).join('\n')}`);
       const msg = known
         ? (lang === 'en' ? error.messageEn : error.messageAr)
         : t(lang, `تعذر إنشاء النسخة: ${detail}`, `The backup could not be written: ${detail}`);
