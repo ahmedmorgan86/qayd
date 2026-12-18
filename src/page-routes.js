@@ -17,6 +17,12 @@ export const PAGE_ROUTES = [
   '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
 ];
 
+// The documents search in the top bar belongs to the list screens and nowhere else: it looks for an
+// invoice, a purchase, a customer or an item. A form, a report, settings or the audit trail has
+// nothing for it to search, so this set is the single place that decides where it appears.
+export const LIST_ROUTES = new Set(['/invoices', '/purchases', '/partners', '/items']);
+export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').replace(/\/+$/, ''));
+
 // Routes that answer with a redirect or a file: there is no page to measure or parse.
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',

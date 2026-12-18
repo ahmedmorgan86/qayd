@@ -60,6 +60,7 @@ const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="
 
 import { COMPONENT_CSS } from './components.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
+import { showsSearch } from './page-routes.js';
 
 export const CSS = `
 @font-face{
@@ -2136,7 +2137,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
   const topbar = `
     <div class="topbar">
       ${company ? coSwitcher : `<div class="brand-mini"><span class="mark" aria-hidden="true"></span><b>${esc(L(lang, 'قيد', 'Qayd'))}</b></div>`}
-      ${(company || headerCompany) ? `<form class="tb-search" method="get" action="/search" role="search">
+      ${(company || headerCompany) && showsSearch(active) ? `<form class="tb-search" method="get" action="/search" role="search">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
         <input type="search" name="q" placeholder="${esc(L(lang, 'بحث عن فاتورة، عميل، مورد…', 'Search an invoice, customer, supplier…'))}" aria-label="${esc(L(lang, 'بحث', 'Search'))}">
       </form>` : ''}

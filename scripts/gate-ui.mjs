@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PAGE_ROUTES, NOT_PAGES } from '../src/page-routes.js';
+import { PAGE_ROUTES, NOT_PAGES, showsSearch } from '../src/page-routes.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
@@ -922,6 +922,37 @@ async function checkSignupPlan(lang, width) {
   if (result?.plan !== '/signup?plan=pro' || !result.closed) failures.push(`${where}: selection or Escape handling failed`);
 }
 
+// The documents search is a list-screen tool. This walks the routes that must not have it and the
+// ones that must, so a page cannot quietly grow a search box for documents it does not list.
+async function checkSearchPlacement(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+    await sleep(100);
+  }
+  const r = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.querySelector('.q-search, .tb-search');
+      if (!el) return { present: false };
+      const b = el.getBoundingClientRect();
+      return { present: true, visible: b.width > 0 && b.height > 0 };
+    })()`,
+    returnByValue: true,
+  });
+  const v = r.result && r.result.result ? r.result.result.value : null;
+  checked += 1;
+  const where = `search ${route} ${lang} ${width}`;
+  const want = showsSearch(route);
+  if (!v) { failures.push(`${where}: the top bar could not be read`); return; }
+  // Below 901 the shell hides the top-bar search on purpose and the bottom bar carries the menu,
+  // so presence is only demanded where the design shows it. Absence is demanded everywhere.
+  if (want && width > 900 && !(v.present && v.visible)) failures.push(`${where}: the search box is missing on a list screen`);
+  if (!want && v.present) failures.push(`${where}: a documents search is on a screen that lists no documents`);
+}
+
 const missing = checkRouteCoverage();
 if (missing.length) {
   console.log(`FAIL routes missing from the gate: ${missing.join(', ')}`);
@@ -932,6 +963,14 @@ for (const route of ROUTES) {
   for (const lang of LANGS) {
     for (const width of WIDTHS) await check(route, lang, THEMES[0], width);
   }
+}
+// Every page the search must stay off, and the list page it must stay on. The list is the rule
+// in src/page-routes.js, so a route added there is covered without touching this loop.
+for (const route of ['/audit', '/invoices/new', '/settings', '/reports/vat', '/']) {
+  for (const lang of LANGS) for (const width of WIDTHS) await checkSearchPlacement(route, lang, width);
+}
+for (const route of ['/invoices', '/partners', '/items']) {
+  for (const lang of LANGS) for (const width of WIDTHS) await checkSearchPlacement(route, lang, width);
 }
 for (const theme of THEMES.slice(1)) {
   for (const route of THEME_SAMPLE) {

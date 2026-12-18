@@ -7,6 +7,7 @@
 // frame until its own phase, so no screen changes appearance in the commit the shell lands.
 import { esc } from './html.js';
 import { COMPONENT_CSS } from './components.js';
+import { showsSearch } from './page-routes.js';
 
 const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -270,7 +271,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
     <header class="q-top">
       <div class="q-top-t"><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div>
       <div class="grow"></div>
-      ${company ? search : ''}
+      ${company && showsSearch(active) ? search : ''}
       ${company ? bell : ''}
       ${co}
       ${user}
