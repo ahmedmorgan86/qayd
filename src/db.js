@@ -41,6 +41,7 @@ export const TENANT_TABLES = [
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
+  'fixed_assets', 'depreciation_runs',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -357,6 +358,36 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- A fixed asset is a cost, the day it entered service, and the group the tax law puts it in. The
+-- group decides the rate and the method; the asset decides which accounts it lives in.
+CREATE TABLE IF NOT EXISTS fixed_assets (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  code             TEXT NOT NULL,
+  name_ar          TEXT NOT NULL,
+  name_en          TEXT NOT NULL,
+  grp              TEXT NOT NULL CHECK (grp IN ('buildings','intangible','computers','other')),
+  cost_cents       INTEGER NOT NULL,
+  acquired_on      TEXT NOT NULL,
+  account_code     TEXT NOT NULL,
+  accumulated_code TEXT NOT NULL,
+  expense_code     TEXT NOT NULL,
+  disposed_on      TEXT,
+  created_at       TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS depreciation_runs (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  period      TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  journal_entry_id INTEGER,
+  posted_by   TEXT,
+  posted_at   TEXT NOT NULL,
+  UNIQUE (company_id, period)
 );
 
 -- A stock count is a snapshot of what the books say, the quantities somebody counted, and the

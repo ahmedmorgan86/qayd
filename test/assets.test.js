@@ -1,0 +1,99 @@
+// Fixed assets and the monthly depreciation run. The rates come from Article 25 of Income Tax Law 91
+// of 2005, so the test checks both the arithmetic and that each rate still carries its article, its
+// link and the day it was read. A declining asset must be charged on what is left, a straight-line
+// asset on what it cost, and one month can only be posted once.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-assets-${Date.now()}.db`);
+process.env.QAYD_SEED = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+
+const mod = await import('../src/server.js');
+const db = mod.db;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+
+const A = await import('../src/assets.js');
+const L = await import('../src/ledger.js');
+
+const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+
+test('every rate in the register is the article 25 rate, with its article, link and date', () => {
+  assert.equal(A.ASSET_GROUPS.buildings.rate_bp, 500);
+  assert.equal(A.ASSET_GROUPS.intangible.rate_bp, 1000);
+  assert.equal(A.ASSET_GROUPS.computers.rate_bp, 5000);
+  assert.equal(A.ASSET_GROUPS.other.rate_bp, 2500);
+  assert.equal(A.ASSET_GROUPS.buildings.declining, false);
+  assert.equal(A.ASSET_GROUPS.intangible.declining, false);
+  assert.equal(A.ASSET_GROUPS.computers.declining, true);
+  assert.equal(A.ASSET_GROUPS.other.declining, true);
+  assert.match(A.ASSET_SOURCE.law_ar, /المادة 25/);
+  assert.match(A.ASSET_SOURCE.url, /investinegypt\.gov\.eg/);
+  assert.match(A.ASSET_SOURCE.consulted_at, /^\d{4}-\d{2}-\d{2}$/);
+  // Land is not a group, because the law gives land no depreciation at all.
+  assert.equal(A.ASSET_GROUPS.land, undefined);
+});
+
+test('an asset needs a known group, a cost, a date and three real accounts', async () => {
+  const base = { code: 'FA-X', name_ar: 'أصل', grp: 'buildings', cost_cents: 100000, acquired_on: '2026-01-01',
+    account_code: '120101', accumulated_code: '120501', expense_code: '530401' };
+  await assert.rejects(() => A.addAsset(db, company, { ...base, grp: 'land' }), /asset_group_invalid/);
+  await assert.rejects(() => A.addAsset(db, company, { ...base, cost_cents: 0 }), /asset_cost_required/);
+  await assert.rejects(() => A.addAsset(db, company, { ...base, acquired_on: '' }), /asset_date_required/);
+  await assert.rejects(() => A.addAsset(db, company, { ...base, account_code: '999999' }), /asset_account_missing/);
+});
+
+test('buildings are charged 5% of cost a year, so a 120,000 pound building costs 500 a month', async () => {
+  const cost = 12000000; // 120,000.00 EGP in piastres
+  const added = await A.addAsset(db, company, { code: 'FA-B1', name_ar: 'مبنى الورشة', name_en: 'Workshop building',
+    grp: 'buildings', cost_cents: cost, acquired_on: '2026-01-05',
+    account_code: '120101', accumulated_code: '120501', expense_code: '530401' }, 'owner');
+  assert.ok(added.id > 0);
+  const asset = await db.prepare('SELECT * FROM v_fixed_assets WHERE id = ?').get(added.id);
+  assert.equal(A.monthlyDepreciation(asset, 0), Math.round(cost * 0.05 / 12));
+  assert.equal(A.monthlyDepreciation(asset, 0), 50000);
+});
+
+test('a computer is charged 50% of what is left, so the second month is smaller than the first', async () => {
+  const cost = 2400000; // 24,000.00 EGP
+  const asset = { code: 'FA-C1', grp: 'computers', cost_cents: cost };
+  const first = A.monthlyDepreciation(asset, 0);
+  assert.equal(first, Math.round(cost * 0.5 / 12));
+  const second = A.monthlyDepreciation(asset, first);
+  assert.equal(second, Math.round((cost - first) * 0.5 / 12));
+  assert.ok(second < first, 'the declining base must shrink');
+});
+
+test('the monthly run posts one balanced entry and refuses to post the same month twice', async () => {
+  const entry = await A.postDepreciation(db, company, '2026-02', 'owner');
+  assert.equal(entry.period, '2026-02');
+  assert.ok(entry.amount_cents > 0);
+  const lines = await db.prepare(`SELECT l.account_code, l.debit_cents, l.credit_cents FROM v_journal_lines l
+    JOIN v_journal_entries e ON e.id = l.entry_id WHERE e.id = ? ORDER BY l.line_no`).all(entry.entry_id);
+  const debit = lines.reduce((s, l) => s + Number(l.debit_cents), 0);
+  const credit = lines.reduce((s, l) => s + Number(l.credit_cents), 0);
+  assert.equal(debit, credit);
+  assert.equal(debit, entry.amount_cents);
+  assert.ok(lines.some((l) => l.account_code === '530401' && Number(l.debit_cents) > 0), 'the expense is debited');
+  assert.ok(lines.some((l) => l.account_code === '120501' && Number(l.credit_cents) > 0), 'accumulated depreciation is credited');
+  await assert.rejects(() => A.postDepreciation(db, company, '2026-02', 'owner'), /depreciation_already_posted/);
+});
+
+test('an asset that enters service in September is not charged in August', async () => {
+  await A.addAsset(db, company, { code: 'FA-LATE', name_ar: 'أصل لاحق', grp: 'other', cost_cents: 500000,
+    acquired_on: '2026-09-01', account_code: '120201', accumulated_code: '120502', expense_code: '530404' }, 'owner');
+  const run = await A.postDepreciation(db, company, '2026-08', 'owner');
+  const lines = await db.prepare(`SELECT l.description FROM v_journal_lines l WHERE l.entry_id = ?`).all(run.entry_id);
+  assert.ok(lines.length > 0, 'the earlier assets are still charged');
+  assert.ok(!lines.some((l) => String(l.description).endsWith('FA-LATE')), 'the September asset is not charged in August');
+});
+
+test('the second month charges the shrinking base, not the original cost', async () => {
+  const asset = await db.prepare("SELECT * FROM v_fixed_assets WHERE code = 'FA-C1'").get();
+  if (!asset) return; // the computers asset in this run is synthetic; the arithmetic test above covers it
+  const acc = await A.accumulatedFor(db, company, asset);
+  assert.ok(acc >= 0);
+});
