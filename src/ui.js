@@ -1486,11 +1486,22 @@ ${HEAD_ICONS}
   font-size:var(--t-16);font-weight:var(--w-4);background:var(--surface);color:var(--ink)}
 .auth .field input:focus{border-color:var(--green)}
 .auth-password{position:relative}
-.auth-password #auth-password{padding-inline-end:var(--sp-10)}
-.auth-password-toggle{position:absolute;inset-inline-end:var(--sp-1);top:50%;transform:translateY(-50%);min-width:44px;min-height:44px;
-  padding:var(--sp-1);border:0;border-radius:var(--r-sm);background:var(--surface);color:var(--green);
-  font:inherit;font-size:var(--t-13);cursor:pointer}
-[dir="rtl"] .auth-password #auth-password{padding-inline-start:var(--sp-10);padding-inline-end:var(--sp-3)}
+/* The toggle sits inside the field as an icon, so the input gives up exactly the width of the
+   button plus a little air and keeps the rest for typing. A word in there took half the field:
+   the label is on the icon now, not on the screen. */
+/* Physical padding on purpose: the input carries dir="ltr" for the password itself, and a
+   logical property resolves against the element's own direction, which would put the room on
+   the wrong side in Arabic and leave the dots running into the icon. */
+.auth-password #auth-password{padding-right:calc(44px + var(--sp-2))}
+[dir="rtl"] .auth-password #auth-password{padding-right:var(--sp-3);padding-left:calc(44px + var(--sp-2))}
+.auth-password-toggle{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%);
+  width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;
+  padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--green);cursor:pointer}
+.auth-password-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.auth-password-toggle .eye-off{display:none}
+.auth-password-toggle[aria-pressed="true"] .eye{display:none}
+.auth-password-toggle[aria-pressed="true"] .eye-off{display:block}
+.auth-password-toggle:hover{background:var(--green-soft,var(--surface))}
 .auth-terms{margin:0 0 var(--sp-2);color:var(--muted);font-size:var(--t-13)}
 /* The options expand in the form so every field remains reachable. */
 .auth .plan-field{border:0;padding:0;margin:0 0 var(--sp-3);min-width:0}
@@ -1578,9 +1589,11 @@ ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكترو�
 <div class="field"><label for="auth-password">${esc(ar ? 'كلمة المرور' : 'Password')}</label>
 <div class="auth-password">
 <input type="password" name="password" id="auth-password" required autocomplete="${signup || invite ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>
-<button type="button" class="auth-password-toggle" aria-controls="auth-password" hidden
-  data-show="${esc(ar ? 'إظهار' : 'Show')}" data-hide="${esc(ar ? 'إخفاء' : 'Hide')}"
-  data-show-label="${esc(ar ? 'إظهار كلمة المرور' : 'Show password')}" data-hide-label="${esc(ar ? 'إخفاء كلمة المرور' : 'Hide password')}">${esc(ar ? 'إظهار' : 'Show')}</button>
+<button type="button" class="auth-password-toggle" aria-controls="auth-password" aria-pressed="false" hidden
+  data-show-label="${esc(ar ? 'إظهار كلمة المرور' : 'Show password')}" data-hide-label="${esc(ar ? 'إخفاء كلمة المرور' : 'Hide password')}"
+  ><svg class="eye" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg
+  ><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.9 9.9 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.3 7.9A16.6 16.6 0 0 0 2 12s3.6 6 10 6a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a2.9 2.9 0 0 0 4.1 4.1"/></svg
+  ></button>
 </div>${signup
   ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</div>
 <button class="btn" type="submit">${esc(submit)}</button>
@@ -1610,7 +1623,7 @@ ${other}
   toggle.addEventListener('click', () => {
     const show = password.type === 'password';
     password.type = show ? 'text' : 'password';
-    toggle.textContent = show ? toggle.dataset.hide : toggle.dataset.show;
+    toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
     toggle.setAttribute('aria-label', show ? toggle.dataset.hideLabel : toggle.dataset.showLabel);
   });
 })();

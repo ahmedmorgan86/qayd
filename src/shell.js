@@ -150,6 +150,9 @@ body[data-loading] .q-body>:not(.navsk){display:none}
   .q-table tr{border:1px solid var(--c-border);border-radius:12px;background:var(--c-surface);padding:16px;margin-bottom:8px}
   .q-table td{border:0;padding:8px 0;display:flex;justify-content:space-between;gap:16px;text-align:start}
   .q-table td::before{content:attr(data-label);color:var(--c-muted);font-size:12px;font-weight:600;flex:0 0 auto}
+  /* With the table laid out as blocks the caption is wrapped in an anonymous table box and
+     shrinks to its narrowest word, so a four-word title was drawn one word per line. */
+  .q-table caption{display:block;width:100%;text-align:start}
   .q-table td.q-num{text-align:end}
   .q-table-wrap{overflow:visible}
 }
