@@ -33,8 +33,8 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
       })}
       ${C.selectField({ id: 'doc-status', name: 'status', value: filters.status, label: L(lang, 'حالة المستند', 'Document status'), options: statuses(STATUS_LABEL) })}
       ${C.selectField({ id: 'doc-eta', name: 'etaState', value: filters.etaState, label: L(lang, 'حالة الإرسال', 'Submission status'), options: statuses(ETA_STATE_LABEL) })}
-      ${C.field({ id: 'doc-from', name: 'from', type: 'date', value: filters.from, label: L(lang, 'من تاريخ', 'From date') })}
-      ${C.field({ id: 'doc-to', name: 'to', type: 'date', value: filters.to, label: L(lang, 'إلى تاريخ', 'To date') })}
+      ${C.field({ id: 'doc-from', name: 'from', value: fmtDayFirst(filters.from), label: L(lang, 'من تاريخ', 'From date'), placeholder: 'DD/MM/YYYY', inputmode: 'numeric', autocomplete: 'off' })}
+      ${C.field({ id: 'doc-to', name: 'to', value: fmtDayFirst(filters.to), label: L(lang, 'إلى تاريخ', 'To date'), placeholder: 'DD/MM/YYYY', inputmode: 'numeric', autocomplete: 'off' })}
     </div>
     <div class="q-page-actions">
       ${C.button({ type: 'submit', label: L(lang, 'تطبيق الفلاتر', 'Apply filters'), size: 'sm' })}
@@ -474,7 +474,7 @@ export function trialBody({ lang, tb, asOf }) {
   return `<div class="card">
     <form class="actions" method="get" action="/reports/trial-balance">
       <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
-      <input id="trial-as-of" type="date" name="as-of" value="${esc(asOf)}" required>
+      <input id="trial-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(asOf))}" placeholder="DD/MM/YYYY" required>
       <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
     </form>
     <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
@@ -688,11 +688,9 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
             <option value="preprod" ${etaCfg.env === 'preprod' ? 'selected' : ''}>PreProd (${esc(L(lang, 'اختبار', 'test'))})</option>
             <option value="prod" ${etaCfg.env === 'prod' ? 'selected' : ''}>Production</option>
           </select></div>
-        <div class="field"><label>Client ID</label><input name="eta_client_id" value="${esc(etaCfg.clientId)}" dir="ltr"></div>
-        <div class="field"><label>Client Secret</label><input name="eta_client_secret" type="password" value="${esc(etaCfg.clientSecret)}" dir="ltr"></div>
-        <div class="field"><label>${esc(L(lang, 'عنوان وكيل التوقيع', 'Signer endpoint'))}</label><input name="eta_signer_url" value="${esc(etaCfg.signerUrl)}" dir="ltr" placeholder="http://localhost:7070"></div>
-        <div class="field"><label>${esc(L(lang, 'البيئة', 'Environment'))}</label>
-          <div class="mono small">${esc(etaCfg.hosts.api)}</div></div>
+        <div class="field"><label>${esc(L(lang, 'معرّف العميل من المصلحة', 'Client ID from ETA'))}</label><input name="eta_client_id" value="${esc(etaCfg.clientId)}" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'السر من المصلحة', 'Client secret from ETA'))}</label><input name="eta_client_secret" type="password" value="${esc(etaCfg.clientSecret)}" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'عنوان وكيل التوقيع', 'Signer endpoint'))}</label><input name="eta_signer_url" value="${esc(etaCfg.signerUrl)}" dir="ltr"></div>
         <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
       </form>
       ${missing && missing.length ? `<div class="card" style="margin-top:var(--s1);background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink)">
@@ -708,8 +706,8 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
         'هذان العنوانان يجب أن يكونا متاحين للجمهور عبر HTTPS عند التسجيل في المصلحة. المفتاح داخل العنوان هو ما يعرّف الشركة، لأن المصلحة لا تحمل جلسة معنا.',
         'Both must be reachable publicly over HTTPS at registration. The token in the URL is what identifies the company, because ETA holds no session with us.'))}</p>` : ''}
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
-        'السر محفوظ كما هو في قاعدة البيانات في هذه النسخة؛ في النسخة التجارية يُشفَّر بمفتاح خارجي. وكيل التوقيع هو الذي يحمل الختم الإلكتروني، ولا يخرج منه شيء غير التوقيع.',
-        'In this slice the secret is stored as-is in the database; the commercial build encrypts it with an external key. The signer holds the eSeal and returns nothing but the signature.'))}</p>
+        'بيانات الاعتماد تتحفظ لشركتك وحدها، ولا تظهر على أي شاشة بعد الحفظ. الختم الإلكتروني يبقى عند وكيل التوقيع، ولا يخرج منه غير التوقيع.',
+        'The credentials are kept for your company alone and are never shown again after saving. The eSeal stays with the signing service, which returns nothing but the signature.'))}</p>
     </div>
     <div class="card">
       <h2>${esc(L(lang, 'الفترات', 'Periods'))}</h2>
@@ -810,7 +808,7 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
 export function balanceSheetBody({ lang, bs }) {
   return `<form class="card actions" method="get" action="/reports/balance-sheet">
     <label for="balance-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
-    <input id="balance-as-of" type="date" name="as-of" value="${esc(bs.asOf)}" required>
+    <input id="balance-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(bs.asOf))}" placeholder="DD/MM/YYYY" required>
     <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
   </form>
   <div class="grid" style="margin-bottom:var(--card-gap)">

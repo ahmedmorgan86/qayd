@@ -1090,10 +1090,15 @@ document.getElementById('f').addEventListener('load', function () {
     redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
     return;
   }
+  // A page that is not there answers in the product's own clothes: the brand, one sentence
+  // saying what is missing, and the way back. A bare "not found" is a dead end on a phone.
+  const notFoundPage = (title, body, href, cta) =>
+    send(res, 404, refusalPage({ lang, title, body, href, cta }));
+
   let m = url.pathname.match(/^\/entries\/(\d+)$/);
   if (m && req.method === 'GET') {
     const detail = await L.getEntry(db, companyId, Number(m[1]));
-    if (!detail) { send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' })); return; }
+    if (!detail) { notFoundPage(t(lang, 'القيد غير موجود', 'Entry not found'), t(lang, 'لا يوجد قيد بهذا الرقم في هذه الشركة.', 'No entry with that number in this company.'), '/entries', t(lang, 'إلى القيود', 'To the entries')); return; }
     const document = await db.prepare('SELECT id, doc_no FROM v_documents WHERE journal_entry_id = ? ORDER BY id LIMIT 1').get(detail.entry.id);
     const sourceLink = document
       ? `<p><a class="btn ghost" href="/invoices/${esc(document.id)}">${esc(t(lang, 'فتح المستند الأصلي', 'Open source document'))} · ${esc(document.doc_no)}</a></p>`
@@ -1108,7 +1113,7 @@ document.getElementById('f').addEventListener('load', function () {
   m = url.pathname.match(/^\/invoices\/(\d+)\/print$/);
   if (m && req.method === 'GET') {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
-    if (!detail) { send(res, 404, 'not found'); return; }
+    if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
     send(res, 200, D.printDocumentPage({ lang, detail, company, etaEnabled: await etaEnabled(db, companyId) }));
     return;
   }
@@ -1121,7 +1126,13 @@ document.getElementById('f').addEventListener('load', function () {
     const params = url.searchParams;
     const allowed = (key, choices) => Object.hasOwn(choices, params.get(key)) ? params.get(key) : '';
     const dateFilter = (key) => {
-      const value = params.get(key) || '';
+      let value = params.get(key) || '';
+      // An empty field is no filter. It must not reach the date parser, which answers an empty
+      // value with today's date: that turned an unfiltered list into "only today".
+      if (!value) return '';
+      // The field prints a Cairo date as dd/mm/yyyy and an old link may carry ISO: both are read
+      // here, and anything else drops the filter instead of reaching the query as a string.
+      try { value = parseDayFirst(value, ''); } catch { return ''; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
       const date = new Date(`${value}T00:00:00Z`);
       return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
@@ -1232,7 +1243,7 @@ document.getElementById('f').addEventListener('load', function () {
   m = url.pathname.match(/^\/invoices\/(\d+)\/credit$/);
   if (m && req.method === 'GET') {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
-    if (!detail) { send(res, 404, 'not found'); return; }
+    if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
     page(res, ctx, t(lang, 'إشعار دائن', 'Credit note'),
       t(lang, 'يخصم من نفس الفاتورة ولا يتجاوزها', 'It reduces the same invoice and cannot exceed it'),
       D.documentFormBody({
@@ -1277,7 +1288,7 @@ document.getElementById('f').addEventListener('load', function () {
   m = url.pathname.match(/^\/invoices\/(\d+)$/);
   if (m && req.method === 'GET') {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
-    if (!detail) { send(res, 404, 'not found'); return; }
+    if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
     const cfg = etaConfig(db, companyId);
     const partner = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
     const payload = await buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
@@ -1634,7 +1645,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (m && req.method === 'GET') {
     const allItems = await L.listItems(db, companyId);
     const item = allItems.find((i) => Number(i.id) === Number(m[1]));
-    if (!item) { send(res, 404, 'not found'); return; }
+    if (!item) { notFoundPage(t(lang, 'الصنف غير موجود', 'Item not found'), t(lang, 'لا يوجد صنف بهذا الرقم في هذه الشركة.', 'No item with that number in this company.'), '/items', t(lang, 'إلى الأصناف', 'To the items')); return; }
     const branches = await Inv.ensureInventory(db, companyId);
     const allStock = await Inv.stockOnHand(db, companyId, {});
     const stock = allStock.filter((s) => Number(s.item_id) === Number(item.id));
@@ -2052,7 +2063,14 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
-  send(res, 404, layout({ lang, theme, company, companies, active: '', title: '404', body: '<p>Not found</p>' }));
+  // The end of the router: an address the product has no page for.
+  send(res, 404, refusalPage({
+    lang,
+    title: t(lang, 'الصفحة غير موجودة', 'This page does not exist'),
+    body: t(lang, 'الرابط الذي فتحته لا يطابق أي شاشة في قيد. يمكن أن يكون قديمًا أو مكتوبًا بخطأ.', 'The link you opened matches no screen in Qayd. It may be old or mistyped.'),
+    href: '/',
+    cta: t(lang, 'إلى لوحة التحكم', 'To the dashboard'),
+  }));
 }
 
 // The whole request pipeline, without binding a port: Vercel calls this per request and

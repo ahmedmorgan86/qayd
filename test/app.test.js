@@ -914,6 +914,18 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
   assert.match(html, /class="q-pager"/, 'no pager on a list that has more than one page');
   assert.match(html, /page=2/, 'no next-page link');
 
+  // The filter field prints dd/mm/yyyy and an old link carries ISO: both narrow the same way, and
+  // an empty field narrows nothing. The empty case is the one that broke: it reached the parser,
+  // which answers an empty value with today, and the list silently showed only today.
+  const unfiltered = (await (await get('/invoices')).text()).match(/<tr><td/g) || [];
+  const dayFirst = (await (await get('/invoices?from=01%2F11%2F2026&to=30%2F11%2F2026')).text()).match(/<tr><td/g) || [];
+  const iso = (await (await get('/invoices?from=2026-11-01&to=2026-11-30')).text()).match(/<tr><td/g) || [];
+  const emptyField = (await (await get('/invoices?from=&to=')).text()).match(/<tr><td/g) || [];
+  assert.ok(unfiltered.length > 0, 'no rows without a filter');
+  assert.equal(dayFirst.length, unfiltered.length, 'a dd/mm/yyyy filter lost rows the unfiltered list has');
+  assert.equal(iso.length, dayFirst.length, 'ISO and dd/mm/yyyy disagree');
+  assert.equal(emptyField.length, unfiltered.length, 'an empty date field acted as a filter');
+
   const second = await (await get('/invoices?page=2')).text();
   const rows2 = (second.match(/<tr><td/g) || []).length;
   assert.ok(rows2 > 0 && rows2 <= 50, `page 2 sent ${rows2} rows`);
@@ -1002,7 +1014,10 @@ test('a numeric column holds numbers, and a header asks the question its values 
 test('the interface never shows its own labels in the other language', async () => {
   const { refText } = await import('../src/i18n.js');
   assert.equal(refText('ar', 'opening'), 'رصيد افتتاحي');
-  assert.equal(refText('ar', 'invoice', 14), 'فاتورة #14', 'the kind is translated and the number is not');
+  // The number comes before its own mark in Arabic. A line that ends in "#14" is reordered by the
+  // bidi algorithm and reaches the reader as "14#", which is what the design review caught.
+  assert.equal(refText('ar', 'invoice', 14), 'فاتورة رقم 14', 'the kind is translated and the number is not');
+  assert.ok(!/#\d/.test(refText('ar', 'invoice', 14)), 'no "#" before a number in an Arabic line');
   assert.equal(refText('en', 'purchase_invoice', 1), 'Purchase invoice #1');
   assert.equal(refText('ar', 'something_new'), 'something_new', 'an unknown kind is shown as it is, never invented');
 

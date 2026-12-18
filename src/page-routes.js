@@ -10,7 +10,7 @@ export const PAGE_ROUTES = [
   '/people', '/people/add', '/partners/1',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
   '/reports/trial-balance', '/reports/vat', `/reports/account/${ACCOUNTS.sales}`,
-  '/partners', '/search?q=INV', '/settings', '/settings/company', '/settings/eta',
+  '/partners', '/search?q=INV', '/settings', '/settings/backup',
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
@@ -22,7 +22,10 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
   '/invoices/credit',
   '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
-  '/people/invite', '/people/perm', '/settings/eta-switch',
+  '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',
+  // The backup screen's own actions: a run, a restore and a file download answer with a redirect
+  // or a file, so there is no page to measure.
+  '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
   '/api/version', '/robots.txt', '/favicon.ico',
   '/__components', '/__shell']);

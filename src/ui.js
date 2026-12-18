@@ -206,7 +206,7 @@ a:hover{text-decoration:underline}
 .brand span{display:block;font-size:var(--fs-2xs);color:var(--muted);font-weight:var(--w-body);margin-top:var(--s1)}
 /* A permission switch has to read as on or off at a glance: a clear box, and a filled one
    when it is on. The native control with a dark colour scheme is the honest version. */
-input[type=checkbox]{width:16px;height:16px;accent-color:#6366f1;color-scheme:dark;cursor:pointer;vertical-align:middle}
+input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:inherit;cursor:pointer;vertical-align:middle}
 /* A table on a phone is not a table. Below the mobile breakpoint (718px) a table marked
    .stack becomes one card per row, each cell on its own line with the column name beside it,
    so nothing is squeezed into a column two characters wide. */

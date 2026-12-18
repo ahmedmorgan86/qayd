@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PAGE_ROUTES, NOT_PAGES } from '../src/page-routes.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
@@ -28,7 +29,7 @@ const ROUTES = PAGE_ROUTES;
 // The pages that carry every kind of layout, repeated for each direction: a dashboard, a
 // table and a form. Running the whole matrix in every theme would take a quarter of an hour
 // and tell us the same thing.
-const THEME_SAMPLE = ['/', '/invoices', '/settings/eta'];
+const THEME_SAMPLE = ['/', '/invoices', '/settings'];
 
 function checkRouteCoverage() {
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
@@ -434,7 +435,7 @@ for (const theme of THEMES) {
 // A focus ring that never paints is a keyboard user with no idea which field they are in.
 // This is measured the way a person sees it: focus the first field on a form page, then read
 // the shadow the browser is actually painting, not the rule that was meant to paint it.
-const RING_ROUTES = ['/invoices/new', '/items', '/settings/eta'];
+const RING_ROUTES = ['/invoices/new', '/items', '/settings'];
 
 // Two fields side by side on a screen too narrow for them is a form a person fills in with
 // their nose against the glass. Measured at 768, a tablet in portrait, which is the width the

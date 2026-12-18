@@ -1,5 +1,5 @@
 // Pages: dashboard, chart of accounts, journal entries.
-import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL, fmtDateTime } from './i18n.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import * as C from './components.js';
 import { fmtMoney } from './money.js';
@@ -644,11 +644,10 @@ export function searchBody({ lang, q, docs, partners, entries }) {
 // Marking one read posts the id; marking all posts to the one route that clears the rest.
 export function notificationsBody({ lang, rows }) {
   const unread = rows.filter((r) => !r.read_at).length;
-  const when = (iso) => {
-    const d = new Date(iso);
-    // Arabic month names, Western digits: the product rule is Latin numerals everywhere.
-    return d.toLocaleString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-  };
+  // One clock for the whole product: the shared formatter reads a stored UTC value as UTC and
+  // prints it in Cairo time, so the bell agrees with the entry it points at. A row written by
+  // the database as a naive timestamp used to reach Date() as local time and print a wrong hour.
+  const when = (iso) => fmtDateTime(iso, lang);
   const list = rows.length
     ? `<div class="card"><table><thead><tr>
         <th>${esc(L(lang, 'الحدث', 'Event'))}</th>

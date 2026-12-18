@@ -165,8 +165,11 @@ export function refLabel(lang, code) {
   return key;
 }
 
-// "فاتورة #14": the kind in the screen's language, the number exactly as recorded.
+// "فاتورة رقم 14" / "Invoice 14": the kind in the screen's language, the number exactly as
+// recorded. The number goes before its own mark, not after it: an RTL line that ends in "#14"
+// is reordered by the bidi algorithm and reaches the reader as "14#".
 export function refText(lang, code, id) {
   const label = refLabel(lang, code);
-  return id == null || id === '' ? label : `${label} #${id}`;
+  if (id == null || id === '') return label;
+  return lang === 'en' ? `${label} #${id}` : `${label} رقم ${id}`;
 }
