@@ -43,26 +43,47 @@ function checkRouteCoverage() {
 }
 
 const chrome = process.env.CHROME || 'google-chrome';
-const profile = mkdtempSync(path.join(tmpdir(), 'qayd-gate-'));
-const port = 9300 + Math.floor(Math.random() * 500);
-const proc = spawn(chrome, [
-  '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank',
-], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function listTargets() {
-  for (let i = 0; i < 80; i += 1) {
+// A cold Chrome on a loaded runner can take longer than the walk itself to open its debugging
+// port, and it does not always start on the first try. A single attempt with a fixed budget
+// turned a green build red: the gate stopped at "chrome did not start" with nothing measured.
+// Each attempt now gets its own profile, its own port and forty seconds, and a real failure
+// carries Chrome's own last words instead of one bare line.
+const lastWords = (log) => log.split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' | ');
+let profile = '';
+let port = 0;
+let proc = null;
+let targets = null;
+let chromeLog = '';
+for (let attempt = 1; attempt <= 3 && !targets; attempt += 1) {
+  profile = mkdtempSync(path.join(tmpdir(), 'qayd-gate-'));
+  port = 9300 + Math.floor(Math.random() * 500);
+  chromeLog = '';
+  const p = spawn(chrome, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank',
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  p.stdout.on('data', (d) => { chromeLog = (chromeLog + d).slice(-4000); });
+  p.stderr.on('data', (d) => { chromeLog = (chromeLog + d).slice(-4000); });
+  proc = p;
+  for (let i = 0; i < 200 && !targets; i += 1) {
+    if (p.exitCode !== null) break;
     try {
       const r = await fetch(`http://127.0.0.1:${port}/json/list`);
-      if (r.ok) return r.json();
+      if (r.ok) targets = await r.json();
     } catch { /* not up yet */ }
-    await sleep(200);
+    if (!targets) await sleep(200);
   }
-  throw new Error('chrome did not start');
+  if (!targets) {
+    try { p.kill('SIGKILL'); } catch { /* already gone */ }
+    console.log(`note: chrome opened no debugging port on attempt ${attempt} of 3`
+      + `${p.exitCode !== null ? ` (it exited with ${p.exitCode})` : ''}`
+      + `${chromeLog ? `: ${lastWords(chromeLog)}` : ''}`);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 }); } catch { /* left behind */ }
+  }
 }
-
-const targets = await listTargets();
+if (!targets) throw new Error(`chrome did not start after 3 attempts${chromeLog ? `: ${lastWords(chromeLog)}` : ''}`);
 const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r, { once: true }));
 let seq = 0;

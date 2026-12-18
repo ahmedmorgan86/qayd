@@ -48,3 +48,13 @@ test('every stylesheet that draws a screen carries the floor for a link that is 
     assert.match(rule, /min-width:44px/, `${file}: and 44 wide, or an icon-sized one passes as a link`);
   }
 });
+
+test('the gate starts Chrome again instead of failing the build on a cold start', () => {
+  // Run 234 failed with "chrome did not start" after sixteen seconds and nothing measured. A
+  // gate that reports a red build because the browser was slow is a gate people stop trusting.
+  assert.match(gate, /for \(let attempt = 1; attempt <= 3 && !targets; attempt \+= 1\)/,
+    'the gate must try the browser more than once');
+  assert.match(gate, /opened no debugging port on attempt/, 'each failed attempt must be named in the log');
+  assert.match(gate, /lastWords\(chromeLog\)/, 'and carry Chrome\'s own last words, not one bare line');
+  assert.match(gate, /chrome did not start after 3 attempts/, 'giving up must say how many attempts were made');
+});
