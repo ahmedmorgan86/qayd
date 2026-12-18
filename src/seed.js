@@ -19,7 +19,7 @@ export async function seedIfEmpty(db) {
     items: [
       { code: 'SKU-001', egs_code: 'EG-1000001', name_ar: 'كرتونة ورق A4', name_en: 'A4 paper box', unit: 'EA', tax_code: 'VAT14', price_cents: 25000, cost_cents: 20000, account_code: ACCOUNTS.sales },
       { code: 'SKU-002', egs_code: 'EG-1000002', name_ar: 'ماكينة تغليف', name_en: 'Shrink wrapping machine', unit: 'EA', tax_code: 'VAT5', price_cents: 1200000, cost_cents: 900000, account_code: ACCOUNTS.sales },
-      { code: 'SRV-001', egs_code: 'EG-2000001', name_ar: 'خدمة تركيب', name_en: 'Installation service', unit: 'EA', tax_code: 'VAT14', price_cents: 80000, account_code: '4200', track_stock: false },
+      { code: 'SRV-001', egs_code: 'EG-2000001', name_ar: 'خدمة تركيب', name_en: 'Installation service', unit: 'EA', tax_code: 'VAT14', price_cents: 80000, account_code: ACCOUNTS.serviceRevenue, track_stock: false },
     ],
     partners: [
       { kind: 'customer', name_ar: 'شركة الأمل للتجارة', name_en: 'Al Amal Trading', rin: '200300400' },
@@ -35,7 +35,7 @@ export async function seedIfEmpty(db) {
     activity_code: '6201',
     phone: '+20 100 111 1111',
     items: [
-      { code: 'SRV-D1', egs_code: 'EG-3000001', name_ar: 'استشارة شهرية', name_en: 'Monthly consulting', unit: 'EA', tax_code: 'VAT14', price_cents: 500000, account_code: '4200', track_stock: false },
+      { code: 'SRV-D1', egs_code: 'EG-3000001', name_ar: 'استشارة شهرية', name_en: 'Monthly consulting', unit: 'EA', tax_code: 'VAT14', price_cents: 500000, account_code: ACCOUNTS.serviceRevenue, track_stock: false },
     ],
     partners: [
       { kind: 'customer', name_ar: 'شركة النخبة', name_en: 'Elite Co', rin: '500600700' },
@@ -72,7 +72,7 @@ export async function seedIfEmpty(db) {
     issue_datetime: '2026-12-03T09:00:00.000Z',
     notes: 'شراء ورق',
     lines: [
-      { item_id: itemA4.id, description: 'كرتونة ورق A4', item_code: 'EG-1000001', quantity_milli: 20000, unit_price_cents: 20000, discount_cents: 0, tax_code_id: itemA4.tax_code_id, account_code: '1300' },
+      { item_id: itemA4.id, description: 'كرتونة ورق A4', item_code: 'EG-1000001', quantity_milli: 20000, unit_price_cents: 20000, discount_cents: 0, tax_code_id: itemA4.tax_code_id, account_code: ACCOUNTS.inventory },
     ],
   }, 'seed');
   await issueDocument(db, nil, purchase, 'seed');
@@ -84,7 +84,7 @@ export async function seedIfEmpty(db) {
     notes: 'توريد وتركيب',
     lines: [
       { item_id: itemA4.id, description: 'كرتونة ورق A4', item_code: 'EG-1000001', quantity_milli: 40000, unit_price_cents: 25000, discount_cents: 0, tax_code_id: itemA4.tax_code_id, account_code: ACCOUNTS.sales },
-      { item_id: itemInstall.id, description: 'خدمة تركيب', item_code: 'EG-2000001', quantity_milli: 1000, unit_price_cents: 80000, discount_cents: 0, tax_code_id: itemInstall.tax_code_id, account_code: '4200' },
+      { item_id: itemInstall.id, description: 'خدمة تركيب', item_code: 'EG-2000001', quantity_milli: 1000, unit_price_cents: 80000, discount_cents: 0, tax_code_id: itemInstall.tax_code_id, account_code: ACCOUNTS.serviceRevenue },
     ],
   }, 'seed');
   await issueDocument(db, nil, sale, 'seed');
@@ -98,7 +98,7 @@ export async function seedIfEmpty(db) {
     partner_id: dCustomer.id,
     issue_datetime: '2026-12-08T09:00:00.000Z',
     lines: [
-      { item_id: dItem.id, description: 'استشارة شهرية', item_code: 'EG-3000001', quantity_milli: 1000, unit_price_cents: 500000, discount_cents: 0, tax_code_id: dItem.tax_code_id, account_code: '4200' },
+      { item_id: dItem.id, description: 'استشارة شهرية', item_code: 'EG-3000001', quantity_milli: 1000, unit_price_cents: 500000, discount_cents: 0, tax_code_id: dItem.tax_code_id, account_code: ACCOUNTS.serviceRevenue },
     ],
   }, 'seed');
   await issueDocument(db, delta, dSale, 'seed');

@@ -1,6 +1,7 @@
 // Inventory: every movement posts its own entry, the balance is the signed sum, stock is kept
 // per branch, and issuing a sales invoice takes the goods out and posts the cost of goods sold.
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,7 +48,7 @@ test('opening stock posts inventory against retained earnings and shows on hand'
 
   const entry = await L.getEntry(db, COMPANY, mv.journal_entry_id);
   const lines = entry.lines.map((l) => `${l.account_code}:${l.debit_cents}/${l.credit_cents}`).sort();
-  assert.deepEqual(lines, ['1300:40000/0', '3200:0/40000'], 'inventory debited, retained earnings credited');
+  assert.deepEqual(lines, [`${ACCOUNTS.inventory}:40000/0`, `${ACCOUNTS.openingEquity}:0/40000`], 'inventory debited, retained earnings credited');
 });
 
 test('stock lost posts cost of goods sold against inventory', async () => {
@@ -56,7 +57,7 @@ test('stock lost posts cost of goods sold against inventory', async () => {
   }, 'test');
   const entry = await L.getEntry(db, COMPANY, mv.journal_entry_id);
   const lines = entry.lines.map((l) => `${l.account_code}:${l.debit_cents}/${l.credit_cents}`).sort();
-  assert.deepEqual(lines, ['1300:0/8000', '5100:8000/0'], 'cost of goods sold debited, inventory credited');
+  assert.deepEqual(lines, [`${ACCOUNTS.inventory}:0/8000`, `${ACCOUNTS.cogs}:8000/0`], 'cost of goods sold debited, inventory credited');
 });
 
 test('stock is kept per branch, and a branch of its own can be added', async () => {
@@ -91,7 +92,7 @@ test('issuing a sales invoice takes the goods out and posts cost of goods sold',
     issue_datetime: '2026-12-11',
     lines: [{
       item_id: seeded.id, description: seeded.name_ar, quantity_milli: 3000,
-      unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100',
+      unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales,
     }],
   }, 'test');
   const issued = await L.issueDocument(db, COMPANY, id, 'test');
@@ -99,7 +100,7 @@ test('issuing a sales invoice takes the goods out and posts cost of goods sold',
   assert.equal(await stockOf(seeded.id), before - 3000, 'three units left the shelf');
 
   const entry = await L.getEntry(db, COMPANY, issued.journal_entry_id);
-  const cogs = entry.lines.filter((l) => l.account_code === '5100' || l.account_code === '1300');
+  const cogs = entry.lines.filter((l) => l.account_code === ACCOUNTS.cogs || l.account_code === ACCOUNTS.inventory);
   const debit = cogs.reduce((s, l) => s + l.debit_cents, 0);
   const credit = cogs.reduce((s, l) => s + l.credit_cents, 0);
   assert.equal(debit, 12000, 'three at cost 40.00 is 120.00 to cost of goods sold');
@@ -129,7 +130,7 @@ test('a document names its branch, and the stock moves there', async () => {
     partner_id: partner.id,
     issue_datetime: '2026-12-12',
     branch_id: alex.id,
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 2000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 2000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
   }, 'test');
   await L.issueDocument(db, COMPANY, id, 'test');
 
@@ -147,7 +148,7 @@ test('a sale at a branch that does not hold the goods is refused with the quanti
     partner_id: partner.id,
     issue_datetime: '2026-12-13',
     branch_id: empty,
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
   }, 'test');
   await assert.rejects(() => L.issueDocument(db, COMPANY, id, 'test'), /no_stock/);
 });
@@ -174,7 +175,7 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
     branch_id: main.id,
     method: 'cash',
     issue_datetime: '2026-12-14T10:00:00.000Z',
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
   }, 'test');
 
   assert.match(sale.doc_no, /^INV-\d{4}-\d{4}$/, 'the sale has a real invoice number');
@@ -183,16 +184,16 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
 
   const invoice = await L.getEntry(db, COMPANY, sale.invoice_entry_id);
   const inv = Object.fromEntries(invoice.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
-  assert.deepEqual(inv['1200'], [10260, 0], 'receivable from the customer');
-  assert.deepEqual(inv['4100'], [0, 9000], 'revenue');
-  assert.deepEqual(inv['2200'], [0, 1260], 'VAT out');
-  assert.deepEqual(inv['5100'], [4000, 0], 'cost of the goods sold');
-  assert.deepEqual(inv['1300'], [0, 4000], 'out of inventory');
+  assert.deepEqual(inv[ACCOUNTS.ar], [10260, 0], 'receivable from the customer');
+  assert.deepEqual(inv[ACCOUNTS.sales], [0, 9000], 'revenue');
+  assert.deepEqual(inv[ACCOUNTS.vatOutput], [0, 1260], 'VAT out');
+  assert.deepEqual(inv[ACCOUNTS.cogs], [4000, 0], 'cost of the goods sold');
+  assert.deepEqual(inv[ACCOUNTS.inventory], [0, 4000], 'out of inventory');
 
   const pay = await L.getEntry(db, COMPANY, sale.payment_entry_id);
   const pm = Object.fromEntries(pay.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
-  assert.deepEqual(pm['1100'], [10260, 0], 'cash in the drawer');
-  assert.deepEqual(pm['1200'], [0, 10260], 'the receivable is cleared');
+  assert.deepEqual(pm[ACCOUNTS.cash], [10260, 0], 'cash in the drawer');
+  assert.deepEqual(pm[ACCOUNTS.ar], [0, 10260], 'the receivable is cleared');
 
   const row = await db.prepare('SELECT * FROM v_payments WHERE document_id = ?').get(sale.document_id);
   assert.equal(Number(row.amount_cents), 10260);
@@ -206,7 +207,7 @@ test('a payment cannot exceed what is left on the invoice', async () => {
   const main = branches.find((b) => b.code === 'MAIN');
   const id = await L.createDocument(db, COMPANY, {
     doc_type: 'invoice', partner_id: partner.id, issue_datetime: '2026-12-15', branch_id: main.id,
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: '4100' }],
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
   }, 'test');
   await L.issueDocument(db, COMPANY, id, 'test');
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
@@ -217,7 +218,7 @@ test('a payment cannot exceed what is left on the invoice', async () => {
   );
   // The rest is still payable.
   const rest = await L.recordPayment(db, COMPANY, { document_id: id, amount_cents: 1000, method: 'card', paid_on: '2026-12-15' }, 'test');
-  assert.equal(rest.account_code, '1110', 'a card payment goes to the bank account');
+  assert.equal(rest.account_code, ACCOUNTS.banks, 'a card payment goes to the bank account');
 });
 
 test('a service can be sold at the counter without any stock', async () => {
@@ -227,7 +228,7 @@ test('a service can be sold at the counter without any stock', async () => {
   const before = await stockOf(service.id);
   const sale = await L.posSale(db, COMPANY, {
     partner_id: partner.id, method: 'cash', issue_datetime: '2026-12-16T11:00:00.000Z',
-    lines: [{ item_id: service.id, description: service.name_ar, quantity_milli: 1000, unit_price_cents: 80000, tax_code_id: service.tax_code_id, account_code: '4200' }],
+    lines: [{ item_id: service.id, description: service.name_ar, quantity_milli: 1000, unit_price_cents: 80000, tax_code_id: service.tax_code_id, account_code: ACCOUNTS.serviceRevenue }],
   }, 'test');
   assert.ok(sale.doc_no);
   assert.equal(await stockOf(service.id), before, 'no stock moved for a service');
@@ -245,7 +246,7 @@ test('a counter sale that fails leaves no invoice and no stock movement', async 
   await assert.rejects(() => L.posSale(db, COMPANY, {
     partner_id: partner.id, branch_id: main.id, method: 'cash',
     issue_datetime: '2026-12-17T09:00:00.000Z',
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: 999999, account_code: '4100' }],
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: 999999, account_code: ACCOUNTS.sales }],
   }, 'test'));
 
   const docsAfter = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);

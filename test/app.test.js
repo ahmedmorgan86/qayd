@@ -64,7 +64,7 @@ test('seeded company renders and the cycle is visible', async () => {
 test('chart of accounts is served and a new account can be added', async () => {
   let res = await get('/accounts');
   let html = await res.text();
-  assert.match(html, /4100/);
+  assert.match(html, new RegExp(ACCOUNTS.sales));
   res = await post('/accounts', { code: '4300', name_ar: 'إيرادات أخرى', name_en: 'Other revenue', type: 'revenue' });
   assert.equal(res.status, 302);
   const acc = await db.prepare('SELECT * FROM v_accounts WHERE code = ?').get('4300');
@@ -75,7 +75,7 @@ test('a balanced manual entry posts and gets a server number', async () => {
   const before = (await db.prepare('SELECT COALESCE(MAX(entry_no),0) AS n FROM v_journal_entries WHERE year = 2026').get()).n;
   const res = await post('/entries', {
     date: '2026-12-10', memo: 'مصروف بنكي',
-    'account_code': ['5500', '1110'],
+    'account_code': [ACCOUNTS.bankCharges, ACCOUNTS.banks],
     'debit': ['150.00', '0'],
     'credit': ['0', '150.00'],
     'description': ['رسوم بنك', 'خصم من البنك'],
@@ -89,7 +89,7 @@ test('an unbalanced entry is refused and nothing is written', async () => {
   const count = (await db.prepare('SELECT COUNT(*) AS n FROM v_journal_entries').get()).n;
   const res = await post('/entries', {
     date: '2026-12-11', memo: 'خطأ',
-    'account_code': ['5500', '1110'],
+    'account_code': [ACCOUNTS.bankCharges, ACCOUNTS.banks],
     'debit': ['100.00', '0'],
     'credit': ['0', '90.00'],
     'description': ['x', 'y'],
@@ -134,15 +134,15 @@ test('an invoice computes VAT per line and posts a balanced entry', async () => 
   const debit = lines.reduce((s, l) => s + l.debit_cents, 0);
   const credit = lines.reduce((s, l) => s + l.credit_cents, 0);
   assert.equal(debit, credit);
-  const ar = lines.find((l) => l.account_code === '1200');
+  const ar = lines.find((l) => l.account_code === ACCOUNTS.ar);
   assert.equal(ar.debit_cents, 285000);
-  const vat = lines.find((l) => l.account_code === '2200');
+  const vat = lines.find((l) => l.account_code === ACCOUNTS.vatOutput);
   assert.equal(vat.credit_cents, 35000);
   // The sale also takes the goods out of stock: ten at cost 200.00 is 2,000.00 to cost of
   // goods sold against inventory, so the entry's total is the sale plus its own cost.
-  const cogs = lines.find((l) => l.account_code === '5100');
+  const cogs = lines.find((l) => l.account_code === ACCOUNTS.cogs);
   assert.equal(cogs.debit_cents, 200000, 'cost of goods sold for ten at cost');
-  assert.equal(lines.find((l) => l.account_code === '1300').credit_cents, 200000, 'the same out of inventory');
+  assert.equal(lines.find((l) => l.account_code === ACCOUNTS.inventory).credit_cents, 200000, 'the same out of inventory');
   assert.equal(debit, 285000 + 200000);
 });
 
@@ -322,7 +322,7 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   const debit = clines.reduce((s, l) => s + Number(l.debit_cents), 0);
   const credit = clines.reduce((s, l) => s + Number(l.credit_cents), 0);
   assert.equal(debit, credit, 'the closing entry does not balance');
-  const retained = clines.find((l) => l.account_code === '3200');
+  const retained = clines.find((l) => l.account_code === ACCOUNTS.retained);
   assert.ok(retained, 'the closing entry does not touch retained earnings');
   assert.equal(Number(retained.credit_cents) - Number(retained.debit_cents), before.net,
     'retained earnings did not take the profit of the period');
@@ -346,8 +346,8 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   await assert.rejects(async () => L.postEntry(db, COMPANY, {
       date: '2026-12-20', memo: 'بعد الإقفال',
       lines: [
-        { account_code: '5500', debit_cents: 100, credit_cents: 0 },
-        { account_code: '1110', debit_cents: 0, credit_cents: 100 },
+        { account_code: ACCOUNTS.bankCharges, debit_cents: 100, credit_cents: 0 },
+        { account_code: ACCOUNTS.banks, debit_cents: 0, credit_cents: 100 },
       ],
     }, 'test'),
     /period_closed/,
@@ -400,7 +400,7 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
 
 test('a report line opens the account movements and lands on the entry', async () => {
   await setTenant(db, COMPANY);
-  const code = '1200';
+  const code = ACCOUNTS.ar;
   const ledger = await db.prepare(`SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net,
       COALESCE(SUM(l.debit_cents), 0) AS debit, COALESCE(SUM(l.credit_cents), 0) AS credit
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
@@ -422,7 +422,7 @@ test('a report line opens the account movements and lands on the entry', async (
 
   // The trial balance is the way in.
   const tb = await (await get('/reports/trial-balance')).text();
-  assert.ok(tb.includes('/reports/account/1200'), 'the trial balance does not link the account');
+  assert.ok(tb.includes(`/reports/account/${ACCOUNTS.ar}`), 'the trial balance does not link the account');
 });
 
 test('cost centres belong to one company, and a line cannot name another company\'s', async () => {
@@ -465,7 +465,7 @@ test('a cost centre is added, used on a line, and deactivated without losing his
   // A line carries it, and the database holds it against the company.
   const posted = await post('/entries', {
     date: '2027-03-05', memo: 'قيد بمركز تكلفة',
-    'account_code': ['1110', '4100'], 'debit': ['100.00', '0'], 'credit': ['0', '100.00'],
+    'account_code': [ACCOUNTS.banks, ACCOUNTS.sales], 'debit': ['100.00', '0'], 'credit': ['0', '100.00'],
     'description': ['تحصيل', 'إيراد'], 'cost_center': ['BR1', ''],
   });
   assert.equal(posted.status, 302);
@@ -486,13 +486,13 @@ test('the report by cost centre ties to the ledger, and a close empties each cen
   // Two centres, one revenue line and one expense line, in a period of their own.
   const rev = await post('/entries', {
     date: '2027-04-10', memo: 'إيراد على مركز المبيعات',
-    'account_code': ['1110', '4100'], 'debit': ['1000.00', '0'], 'credit': ['0', '1000.00'],
+    'account_code': [ACCOUNTS.banks, ACCOUNTS.sales], 'debit': ['1000.00', '0'], 'credit': ['0', '1000.00'],
     'description': ['تحصيل', 'إيراد'], 'cost_center': ['SLS', 'SLS'],
   });
   assert.equal(rev.status, 302);
   const exp = await post('/entries', {
     date: '2027-04-11', memo: 'مصروف على مركز الإدارة',
-    'account_code': ['5200', '1110'], 'debit': ['400.00', '0'], 'credit': ['0', '400.00'],
+    'account_code': [ACCOUNTS.admin, ACCOUNTS.banks], 'debit': ['400.00', '0'], 'credit': ['0', '400.00'],
     'description': ['مصروف', 'سداد'], 'cost_center': ['ADM', 'ADM'],
   });
   assert.equal(exp.status, 302);
@@ -721,10 +721,11 @@ test('tenant isolation is enforced by the database', async () => {
   const deltaIds = (await db.prepare('SELECT id FROM v_documents').all()).map((r) => r.id);
   assert.equal(deltaIds.length, 1, 'company 2 sees exactly its own one document');
   assert.ok(!deltaIds.some((id) => nilIds.includes(id)), 'company 2 must not see company 1 documents');
-  // The chart is the workbook's: one account per row of شجرة الحسابات, mounted on the codes
-  // Qayd already had. The number is the workbook's size, not a magic constant.
+  // The chart is the workbook's: one account per row of شجرة الحسابات plus the detail accounts the
+  // product adds where the workbook stops at a header. The number is derived, not written down.
   const { HANDS_CHART } = await import('../src/chart-hands.js');
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_accounts').get()).n, HANDS_CHART.length, 'company 2 sees only its own chart');
+  const { SYSTEM_ACCOUNTS } = await import('../src/accounts.js');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_accounts').get()).n, HANDS_CHART.length + SYSTEM_ACCOUNTS.length, 'company 2 sees only its own chart');
   // Writing a row for another company while the tenant is company 2 is refused.
   await assert.rejects(async () => {
     await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, normal_side) VALUES (1, '9999', 'x', 'x', 'asset', 'debit')`).run();
@@ -1204,7 +1205,7 @@ test('the tenant is scoped to the transaction, not to the connection', async (t)
 test('a day-first date typed into the form is read as that day', async () => {
   const r = await post('/entries', {
     date: '17/12/2026', memo: 'قيد بتاريخ مكتوب يوم أولاً',
-    'account_code': ['1110', '4100'], 'debit': ['250.00', '0'], 'credit': ['0', '250.00'],
+    'account_code': [ACCOUNTS.banks, ACCOUNTS.sales], 'debit': ['250.00', '0'], 'credit': ['0', '250.00'],
     'description': ['تحصيل', 'إيراد'],
   });
   const where = decodeURIComponent(r.headers.get('location') || '');

@@ -24,10 +24,13 @@ const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get(
 const row = async (code) => db.prepare('SELECT code, name_ar, postable, normal_side, type, parent_code FROM accounts WHERE company_id = ? AND code = ?').get(A, code);
 
 test('no company is left on Qayd\'s old codes', async () => {
-  for (const [from] of Object.entries(HANDS_RENAME)) {
-    const stale = await db.prepare('SELECT code FROM accounts WHERE company_id = ? AND code = ?').get(A, from);
-    assert.equal(stale, undefined, `account ${from} still carries Qayd's old code`);
-  }
+  // The workbook's numbering is the only one: an account whose code is not in the workbook and is
+  // not one of the product's own detail accounts is a leftover.
+  const { SYSTEM_ACCOUNTS } = await import('../src/accounts.js');
+  const mine = new Set(SYSTEM_ACCOUNTS.map((a) => a.code));
+  const rows = await db.prepare('SELECT code FROM accounts WHERE company_id = ?').all(A);
+  const stray = rows.map((r) => String(r.code)).filter((c) => !c.includes('-') && !HANDS_CHART.some((h) => String(h[0]) === c) && !mine.has(c));
+  assert.deepEqual(stray, [], 'an account carries a code that is neither the workbook\'s nor a system account');
   assert.equal((await db.prepare('SELECT value FROM company_settings WHERE company_id = ? AND key = ?').get(A, 'chart_version')).value, CHART_VERSION);
 });
 

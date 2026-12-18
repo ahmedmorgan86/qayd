@@ -12,7 +12,8 @@
 // checks out one client for the whole request, so two requests cannot swap tenants
 // under each other. That is why the driver is async.
 import { DatabaseSync } from 'node:sqlite';
-import { ACCOUNTS } from './accounts.js';
+import { ACCOUNTS, SYSTEM_ACCOUNTS, SYSTEM_NOTE, sideFor } from './accounts.js';
+import { HANDS_CHART } from './chart-hands.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -122,6 +123,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   postable    INTEGER NOT NULL DEFAULT 1,
   normal_side TEXT NOT NULL CHECK (normal_side IN ('debit','credit')),
   active      INTEGER NOT NULL DEFAULT 1,
+  notes       TEXT,
   UNIQUE (company_id, code),
   UNIQUE (company_id, id)
 );
@@ -559,6 +561,7 @@ function addMissingColumns(raw) {
     ['partners', 'code', 'TEXT'],
     ['partners', 'account_code', 'TEXT'],
     ['partners', 'opening_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['accounts', 'notes', 'TEXT'],
   ];
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
@@ -874,10 +877,18 @@ const TAX_CODES = [
 
 export async function ensureAccountingDefaults(db, companyId) {
   await setTenant(db, companyId);
-  for (const [code, ar, en, type, parent, postable, side] of COA) {
+  // The chart a company starts with is the workbook's own chart, in its own order so a parent is
+  // written before its children, plus the detail accounts the product needs where the workbook
+  // stops at a header. A company therefore has one numbering from its first minute.
+  for (const [code, ar, en, type, , postable, side, parent] of HANDS_CHART) {
     await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, code) DO NOTHING`)
-      .run(companyId, code, ar, en, type, parent, postable, side);
+      .run(companyId, code, ar, en, type, parent || null, postable ? 1 : 0, sideFor(type, side));
+  }
+  for (const a of SYSTEM_ACCOUNTS) {
+    await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (company_id, code) DO NOTHING`)
+      .run(companyId, a.code, a.name_ar, a.name_en, a.type, a.parent_code, a.postable ? 1 : 0, a.normal_side, SYSTEM_NOTE);
   }
   for (const [code, type, sub, ar, en, rate, creditable] of TAX_CODES) {
     await db.prepare(`INSERT INTO tax_codes (company_id, code, eta_type, eta_subtype, name_ar, name_en, rate_bp, creditable)

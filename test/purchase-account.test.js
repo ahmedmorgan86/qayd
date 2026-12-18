@@ -2,6 +2,7 @@
 // fell by what was bought. The line now carries the account it belongs to, and the item's cost is
 // a moving average of what was actually paid.
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +25,7 @@ const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? LIMI
 async function buy(qtyMilli, priceCents) {
   await setTenant(db, A);
   const item = await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
-      VALUES (?, ?, ?, ?, 'EA', ?, '4100', 0, 0, 1)`).run(A, `IT-${Math.random().toString(36).slice(2, 8)}`, 'صنف شراء', 'Purchase item', tax.id);
+      VALUES (?, ?, ?, ?, 'EA', ?, ?, 0, 0, 1)`).run(A, `IT-${Math.random().toString(36).slice(2, 8)}`, 'صنف شراء', 'Purchase item', tax.id, ACCOUNTS.sales);
   const itemId = Number(item.lastInsertRowid);
   const doc = await L.createDocument(db, A, {
     doc_type: 'purchase_invoice', partner_id: supplier.id, issue_datetime: '2026-12-10T09:00:00.000Z',
@@ -40,8 +41,8 @@ test('a purchase line posts to inventory, not to sales', async () => {
       JOIN journal_entries e ON e.id = l.entry_id AND e.company_id = l.company_id
       WHERE l.company_id = ? AND e.source_id = ? ORDER BY l.line_no`).all(A, doc);
   const codes = lines.map((l) => String(l.account_code));
-  assert.ok(codes.includes('1300'), `the entry debits inventory, got ${codes.join(',')}`);
-  assert.ok(!codes.includes('4100'), 'no line posts to the sales account');
+  assert.ok(codes.includes(ACCOUNTS.inventory), `the entry debits inventory, got ${codes.join(',')}`);
+  assert.ok(!codes.includes(ACCOUNTS.sales), 'no line posts to the sales account');
 });
 
 test('the item cost becomes a moving average of what was paid', async () => {
@@ -62,7 +63,7 @@ test('a line cannot name a header account', async () => {
   await assert.rejects(
     () => L.createDocument(db, A, {
       doc_type: 'invoice', partner_id: customer.id,
-      lines: [{ quantity_milli: 1000, unit_price_cents: 100, tax_code_id: tax.id, account_code: '4000' }],
+      lines: [{ quantity_milli: 1000, unit_price_cents: 100, tax_code_id: tax.id, account_code: '1103' }],
     }, 'test'),
     /تجميعي|header/,
   );
@@ -71,7 +72,7 @@ test('a line cannot name a header account', async () => {
 test('a credit note cannot return more units than the invoice had', async () => {
   const customer = await db.prepare("SELECT id FROM partners WHERE company_id = ? AND kind = 'customer' LIMIT 1").get(A);
   const item = await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
-      VALUES (?, 'CN-1', 'صنف إشعار', 'Credit item', 'EA', ?, '4100', 1000, 500, 0)`).run(A, tax.id);
+      VALUES (?, 'CN-1', 'صنف إشعار', 'Credit item', 'EA', ?, ?, 1000, 500, 0)`).run(A, tax.id, ACCOUNTS.sales);
   const itemId = Number(item.lastInsertRowid);
   const sale = await L.createDocument(db, A, {
     doc_type: 'invoice', partner_id: customer.id, issue_datetime: '2026-12-12T09:00:00.000Z',

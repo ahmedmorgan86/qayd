@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import { openDb, withConnection } from '../src/db.js';
 import { seedIfEmpty } from '../src/seed.js';
@@ -18,7 +19,7 @@ test('document filters compose before pagination and treat number searches as li
         doc_type: 'invoice',
         partner_id: issued.partner_id,
         issue_datetime: issued.issue_datetime,
-        lines: [{ description: 'Manual line', quantity_milli: 1000, unit_price_cents: 100, tax_code_id: tax.id, account_code: '4100' }],
+        lines: [{ description: 'Manual line', quantity_milli: 1000, unit_price_cents: 100, tax_code_id: tax.id, account_code: ACCOUNTS.sales }],
       }, 'test');
       const day = issued.issue_datetime.slice(0, 10);
       const match = {

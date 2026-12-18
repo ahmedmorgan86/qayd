@@ -3,6 +3,7 @@
 // stays empty and unverified until the official figures are read cleanly, and the last test
 // here proves that a run refuses to post in that state.
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -80,10 +81,10 @@ test('a run posts one balanced entry: salary expense against tax, insurance and 
   assert.equal(dr, out.gross_cents, 'salary expense is the whole gross');
 
   const by = (code) => lines.find((l) => l.code === code);
-  assert.equal(by('5250').dr, out.gross_cents, 'Dr salaries and wages');
-  assert.equal(by('2300').cr, out.tax_cents, 'Cr payroll tax withheld');
-  assert.equal(by('2400').cr, out.insurance_cents, 'Cr employee insurance share');
-  assert.equal(by('2500').cr, out.net_cents, 'Cr net payable to staff');
+  assert.equal(by(ACCOUNTS.admin).dr, out.gross_cents, 'Dr salaries and wages');
+  assert.equal(by(ACCOUNTS.payrollTax).cr, out.tax_cents, 'Cr payroll tax withheld');
+  assert.equal(by(ACCOUNTS.socialInsurance).cr, out.insurance_cents, 'Cr employee insurance share');
+  assert.equal(by(ACCOUNTS.netPayable).cr, out.net_cents, 'Cr net payable to staff');
 
   const slips = await Pay.runLines(db, COMPANY, out.run_id);
   assert.equal(slips.length, 2, 'one line per active employee');

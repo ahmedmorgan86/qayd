@@ -14,12 +14,14 @@
 import { setTenant, tx, flag, isTrue } from './db.js';
 import { postEntry, nowIso, createAccount } from './ledger.js';
 
-const SALARY_EXPENSE = '5250';
+// Salaries post to the general administrative expense account: the workbook keeps salaries in a
+// header (5301) whose children name departments, and the product has no department to pick.
+const SALARY_EXPENSE = ACCOUNTS.admin;
 import { ACCOUNTS } from './accounts.js';
 
 const TAX_PAYABLE = ACCOUNTS.payrollTax;
 const INSURANCE_PAYABLE = ACCOUNTS.socialInsurance;
-const NET_PAYABLE = '2500';
+const NET_PAYABLE = ACCOUNTS.netPayable;
 
 // ---------------------------------------------------------------------------
 // The rates. Every figure here has to be quoted from an official Egyptian source
@@ -73,7 +75,7 @@ export function computePayslip({ gross_cents, insured = true }, rates = PAYROLL_
 
 export async function ensurePayrollAccounts(db, companyId, actor) {
   const wanted = [
-    [SALARY_EXPENSE, 'الرواتب والأجور', 'Salaries and wages', 'expense', '5000', 'debit'],
+    [SALARY_EXPENSE, 'الرواتب والأجور', 'Salaries and wages', 'expense', '53', 'debit'],
     [NET_PAYABLE, 'مستحقات الموظفين', 'Payroll payable', 'liability', '2000', 'credit'],
   ];
   for (const [code, ar, en, type, parent, side] of wanted) {
