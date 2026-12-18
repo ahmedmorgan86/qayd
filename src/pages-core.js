@@ -257,7 +257,7 @@ export function accountsBody({ lang, accounts }) {
     return Math.min(seen.size - 1, 5);
   };
   const rows = accounts.map((a) => `<tr>
-    <td class="mono">${esc(a.code)}</td>
+    <td class="mono" style="white-space:nowrap">${esc(a.code)}</td>
     <td style="padding-inline-start:calc(var(--s1) * ${depth(a)})">
       ${a.postable ? esc(lang === 'en' ? a.name_en : a.name_ar) : `<b>${esc(lang === 'en' ? a.name_en : a.name_ar)}</b>`}
     </td>
