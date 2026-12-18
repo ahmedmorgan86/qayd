@@ -1,13 +1,15 @@
 // The pages a signed-in person can open, in one place: the visual gate walks them and the
 // inline-script test parses what they carry. A page added to the server but not here is caught by
 // the gate's own coverage check.
+import { ACCOUNTS } from './accounts.js';
+
 export const PAGE_ROUTES = [
   '/', '/landing', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
   '/invoices', '/invoices/new', '/invoices/1',
   '/purchases', '/purchases/new', '/documents/1',
   '/people', '/people/add', '/partners/1',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
-  '/reports/trial-balance', '/reports/vat', '/reports/account/4100',
+  '/reports/trial-balance', '/reports/vat', `/reports/account/${ACCOUNTS.sales}`,
   '/partners', '/search?q=INV', '/settings', '/settings/company', '/settings/eta',
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
