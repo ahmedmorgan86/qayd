@@ -11,7 +11,8 @@
     "seed": "node scripts/seed.mjs",
     "serve": "node src/server.js",
     "test:safe": "npm test > /tmp/qayd-test.log 2>&1; code=$?; tail -14 /tmp/qayd-test.log; echo \"exit $code\"; exit $code",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "schema-drift": "node scripts/schema-drift.mjs"
   },
   "engines": {
     "node": ">=22.5"

@@ -35,5 +35,5 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
   // The audit trail leaves as a file, so the gate has no page to measure there.
   '/audit.csv',
-  '/api/version', '/robots.txt', '/favicon.ico',
+  '/api/version', '/api/health', '/robots.txt', '/favicon.ico',
   '/__components', '/__shell']);

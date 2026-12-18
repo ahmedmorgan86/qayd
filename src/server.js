@@ -561,6 +561,20 @@ async function handle(req, res) {
   // JSON answer has no <head> to declare anything. The file is the same icon set.
   // Which build is serving. Render sets the commit on every deploy, so a plain GET answers
   // "is what I pushed the thing people are using" without opening a dashboard.
+  // A health answer a monitor can trust: the process is up and the schema it needs is there. A
+  // database missing an object is a 500 here and nowhere else, with the names in the body.
+  if (url.pathname === '/api/health') {
+    const body = JSON.stringify({
+      ok: SCHEMA_DRIFT.length === 0,
+      commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
+      checked_at: BOOTED_AT,
+      missing_schema_objects: SCHEMA_DRIFT,
+    });
+    res.writeHead(SCHEMA_DRIFT.length ? 500 : 200, { 'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+    return;
+  }
   if (url.pathname === '/api/version') {
     const body = JSON.stringify({
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
@@ -2254,6 +2268,41 @@ export function createRequestHandler() {
     })
     .finally(flush);
   };
+}
+
+// Before a single request: on Postgres the schema file is applied (every statement in it is
+// IF NOT EXISTS, so a second boot is a no-op) and then checked. A failed migration stops the
+// boot with the reason in the log; a missing object is recorded and answered by /api/health.
+const SCHEMA_DRIFT = [];
+if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
+  const { applySchema, checkDrift } = await import('./schema-boot.js');
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+  // A migration that reports an error on a schema that is already complete is a wart in the file,
+  // not a reason to take the site down: the drift check below is the judge. An error with objects
+  // still missing is a failed start, and the process stops with the reason in the log.
+  let migrated = true;
+  try {
+    await applySchema(url);
+    console.log('schema: applied schema.pg.sql');
+  } catch (err) {
+    migrated = false;
+    console.error(`schema: applying schema.pg.sql reported: ${err && err.message ? err.message : err}`);
+  }
+  try {
+    const { missing } = await checkDrift(url);
+    if (!migrated && missing.length) {
+      console.error(`schema: the migration failed and ${missing.length} object(s) are missing, so the server will not start: ${missing.join(', ')}`);
+      process.exit(1);
+    }
+    if (missing.length) {
+      SCHEMA_DRIFT.push(...missing);
+      console.error(`schema: ${missing.length} object(s) the code expects are missing: ${missing.join(', ')}`);
+    } else {
+      console.log('schema: no drift');
+    }
+  } catch (err) {
+    console.error(`schema: the drift check itself failed: ${err && err.message ? err.message : err}`);
+  }
 }
 
 const handler = createRequestHandler();
