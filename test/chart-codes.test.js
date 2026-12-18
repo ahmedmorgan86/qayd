@@ -130,3 +130,18 @@ test('a leftover alias never takes a new posting', async () => {
   assert.ok(!codes.includes('1200'), 'and never to the leftover alias');
   assert.ok(codes.includes(ACCOUNTS.sales), 'the sale went to the workbook account too');
 });
+
+// After every kind of posting the books must still point at accounts that exist. This is the check
+// that would have caught a migrated company whose journal lines kept the old codes: it runs over
+// every table that carries an account code, not only the one the test just wrote.
+test('every account code in use points at an account that exists', async () => {
+  const tables = ['journal_lines', 'items', 'document_lines', 'payments'];
+  const orphans = [];
+  for (const table of tables) {
+    const rows = await db.prepare(`SELECT t.account_code AS code, count(*) AS n FROM ${table} t
+      WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.company_id = t.company_id AND a.code = t.account_code)
+      GROUP BY t.account_code`).all();
+    for (const r of rows) orphans.push(`${table}:${r.code} (${r.n})`);
+  }
+  assert.deepEqual(orphans, [], 'a posting or a line points at an account that does not exist');
+});
