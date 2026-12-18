@@ -576,6 +576,41 @@ async function checkOneColumn(route, lang, width) {
   const where = `${route} ${lang} ${THEMES[0]} ${width}`;
   if (v.sideBySide.length) failures.push(`${where}: ${v.sideBySide.length} of ${v.pairs} field pairs are still side by side at 768`);
 }
+// Every control on a form, one at a time. The single-element check above proves the stylesheet has
+// a ring; this one proves each control actually paints it, which is what a person tabbing through
+// the form meets. A component with its own outline:none used to slip through unseen.
+async function checkFormRings(route, lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  await send('Page.navigate', { url: base + route });
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(100);
+    const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+    if (st.result.result.value === 'complete') break;
+  }
+  const expr = `(() => {
+    const seen = [...document.querySelectorAll('main form input, main form select, main form textarea, main form button, main form a[href]')]
+      .filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; });
+    const noRing = [];
+    for (const el of seen) {
+      el.focus();
+      const cs = getComputedStyle(el);
+      const shadowPaints = cs.boxShadow && cs.boxShadow !== 'none' && !/^rgba\\(0, 0, 0, 0\\) 0px 0px 0px 0px$/.test(cs.boxShadow);
+      const outlinePaints = parseFloat(cs.outlineWidth) > 0;
+      if (!shadowPaints && !outlinePaints) {
+        noRing.push(el.tagName.toLowerCase() + (el.name ? '[name=' + el.name + ']' : '') + (el.className ? '.' + String(el.className).split(' ')[0] : ''));
+      }
+    }
+    return { total: seen.length, noRing: [...new Set(noRing)].slice(0, 8) };
+  })()`;
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+  const v = (r.result && r.result.result && r.result.result.value) || {};
+  checked += 1;
+  const where = `${route} ${lang} ${THEMES[0]} ${width}`;
+  if (!v.total) { failures.push(`${where}: no control to focus in the form, so the rings were not checked`); return; }
+  if (v.noRing.length) failures.push(`${where}: ${v.noRing.length} controls paint no focus ring -> ${v.noRing.join(', ')}`);
+}
+
 async function checkRing(route, lang, width) {
   await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
   await cookiesFor(lang, THEMES[0]);
@@ -586,7 +621,10 @@ async function checkRing(route, lang, width) {
     if (st.result.result.value === 'complete') break;
   }
   const expr = `(() => {
-    const el = document.querySelector('input:not([type="hidden"]), select, textarea');
+    // The first control a person can actually reach. A hidden field cannot take focus, so it
+    // cannot paint a ring either: picking it made the check pass on an element nobody sees.
+    const el = [...document.querySelectorAll('input:not([type="hidden"]), select, textarea, button, a[href]')]
+      .find((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; });
     if (!el) return { none: true };
     el.focus();
     const cs = getComputedStyle(el);
@@ -597,8 +635,11 @@ async function checkRing(route, lang, width) {
   checked += 1;
   const where = `${route} ${lang} ${THEMES[0]} ${width}`;
   if (v.none) { failures.push(`${where}: no field to focus, so the ring was not checked`); return; }
-  const paints = v.shadow && v.shadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(v.shadow);
-  if (!paints) failures.push(`${where}: the focus ring does not paint -> box-shadow: ${v.shadow}`);
+  const shadowPaints = v.shadow && v.shadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(v.shadow);
+  const outlinePaints = v.outline && parseFloat(v.outline) > 0;
+  if (!shadowPaints && !outlinePaints) {
+    failures.push(`${where}: the focus ring does not paint -> box-shadow: ${v.shadow}, outline: ${v.outline}`);
+  }
   if (v.outline === '0px') failures.push(`${where}: the focus ring has no outline`);
 }
 
@@ -907,6 +948,11 @@ for (const theme of THEMES.slice(1)) {
 // that still fails is printed loudly without turning a green walk into a red job.
 for (const route of RING_ROUTES) {
   for (const lang of LANGS) await checkRing(route, lang, 390);
+}
+// The document form, control by control, at both widths and in both languages: the ring is the
+// thing a person sees while filling it in.
+for (const lang of LANGS) {
+  for (const width of WIDTHS) await checkFormRings('/invoices/new', lang, width);
 }
 for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
   for (const lang of LANGS) await checkOneColumn(route, lang, 768);

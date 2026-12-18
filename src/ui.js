@@ -1096,6 +1096,11 @@ details[open]>.co-menu,details[open]>.tb-menu{
 .console .co-menu a:hover{background:var(--row-hover);text-decoration:none}
 .console .tb-search{flex:1 1 auto;min-width:0;max-width:520px;display:flex;align-items:center;gap:var(--s1);
   padding:var(--s1) var(--s2);background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-in)}
+/* A screen whose job is one document does not need a document search above it: on a phone it
+   took the first 66px of the form and pointed at a different task. The form itself is the
+   marker, so a new form screen gets the same treatment without another flag to remember. */
+body:has(main form[method="post"][action="/invoices"], main form[method="post"][action="/purchases"]) .tb-search,
+body:has(main form[method="post"][action="/invoices"], main form[method="post"][action="/purchases"]) .q-search{display:none}
 .console .tb-search .ic{width:16px;height:16px;color:var(--muted);flex:0 0 16px}
 .console .tb-search input{flex:1 1 auto;min-width:0;background:transparent;border:0;color:var(--ink);
   font:inherit;font-size:var(--fs-sm);padding:0}
