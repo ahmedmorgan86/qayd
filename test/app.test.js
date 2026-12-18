@@ -168,6 +168,67 @@ test('blank form rows are ignored, only filled lines become document lines', asy
   await post(`/documents/${doc.id}/issue`, {});
 });
 
+// The owner's test case, 2026-12-18: two units at 100 with a 10 discount and 14% VAT. It is here
+// as the arithmetic of one line, because a total that is wrong by a piastre is a document that
+// cannot be sent to the tax authority.
+test('one line: 2 x 100, discount 10, VAT 14% is 190 net, 26.60 tax, 216.60 total', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const res = await post('/invoices', {
+    partner_id: String(partner.id),
+    issue_date: '2026-12-12',
+    'item_id': [String(item.id)],
+    'description': ['بند واحد'],
+    'qty': ['2'],
+    'price': ['100.00'],
+    'discount': ['10'],
+    'tax_code_id': [String(item.tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get();
+  assert.equal(doc.net_cents, 19000, 'net is 190');
+  assert.equal(doc.tax_cents, 2660, 'tax is 26.60');
+  assert.equal(doc.total_cents, 21660, 'total is 216.60');
+  await post(`/documents/${doc.id}/issue`, {});
+});
+
+// Issuing twice must not post the entry twice or take the stock out twice. The button is a POST
+// and a person can press it again, or the browser can resend it.
+test('a second issue of the same document posts nothing a second time', async () => {
+  await setTenant(db, COMPANY);
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
+  const res = await post('/invoices', {
+    partner_id: String(partner.id),
+    issue_date: '2026-12-12',
+    'item_id': [String(item.id)],
+    'description': ['مرة واحدة'],
+    'qty': ['3'],
+    'price': ['100.00'],
+    'discount': ['0'],
+    'tax_code_id': [String(item.tax_code_id)],
+  });
+  assert.equal(res.status, 302);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE status = 'draft' ORDER BY id DESC LIMIT 1").get();
+  const first = await post(`/documents/${doc.id}/issue`, {});
+  assert.equal(first.status, 302);
+  const afterFirst = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(doc.id);
+  const entriesAfterFirst = await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE source_id = ?').get(doc.id);
+  const movesAfterFirst = await db.prepare("SELECT count(*) AS n FROM stock_movements WHERE ref_type = 'document' AND ref_id = ?").get(doc.id);
+
+  const second = await post(`/documents/${doc.id}/issue`, {});
+  const afterSecond = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(doc.id);
+  const entriesAfterSecond = await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE source_id = ?').get(doc.id);
+  const movesAfterSecond = await db.prepare("SELECT count(*) AS n FROM stock_movements WHERE ref_type = 'document' AND ref_id = ?").get(doc.id);
+
+  assert.equal(afterSecond.doc_no, afterFirst.doc_no, 'the number does not change');
+  assert.equal(afterSecond.status, afterFirst.status, 'the status does not change');
+  assert.equal(entriesAfterSecond.n, entriesAfterFirst.n, 'no second journal entry');
+  assert.equal(movesAfterSecond.n, movesAfterFirst.n, 'no second stock movement');
+  assert.ok(second.status >= 300 && second.status < 500, 'the second press is answered, not a crash');
+});
+
 test('the document number comes from the server, never from the form', async () => {
   await setTenant(db, COMPANY);
   const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
