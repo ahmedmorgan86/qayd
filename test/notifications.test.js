@@ -28,7 +28,7 @@ const form = (fields, cookie) => {
   return { method: 'POST', headers, body: body.toString(), redirect: 'manual' };
 };
 
-const owner = await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password' }));
+const owner = await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password', plan: 'growth' }));
 const ownerCookie = cookieOf(owner);
 assert.equal(owner.status, 302);
 

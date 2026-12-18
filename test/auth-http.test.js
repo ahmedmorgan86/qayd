@@ -29,7 +29,7 @@ const form = (fields) => {
 
 // --- a first person signs up, which creates their company
 const signup = await fetch(base + '/signup', form({
-  name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password',
+  name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password', plan: 'growth',
 }));
 assert.equal(signup.status, 302, 'sign up redirects into the app');
 const ownerCookie = cookieOf(signup);

@@ -39,7 +39,7 @@ test('a sender is a host, a from address, and a user with a password', () => {
 });
 
 test('with no sender the invitation says it will not arrive, and still gives the link', async () => {
-  const signed = await fetch(base + '/signup', form({ name: 'هدى', company: 'شركة البريد', email: 'owner@mail.example', password: 'a-long-password' }));
+  const signed = await fetch(base + '/signup', form({ name: 'هدى', company: 'شركة البريد', email: 'owner@mail.example', password: 'a-long-password', plan: 'growth' }));
   const cookie = cookieOf(signed);
   const invite = await fetch(base + '/people/invite', { ...form({ email: 'new@mail.example', role: 'viewer' }), headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie } });
   assert.equal(invite.status, 302);

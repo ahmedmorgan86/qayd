@@ -405,6 +405,7 @@ import { sessionsBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
 import { billingBody } from './pages-billing.js';
+import { canAddMember, canAddCompany } from './plan-limits.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -2251,6 +2252,11 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/people/invite' && req.method === 'POST') {
     const body = await readBody(req);
+    const seats = await canAddMember(db, companyId);
+    if (!seats.ok) {
+      redirect(res, '/people?err=' + encodeURIComponent(lang === 'en' ? seats.messageEn : seats.messageAr));
+      return;
+    }
     try {
       const made = await withConnection(db, () => Invites.createInvite(db, companyId, {
         email: body.email, role: String(body.role || 'viewer'),
@@ -2328,6 +2334,12 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/people/add' && req.method === 'POST') {
     const body = await readBody(req);
+    // A plan sells seats. The check is here, where a person is added, not on a page as a promise.
+    const seats = await canAddMember(db, companyId);
+    if (!seats.ok) {
+      redirect(res, '/people?err=' + encodeURIComponent(lang === 'en' ? seats.messageEn : seats.messageAr));
+      return;
+    }
     const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
     if (!person) {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang,
