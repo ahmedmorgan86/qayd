@@ -24,8 +24,10 @@ test('the table is quoted with its source and the date it was read, and it is st
   assert.match(PAYROLL_RATES.source_url, /^https:\/\/www\.investinegypt\.gov\.eg\//);
   assert.match(PAYROLL_RATES.consulted_at, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(PAYROLL_RATES.tax_verified, true);
-  assert.equal(PAYROLL_RATES.verified, false, 'the insurance share is unresolved, so posting stays closed');
-  assert.equal(PAYROLL_RATES.insurance.employee_rate_bp, 0, 'no insurance rate is guessed');
+  assert.equal(PAYROLL_RATES.verified, true, 'the law figures a run uses are sourced and tested');
+  assert.equal(PAYROLL_RATES.branches_verified, false, 'other insurance branches are not covered');
+  assert.equal(PAYROLL_RATES.insurance.employee_rate_bp, 900, "the law's 9% is the default a company starts from");
+  assert.equal(PAYROLL_RATES.insurance.employer_rate_bp, 1200, "and the law's 12% is the employer's share");
 });
 
 test('tax walks the slices the way the law does', () => {

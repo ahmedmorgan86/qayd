@@ -2048,7 +2048,8 @@ document.getElementById('f').addEventListener('load', function () {
     const month = new Date().toISOString().slice(0, 7);
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
-      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, period: month, today: new Date().toISOString().slice(0, 10) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
+      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance: await Pay.insuranceSettings(db, companyId),
+        period: month, today: new Date().toISOString().slice(0, 10) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
     return;
   }
   if (url.pathname === '/payroll/employee' && req.method === 'POST') {
@@ -2078,6 +2079,24 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  if (url.pathname === '/payroll/insurance' && req.method === 'POST') {
+    const body = await readBody(req);
+    const actor = ctx.me ? (ctx.me.name || ctx.me.email || 'owner') : 'owner';
+    try {
+      // The screen sends percentages; the store keeps basis points so a half percent is exact.
+      const pct = (v) => Math.round(Number(String(v).replace(',', '.')) * 100);
+      const out = await Pay.setInsuranceRate(db, companyId, { employee_bp: pct(body.employee), employer_bp: pct(body.employer) }, actor);
+      redirect(res, '/payroll?ok=' + encodeURIComponent(t(lang,
+        `تم تأكيد نسبة التأمينات: ${out.employee_bp / 100}% على العامل و${out.employer_bp / 100}% على صاحب العمل`,
+        `Insurance confirmed: ${out.employee_bp / 100}% employee, ${out.employer_bp / 100}% employer`)));
+    } catch (error) {
+      const msg = error && error.message === 'insurance_rate_out_of_range'
+        ? t(lang, 'النسبة لازم تكون بين 0% و50%', 'The rate has to be between 0% and 50%')
+        : t(lang, 'لم تُحفظ النسبة', 'The rate was not saved');
+      redirect(res, '/payroll?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
   if (url.pathname === '/payroll/run' && req.method === 'POST') {
     const body = await readBody(req);
     try {
@@ -2087,6 +2106,7 @@ document.getElementById('f').addEventListener('load', function () {
     } catch (err) {
       const msgs = {
         payroll_rates_unverified: ['أسعار الضريبة والتأمينات لم تُعتمد بعد', 'The tax and insurance rates are not confirmed yet'],
+        payroll_insurance_unconfirmed: ['أكّد نسبة التأمينات للشركة قبل الترحيل', 'Confirm the insurance share for this company before a run posts'],
         payroll_no_employees: ['أضف موظفًا أولًا', 'Add an employee first'],
         payroll_already_posted: ['مرتب هذا الشهر مرحَّل بالفعل', 'This month is already posted'],
         bad_period: ['الشهر غير صحيح', 'Invalid month'],

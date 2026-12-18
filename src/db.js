@@ -308,6 +308,7 @@ CREATE TABLE IF NOT EXISTS payroll_runs (
   insurance_cents  INTEGER NOT NULL DEFAULT 0,
   tax_cents        INTEGER NOT NULL DEFAULT 0,
   net_cents        INTEGER NOT NULL DEFAULT 0,
+  employer_insurance_cents INTEGER NOT NULL DEFAULT 0,
   journal_entry_id INTEGER,
   created_at       TEXT NOT NULL,
   UNIQUE (company_id, period)
@@ -689,6 +690,7 @@ function addMissingColumns(raw) {
     ['partners', 'account_code', 'TEXT'],
     ['partners', 'opening_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['accounts', 'notes', 'TEXT'],
+    ['payroll_runs', 'employer_insurance_cents', 'INTEGER NOT NULL DEFAULT 0'],
   ];
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);

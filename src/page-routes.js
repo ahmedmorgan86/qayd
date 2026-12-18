@@ -27,7 +27,7 @@ export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').repl
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
   '/invoices/credit', '/platform/subscribe',
-  '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
+  '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move',
   '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect

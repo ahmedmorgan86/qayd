@@ -602,6 +602,7 @@ GRANT SELECT, INSERT, UPDATE ON app_state TO qayd_app;
 -- applied again to a database that already has the earlier tables.
 
 ALTER TABLE items ADD COLUMN IF NOT EXISTS unit_cost_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE payroll_runs ADD COLUMN IF NOT EXISTS employer_insurance_cents INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS track_stock BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS branch_id INTEGER;
 
@@ -753,6 +754,7 @@ CREATE TABLE IF NOT EXISTS payroll_runs (
   insurance_cents  INTEGER NOT NULL DEFAULT 0,
   tax_cents        INTEGER NOT NULL DEFAULT 0,
   net_cents        INTEGER NOT NULL DEFAULT 0,
+  employer_insurance_cents INTEGER NOT NULL DEFAULT 0,
   journal_entry_id INTEGER,
   created_at       TEXT NOT NULL,
   UNIQUE (company_id, period)

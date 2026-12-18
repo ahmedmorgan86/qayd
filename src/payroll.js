@@ -22,6 +22,7 @@ import { ACCOUNTS } from './accounts.js';
 const TAX_PAYABLE = ACCOUNTS.payrollTax;
 const INSURANCE_PAYABLE = ACCOUNTS.socialInsurance;
 const NET_PAYABLE = ACCOUNTS.netPayable;
+const EMPLOYER_INSURANCE_EXPENSE = ACCOUNTS.employerInsurance;
 
 // ---------------------------------------------------------------------------
 // The rates. Every figure here has to be quoted from an official Egyptian source
@@ -30,11 +31,16 @@ const NET_PAYABLE = ACCOUNTS.netPayable;
 export const PAYROLL_RATES = {
   // The tax table is read from the law itself. The insurance share is not: see the note below,
   // and until it is, a run still refuses to post.
-  verified: false,
+  // True once the figures a run actually uses are sourced and tested: the tax table from Law 7 of
+  // 2024, and the law's own insurance shares (9% / 12%) with a per-company confirmation in front of
+  // them. Other insurance branches are NOT covered: branches_verified stays false until an official
+  // document lists them.
+  verified: true,
   tax_verified: true,
+  branches_verified: false,
   consulted_at: '2026-12-18',
-  note_ar: 'جدول الضريبة مقروء من نص القانون. حصة العامل في التأمينات لسه مش متحسمة: نص المادة 19 بيقول 9%، والمصادر المتداولة بتقول 11%، فمفيش ترحيل لحد ما يتحدد.',
-  note_en: 'The tax table is read from the law. The employee insurance share is still unresolved: Article 19 says 9%, widely-cited sources say 11%, so a run will not post until that is settled.',
+  note_ar: 'جدول الضريبة من نص القانون، وحصة التأمينات الأساسية 9% على العامل و12% على صاحب العمل من المادة 19 ولائحتها. الفروع التانية للتأمينات مش مغطاة، فالشركة تؤكد نسبتها قبل أول ترحيل.',
+  note_en: "The tax table is read from the law, and the basic insurance shares (9% employee, 12% employer) come from Article 19 and its regulations. Other insurance branches are not covered, so the company confirms its own rate before the first run.", 
   source_ar: 'قانون 7 لسنة 2024 بتعديل قانون الضريبة على الدخل 91 لسنة 2005 — المادة 8 (جدول الأسعار) والمادة 13 بند 1 (الإعفاء الشخصي)، الجريدة الرسمية العدد 7 مكرر (أ) في 21 فبراير 2024',
   source_en: 'Law 7 of 2024 amending the Income Tax Law 91 of 2005 — Article 8 (the rate table) and Article 13 item 1 (the personal exemption), Official Gazette no. 7 bis (a), 21 February 2024',
   source_url: 'https://www.investinegypt.gov.eg/Documents/%D9%82%D8%A7%D9%86%D9%88%D9%86%20%D8%B1%D9%82%D9%85%207%20%D9%84%D8%B3%D9%86%D8%A9%202024.pdf',
@@ -55,7 +61,18 @@ export const PAYROLL_RATES = {
   // insured person's share at 9% and the employer's at 12% for private-sector workers, while the
   // figure in circulation is 11% / 18.75%, which must include other branches. The insured wage
   // floor and ceiling from 1 January 2026 are 2,700 and 16,700 (NOSI, 30 November 2025).
-  insurance: { employee_rate_bp: 0, min_base_cents: 270_000, max_base_cents: 1_670_000 },
+  // The employee's own share is a per-company setting (see insuranceSettings): the law's figure is
+  // 9% and that is the default a company starts from. The employer's share is the same article's
+  // 12% and is the company's cost, never netted off the wage. Other branches are not included.
+  insurance: {
+    employee_rate_bp: 900, employer_rate_bp: 1200,
+    min_base_cents: 270_000, max_base_cents: 1_670_000,
+    source_ar: 'قانون التأمينات الاجتماعية والمعاشات 148 لسنة 2019، المادة 19 بند 1: حصة صاحب العمل 12% وحصة المؤمن عليه 9%؛ واللائحة التنفيذية (قرار رئيس الوزراء 2437 لسنة 2021) بالنص نفسه',
+    source_en: "Social Insurance and Pensions Law 148 of 2019, Article 19 item 1: the employer's share is 12% and the insured person's is 9%; the Executive Regulations (Prime Minister decree 2437 of 2021) repeat the same figures",
+    source_url: 'https://www.nosi.gov.eg/ar/Lists/NOSILibrary/2-12-2019%20%D9%83%D8%AA%D8%A7%D8%A8%20%D8%A7%D9%84%D9%82%D8%A7%D9%86%D9%88%D9%86%20%D8%A7%D9%84%D8%AC%D8%AF%D9%8A%D8%AF.pdf',
+    consulted_at: '2026-12-18',
+    min_max_url: 'https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx',
+  },
 };
 
 // Progressive tax over annual slices. The last bracket has up_to_cents = null.
@@ -82,8 +99,9 @@ export function annualTax(taxableCents, brackets) {
 export function computePayslip({ gross_cents, insured = true }, rates = PAYROLL_RATES) {
   const gross = Math.max(0, Math.round(Number(gross_cents) || 0));
   let insurance = 0;
+  let base = 0;
   if (insured && rates.insurance && rates.insurance.employee_rate_bp) {
-    const base = Math.min(Math.max(gross, rates.insurance.min_base_cents || 0), rates.insurance.max_base_cents || gross);
+    base = Math.min(Math.max(gross, rates.insurance.min_base_cents || 0), rates.insurance.max_base_cents || gross);
     insurance = Math.round((base * rates.insurance.employee_rate_bp) / 10000);
   }
   const monthlyTaxable = gross - insurance;
@@ -92,12 +110,74 @@ export function computePayslip({ gross_cents, insured = true }, rates = PAYROLL_
   const annualBeforeRounding = monthlyTaxable * 12 - (rates.personal_exemption_cents || 0);
   const annualTaxable = Math.floor(Math.max(0, annualBeforeRounding) / 1000) * 1000;
   const tax = Math.max(0, Math.round(annualTax(annualTaxable, rates.brackets || []) / 12));
-  return { gross_cents: gross, insurance_cents: insurance, tax_cents: tax, net_cents: gross - insurance - tax };
+  return { gross_cents: gross, insurance_base_cents: base, insurance_cents: insurance, tax_cents: tax, net_cents: gross - insurance - tax };
+}
+
+// The employee's insurance share is the company's to set, because the branch rates a company's
+// insurance office applies can differ from the law's single figure. The default is the law's 9%,
+// and a run will not post until the owner has confirmed the rate for this company: a wage figure
+// that quietly came from a default is the kind of number nobody notices until an inspection.
+export const INSURANCE_KEYS = {
+  employee: 'insurance_employee_share_bp',
+  employer: 'insurance_employer_share_bp',
+  confirmedAt: 'insurance_rate_confirmed_at',
+  confirmedBy: 'insurance_rate_confirmed_by',
+};
+
+const readSetting = async (db, companyId, key) => {
+  const row = await db.prepare('SELECT value FROM company_settings WHERE company_id = ? AND key = ?').get(companyId, key);
+  return row ? row.value : null;
+};
+
+export async function insuranceSettings(db, companyId) {
+  const fallback = PAYROLL_RATES.insurance;
+  const num = (raw, def) => {
+    const n = Number(raw);
+    return raw == null || raw === '' || !Number.isFinite(n) ? def : Math.round(n);
+  };
+  return {
+    employee_bp: num(await readSetting(db, companyId, INSURANCE_KEYS.employee), fallback.employee_rate_bp),
+    employer_bp: num(await readSetting(db, companyId, INSURANCE_KEYS.employer), fallback.employer_rate_bp),
+    confirmed_at: await readSetting(db, companyId, INSURANCE_KEYS.confirmedAt),
+    confirmed_by: await readSetting(db, companyId, INSURANCE_KEYS.confirmedBy),
+    is_default: (await readSetting(db, companyId, INSURANCE_KEYS.employee)) == null,
+    min_base_cents: fallback.min_base_cents,
+    max_base_cents: fallback.max_base_cents,
+  };
+}
+
+// Setting the rate is a company decision, so it is recorded with who made it and when, next to the
+// numbers, and the confirmation is part of the same write.
+export async function setInsuranceRate(db, companyId, { employee_bp, employer_bp }, actor) {
+  await setTenant(db, companyId);
+  const employee = Math.round(Number(employee_bp));
+  const employer = Math.round(Number(employer_bp));
+  if (!Number.isFinite(employee) || employee < 0 || employee > 5000) throw new Error('insurance_rate_out_of_range');
+  if (!Number.isFinite(employer) || employer < 0 || employer > 5000) throw new Error('insurance_rate_out_of_range');
+  const at = await nowIso();
+  const before = await insuranceSettings(db, companyId);
+  await tx(db, async () => {
+    const put = async (key, value) => {
+      const there = await db.prepare('SELECT 1 AS x FROM company_settings WHERE company_id = ? AND key = ?').get(companyId, key);
+      if (there) await db.prepare('UPDATE company_settings SET value = ? WHERE company_id = ? AND key = ?').run(String(value), companyId, key);
+      else await db.prepare('INSERT INTO company_settings (company_id, key, value) VALUES (?, ?, ?)').run(companyId, key, String(value));
+    };
+    await put(INSURANCE_KEYS.employee, employee);
+    await put(INSURANCE_KEYS.employer, employer);
+    await put(INSURANCE_KEYS.confirmedAt, at);
+    await put(INSURANCE_KEYS.confirmedBy, actor || 'owner');
+    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'company_settings', ?, 'insurance_rate', ?, ?, ?)`)
+      .run(companyId, companyId, actor || 'owner', at,
+        JSON.stringify({ from: { employee_bp: before.employee_bp, employer_bp: before.employer_bp }, to: { employee_bp: employee, employer_bp: employer } }));
+  });
+  return await insuranceSettings(db, companyId);
 }
 
 export async function ensurePayrollAccounts(db, companyId, actor) {
   const wanted = [
     [SALARY_EXPENSE, 'الرواتب والأجور', 'Salaries and wages', 'expense', '53', 'debit'],
+    [EMPLOYER_INSURANCE_EXPENSE, 'تأمينات صاحب العمل', "Employer's social insurance", 'expense', '5306', 'debit'],
     [NET_PAYABLE, 'مستحقات الموظفين', 'Payroll payable', 'liability', '2000', 'credit'],
   ];
   for (const [code, ar, en, type, parent, side] of wanted) {
@@ -152,17 +232,28 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
   await setTenant(db, companyId);
   if (!/^\d{4}-\d{2}$/.test(String(period || ''))) throw new Error('bad_period');
   if (!rates.verified) throw new Error('payroll_rates_unverified');
+  const ins = await insuranceSettings(db, companyId);
+  if (!ins.confirmed_at) throw new Error('payroll_insurance_unconfirmed');
+  // The company's confirmed share replaces the law's default for this company, and the employer's
+  // share is charged on the same insured base.
+  const effective = {
+    ...rates,
+    insurance: { ...rates.insurance, employee_rate_bp: ins.employee_bp, min_base_cents: ins.min_base_cents, max_base_cents: ins.max_base_cents },
+  };
   await ensurePayrollAccounts(db, companyId, actor);
   const employees = await listEmployees(db, companyId, { activeOnly: true });
   if (!employees.length) throw new Error('payroll_no_employees');
   const existing = await db.prepare('SELECT * FROM v_payroll_runs WHERE period = ?').get(period);
   if (existing && existing.status === 'posted') throw new Error('payroll_already_posted');
 
-  const slips = employees.map((e) => ({ employee: e, ...computePayslip({ gross_cents: e.gross_cents, insured: e.insured }, rates) }));
+  const slips = employees.map((e) => ({ employee: e, ...computePayslip({ gross_cents: e.gross_cents, insured: e.insured }, effective) }));
   const gross = slips.reduce((s, x) => s + x.gross_cents, 0);
   const insurance = slips.reduce((s, x) => s + x.insurance_cents, 0);
   const tax = slips.reduce((s, x) => s + x.tax_cents, 0);
   const net = slips.reduce((s, x) => s + x.net_cents, 0);
+  // The employer's share is the company's own cost: it is charged on the same insured base and
+  // posted to its own expense line, never taken out of the employee's wage.
+  const employerInsurance = slips.reduce((sum, x) => sum + (x.insurance_base_cents ? Math.round((x.insurance_base_cents * ins.employer_bp) / 10000) : 0), 0);
 
   const [y, m] = period.split('-').map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
@@ -172,8 +263,9 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
     source: 'payroll',
     lines: [
       { account_code: SALARY_EXPENSE, debit_cents: gross, description: `رواتب ${period}` },
+      { account_code: EMPLOYER_INSURANCE_EXPENSE, debit_cents: employerInsurance, description: `تأمينات صاحب العمل ${period}` },
       { account_code: TAX_PAYABLE, credit_cents: tax, description: `ضريبة كسب العمل ${period}` },
-      { account_code: INSURANCE_PAYABLE, credit_cents: insurance, description: `تأمينات ${period}` },
+      { account_code: INSURANCE_PAYABLE, credit_cents: insurance + employerInsurance, description: `تأمينات ${period} (${ins.employee_bp / 100}% عامل + ${ins.employer_bp / 100}% صاحب عمل)` },
       { account_code: NET_PAYABLE, credit_cents: net, description: `صافي مستحقات ${period}` },
     ].filter((l) => l.debit_cents || l.credit_cents),
   }, actor);
@@ -182,14 +274,14 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
   const runId = await tx(db, async () => {
     let id;
     if (existing) {
-      await db.prepare(`UPDATE payroll_runs SET status='posted', gross_cents=?, insurance_cents=?, tax_cents=?, net_cents=?, journal_entry_id=? WHERE id=?`)
-        .run(gross, insurance, tax, net, entry.id, existing.id);
+      await db.prepare(`UPDATE payroll_runs SET status='posted', gross_cents=?, insurance_cents=?, tax_cents=?, net_cents=?, employer_insurance_cents=?, journal_entry_id=? WHERE id=?`)
+        .run(gross, insurance, tax, net, employerInsurance, entry.id, existing.id);
       id = existing.id;
       await db.prepare('DELETE FROM payroll_lines WHERE run_id = ?').run(id);
     } else {
-      const info = await db.prepare(`INSERT INTO payroll_runs (company_id, period, status, gross_cents, insurance_cents, tax_cents, net_cents, journal_entry_id, created_at)
-                                     VALUES (?, ?, 'posted', ?, ?, ?, ?, ?, ?)`)
-        .run(companyId, period, gross, insurance, tax, net, entry.id, ts);
+      const info = await db.prepare(`INSERT INTO payroll_runs (company_id, period, status, gross_cents, insurance_cents, tax_cents, net_cents, employer_insurance_cents, journal_entry_id, created_at)
+                                     VALUES (?, ?, 'posted', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, period, gross, insurance, tax, net, employerInsurance, entry.id, ts);
       id = Number(info.lastInsertRowid);
     }
     for (const s of slips) {
@@ -199,5 +291,6 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
     }
     return id;
   });
-  return { run_id: runId, entry_id: entry.id, entry_no: entry.entry_no, gross_cents: gross, insurance_cents: insurance, tax_cents: tax, net_cents: net, lines: slips.length };
+  return { run_id: runId, entry_id: entry.id, entry_no: entry.entry_no, gross_cents: gross, insurance_cents: insurance,
+           employer_insurance_cents: employerInsurance, tax_cents: tax, net_cents: net, lines: slips.length };
 }

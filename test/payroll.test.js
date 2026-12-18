@@ -56,19 +56,35 @@ test('an uninsured employee pays no insurance and a low wage pays no tax', () =>
   assert.equal(slip.net_cents, 300_000);
 });
 
-test('the shipped rates are unverified and a run refuses to post with them', async () => {
-  assert.equal(Pay.PAYROLL_RATES.verified, false, 'the shipped table is not confirmed yet');
+test('the shipped rates cover the law figures, and a run still refuses until the company confirms', async () => {
+  assert.equal(Pay.PAYROLL_RATES.verified, true, 'the tax table and the basic shares are sourced');
+  assert.equal(Pay.PAYROLL_RATES.branches_verified, false, 'other insurance branches are not covered');
   await Pay.addEmployee(db, COMPANY, { code: 'E1', name_ar: 'موظف اختبار', gross_cents: 900_000 }, 'owner');
   await assert.rejects(
     () => Pay.runPayroll(db, COMPANY, '2026-11', 'owner'),
-    /payroll_rates_unverified/,
-    'no entry is posted while the law figures are unconfirmed',
+    /payroll_insurance_unconfirmed/,
+    'no entry is posted before the company confirms its share',
   );
   const runs = await Pay.listRuns(db, COMPANY);
   assert.equal(runs.length, 0, 'and no run row is left behind');
 });
 
+test('a run refuses until the company confirms its own insurance share', async () => {
+  // Verified rates, but the company has not said what its insurance office applies: the default
+  // is the law's figure and nobody has confirmed it, so nothing posts.
+  await assert.rejects(
+    () => Pay.runPayroll(db, COMPANY, '2026-10', 'owner', RATES),
+    /payroll_insurance_unconfirmed/,
+  );
+  const settings = await Pay.insuranceSettings(db, COMPANY);
+  assert.equal(settings.confirmed_at, null);
+  assert.equal(settings.is_default, true);
+  assert.equal(settings.employee_bp, 900, 'the default is the law figure');
+  assert.equal(settings.employer_bp, 1200);
+});
+
 test('a run posts one balanced entry: salary expense against tax, insurance and net payable', async () => {
+  await Pay.setInsuranceRate(db, COMPANY, { employee_bp: 1100, employer_bp: 1200 }, 'owner');
   await Pay.addEmployee(db, COMPANY, { code: 'E2', name_ar: 'موظف ثانٍ', gross_cents: 600_000, insured: false }, 'owner');
   const out = await Pay.runPayroll(db, COMPANY, '2026-12', 'owner', RATES);
   assert.ok(out.entry_no, 'the entry has a server number');
@@ -78,17 +94,52 @@ test('a run posts one balanced entry: salary expense against tax, insurance and 
   const dr = lines.reduce((s, l) => s + l.dr, 0);
   const cr = lines.reduce((s, l) => s + l.cr, 0);
   assert.equal(dr, cr, 'the entry balances');
-  assert.equal(dr, out.gross_cents, 'salary expense is the whole gross');
+  assert.equal(dr, out.gross_cents + out.employer_insurance_cents,
+    'the debits are the wages plus the employer\'s own insurance share');
 
   const by = (code) => lines.find((l) => l.code === code);
   assert.equal(by(ACCOUNTS.admin).dr, out.gross_cents, 'Dr salaries and wages');
   assert.equal(by(ACCOUNTS.payrollTax).cr, out.tax_cents, 'Cr payroll tax withheld');
-  assert.equal(by(ACCOUNTS.socialInsurance).cr, out.insurance_cents, 'Cr employee insurance share');
+  assert.equal(by(ACCOUNTS.socialInsurance).cr, out.insurance_cents + out.employer_insurance_cents,
+    'Cr the insurance payable: the employee share and the employer share the company remits');
+  assert.equal(by(ACCOUNTS.employerInsurance).dr, out.employer_insurance_cents,
+    "Dr the employer's own share on its own line, not inside the wage");
   assert.equal(by(ACCOUNTS.netPayable).cr, out.net_cents, 'Cr net payable to staff');
 
   const slips = await Pay.runLines(db, COMPANY, out.run_id);
   assert.equal(slips.length, 2, 'one line per active employee');
   assert.equal(slips.reduce((s, x) => s + Number(x.net_cents), 0), out.net_cents, 'the lines add up to the net posted');
+});
+
+test("the employer's share is charged on the same insured base as the employee's", async () => {
+  const settings = await Pay.insuranceSettings(db, COMPANY);
+  const insured = await db.prepare('SELECT gross_cents FROM v_employees WHERE company_id = ? AND insured = TRUE AND active = TRUE')
+    .all(COMPANY);
+  const base = insured.reduce((sum, e) => sum + Math.min(Math.max(Number(e.gross_cents), settings.min_base_cents), settings.max_base_cents), 0);
+  const run = await db.prepare('SELECT employer_insurance_cents FROM payroll_runs WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
+  assert.equal(Number(run.employer_insurance_cents), Math.round((base * 1200) / 10000), '12% of the same base');
+});
+
+test('changing the rate recomputes the payslip and is recorded with who and when', async () => {
+  const before = Pay.computePayslip({ gross_cents: 1_000_000, insured: true },
+    { ...Pay.PAYROLL_RATES, insurance: { ...Pay.PAYROLL_RATES.insurance, employee_rate_bp: 900 } });
+  const after = Pay.computePayslip({ gross_cents: 1_000_000, insured: true },
+    { ...Pay.PAYROLL_RATES, insurance: { ...Pay.PAYROLL_RATES.insurance, employee_rate_bp: 1100 } });
+  assert.equal(before.insurance_cents, 90_000, '9% of the wage');
+  assert.equal(after.insurance_cents, 110_000, '11% of the same wage');
+  assert.ok(after.tax_cents <= before.tax_cents, 'a larger share leaves less to tax');
+
+  await Pay.setInsuranceRate(db, COMPANY, { employee_bp: 1200, employer_bp: 1250 }, 'accountant');
+  const settings = await Pay.insuranceSettings(db, COMPANY);
+  assert.equal(settings.employee_bp, 1200);
+  assert.equal(settings.employer_bp, 1250);
+  assert.equal(settings.confirmed_by, 'accountant');
+
+  const row = await db.prepare(`SELECT actor, details FROM audit_log WHERE company_id = ? AND action = 'insurance_rate' ORDER BY id DESC LIMIT 1`).get(COMPANY);
+  assert.equal(row.actor, 'accountant', 'who changed it');
+  const details = JSON.parse(row.details);
+  assert.deepEqual(details.to, { employee_bp: 1200, employer_bp: 1250 }, 'and what it was before and after');
+  assert.deepEqual(details.from, { employee_bp: 1100, employer_bp: 1200 });
 });
 
 test('a month cannot be paid twice', async () => {

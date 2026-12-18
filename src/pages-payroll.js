@@ -4,7 +4,7 @@ import { L, fmtDate, fmtDayFirst } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
-export function payrollBody({ lang, employees, runs, lines, rates, period, today }) {
+export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today }) {
   const ar = lang !== 'en';
   const money = (c) => fmtMoney(c, ar ? 'ar' : 'en');
 
@@ -67,6 +67,30 @@ export function payrollBody({ lang, employees, runs, lines, rates, period, today
           <div class="field" style="display:flex;align-items:flex-end"><button class="btn">${esc(L(lang, 'احسب وارحّل', 'Compute and post'))}</button></div>
         </div>
       </form>`}
+  </div>
+
+
+  <div class="card">
+    <h2>${esc(L(lang, 'نسبة التأمينات', 'Insurance share'))}</h2>
+    ${insurance && insurance.confirmed_at
+      ? `<p style="margin:0 0 var(--s1)">${esc(L(lang,
+          `العامل ${(insurance.employee_bp / 100).toFixed(2)}% وصاحب العمل ${(insurance.employer_bp / 100).toFixed(2)}%، مؤكدة في ${insurance.confirmed_at.slice(0, 10)} بواسطة ${insurance.confirmed_by || '—'}.`,
+          `Employee ${(insurance.employee_bp / 100).toFixed(2)}%, employer ${(insurance.employer_bp / 100).toFixed(2)}%, confirmed ${insurance.confirmed_at.slice(0, 10)} by ${insurance.confirmed_by || '—'}.`))}</p>`
+      : `<p style="margin:0 0 var(--s1)">${esc(L(lang,
+          'النسبة الافتراضية هي نص القانون: 9% على العامل و12% على صاحب العمل. أكّدها لشركتك قبل أول ترحيل، ولو مكتب التأمينات بيطبّق نسبة تانية حطها هنا.',
+          "The default is the law's own figure: 9% for the employee and 12% for the employer. Confirm it for your company before the first run, and enter a different figure if your insurance office applies one."))}</p>`}
+    <form method="post" action="/payroll/insurance">
+      <div class="row2">
+        <div class="field"><label>${esc(L(lang, 'حصة العامل %', 'Employee share %'))}</label>
+          <input name="employee" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employee_bp : 900) / 100).toFixed(2))}"></div>
+        <div class="field"><label>${esc(L(lang, 'حصة صاحب العمل %', 'Employer share %'))}</label>
+          <input name="employer" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employer_bp : 1200) / 100).toFixed(2))}"></div>
+      </div>
+      <div class="actions"><button class="btn">${esc(L(lang, 'أكّد النسبة', 'Confirm the rate'))}</button></div>
+    </form>
+    <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+      `المصدر: ${rates.insurance.source_ar} — اتحادث في ${rates.insurance.consulted_at}. الحد الأدنى لأجر الاشتراك ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} والأقصى ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} جنيهًا.`,
+      `Source: ${rates.insurance.source_en} — consulted ${rates.insurance.consulted_at}. The insured wage runs from ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} to ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} EGP.`))}</p>
   </div>
 
   <div class="card">
