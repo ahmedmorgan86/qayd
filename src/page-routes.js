@@ -7,7 +7,7 @@ export const PAGE_ROUTES = [
   '/', '/landing', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
   '/invoices', '/invoices/new', '/invoices/1',
   '/purchases', '/purchases/new', '/documents/1',
-  '/people', '/people/add', '/partners/1',
+  '/people', '/people/add', '/partners/1', '/audit',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
   '/reports/trial-balance', '/reports/vat', `/reports/account/${ACCOUNTS.sales}`,
   '/partners', '/search?q=INV', '/settings', '/settings/backup',
@@ -27,5 +27,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
+  // The audit trail leaves as a file, so the gate has no page to measure there.
+  '/audit.csv',
   '/api/version', '/robots.txt', '/favicon.ico',
   '/__components', '/__shell']);

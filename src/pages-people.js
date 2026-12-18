@@ -21,7 +21,7 @@ const VERB_AR = {
   reopen: ['إعادة فتح', 'reopened'], pay: ['سداد', 'paid'],
 };
 
-function auditLine(a, lang) {
+export function auditLine(a, lang) {
   const ar = lang !== 'en';
   const entity = ENTITY_AR[a.entity] || [a.entity || '', a.entity || ''];
   const verb = VERB_AR[a.action] || [a.action || '', a.action || ''];

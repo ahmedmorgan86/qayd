@@ -138,6 +138,7 @@ export function summarise(perms, role, lang) {
 // before /pos. A path not listed is an ordinary read and needs only a session.
 const ROUTE_RULES = [
   ['/people', 'people'],
+  ['/audit', 'people'],
   ['/settings', 'settings'],
   ['/payroll', 'payroll'],
   ['/pos', 'pos'],

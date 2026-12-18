@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
+import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll, mountHandsChart } from './chart-mount.js';
@@ -1757,6 +1758,61 @@ document.getElementById('f').addEventListener('load', function () {
     const ALIASES = { '/companies': '/accounts', '/journal': '/entries', '/reports': '/reports/vat' };
     const to = ALIASES[url.pathname];
     if (to) { redirect(res, to); return; }
+  }
+
+  // The audit trail, whole: filtered, counted, and downloadable. Reading it is the same right as
+  // managing people, so it sits in that area of the permission matrix.
+  if ((url.pathname === '/audit' || url.pathname === '/audit.csv') && req.method === 'GET') {
+    const from = url.searchParams.get('from') || '';
+    const to = url.searchParams.get('to') || '';
+    const entity = url.searchParams.get('entity') || '';
+    const actor = url.searchParams.get('actor') || '';
+    const parse = (v) => {
+      const m = String(v || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+    };
+    const fromIso = parse(from);
+    const toIso = parse(to);
+    const where = ['company_id = ?'];
+    const args = [companyId];
+    if (fromIso) { where.push('substr(at, 1, 10) >= ?'); args.push(fromIso); }
+    if (toIso) { where.push('substr(at, 1, 10) <= ?'); args.push(toIso); }
+    if (entity) { where.push('entity = ?'); args.push(entity); }
+    if (actor) { where.push('actor = ?'); args.push(String(actor)); }
+    const clause = where.join(' AND ');
+    const totalRow = await withConnection(db, () => db.prepare(`SELECT count(*) AS n FROM audit_log WHERE ${clause}`).get(...args));
+    const rawRows = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor, details
+        FROM audit_log WHERE ${clause} ORDER BY at DESC, id DESC LIMIT 500`).all(...args));
+    const actorRows = await withConnection(db, () => db.prepare('SELECT id, name, email FROM users').all());
+    const nameById = new Map(actorRows.map((u) => [String(u.id), u.name || u.email]));
+    const rows = rawRows.map((r) => ({ ...r, actor_name: nameById.get(String(r.actor)) || r.actor }));
+
+    if (url.pathname === '/audit.csv') {
+      const head = ['at', 'actor', 'entity', 'entity_id', 'action', 'details'];
+      const cell = (v) => {
+        const t = String(v == null ? '' : v);
+        return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      };
+      const body = [head.join(','), ...rows.map((r) => head.map((k) => cell(k === 'actor' ? (r.actor_name || r.actor) : r[k])).join(','))].join('\n');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="qayd-audit.csv"',
+        'Cache-Control': 'no-store, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end('\uFEFF' + body);
+      return;
+    }
+
+    const entities = await withConnection(db, () => db.prepare('SELECT DISTINCT entity FROM audit_log WHERE company_id = ? ORDER BY entity').all(companyId));
+    page(res, ctx, t(lang, 'سجل المراجعة', 'Audit log'),
+      t(lang, 'كل تغيير على بيانات الشركة، بمن فعله ومتى', 'Every change to the company data, who made it and when'),
+      auditBody({
+        lang, rows, total: totalRow ? Number(totalRow.n) : rows.length,
+        filters: { from, to, entity, actor },
+        actors: actorRows, entities: entities.map((e) => e.entity),
+      }));
+    return;
   }
 
   if (url.pathname === '/people' && req.method === 'GET') {

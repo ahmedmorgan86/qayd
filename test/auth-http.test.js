@@ -198,6 +198,21 @@ test('the people page: an owner adds an accountant, who cannot open the people p
   });
   assert.equal(settingsSave.status, 403, 'and cannot save them');
 
+  // The audit trail is the same right as managing people: the owner reads it, an accountant does
+  // not. It is also downloadable, because a trail nobody can take out is a trail nobody checks.
+  const auditOwner = await fetch(base + '/audit', { headers: { cookie: ownerCookie2 } });
+  assert.equal(auditOwner.status, 200, 'the owner reads the audit trail');
+  const auditHtml = await auditOwner.text();
+  assert.match(auditHtml, /سجل المراجعة/, 'the page names itself');
+  const auditCsv = await fetch(base + '/audit.csv', { headers: { cookie: ownerCookie2 } });
+  assert.equal(auditCsv.status, 200);
+  assert.match(auditCsv.headers.get('content-type') || '', /text\/csv/);
+  const csv = await auditCsv.text();
+  assert.match(csv, /at,actor,entity,entity_id,action,details/, 'the file says what its columns are');
+  assert.ok(csv.trim().split('\n').length >= 1, 'and is a file with rows or at least its header');
+  const auditAcc = await fetch(base + '/audit', { headers: { cookie: accCookie } });
+  assert.equal(auditAcc.status, 403, 'an accountant does not read the audit trail');
+
   const addSelf = await fetch(base + '/people/add', {
     ...form({ email: 'acc2@nile.example', role: 'owner' }),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: accCookie },
