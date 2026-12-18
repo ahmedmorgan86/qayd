@@ -1,0 +1,48 @@
+// The gate is a program, and a program can be edited into something that passes. Two checks
+// that were once shipped broken are guarded here at the source level, because the browser gate
+// is too slow to run in a unit test and a quiet removal of one of its probes would look like a
+// green build.
+//
+//   1. Two floors, not one: a control is aimed at (44x44) and a link inside text is read and
+//      then clicked (24x24). One number for both either passes a 30px button or fails a link
+//      in a sentence.
+//   2. The bottom bar: at the end of a phone scroll, nothing may be drawn underneath it. The
+//      check has to be able to fail, so the gate keeps a switch that takes the room away on
+//      purpose, and this test refuses a gate without it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const gate = fs.readFileSync(new URL('../scripts/gate-ui.mjs', import.meta.url), 'utf8');
+
+test('the gate measures two kinds of target, and the floors are 44 and 24', () => {
+  assert.match(gate, /const floor = control\(el\) \? 44 : 24;/,
+    'the gate must measure a control at 44 and a link in text at 24');
+  assert.match(gate, /el\.getAttribute\('role'\) === 'button'/, 'a role=button is a control');
+  assert.match(gate, /checkbox\|radio/, 'a checkbox or radio is not measured as a control');
+});
+
+test('the gate checks the bottom bar at the end of the scroll', () => {
+  assert.match(gate, /const bar = document\.querySelector\('\.bottomnav'\)/,
+    'the bar probe must find the real bar, not a guess');
+  assert.match(gate, /if \(width < 600\) \{/, 'the bar only exists on a phone width');
+  assert.match(gate, /covered by the bottom bar/, 'a covered element has to be named in the failure');
+  assert.match(gate, /atEnd/, 'a page that cannot reach its end is its own failure, not an overlap');
+});
+
+test('the bar check can fail: the self-test switch is present', () => {
+  assert.match(gate, /QAYD_GATE_BAR_SELFTEST/, 'without the self-test nobody has seen the check fail');
+  assert.match(gate, /padding-bottom:0 !important/, 'the self-test removes the room the page owes the bar');
+});
+
+test('every stylesheet that draws a screen carries the floor for a link that is a button', () => {
+  const sheets = ['src/ui.js', 'src/shell.js', 'src/public-ui.js'];
+  for (const file of sheets) {
+    const src = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    const rule = src.split('\n').find((line) => line.startsWith('a.btn.btn,button.btn.btn,.q-btn.q-btn{')
+      || line.startsWith('a.btn.btn{'));
+    assert.ok(rule, `${file} must keep a floor rule for a.btn`);
+    assert.match(rule, /min-height:44px/, `${file}: a button that is a link is still 44 high`);
+    assert.match(rule, /min-width:44px/, `${file}: and 44 wide, or an icon-sized one passes as a link`);
+  }
+});

@@ -287,7 +287,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
   transform:rotate(-45deg);margin-inline-end:var(--sp-2)}
 .price .tag{align-self:flex-start;display:inline-block;margin-bottom:var(--sp-2);color:var(--green);background:#e7f4e9;
   border-radius:999px;padding:3px 10px;font-size:var(--t-12);font-weight:600}
-.plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600}
+.plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600;padding-block:2px}
 .plan-more:hover{text-decoration:underline}
 
 /* ---------- closing band and footer ---------- */
@@ -301,6 +301,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 .footer .mark{width:30px;height:30px;border-radius:var(--r-sm)}
 .footer .mark svg{width:19px;height:19px}
 .footer nav{display:flex;gap:var(--sp-4);flex-wrap:wrap}
+.footer nav a{display:inline-block;padding-block:2px}
 .footer a:hover{color:var(--green)}
 
 @media(max-width:900px){
@@ -384,7 +385,7 @@ html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity .45s ea
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
 /* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
    button in the console theme is a button a thumb misses. */
-a.btn.btn{min-height:44px}
+a.btn.btn{min-height:44px;min-width:44px}
 
 `;
 

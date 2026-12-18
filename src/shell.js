@@ -166,11 +166,11 @@ body[data-loading] .q-body>:not(.navsk){display:none}
    .console .tb-ic, which is a class and a class. A plain .tb-ic loses to it whatever the order, so
    the floor would be a promise in a comment. Written this way it holds in every theme. */
 a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
-a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px;min-width:44px}
 input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
 .tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
 a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
-tbody td a,td a.mono{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px;padding-block:8px}
 .q-shell-side a,.q-shell nav a{min-height:44px}
 /* A bare button in a form - sign out, cancel - is a control like any other. */
 button{min-height:44px;min-width:44px}

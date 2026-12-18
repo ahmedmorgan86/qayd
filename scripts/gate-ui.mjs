@@ -232,6 +232,78 @@ const MEASURE = `(() => {
     cut: [...new Set(cut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
+// The bottom bar sits above the page, so the page owes it room. When it does not, the last
+// card on the screen is drawn under a fixed bar: the person scrolls as far as the page goes and
+// the bottom of the thing they were reading is still behind the bar. A screenshot caught this
+// once and a width check never would, because every element is inside the screen.
+//
+// Measured at the end of the scroll, which is the only place it can happen, and only where the
+// bar exists: public pages and the wordmark-only themes have no bar and are not asked for room.
+const BAR = `(async () => {
+  const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Scroll until the page stops growing under us: a chart that draws after load, or a list that
+  // fills a moment later, makes the first jump land short of the end. Measuring there would
+  // blame the bar for content that is simply further down the page.
+  for (let i = 0; i < 8; i += 1) {
+    const before = window.scrollY;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await raf();
+    if (Math.abs(window.scrollY - before) < 1) break;
+  }
+  const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  // Two shells draw a bar at the bottom of a phone: the console's .bottomnav and the report
+  // shell's .q-bottom. Naming one of them would leave the other unchecked, which is exactly how
+  // a page looks checked and never was, so the probe takes a named bar when it finds one and
+  // otherwise any fixed strip hugging the bottom edge with links in it.
+  let bar = [...document.querySelectorAll('.bottomnav, .q-bottom')].filter((e) => e.getClientRects().length)[0];
+  if (!bar) {
+    for (const el of document.querySelectorAll('body *')) {
+      if (getComputedStyle(el).position !== 'fixed') continue;
+      const rb = el.getBoundingClientRect();
+      if (rb.height < 30 || rb.height > 200) continue;
+      if (rb.width < innerWidth * 0.6) continue;
+      if (Math.abs(rb.bottom - innerHeight) > 2) continue;
+      if (el.querySelectorAll('a,button').length < 2) continue;
+      bar = el; break;
+    }
+  }
+  if (!bar) return { present: false };
+  const br = bar.getBoundingClientRect();
+  if (br.height < 8) return { present: false };
+  const name = (el) => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim()
+    ? '.' + el.className.trim().split(/\\s+/)[0] : '');
+  const under = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (bar.contains(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) continue;
+    if (el.children.length && ![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    // Only the part of the box that is really on the screen counts: a cell scrolled out of its
+    // own table box is clipped by that box, so the bar is not covering it, the table is.
+    let top = r.top, bottom = r.bottom, left = r.left, right = r.right;
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const cs2 = getComputedStyle(n);
+      if (cs2.overflow === 'visible' && cs2.overflowX === 'visible' && cs2.overflowY === 'visible') continue;
+      const nr = n.getBoundingClientRect();
+      top = Math.max(top, nr.top); bottom = Math.min(bottom, nr.bottom);
+      left = Math.max(left, nr.left); right = Math.min(right, nr.right);
+    }
+    if (bottom - top < 2 || right - left < 2) continue;
+    if (bottom > br.top + 1 && top < br.bottom) {
+      under.push(name(el) + ' ' + Math.round(top) + '..' + Math.round(bottom) + ' over bar top ' + Math.round(br.top) + ': ' + text.slice(0, 24));
+    }
+  }
+  if (!atEnd) return { present: true, barTop: Math.round(br.top), barHeight: Math.round(br.height),
+    stuckAt: Math.round(window.scrollY + window.innerHeight) + '/' + document.documentElement.scrollHeight, under: [] };
+  return { present: true, barTop: Math.round(br.top), barHeight: Math.round(br.height), atEnd,
+    pagePadding: Math.round(parseFloat(getComputedStyle(document.body).paddingBottom) || 0),
+    under: [...new Set(under)].slice(0, 6) };
+})()`;
+
 async function cookiesFor(lang, theme) {
   const u = new URL(base);
   await send('Network.setCookie', { name: 'qayd_lang', value: lang, domain: u.hostname, path: '/' });
@@ -288,6 +360,24 @@ async function check(route, lang, theme, width) {
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
+  // The bottom bar, measured where it can actually cover something: at the end of the scroll on
+  // a phone. This is the one check that needs the page scrolled, so it runs on its own.
+  if (width < 600) {
+    // QAYD_GATE_BAR_SELFTEST=1 takes the room away on purpose. A check that only ever passes is
+    // a check nobody has seen work, so the gate can be asked to prove it still bites.
+    if (process.env.QAYD_GATE_BAR_SELFTEST) {
+      await send('Runtime.evaluate', { expression: "(() => { const s = document.createElement('style'); s.textContent = 'body{padding-bottom:0 !important}'; document.head.appendChild(s); })()" });
+    }
+    const barRes = await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: BAR });
+    const b = barRes.result && barRes.result.result ? barRes.result.result.value : null;
+    if (b && b.present && b.stuckAt) {
+      failures.push(`${where}: the page would not scroll to its end (${b.stuckAt}), so the last of it cannot be reached`);
+    } else if (b && b.present && b.under && b.under.length) {
+      failures.push(`${where}: covered by the bottom bar (bar top ${b.barTop}, page keeps ${b.pagePadding}px) -> ${b.under.join(' | ')}`);
+    } else if (b && b.present && process.env.QAYD_GATE_DEBUG) {
+      console.log('DEBUG bar ok:', where, JSON.stringify({ barTop: b.barTop, pagePadding: b.pagePadding }));
+    }
+  }
   // The font has to be the product's own, not a system fallback: every measurement above is about
   // how real glyphs sit in their boxes, and a headless browser that quietly substitutes a default
   // face would report on a page nobody sees. The proof is the CSS Font Loading API, which only

@@ -372,7 +372,7 @@ tfoot th,tfoot td{font-weight:var(--w-bold)}
 .btn:hover{text-decoration:none;filter:brightness(1.06)}
 /* One button height everywhere, and 8 between them, so a row of actions sits on one line. */
 button.btn,button[type="submit"],button[type="button"]:not(.menu-btn):not(.menu-x):not(.linkbtn),
-a.btn,.row-act,.seg a,.seg button{min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+a.btn,.row-act,.seg a,.seg button{min-height:48px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
 .btn+.btn,a.btn+a.btn,button+button.btn,.actions>.btn+.btn,.actions>a+.btn,.actions>button+button{margin-inline-start:0}
 .actions{gap:var(--s1)}
 .btn.ghost{background:transparent;color:var(--brand);border-color:var(--line-strong)}
@@ -1341,7 +1341,7 @@ button{min-height:44px;min-width:44px}
 input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
 .tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
 a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
-tbody td a,td a.mono{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px;padding-block:8px}
 p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
 .side a,.nav a{min-height:44px}
 
