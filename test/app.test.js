@@ -1120,20 +1120,20 @@ test('the dashboard plots twelve months and every label fits', async () => {
 
   // A label has to be one of the twelve names in full. Arabic has no three-letter month
   // abbreviation, so a shorter label is a name that was cut in half, not an abbreviation.
-  // The labels are whole month names while the twelve-month window sits inside one calendar
-  // year. When the window crosses a year boundary - which it now can, because the dashboard
-  // opens on the month of the latest entry rather than on today's month - the label carries the
-  // year instead, and the check follows the same rule the page uses.
+  // No label carries a year, whatever years the window covers: "September 2026" is 90px in the
+  // 43px cell a twelve-month axis gives it at 1280, so it was drawn over its neighbour. The
+  // window's own range belongs in the chart's description, not in twelve crowded cells.
   const { MONTHS_SHORT, fmtMonthShort, fmtPeriod } = await import('../src/i18n.js');
-  const oneYear = new Set(periods.map((x) => x.slice(0, 4))).size === 1;
   labels.forEach((l, i) => {
-    if (oneYear) {
-      assert.ok(MONTHS_SHORT.ar.includes(l), `label "${l}" is not a whole month name`);
-      assert.equal(l, fmtMonthShort(periods[i], 'ar'), `label ${i} names a different month than its slot`);
-    } else {
-      assert.equal(l, fmtPeriod(periods[i], 'ar'), `label ${i} names a different month than its slot`);
-    }
+    assert.ok(MONTHS_SHORT.ar.includes(l), `label "${l}" is not a whole month name`);
+    assert.equal(l, fmtMonthShort(periods[i], 'ar'), `label ${i} names a different month than its slot`);
+    assert.ok(!/\d{4}/.test(l), `label "${l}" carries a year`);
   });
+  // The range the labels no longer carry is said in words, on the same chart.
+  const described = html.match(/aria-label="الإيرادات والضريبة، من ([^"]+)"/);
+  assert.ok(described, 'the chart does not describe its own range');
+  assert.match(described[1], new RegExp(fmtPeriod(periods[0], 'ar')));
+  assert.match(described[1], new RegExp(fmtPeriod(periods[periods.length - 1], 'ar')));
 
   // The axis is read right to left, like the page, so the oldest month is the rightmost
   // label and the newest is the leftmost. The bars used to be drawn left to right inside

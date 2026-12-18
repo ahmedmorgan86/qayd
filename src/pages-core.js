@@ -103,12 +103,18 @@ function trendChart({ lang, series }) {
   }).join('');
   const guides = [0, 1, 2, 3, 4].map((i) => `<line class="grid-soft" x1="0" y1="${(top + STEP * i).toFixed(1)}" x2="${w}" y2="${(top + STEP * i).toFixed(1)}"/>`).join('');
   const axis = [4, 3, 2, 1, 0].map((i) => `<span>${Math.round((max * i) / 4).toLocaleString('en-US')}</span>`).join('');
-  const oneYear = new Set(series.map((s) => String(s.period).slice(0, 4))).size === 1;
-  const short = (p) => (oneYear ? fmtMonthShort(p, lang) : fmtPeriod(p, lang));
+  // The axis names the month and nothing else, whatever years the series covers. A period label
+  // that carries its year ("September 2026") is 90px in a 43px cell on a twelve-month axis at
+  // 1280, so the neighbour is drawn over it; the axis thinning below assumes a short word and
+  // cannot save a long one. The year is not lost: the chart says its range in words, and every
+  // label keeps the full period in its title.
+  const short = (p) => fmtMonthShort(p, lang);
+  const firstPeriod = fmtPeriod(series[0].period, lang);
+  const lastPeriod = fmtPeriod(series[series.length - 1].period, lang);
   const labels = `<div class="chart-x" data-lang="${lang}" data-periods="${series.map((s) => esc(s.period)).join(',')}" style="grid-template-columns:repeat(${series.length},minmax(0,1fr))">${series.map((s) => `<span title="${esc(fmtPeriod(s.period, lang))}">${esc(short(s.period))}</span>`).join('')}</div>`;
   return `<div class="q-chart">
     <div class="chart-plot">
-      <svg viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, 'الإيرادات والضريبة، آخر 12 شهراً', 'Revenue and VAT, last 12 months'))}">
+      <svg viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(L(lang, `الإيرادات والضريبة، من ${firstPeriod} إلى ${lastPeriod}`, `Revenue and VAT, ${firstPeriod} to ${lastPeriod}`))}">
         ${guides}
         <line class="grid-base" x1="0" y1="${base}" x2="${w}" y2="${base}"/>
         ${bars}
