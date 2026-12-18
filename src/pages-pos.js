@@ -73,7 +73,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
     var customer = form.elements.namedItem('partner_id');
     var pay = form.querySelector('.pos-pay');
     function updatePaymentAvailability(){ pay.disabled = !cart.length || !customer.value; }
-    customer.addEventListener('change', updatePaymentAvailability');
+    customer.addEventListener('change', updatePaymentAvailability);
     var lines = document.getElementById('pos-lines');
     var fmt = function(c){ return (c/100).toFixed(2); };
     var recalc = function(){
