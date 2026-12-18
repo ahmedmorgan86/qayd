@@ -720,7 +720,10 @@ test('tenant isolation is enforced by the database', async () => {
   const deltaIds = (await db.prepare('SELECT id FROM v_documents').all()).map((r) => r.id);
   assert.equal(deltaIds.length, 1, 'company 2 sees exactly its own one document');
   assert.ok(!deltaIds.some((id) => nilIds.includes(id)), 'company 2 must not see company 1 documents');
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_accounts').get()).n, 25, 'company 2 sees only its own chart');
+  // The chart is the workbook's: one account per row of شجرة الحسابات, mounted on the codes
+  // Qayd already had. The number is the workbook's size, not a magic constant.
+  const { HANDS_CHART } = await import('../src/chart-hands.js');
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_accounts').get()).n, HANDS_CHART.length, 'company 2 sees only its own chart');
   // Writing a row for another company while the tenant is company 2 is refused.
   await assert.rejects(async () => {
     await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, normal_side) VALUES (1, '9999', 'x', 'x', 'asset', 'debit')`).run();

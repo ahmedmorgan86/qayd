@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { seedIfEmpty } from './seed.js';
+import { mountHandsChartAll } from './chart-mount.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
 import { COMPONENT_CSS } from './components.js';
@@ -71,6 +72,11 @@ const db = await openDb(DB_FILE);
 if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
   await withConnection(db, () => seedIfEmpty(db));
 }
+// The chart of accounts from the HANDS workbook is mounted on every company that exists,
+// including the ones created before it was written. It adds accounts and renames them; it
+// never moves a code, a posting or a balance, and it runs once per company.
+const chart = await withConnection(db, () => mountHandsChartAll(db));
+console.log(`chart: ${chart.companies} companies, ${chart.applied} mounted now`);
 // Refuse to serve with isolation switched off, rather than discover it later.
 const isolation = await assertIsolation(db);
 if (db.driver === 'postgres') {
