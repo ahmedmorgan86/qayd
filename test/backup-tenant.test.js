@@ -61,3 +61,20 @@ test('a Postgres dump with no company to read refuses instead of writing an empt
   const empty = { ...db, prepare: (sql) => ({ all: async () => (/SELECT id FROM companies/.test(sql) ? [] : []) }) };
   await assert.rejects(() => dumpDatabase(empty), (e) => e.code === 'backup_no_companies');
 });
+
+test('a restore loads parents before children, and a cycle keeps the file order instead of hanging', async () => {
+  const { orderTablesByForeignKeys } = await import('../src/backup.js');
+  const tables = ['document_lines', 'documents', 'companies', 'journal_lines', 'journal_entries'];
+  const fks = [
+    { child: 'document_lines', parent: 'documents' },
+    { child: 'documents', parent: 'companies' },
+    { child: 'journal_lines', parent: 'journal_entries' },
+  ];
+  const order = orderTablesByForeignKeys(tables, fks);
+  assert.equal(order.length, tables.length, 'every table appears once');
+  assert.ok(order.indexOf('companies') < order.indexOf('documents'), 'companies before documents');
+  assert.ok(order.indexOf('documents') < order.indexOf('document_lines'), 'documents before its lines');
+  assert.ok(order.indexOf('journal_entries') < order.indexOf('journal_lines'), 'entries before their lines');
+  const cyclic = orderTablesByForeignKeys(['a', 'b'], [{ child: 'a', parent: 'b' }, { child: 'b', parent: 'a' }]);
+  assert.deepEqual(cyclic.sort(), ['a', 'b'], 'a cycle still returns every table');
+});

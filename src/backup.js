@@ -168,7 +168,7 @@ async function tableNames(db) {
 // failed statement and then answers 25P02 to everything after it, so one unreadable table used to
 // turn a backup into "the backup could not be written: 25P02" with no table named. A savepoint per
 // table means the failure says which table and why, and the rest of the dump still runs.
-export async function dumpDatabase(db, now = new Date()) {
+export async function dumpDatabase(db, now = new Date(), { allowEmpty = false } = {}) {
   const tables = {};
   let rows = 0;
   const stage = (what, error) => {
@@ -196,7 +196,9 @@ export async function dumpDatabase(db, now = new Date()) {
     } catch (error) {
       throw stage('the list of companies', error);
     }
-    if (!companies.length) {
+    // A rescue snapshot taken before restoring into an empty database is the one legitimate
+    // empty read: refusing it would make the restore impossible on a fresh installation.
+    if (!companies.length && !allowEmpty) {
       throw new BackupError('backup_no_companies',
         'لا توجد شركة تُقرأ، فالنسخة ما كانتش هتبقى كاملة',
         'No company could be read, so the copy would not be complete');
@@ -243,6 +245,25 @@ export async function dumpDatabase(db, now = new Date()) {
     tables,
     rows,
   };
+}
+
+// A restore on Postgres checks each foreign key as the row lands, unlike SQLite where the app
+// switches the check off for the load. So the tables are put in an order where a parent comes
+// before its children. A cycle cannot be ordered, and the rest keeps the file's own order.
+export function orderTablesByForeignKeys(tables, fks) {
+  const parents = new Map(tables.map((t) => [t, new Set()]));
+  for (const { child, parent } of fks) {
+    if (child !== parent && parents.has(child) && parents.has(parent)) parents.get(child).add(parent);
+  }
+  const order = [];
+  const placed = new Set();
+  const pending = [...tables];
+  while (pending.length) {
+    const ready = pending.filter((t) => [...parents.get(t)].every((p) => placed.has(p) || p === t));
+    if (!ready.length) { order.push(...pending); break; }
+    for (const t of ready) { order.push(t); placed.add(t); pending.splice(pending.indexOf(t), 1); }
+  }
+  return order;
 }
 
 export function readDump(payload) {

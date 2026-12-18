@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { openDb } from '../src/db.js';
-import { BACKUP_FORMAT, decryptBuffer, dumpDatabase, encryptBuffer, readDump } from '../src/backup.js';
+import { BACKUP_FORMAT, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump } from '../src/backup.js';
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -42,6 +42,10 @@ if (!fs.existsSync(file)) {
   process.exit(2);
 }
 
+// A restore is one connection from start to end, which is the case QAYD_SINGLE_CLIENT exists
+// for: the app's Postgres handle otherwise refuses a statement made outside withConnection(),
+// and this script cannot run its work inside a tenant-scoped transaction.
+process.env.QAYD_SINGLE_CLIENT = '1';
 const db = await openDb();
 if (db.driver !== 'postgres') {
   console.error('this script is for PostgreSQL; on SQLite the app restores from its own screen.');
@@ -54,7 +58,12 @@ const dump = readDump(zlib.gunzipSync(decryptBuffer(fs.readFileSync(file), key))
 const now = new Date();
 const rescueName = `qayd-${now.toISOString().replaceAll(':', '').replaceAll('-', '').slice(0, 15)}-rescue-${Math.random().toString(16).slice(2, 8)}.qayd`;
 const rescuePath = path.join(path.dirname(file), rescueName);
-const current = await dumpDatabase(db, now);
+// The rescue read needs a transaction of its own: the dump opens a savepoint per table, and a
+// savepoint outside a transaction is refused with 25P01. Read only and repeatable, so the copy
+// is one consistent moment.
+await db.exec('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+let current;
+try { current = await dumpDatabase(db, now, { allowEmpty: true }); } finally { await db.exec('COMMIT'); }
 fs.writeFileSync(rescuePath, encryptBuffer(zlib.gzipSync(Buffer.from(JSON.stringify(current), 'utf8')), key), { mode: 0o600 });
 console.log(`rescue snapshot: ${rescuePath}`);
 
@@ -73,8 +82,17 @@ try {
   await db.exec('SET LOCAL row_security = off');
   for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} DISABLE TRIGGER USER`);
   for (const name of tables) await db.exec(`DELETE FROM ${quoteIdent(name)}`);
+  // Rows go in parents first: a foreign key is checked as the row lands here, so the file's own
+  // table order is not enough (document_lines arrived before documents and the load stopped).
+  const fks = await db.prepare(`SELECT tc.table_name AS child, ccu.table_name AS parent
+                                  FROM information_schema.table_constraints tc
+                                  JOIN information_schema.constraint_column_usage ccu
+                                    ON ccu.constraint_name = tc.constraint_name
+                                   AND ccu.constraint_schema = tc.constraint_schema
+                                 WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public'`).all();
+  const order = orderTablesByForeignKeys(tables, fks);
   let written = 0;
-  for (const name of tables) {
+  for (const name of order) {
     const rows = dump.tables[name];
     if (!rows.length) continue;
     const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
