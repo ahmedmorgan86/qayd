@@ -15,8 +15,10 @@ import { setTenant, tx, flag, isTrue } from './db.js';
 import { postEntry, nowIso, createAccount } from './ledger.js';
 
 const SALARY_EXPENSE = '5250';
-const TAX_PAYABLE = '2300';
-const INSURANCE_PAYABLE = '2400';
+import { ACCOUNTS } from './accounts.js';
+
+const TAX_PAYABLE = ACCOUNTS.payrollTax;
+const INSURANCE_PAYABLE = ACCOUNTS.socialInsurance;
 const NET_PAYABLE = '2500';
 
 // ---------------------------------------------------------------------------

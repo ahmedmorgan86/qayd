@@ -1,6 +1,7 @@
 // Demo seed: two companies, one of them with a complete cycle already posted.
 // Same schema and same code paths as any other company; the second company exists
 // so tenant isolation is visible, not just claimed.
+import { ACCOUNTS } from './accounts.js';
 import { setTenant } from './db.js';
 import { seedCompany } from './db.js';
 import { createDocument, issueDocument, postEntry } from './ledger.js';
@@ -16,8 +17,8 @@ export async function seedIfEmpty(db) {
     activity_code: '4669',
     phone: '+20 100 000 0000',
     items: [
-      { code: 'SKU-001', egs_code: 'EG-1000001', name_ar: 'كرتونة ورق A4', name_en: 'A4 paper box', unit: 'EA', tax_code: 'VAT14', price_cents: 25000, cost_cents: 20000, account_code: '4100' },
-      { code: 'SKU-002', egs_code: 'EG-1000002', name_ar: 'ماكينة تغليف', name_en: 'Shrink wrapping machine', unit: 'EA', tax_code: 'VAT5', price_cents: 1200000, cost_cents: 900000, account_code: '4100' },
+      { code: 'SKU-001', egs_code: 'EG-1000001', name_ar: 'كرتونة ورق A4', name_en: 'A4 paper box', unit: 'EA', tax_code: 'VAT14', price_cents: 25000, cost_cents: 20000, account_code: ACCOUNTS.sales },
+      { code: 'SKU-002', egs_code: 'EG-1000002', name_ar: 'ماكينة تغليف', name_en: 'Shrink wrapping machine', unit: 'EA', tax_code: 'VAT5', price_cents: 1200000, cost_cents: 900000, account_code: ACCOUNTS.sales },
       { code: 'SRV-001', egs_code: 'EG-2000001', name_ar: 'خدمة تركيب', name_en: 'Installation service', unit: 'EA', tax_code: 'VAT14', price_cents: 80000, account_code: '4200', track_stock: false },
     ],
     partners: [
@@ -82,7 +83,7 @@ export async function seedIfEmpty(db) {
     issue_datetime: '2026-12-05T09:00:00.000Z',
     notes: 'توريد وتركيب',
     lines: [
-      { item_id: itemA4.id, description: 'كرتونة ورق A4', item_code: 'EG-1000001', quantity_milli: 40000, unit_price_cents: 25000, discount_cents: 0, tax_code_id: itemA4.tax_code_id, account_code: '4100' },
+      { item_id: itemA4.id, description: 'كرتونة ورق A4', item_code: 'EG-1000001', quantity_milli: 40000, unit_price_cents: 25000, discount_cents: 0, tax_code_id: itemA4.tax_code_id, account_code: ACCOUNTS.sales },
       { item_id: itemInstall.id, description: 'خدمة تركيب', item_code: 'EG-2000001', quantity_milli: 1000, unit_price_cents: 80000, discount_cents: 0, tax_code_id: itemInstall.tax_code_id, account_code: '4200' },
     ],
   }, 'seed');

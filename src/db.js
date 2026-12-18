@@ -12,6 +12,7 @@
 // checks out one client for the whole request, so two requests cannot swap tenants
 // under each other. That is why the driver is async.
 import { DatabaseSync } from 'node:sqlite';
+import { ACCOUNTS } from './accounts.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -833,30 +834,30 @@ export function newInternalId() {
 
 const COA = [
   ['1000', 'الأصول', 'Assets', 'asset', null, 0, 'debit'],
-  ['1100', 'النقدية بالصندوق', 'Cash on hand', 'asset', '1000', 1, 'debit'],
-  ['1110', 'البنك', 'Bank', 'asset', '1000', 1, 'debit'],
-  ['1200', 'العملاء', 'Accounts receivable', 'asset', '1000', 1, 'debit'],
-  ['1300', 'المخزون', 'Inventory', 'asset', '1000', 1, 'debit'],
-  ['1400', 'ضريبة القيمة المضافة - مدخلات', 'VAT input', 'asset', '1000', 1, 'debit'],
+  [ACCOUNTS.cash, 'النقدية بالصندوق', 'Cash on hand', 'asset', '1000', 1, 'debit'],
+  [ACCOUNTS.banks, 'البنك', 'Bank', 'asset', '1000', 1, 'debit'],
+  [ACCOUNTS.ar, 'العملاء', 'Accounts receivable', 'asset', '1000', 1, 'debit'],
+  [ACCOUNTS.inventory, 'المخزون', 'Inventory', 'asset', '1000', 1, 'debit'],
+  [ACCOUNTS.vatInput, 'ضريبة القيمة المضافة - مدخلات', 'VAT input', 'asset', '1000', 1, 'debit'],
   ['1500', 'أصول ثابتة', 'Fixed assets', 'asset', '1000', 1, 'debit'],
   ['2000', 'الالتزامات', 'Liabilities', 'liability', null, 0, 'credit'],
-  ['2100', 'الموردون', 'Accounts payable', 'liability', '2000', 1, 'credit'],
-  ['2200', 'ضريبة القيمة المضافة - مخرجات', 'VAT output', 'liability', '2000', 1, 'credit'],
-  ['2300', 'ضريبة كسب العمل', 'Payroll tax payable', 'liability', '2000', 1, 'credit'],
-  ['2400', 'التأمينات الاجتماعية', 'Social insurance payable', 'liability', '2000', 1, 'credit'],
+  [ACCOUNTS.payable, 'الموردون', 'Accounts payable', 'liability', '2000', 1, 'credit'],
+  [ACCOUNTS.vatOutput, 'ضريبة القيمة المضافة - مخرجات', 'VAT output', 'liability', '2000', 1, 'credit'],
+  [ACCOUNTS.payrollTax, 'ضريبة كسب العمل', 'Payroll tax payable', 'liability', '2000', 1, 'credit'],
+  [ACCOUNTS.socialInsurance, 'التأمينات الاجتماعية', 'Social insurance payable', 'liability', '2000', 1, 'credit'],
   ['3000', 'حقوق الملكية', 'Equity', 'equity', null, 0, 'credit'],
-  ['3100', 'رأس المال', 'Capital', 'equity', '3000', 1, 'credit'],
-  ['3200', 'الأرباح المحتجزة', 'Retained earnings', 'equity', '3000', 1, 'credit'],
+  [ACCOUNTS.capital, 'رأس المال', 'Capital', 'equity', '3000', 1, 'credit'],
+  [ACCOUNTS.retained, 'الأرباح المحتجزة', 'Retained earnings', 'equity', '3000', 1, 'credit'],
   ['4000', 'الإيرادات', 'Revenue', 'revenue', null, 0, 'credit'],
-  ['4100', 'إيرادات المبيعات', 'Sales revenue', 'revenue', '4000', 1, 'credit'],
-  ['4200', 'إيرادات الخدمات', 'Service revenue', 'revenue', '4000', 1, 'credit'],
-  ['4900', 'مردودات ومسموحات المبيعات', 'Sales returns', 'revenue', '4000', 1, 'debit'],
+  [ACCOUNTS.sales, 'إيرادات المبيعات', 'Sales revenue', 'revenue', '4000', 1, 'credit'],
+  [ACCOUNTS.serviceRevenue, 'إيرادات الخدمات', 'Service revenue', 'revenue', '4000', 1, 'credit'],
+  [ACCOUNTS.salesReturns, 'مردودات ومسموحات المبيعات', 'Sales returns', 'revenue', '4000', 1, 'debit'],
   ['5000', 'المصروفات', 'Expenses', 'expense', null, 0, 'debit'],
-  ['5100', 'تكلفة البضاعة المباعة', 'Cost of goods sold', 'expense', '5000', 1, 'debit'],
-  ['5200', 'مصروفات عمومية وإدارية', 'General and administrative', 'expense', '5000', 1, 'debit'],
-  ['5300', 'مصروفات بيع', 'Selling expenses', 'expense', '5000', 1, 'debit'],
+  [ACCOUNTS.cogs, 'تكلفة البضاعة المباعة', 'Cost of goods sold', 'expense', '5000', 1, 'debit'],
+  [ACCOUNTS.admin, 'مصروفات عمومية وإدارية', 'General and administrative', 'expense', '5000', 1, 'debit'],
+  [ACCOUNTS.selling, 'مصروفات بيع', 'Selling expenses', 'expense', '5000', 1, 'debit'],
   ['5400', 'الإهلاك', 'Depreciation', 'expense', '5000', 1, 'debit'],
-  ['5500', 'مصروفات بنكية', 'Bank charges', 'expense', '5000', 1, 'debit'],
+  [ACCOUNTS.bankCharges, 'مصروفات بنكية', 'Bank charges', 'expense', '5000', 1, 'debit'],
 ];
 
 // Two cost centres so the demo has somewhere to book against; a real company names its own.

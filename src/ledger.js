@@ -32,14 +32,7 @@ export class DomainError extends Error {
   }
 }
 
-const ACCOUNTS = {
-  ar: '1200',
-  vatOutput: '2200',
-  vatInput: '1400',
-  payable: '2100',
-  inventory: '1300',
-  cogs: '5100',
-};
+import { ACCOUNTS, codesFor, REVENUE_KEYS } from './accounts.js';
 
 export async function nowIso() {
   return new Date().toISOString();
@@ -232,7 +225,7 @@ export async function createItem(db, companyId, input, actor) {
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(companyId, code, String(input.egs_code || code).trim(), input.item_type === 'GS1' ? 'GS1' : 'EGS',
          nameAr, String(input.name_en || '').trim() || nameAr, String(input.unit || 'EA').trim(),
-         tax.id, input.account_code || '4100', Number(input.unit_price_cents) || 0,
+         tax.id, input.account_code || ACCOUNTS.sales, Number(input.unit_price_cents) || 0,
          Math.max(0, Number(input.unit_cost_cents) || 0), flag(db, !(input.track_stock === false || input.track_stock === '0')));
   await audit(db, companyId, 'item', code, 'create', actor, { code });
   return Number(info.lastInsertRowid);
@@ -448,7 +441,7 @@ export async function closingEntryFor(db, companyId, period) {
   }
   if (!lines.length) return null;
 
-  const RETAINED = '3200';
+  const RETAINED = ACCOUNTS.retained;
   if (debit > credit) {
     lines.push({ account_code: RETAINED, credit_cents: debit - credit, description: 'الأرباح المحتجزة — إقفال الفترة' });
   } else if (credit > debit) {
@@ -616,11 +609,11 @@ async function lineAccount(db, raw, opts) {
   const isPurchase = opts.docType === 'purchase_invoice';
   if (raw.item_id) {
     const item = await db.prepare('SELECT account_code, track_stock FROM v_items WHERE id = ?').get(raw.item_id);
-    if (item && item.account_code && String(item.account_code) !== '4100') return String(item.account_code);
+    if (item && item.account_code && String(item.account_code) !== ACCOUNTS.sales) return String(item.account_code);
     if (item && isTrue(item.track_stock) && isPurchase) return ACCOUNTS.inventory;
   }
   if (isPurchase) return ACCOUNTS.inventory;
-  return '4100';
+  return ACCOUNTS.sales;
 }
 
 export async function computeLines(db, companyId, rawLines, opts = {}) {
@@ -1244,8 +1237,8 @@ export async function revenueSeries(db, companyId, months = 12, endPeriod = null
   const lastRow = endPeriod ? null : await db.prepare('SELECT MAX(period) AS p FROM v_journal_entries').get();
   const end = endPeriod || (lastRow && lastRow.p) || new Date().toISOString().slice(0, 7);
   const rows = await db.prepare(`SELECT e.period AS period,
-      COALESCE(SUM(CASE WHEN l.account_code IN ('4100','4200') THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
-      COALESCE(SUM(CASE WHEN l.account_code = '2200' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS vat
+      COALESCE(SUM(CASE WHEN l.account_code IN (${codesFor(REVENUE_KEYS).map((c) => `'${c}'`).join(',')}) THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
+      COALESCE(SUM(CASE WHEN l.account_code = '${ACCOUNTS.vatOutput}' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS vat
     FROM v_journal_entries e JOIN v_journal_lines l ON l.entry_id = e.id
     WHERE e.period <= ?
     GROUP BY e.period ORDER BY e.period DESC LIMIT ?`).all(end, months);
@@ -1366,7 +1359,7 @@ export async function dashboard(db, companyId, period) {
 
 // ---------- payments and the point of sale ----------
 
-const PAY_METHODS = { cash: '1100', card: '1110', bank: '1110', wallet: '1110' };
+const PAY_METHODS = { cash: ACCOUNTS.cash, card: ACCOUNTS.banks, bank: ACCOUNTS.banks, wallet: ACCOUNTS.banks };
 
 export async function recordPayment(db, companyId, input, actor) {
   await setTenant(db, companyId);

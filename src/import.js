@@ -7,6 +7,7 @@
 import { tx, setTenant } from './db.js';
 import { writeXlsx, readXlsx, sheetNames } from './xlsx.js';
 import * as L from './ledger.js';
+import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
 const T = (ar, en) => ({ ar, en });
@@ -148,7 +149,7 @@ export const ENTITIES = {
       return L.createItem(db, companyId, {
         code: rec.code, name_ar: rec.name_ar, name_en: rec.name_en, unit: rec.unit,
         tax_code: rec.tax_code, unit_price_cents: Math.round((rec.price || 0) * 100),
-        unit_cost_cents: Math.round((rec.cost || 0) * 100), account_code: '4100', track_stock: true,
+        unit_cost_cents: Math.round((rec.cost || 0) * 100), account_code: ACCOUNTS.sales, track_stock: true,
       }, actor);
     },
     update: async (db, companyId, rec) => {

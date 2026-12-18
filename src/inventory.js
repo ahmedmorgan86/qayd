@@ -13,9 +13,11 @@
 import { setTenant, tx, flag, isTrue } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
 
-const INVENTORY = '1300';
-const COGS = '5100';
-const OPENING_EQUITY = '3200';
+import { ACCOUNTS } from './accounts.js';
+
+const INVENTORY = ACCOUNTS.inventory;
+const COGS = ACCOUNTS.cogs;
+const OPENING_EQUITY = ACCOUNTS.openingEquity;
 
 // The units a new company starts with. An item's unit is one of these codes.
 export const DEFAULT_UNITS = [
