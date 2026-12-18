@@ -71,7 +71,19 @@ export const PAYROLL_RATES = {
     source_en: "Social Insurance and Pensions Law 148 of 2019, Article 19 item 1: the employer's share is 12% and the insured person's is 9%; the Executive Regulations (Prime Minister decree 2437 of 2021) repeat the same figures",
     source_url: 'https://www.nosi.gov.eg/ar/Lists/NOSILibrary/2-12-2019%20%D9%83%D8%AA%D8%A7%D8%A8%20%D8%A7%D9%84%D9%82%D8%A7%D9%86%D9%88%D9%86%20%D8%A7%D9%84%D8%AC%D8%AF%D9%8A%D8%AF.pdf',
     consulted_at: '2026-12-18',
-    min_max_url: 'https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx',
+    // The insured wage floor and ceiling are re-decided every year, so the numbers travel with the
+    // year they belong to and the date they take effect. A screen that shows them without that is
+    // claiming today's figure for a decision that may already have been replaced.
+    limits_source_url: 'https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx',
+    limits_source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 30 نوفمبر 2025: رفع الحدين الأدنى والأقصى لأجر الاشتراك اعتبارًا من 1 يناير 2026',
+    limits_source_en: 'National Authority for Social Insurance, news of 30 November 2025: the insured wage floor and ceiling are raised from 1 January 2026',
+    limits_announced_at: '2025-11-30',
+    limits_effective_from: '2026-01-01',
+    limits_effective_year: 2026,
+    // On 18 Dec 2026 the press reported a 2027 decision (floor 3,200, ceiling 19,300 from January).
+    // It is NOT in here: only secondary sources have been seen, and a figure that moves every year is
+    // exactly the one not to take from a newspaper. When the authority publishes it, the two numbers
+    // and limits_effective_year change together and the screen stops warning.
   },
 };
 

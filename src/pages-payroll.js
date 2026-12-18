@@ -89,8 +89,14 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
       <div class="actions"><button class="btn">${esc(L(lang, 'أكّد النسبة', 'Confirm the rate'))}</button></div>
     </form>
     <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
-      `المصدر: ${rates.insurance.source_ar} — اتحادث في ${rates.insurance.consulted_at}. الحد الأدنى لأجر الاشتراك ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} والأقصى ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} جنيهًا.`,
-      `Source: ${rates.insurance.source_en} — consulted ${rates.insurance.consulted_at}. The insured wage runs from ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} to ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} EGP.`))}</p>
+      `المصدر: ${rates.insurance.source_ar} — اتحادث في ${rates.insurance.consulted_at}.`,
+      `Source: ${rates.insurance.source_en} — consulted ${rates.insurance.consulted_at}.`))}</p>
+    <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+      `أجر الاشتراك من ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} إلى ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} جنيهًا، سارية من ${rates.insurance.limits_effective_from} (إعلان الهيئة ${rates.insurance.limits_announced_at}).`,
+      `The insured wage runs from ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} to ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} EGP, in force from ${rates.insurance.limits_effective_from} (authority announcement ${rates.insurance.limits_announced_at}).`))}</p>
+    ${Number(String(today || '').slice(0, 4)) > Number(rates.insurance.limits_effective_year) ? `<p class="small" style="margin:var(--s1) 0 0">${esc(L(lang,
+      `تنبيه: الرقمان دول بتوع سنة ${rates.insurance.limits_effective_year}، والهيئة بتعلن حدود جديدة كل يناير. راجع قرار السنة الحالية قبل الترحيل.`,
+      `Note: these figures are the ${rates.insurance.limits_effective_year} ones, and the authority announces new limits every January. Check the current year's decision before a run posts.`))}</p>` : ''}
   </div>
 
   <div class="card">
