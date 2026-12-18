@@ -47,11 +47,21 @@ test('it offers both ways in, and both work as links', async () => {
 });
 
 test('the price on the page is the product’s own record, not a number typed here', async () => {
+  // The owner's rule, 2026-12-18: a price is shown only once it has been confirmed. Until then the
+  // slot says so in words, and it is still the plan record that decides, never the page.
   const { html } = await get('/landing');
   for (const plan of PLANS) {
-    const price = plan.egpPerMonth.toLocaleString('en-US');
-    assert.ok(html.includes(price), `the page shows the ${plan.code} price from the plans`);
+    if (plan.priceConfirmed) {
+      const price = plan.egpPerMonth.toLocaleString('en-US');
+      assert.ok(html.includes(price), `the page shows the ${plan.code} price from the plans`);
+    }
     assert.ok(html.includes(plan.nameAr), `and its name`);
+  }
+  if (PLANS.some((p) => !p.priceConfirmed)) {
+    assert.ok(html.includes('السعر لم يُحدَّد بعد'), 'an unconfirmed price says so instead of showing a number');
+    for (const plan of PLANS.filter((p) => !p.priceConfirmed)) {
+      assert.ok(!html.includes(plan.egpPerMonth.toLocaleString('en-US')), `the ${plan.code} price is not shown before it is confirmed`);
+    }
   }
   // Nothing in the landing module types a price of its own.
   const source = fs.readFileSync(new URL('../src/pages-landing.js', import.meta.url), 'utf8');

@@ -6,7 +6,7 @@
 // script runs; the one figure in the hero is a rate from the law, printed not counted; and
 // nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
 // no feature sold as working when the plans call it coming.
-import { PLANS } from './plans.js';
+import { PLANS, priceLabel } from './plans.js';
 import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
@@ -124,7 +124,7 @@ export function landingPage({ lang }) {
           ${hot ? `<span class="tag">${L10('للشركات النامية', 'For growing companies')}</span>` : ''}
           <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
           <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
-          <div class="amount">${p.egpPerMonth.toLocaleString('en-US')} <small>${L10('جنيه / شهر', 'EGP / month')}</small></div>
+          <div class="amount">${esc(priceLabel(p, lang))}</div>
           <ul>${feats}${coming}</ul>
           <a class="btn ${hot ? '' : 'light'}" href="/pricing">${L10('تفاصيل الخطة', 'Plan details')}</a>
         </article>`;

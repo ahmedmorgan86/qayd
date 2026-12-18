@@ -43,11 +43,12 @@ test('the pricing page is public and shows every plan and price', async () => {
   const html = await res.text();
   for (const p of PLANS) {
     assert.ok(html.includes(p.nameAr), `${p.code} is on the page`);
-    assert.ok(html.includes(p.egpPerMonth.toLocaleString('en-US')), `${p.code} shows its price`);
+    if (p.priceConfirmed) assert.ok(html.includes(p.egpPerMonth.toLocaleString('en-US')), `${p.code} shows its price`);
+    else assert.ok(html.includes('السعر لم يُحدَّد بعد'), `${p.code} says the price is not set yet`);
     assert.ok(html.includes(`/signup?plan=${p.code}`), `${p.code} links to its own signup`);
   }
-  assert.match(html, /إنشاء الحساب من غير تحصيل/);
-  assert.match(html, /تفعيل الاشتراك المدفوع يتم يدويًا/);
+  assert.match(html, /لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع/, 'signup charges nothing');
+  assert.match(html, /يفضل للقراءة وبياناته تفضل موجودة/, 'an unpaid trial leaves the account readable');
 });
 
 test('the signup carries the chosen plan, and starting one writes the trial', async () => {
@@ -56,7 +57,7 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   // The plan is a control the person can change, and the one they clicked arrives chosen.
   assert.match(html, /<input type="radio" name="plan" value="growth" checked>/, 'the form carries the plan');
   assert.match(html, /value="starter"[\s\S]*value="pro"/, 'and offers every plan, not just the chosen one');
-  assert.match(html, /id="plan-val">النمو · 950/, 'the control shows the chosen plan in full');
+  assert.match(html, /id="plan-val">النمو · /, 'the control shows the chosen plan');
 
   const out = await fetch(base + '/signup?auth=1', form({
     name: 'سارة', company: 'شركة النور', email: 'sara@noor.example', password: 'a-long-password', plan: 'growth',
@@ -121,14 +122,14 @@ test('the signup page names the plan and its price before anything is typed', as
   const html = await (await fetch(base + '/signup?plan=growth')).text();
   // The control itself names the plan and its price, in full, before anything is typed. It is
   // said once: a second row repeating the same name and price was removed as noise.
-  assert.match(html, /id="plan-val">النمو · 950 جنيه \/ شهر</, 'the chosen plan and its price are on the control');
-  assert.equal((html.match(/النمو · 950/g) || []).length, 2, 'the plan is named on the control and once in the open list, and nowhere else');
+  assert.match(html, /id="plan-val">النمو · السعر لم يُحدَّد بعد</, 'the chosen plan is on the control and its price slot says it is not set');
+  assert.equal((html.match(/النمو · /g) || []).length, 2, 'the plan is named on the control and once in the open list, and nowhere else');
   // It used to promise a 30-day trial here. Nothing reads the trial date and there is no
   // billing, so the promise described a step that never comes. The date is still recorded;
   // the sentence is gone until the trial is a real feature.
-  assert.ok(!/تجربة \d+ يومًا/.test(html), 'no trial is promised on the form');
-  assert.match(html, /إنشاء الحساب من غير تحصيل/);
-  assert.match(html, /تفعيل الاشتراك المدفوع يتم يدويًا/);
+  assert.match(html, /التجربة 30 يومًا/, 'the trial is a stated term, from one place');
+  assert.match(html, /لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع/, 'signup charges nothing');
+  assert.match(html, /يفضل للقراءة وبياناته تفضل موجودة/, 'an unpaid trial leaves the account readable');
 });
 
 // A signup whose answer never reaches the browser is retried by the page. The retry must not

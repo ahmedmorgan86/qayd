@@ -16,7 +16,7 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
-import { PLANS, planByCode, subscriptionTerms } from './plans.js';
+import { PLANS, planByCode, subscriptionTerms, priceLabel } from './plans.js';
 
 
 // The product ships one design in two modes. The older names stay in the stylesheet so a
@@ -1587,9 +1587,9 @@ ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر �
 ${signup ? `<fieldset class="field plan-field">
 <legend>${esc(ar ? 'الخطة' : 'Plan')}</legend>
 <details class="plan-pick">
-  <summary><span class="pp-val" id="plan-val">${esc(`${(chosen || PLANS[0])[ar ? 'nameAr' : 'nameEn']} · ${(chosen || PLANS[0]).egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span><span class="pp-chev" aria-hidden="true">▾</span></summary>
+  <summary><span class="pp-val" id="plan-val">${esc(`${(chosen || PLANS[0])[ar ? 'nameAr' : 'nameEn']} · ${priceLabel(chosen || PLANS[0], ar ? 'ar' : 'en')}`)}</span><span class="pp-chev" aria-hidden="true">▾</span></summary>
   <div class="pp-menu">
-    ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${(chosen || PLANS[0]).code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${pl.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه / شهر' : 'EGP / month'}`)}</span></label>`).join('')}
+    ${PLANS.map((pl) => `<label class="pp-opt"><input type="radio" name="plan" value="${esc(pl.code)}"${(chosen || PLANS[0]).code === pl.code ? ' checked' : ''}><span>${esc(`${ar ? pl.nameAr : pl.nameEn} · ${priceLabel(pl, ar ? 'ar' : 'en')}`)}</span></label>`).join('')}
   </div>
 </details>
 </fieldset><p class="auth-terms">${esc(subscriptionTerms(lang))}</p>` : ''}
@@ -1852,7 +1852,7 @@ export function pricingPage({ lang, theme }) {
   const cards = PLANS.map((plan) => `<div class="card price-card">
       <div class="pc-name">${esc(ar ? plan.nameAr : plan.nameEn)}</div>
       <div class="pc-blurb">${esc(ar ? plan.blurbAr : plan.blurbEn)}</div>
-      <div class="pc-price"><b class="mono">${plan.egpPerMonth.toLocaleString('en-US')}</b><span>${esc(ar ? 'جنيه / شهر' : 'EGP / month')}</span></div>
+      <div class="pc-price"><b class="mono">${esc(priceLabel(plan, ar ? 'ar' : 'en'))}</b></div>
       <ul class="pc-list">${(ar ? plan.featuresAr : plan.featuresEn).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       <a class="btn" href="/signup?plan=${esc(plan.code)}">${esc(ar ? 'ابدأ الآن' : 'Start now')}</a>
     </div>`).join('');

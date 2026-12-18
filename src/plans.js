@@ -11,6 +11,7 @@ export const PLANS = [
     nameAr: 'المبتدئ',
     nameEn: 'Starter',
     egpPerMonth: 450,
+    priceConfirmed: false,
     blurbAr: 'لمن يبدأ الدفاتر الآن',
     blurbEn: 'For a business starting its books',
     featuresAr: [
@@ -35,6 +36,7 @@ export const PLANS = [
     nameAr: 'النمو',
     nameEn: 'Growth',
     egpPerMonth: 950,
+    priceConfirmed: false,
     blurbAr: 'لشركة فيها محاسب وأكثر من مركز تكلفة',
     blurbEn: 'For a company with an accountant and cost centres',
     featuresAr: [
@@ -89,6 +91,15 @@ export const TRIAL_DAYS = 30;
 export const planByCode = (code) => PLANS.find((p) => p.code === code) || null;
 export const defaultPlan = () => PLANS[0];
 
+// What a visitor is told about money, in the owner's words (2026-12-18): a 30-day trial, no
+// subscription and no payment details at signup, the first payment after the trial with a notice
+// before it, and an account that goes read-only rather than dark if the trial ends unpaid.
 export const subscriptionTerms = (lang) => lang === 'en'
-  ? 'No payment is collected at signup. Paid subscriptions are activated manually.'
-  : 'إنشاء الحساب من غير تحصيل. تفعيل الاشتراك المدفوع يتم يدويًا.';
+  ? 'Signing up creates no subscription and takes no payment details. The trial runs 30 days. The first payment comes after the trial, with a clear notice before it. If the trial ends without payment the account stays readable and its data stays, it is not closed.'
+  : 'إنشاء الحساب لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع. التجربة 30 يومًا. أول دفعة تكون بعد نهاية التجربة، وبإشعار واضح قبلها. ولو انتهت التجربة بدون دفع، الحساب يفضل للقراءة وبياناته تفضل موجودة — مش بيتقفل.';
+
+// A price is shown only once someone with the authority has set it. The slot exists so the page
+// has a place for the number; it does not guess one.
+export const priceLabel = (plan, lang) => (plan.priceConfirmed
+  ? `${plan.egpPerMonth.toLocaleString('en-US')} ${lang === 'en' ? 'EGP / month' : 'جنيه / شهر'}`
+  : (lang === 'en' ? 'Price not set yet' : 'السعر لم يُحدَّد بعد'));

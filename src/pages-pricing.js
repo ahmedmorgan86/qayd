@@ -4,7 +4,7 @@
 // What a card lists is what works on the site today. Anything not built sits under its own
 // "coming" heading below the grid, with the plan it will land in, so nothing on this page
 // reads as part of what a plan buys.
-import { PLANS, subscriptionTerms } from './plans.js';
+import { PLANS, subscriptionTerms, priceLabel } from './plans.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 import { esc, HEAD_ICONS } from './ui.js';
 
@@ -20,7 +20,7 @@ export function pricingPage({ lang }) {
           ${hot ? `<span class="tag">${L('للشركات النامية', 'For growing companies')}</span>` : ''}
           <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
           <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
-          <div class="amount">${p.egpPerMonth.toLocaleString('en-US')} <small>${L('جنيه / شهر', 'EGP / month')}</small></div>
+          <div class="amount">${esc(priceLabel(p, lang))}</div>
           <ul>${feats}</ul>
           <a class="btn${hot ? '' : ' light'}" href="/signup?plan=${esc(p.code)}">${L('ابدأ الآن', 'Start now')}</a>
         </article>`;
