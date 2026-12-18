@@ -343,7 +343,7 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
       .acc-name{--acc-step:8px}
       /* Two columns of chips squeezed the name into two or three lines on a phone. The kind and the
          side move under the name as chips, and the name takes the width it needs. */
-      .acc-col-kind,.acc-col-side{display:none}
+      .acc-col-kind,.acc-col-side,.acc-col-type{display:none}
       /* Eight a side instead of sixteen keeps the three remaining columns inside a 390 screen. */
       .account-table th,.account-table td{padding-inline:var(--s1)}
       .acc-meta{display:flex}
