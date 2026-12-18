@@ -139,15 +139,18 @@ export function table({ caption, columns, rows, foot, sort }) {
     </table></div>`;
 }
 
-export function pagination({ page, pages, href }) {
+// Previous and next take their href from the caller when it has one: the document list
+// walks by cursor (the row's own key) so a deep page never costs the database the rows
+// above it. A caller with only page numbers keeps working exactly as before.
+export function pagination({ page, pages, href, prevHref = null, nextHref = null }) {
   if (!pages || pages < 2) return '';
-  const link = (n, label, current = false) => (current
-    ? `<span class="q-pager-page is-current" aria-current="page">${esc(label)}</span>`
-    : `<a class="q-pager-page" href="${esc(href(n))}">${esc(label)}</a>`);
+  const link = (target, label) => (target
+    ? `<a class="q-pager-page" href="${esc(target)}">${esc(label)}</a>`
+    : `<span class="q-pager-page is-current" aria-current="page">${esc(label)}</span>`);
   return `<nav class="q-pager" aria-label="pagination">
-      ${page > 1 ? link(page - 1, '‹') : ''}
+      ${page > 1 ? link(prevHref ?? href(page - 1), '‹') : ''}
       <span class="q-pager-info">${esc(String(page))} / ${esc(String(pages))}</span>
-      ${page < pages ? link(page + 1, '›') : ''}
+      ${page < pages ? link(nextHref ?? href(page + 1), '›') : ''}
     </nav>`;
 }
 

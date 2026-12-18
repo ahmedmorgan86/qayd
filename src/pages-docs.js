@@ -9,7 +9,7 @@ import { explainCheck, whyText } from './eta-schema.js';
 // The list of documents, on the component library: one header, one table, one pager. The data
 // is the same rows the old list drew; only the frame changed, so nothing here is a claim the
 // ledger does not already make.
-export function documentsBody({ lang, docs, kind, page, pages, total, filters = {}, partners = [] }) {
+export function documentsBody({ lang, docs, kind, page, pages, total, filters = {}, partners = [], prevHref = null, nextHref = null }) {
   const isPurchase = kind === 'purchase';
   const newHref = isPurchase ? '/purchases/new' : '/invoices/new';
   const base = isPurchase ? '/purchases' : '/invoices';
@@ -69,7 +69,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
         { label: L(lang, 'الحالة', 'Status') },
       ],
       rows,
-    })}${C.pagination({ page, pages, href: pageHref })}` : C.emptyState({
+    })}${C.pagination({ page, pages, href: pageHref, prevHref, nextHref })}` : C.emptyState({
       title: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
       body: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')

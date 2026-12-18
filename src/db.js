@@ -503,6 +503,10 @@ CREATE INDEX IF NOT EXISTS ix_jlines_company_account ON journal_lines (company_i
 CREATE INDEX IF NOT EXISTS ix_entries_company_period ON journal_entries (company_id, period);
 CREATE INDEX IF NOT EXISTS ix_entries_company_date ON journal_entries (company_id, entry_date);
 CREATE INDEX IF NOT EXISTS ix_doc_company_issued ON documents (company_id, issue_datetime DESC, id DESC);
+-- The document list walks by cursor, not by page offset. This is that list's order exactly
+-- (date, number, id), so any page is one seek whatever its depth, and a deep page no longer
+-- makes the database walk every row above it.
+CREATE INDEX IF NOT EXISTS ix_doc_keyset ON documents (company_id, issue_datetime DESC, COALESCE(doc_no, '') DESC, id DESC);
 CREATE INDEX IF NOT EXISTS ix_jlines_company_account_entry ON journal_lines (company_id, account_code, entry_id);
 `;
 

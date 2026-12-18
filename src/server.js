@@ -1067,9 +1067,25 @@ document.getElementById('f').addEventListener('load', function () {
       to: dateFilter('to'),
     };
     const filter = { ...filters, ...(isPurchase ? { docType: 'purchase_invoice' } : { excludeType: 'purchase_invoice' }) };
+    const after = L.decodeDocCursor(params.get('after'));
+    const before = L.decodeDocCursor(params.get('before'));
     const total = await L.countDocuments(db, companyId, filter);
     const pages = Math.max(1, Math.ceil(total / perPage));
+    // A cursor page carries its own place in the list; the page number is the "3 / 40" readout
+    // and the fallback. `?page=N` with no cursor is an old link and still works, by OFFSET, once.
     const pageNo = Math.min(wanted, pages);
+    const docs = await L.listDocuments(db, companyId, {
+      ...filter, limit: perPage,
+      ...(after ? { after } : before ? { before } : { offset: (Math.min(wanted, pages) - 1) * perPage }),
+    });
+    const listHref = (extra) => {
+      const query = new URLSearchParams(extra);
+      for (const [key, value] of Object.entries(filters)) if (value) query.set(key === 'partnerId' ? 'partner' : key, value);
+      return `${url.pathname}?${query}`;
+    };
+    const first = docs[0], last = docs[docs.length - 1];
+    const prevHref = first && pageNo > 1 ? listHref({ page: String(pageNo - 1), before: L.encodeDocCursor(first) }) : null;
+    const nextHref = last && docs.length === perPage && pageNo < pages ? listHref({ page: String(pageNo + 1), after: L.encodeDocCursor(last) }) : null;
     // The list is the second screen on the application shell, after the dashboard.
     const listFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
       : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
@@ -1081,7 +1097,7 @@ document.getElementById('f').addEventListener('load', function () {
       flash: listFlash,
       body: D.documentsBody({
         lang, kind: isPurchase ? 'purchase' : 'sales',
-        docs: await L.listDocuments(db, companyId, { ...filter, limit: perPage, offset: (pageNo - 1) * perPage }),
+        docs, prevHref, nextHref,
         page: pageNo, pages, total, filters,
         partners: await L.listPartners(db, companyId, isPurchase ? 'supplier' : 'customer'),
       }),
