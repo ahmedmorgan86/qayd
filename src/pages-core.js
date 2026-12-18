@@ -277,13 +277,14 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
     const repeats = parent && String(nameOf(parent)).trim() === String(nameOf(a)).trim();
     const lead = d === 0 ? '' : `<span class="acc-step" aria-hidden="true"></span>${repeats
       ? `<span class="acc-parent small muted">${esc(String(parent.code))} › </span>` : ''}`;
+    const indent = `calc(var(--acc-step,var(--s2)) * ${d})`;
     const name = esc(nameOf(a));
     const kindPill = a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '');
     const sideText = L(lang, a.normal_side === 'debit' ? 'مدين' : 'دائن', a.normal_side === 'debit' ? 'Debit' : 'Credit');
     const hasKids = accounts.some((x) => String(x.parent_code || '') === String(a.code));
     return `<tr data-level="${d}" data-code="${esc(String(a.code))}"${hasKids ? ' data-parent="1"' : ''}>
     <td class="mono" style="white-space:nowrap">${esc(a.code)}</td>
-    <td class="acc-name" style="padding-inline-start:calc(var(--acc-step,var(--s2)) * ${d})">
+    <td class="acc-name" style="padding-inline-start:${indent};--indent:${indent}">
       ${hasKids ? `<button type="button" class="acc-fold" data-fold="${esc(String(a.code))}" aria-expanded="true" aria-label="${esc(L(lang, 'اطوِ المستوى', 'Collapse this level'))}"></button>` : '<span class="acc-fold-gap" aria-hidden="true"></span>'}
       ${lead}${a.postable ? name : `<b>${name}</b>`}
       <span class="acc-meta">${kindPill}<span class="small muted">${esc(sideText)}</span></span>
@@ -330,9 +331,12 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
     /* The connector is drawn, not typed: a hairline corner, the way a tree is printed. A glyph
        like U+21B3 falls back to whatever the font has, which in Arabic text reads as a stray letter. */
     .acc-col-type{white-space:nowrap}
-    .acc-step{position:relative;display:inline-block;width:12px;height:14px;margin-inline-end:var(--s1);vertical-align:-2px}
-    .acc-step::before{content:"";position:absolute;top:-6px;bottom:50%;inset-inline-start:3px;border-inline-start:1px solid var(--c-muted);opacity:.5}
-    .acc-step::after{content:"";position:absolute;top:50%;inset-inline-start:3px;width:7px;border-top:1px solid var(--c-muted);opacity:.5}
+    /* The corner is positioned against the cell, not carried in the text: an empty inline box
+       between two Arabic runs gets moved by the bidi algorithm, which put it at the wrong end. */
+    .acc-name{position:relative}
+    .acc-step{position:absolute;inset-inline-start:calc(var(--indent,0px) + 1px);top:50%;translate:0 -50%;
+      width:8px;height:8px;border-inline-start:1px solid var(--c-muted);border-top:1px solid var(--c-muted);
+      border-start-start-radius:3px;opacity:.55;pointer-events:none}
     .acc-meta{display:none;gap:var(--s1);align-items:center;margin-top:var(--s1);flex-wrap:nowrap;white-space:nowrap}
     /* The step is 16px a level on a wide screen and 8px on a phone, so the tree still fits. */
     @media(max-width:600px){
