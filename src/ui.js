@@ -1846,7 +1846,7 @@ function daysLeft(sub, ar) {
 //   2. every company on this installation, and where its subscription stands;
 //   3. a way to make a new one, which is a page of its own (/platform/new): a form of eight
 //      fields sitting open at the bottom of a list is a form nobody reads.
-export function platformBody({ lang, companies, claims = [], ok, err }) {
+export function platformBody({ lang, companies, claims = [], ok, err, invite = '', inviteSent = false }) {
   const ar = lang === 'ar';
   const claimRows = claims.map((c) => `<tr>
     <td class="mono" dir="ltr" data-label="${esc(ar ? 'رقم العملية' : 'Transaction')}">${esc(c.reference)}
@@ -1857,7 +1857,7 @@ export function platformBody({ lang, companies, claims = [], ok, err }) {
     <td class="pf-decide-cell" data-label="${esc(ar ? 'قرار' : 'Decision')}">
       <form method="post" action="/platform/claim" class="pf-decide">
         <input type="hidden" name="claim_id" value="${esc(String(c.id))}">
-        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
+        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(c.suggested || ''))}" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
         <button class="btn" name="decision" value="approve" type="submit">${esc(ar ? 'موافقة' : 'Approve')}</button>
         <button class="btn ghost" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
       </form>
@@ -1909,8 +1909,20 @@ export function platformBody({ lang, companies, claims = [], ok, err }) {
       </div>
     </article>`;
   }).join('');
+  const inviteCard = invite ? `<div class="card" style="margin-bottom:var(--s2)">
+    <h2 class="q-h3" style="margin:0 0 var(--s1)">${esc(ar ? 'رابط دعوة المالك' : "The owner's invitation link")}</h2>
+    <p class="small muted" style="margin:0 0 var(--s1)">${esc(ar
+      ? (inviteSent
+        ? 'اتبعتت بالبريد. لو ماوصلتش، انسخ الرابط وابعته لصاحب الشركة بنفسك.'
+        : 'مفيش مُرسل بريد متظبط على السيرفر، فالرابط مش بيتبعت لوحده. انسخه وابعته لصاحب الشركة.')
+      : (inviteSent
+        ? 'It was sent by email. If it does not arrive, copy the link and send it yourself.'
+        : 'No mail sender is configured on the server, so it is not sent on its own. Copy it and send it to the owner.'))}</p>
+    <input class="mono" dir="ltr" readonly value="${esc(invite)}" aria-label="${esc(ar ? 'رابط الدعوة' : 'Invitation link')}">
+  </div>` : '';
   return `${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
 ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+${inviteCard}
 ${claimsBlock}
 <div class="pf-head">
   <h2>${esc(ar ? `الشركات (${companies.length})` : `Companies (${companies.length})`)}</h2>
@@ -1935,15 +1947,19 @@ export function platformNewBody({ lang }) {
       <div class="field"><label for="n-rin">${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input id="n-rin" name="rin" maxlength="9" required inputmode="numeric" dir="ltr" placeholder="${esc(ar ? 'تسعة أرقام' : 'Nine digits')}"></div>
       <div class="field"><label for="n-act">${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input id="n-act" name="activity_code" inputmode="numeric" dir="ltr" placeholder="6201"></div>
     </div>
+    <div class="field"><label for="n-plan">${esc(ar ? 'الباقة' : 'Plan')}</label>
+      <select id="n-plan" name="plan">${PLANS.map((p) => `<option value="${esc(p.code)}">${esc(`${ar ? p.nameAr : p.nameEn} · ${priceLabel(p, ar ? 'ar' : 'en')}`)}</option>`).join('')}</select>
+      <span class="small muted">${esc(ar
+        ? 'الشركة تبدأ بتجربة على هذه الباقة، وتاريخ انتهائها يظهر على كارت الشركة. التفعيل المدفوع إجراء منفصل.'
+        : 'A new company starts on a trial on this plan; its end date shows on the company card. Paid activation is a separate step.')}</span></div>
     <h2 style="margin:var(--s2) 0 var(--s1)">${esc(ar ? 'مالكها' : 'Its owner')}</h2>
     <p class="small muted" style="margin:0 0 var(--s1)">${esc(ar
-      ? 'لو البريد له حساب على قيد، الشركة تتسجّل باسمه ويدخل بكلمة مروره. لو مفيش حساب، يتعمل له حساب بكلمة المرور اللي تكتبها هنا، وسلّمها له.'
-      : 'If that email already has a Qayd account, the company is added to it and they keep their password. If not, an account is made with the password you type here; hand it to them.')}</p>
+      ? 'لو البريد له حساب على قيد، الشركة تتسجّل باسمه ويدخل بكلمة مروره. لو مفيش حساب، بيوصله رابط دعوة يعمل بيه كلمة مروره بنفسه — مفيش كلمة مرور بتتكتب هنا ولا بتتسلّم بإيد.'
+      : 'If that email already has a Qayd account, the company is added to it and they keep their password. If not, they get an invitation link and set their own password: no password is typed here or handed over.')}</p>
     <div class="row2">
       <div class="field"><label for="n-em">${esc(ar ? 'بريد المالك' : "The owner's email")}</label><input id="n-em" name="owner_email" type="email" dir="ltr" placeholder="example@company.com"></div>
       <div class="field"><label for="n-nm">${esc(ar ? 'اسمه' : 'Their name')}</label><input id="n-nm" name="owner_name" placeholder="${esc(ar ? 'اسم المالك' : 'The owner name')}"></div>
     </div>
-    <div class="field"><label for="n-pw">${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input id="n-pw" name="owner_password" type="password" dir="ltr" autocomplete="new-password"></div>
     <div class="row2" style="margin-top:var(--s2)">
       <a class="btn ghost" href="/platform">${esc(ar ? 'رجوع للشركات' : 'Back to the companies')}</a>
       <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
