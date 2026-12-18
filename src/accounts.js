@@ -31,6 +31,7 @@ export const ACCOUNTS = {
   cogs: '510501',          // system: under 51
   admin: '530601',         // system: under 53
   employerInsurance: '530602', // system: under 5306 — the employer's own insurance share
+  stockAdjustment: '530603', // system: under 5306 — the cost of what a count found missing
   selling: '520201',       // system: under 52
   bankCharges: '540102',   // workbook
 };
@@ -59,6 +60,7 @@ export const SYSTEM_ACCOUNTS = [
   { code: '5306', name_ar: 'مصروفات إدارية أخرى', name_en: 'Other administrative expenses', type: 'expense', postable: false, normal_side: 'debit', parent_code: '53' },
   { code: '530601', name_ar: 'مصروفات إدارية أخرى', name_en: 'Other administrative expenses', type: 'expense', postable: true, normal_side: 'debit', parent_code: '5306' },
   { code: '530602', name_ar: 'تأمينات صاحب العمل', name_en: "Employer's social insurance", type: 'expense', postable: true, normal_side: 'debit', parent_code: '5306' },
+  { code: '530603', name_ar: 'فروق الجرد', name_en: 'Stock count differences', type: 'expense', postable: true, normal_side: 'debit', parent_code: '5306' },
 ];
 
 // The workbook's code for each meaning, before the detail accounts above were chosen. Kept so a
