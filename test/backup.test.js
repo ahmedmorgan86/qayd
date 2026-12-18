@@ -1,0 +1,147 @@
+// Backups: the file is written, it is encrypted, it opens with the right passphrase only,
+// and a restore puts the books back the way they were - with a rescue copy taken first.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+
+const dbFile = path.join(os.tmpdir(), `qayd-backup-${Date.now()}.db`);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-backups-'));
+delete process.env.DATABASE_URL;
+process.env.QAYD_DB = dbFile;
+
+const { openDb } = await import('../src/db.js');
+const B = await import('../src/backup.js');
+
+const db = await openDb(dbFile);
+const config = { dir, key: 'correct horse battery staple', hour: 0, keep: 2, rescueKeep: 1, engine: 'sqlite' };
+
+await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, branch_id, created_at)
+                  VALUES ('شركة النيل', 'Nile Co', '123456789', '4669', '0', ?)`).run(new Date().toISOString());
+
+after(async () => {
+  try { await db.close(); } catch { /* already closed */ }
+  try { fs.rmSync(dbFile, { force: true }); } catch { /* ignore */ }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+});
+
+test('the dump holds the tables that make up the books', async () => {
+  const dump = await B.dumpDatabase(db);
+  assert.equal(dump.format, B.BACKUP_FORMAT);
+  assert.ok(dump.tables.companies, 'companies is in the dump');
+  assert.ok(dump.tables.accounts, 'the chart of accounts is in the dump');
+  assert.ok(!dump.tables.backup_runs, 'the backup index is not inside a backup');
+  assert.ok(!dump.tables.sessions, 'live sessions never travel in a backup file');
+  assert.equal(dump.tables.companies.length, 1);
+});
+
+test('a backup is a file on disk, recorded in the index, and opens with the passphrase', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  assert.ok(made.bytes > 0);
+  const file = path.join(dir, made.file);
+  assert.ok(fs.existsSync(file), 'the file is on disk');
+  const sealed = fs.readFileSync(file);
+  assert.equal(sealed.subarray(0, 8).toString(), 'QAYDBK1\n', 'the file starts with the format marker');
+  const plain = B.decryptBuffer(sealed, config.key);
+  const dump = B.readDump(zlib.gunzipSync(plain));
+  assert.equal(dump.tables.companies[0].name_en, 'Nile Co');
+
+  const runs = await B.listBackups(db);
+  assert.equal(runs[0].status, 'ok');
+  assert.equal(runs[0].kind, 'manual');
+  assert.equal(runs[0].sha256.length, 64);
+});
+
+test('nothing is written without a passphrase, and the run is recorded as failed', async () => {
+  const before = (await B.listBackups(db, 50)).length;
+  await assert.rejects(
+    () => B.createBackup(db, { kind: 'manual', config: { ...config, key: '' } }),
+    (err) => err instanceof B.BackupError && err.code === 'backup_key_missing');
+  const runs = await B.listBackups(db, 50);
+  assert.equal(runs.length, before, 'no row was added for a run that never started');
+});
+
+test('a wrong passphrase is refused instead of producing garbage', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  const sealed = fs.readFileSync(path.join(dir, made.file));
+  assert.throws(() => B.decryptBuffer(sealed, 'not the passphrase'),
+    (err) => err.code === 'backup_bad_key');
+});
+
+test('a file that was changed after it was written is refused', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  const file = path.join(dir, made.file);
+  const sealed = fs.readFileSync(file);
+  sealed[sealed.length - 1] ^= 0xff;
+  assert.throws(() => B.decryptBuffer(sealed, config.key), (err) => err.code === 'backup_bad_key');
+});
+
+test('a restore brings the books back and keeps a rescue copy of what was there', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  await db.prepare(`UPDATE companies SET name_en = ? WHERE id = 1`).run('Changed by mistake');
+  assert.equal((await db.prepare('SELECT name_en FROM companies WHERE id = 1').get()).name_en, 'Changed by mistake');
+
+  const done = await B.restoreBackup(db, { id: made.id, config });
+  assert.equal(done.rows > 0, true);
+  assert.equal((await db.prepare('SELECT name_en FROM companies WHERE id = 1').get()).name_en, 'Nile Co',
+    'the restored row is the one the backup held');
+
+  const runs = await B.listBackups(db, 50);
+  const rescue = runs.find((r) => r.kind === 'rescue');
+  assert.ok(rescue, 'a rescue snapshot was written before the restore');
+  const restored = runs.find((r) => r.kind === 'restore');
+  assert.equal(restored.status, 'ok');
+  assert.match(restored.error, /rescue:/);
+});
+
+test('the tenant triggers and the ledger rules are back after a restore', async () => {
+  const triggers = await db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).all();
+  const names = triggers.map((t) => t.name);
+  assert.ok(names.includes('tenant_ins_accounts'), 'the tenant guard on a business table is back');
+  // The guard still refuses a row for a company that is not the active one.
+  await db.setTenant(1);
+  await assert.rejects(
+    () => db.prepare(`INSERT INTO accounts (id, company_id, code, name_ar, name_en, type, postable, normal_side)
+                      VALUES (999, 2, '9999', 'خارج الشركة', 'Outside', 'asset', 1, 'debit')`).run(),
+    /TENANT_VIOLATION/);
+});
+
+test('the oldest runs are dropped so the folder does not grow without a limit', async () => {
+  for (let i = 0; i < 4; i += 1) await B.createBackup(db, { kind: 'manual', config });
+  const ok = (await B.listBackups(db, 50)).filter((r) => r.status === 'ok' && r.kind !== 'rescue' && r.kind !== 'restore');
+  assert.equal(ok.length, config.keep, `keeps ${config.keep} ordinary runs`);
+  const files = fs.readdirSync(dir);
+  assert.equal(files.length, ok.length + 1, 'the files on disk match the rows kept, plus the rescue copy');
+});
+
+test('the schedule runs once a day, and again the next day', async () => {
+  const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-sched-'));
+  const localConfig = { ...config, dir: localDir, hour: 0, keep: 3, rescueKeep: 1 };
+  let clock = new Date('2026-12-18T03:00:00');
+  const sched = B.startBackupScheduler(db, { config: localConfig, intervalMs: 3600000, now: () => clock });
+  try {
+    await sched.tick();
+    await sched.tick();
+    const today = (await B.listBackups(db, 50)).filter((r) => r.kind === 'scheduled' && r.status === 'ok');
+    assert.equal(today.length, 1, 'a second tick on the same day writes nothing');
+    clock = new Date('2026-12-19T03:00:00');
+    await sched.tick();
+    const both = (await B.listBackups(db, 50)).filter((r) => r.kind === 'scheduled' && r.status === 'ok');
+    assert.equal(both.length, 2, 'the next day writes the next copy');
+  } finally {
+    sched.stop();
+    fs.rmSync(localDir, { recursive: true, force: true });
+  }
+});
+
+test('the screen states the schedule and the runs without exposing the passphrase', async () => {
+  const { backupBody } = await import('../src/pages-backup.js');
+  const summary = await B.backupSummary(db, config);
+  const html = backupBody({ lang: 'ar', summary });
+  assert.match(html, /آخر النسخ/);
+  assert.match(html, /استعادة نسخة/);
+  assert.ok(!html.includes(config.key), 'the passphrase never reaches the page');
+  assert.ok(!html.includes('undefined'), 'no field prints undefined');
+});

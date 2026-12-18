@@ -1,0 +1,348 @@
+// Backups: a copy of the whole installation, encrypted, written on a schedule, and
+// restorable from inside the app.
+//
+// Three decisions worth stating, because each one is a promise to the person who owns
+// the books:
+//
+//  · A backup is never written unencrypted. Without a passphrase the run fails and says
+//    so, rather than leaving somebody's ledger in a folder as plain text.
+//  · A restore always writes a rescue snapshot of the current data first. Restoring the
+//    wrong file is a mistake a person makes once; it must not be the end of the books.
+//  · The format is portable: tables and rows as JSON, not a copy of one engine's file.
+//    A backup taken on SQLite can be read by the Postgres restore script and the other
+//    way round, which is what makes it a backup and not a snapshot of a host.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { scryptSync } from 'node:crypto';
+import zlib from 'node:zlib';
+import { tx } from './db.js';
+
+export const BACKUP_FORMAT = 'qayd-backup-v1';
+const MAGIC = Buffer.from('QAYDBK1\n', 'utf8');
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+// The index lives with the installation, not with a company: a backup is the whole
+// database, and every company in it is in the same file.
+export const BACKUP_TABLE = 'backup_runs';
+// Sessions are left out on purpose: a backup file that carried live session tokens would
+// let whoever holds it sign in as anybody, and a restore has no business reviving them.
+const SKIP_TABLES = new Set([BACKUP_TABLE, 'sessions']);
+
+export class BackupError extends Error {
+  constructor(code, messageAr, messageEn) {
+    super(messageEn || code);
+    this.code = code;
+    this.messageAr = messageAr || code;
+    this.messageEn = messageEn || code;
+  }
+}
+
+const clamp = (value, low, high) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return low;
+  return Math.min(high, Math.max(low, Math.trunc(n)));
+};
+
+// Everything the backup needs to know comes from the environment, so an operator changes
+// the schedule by changing a variable and nothing else has to be rebuilt.
+export function backupConfig(env = process.env) {
+  return {
+    dir: env.QAYD_BACKUP_DIR || path.join('data', 'backups'),
+    key: env.QAYD_BACKUP_KEY || '',
+    hour: clamp(env.QAYD_BACKUP_HOUR ?? 2, 0, 23),
+    keep: clamp(env.QAYD_BACKUP_KEEP ?? 7, 1, 90),
+    rescueKeep: clamp(env.QAYD_BACKUP_RESCUE_KEEP ?? 3, 1, 30),
+    engine: env.DATABASE_URL ? 'postgres' : 'sqlite',
+  };
+}
+
+// ---------- encryption ----------
+// scrypt so a weak passphrase still costs an attacker real time, AES-256-GCM so a file
+// that was altered on disk is refused instead of restored.
+function keyFrom(passphrase, salt) {
+  return scryptSync(String(passphrase), salt, 32);
+}
+
+export function encryptBuffer(plain, passphrase) {
+  if (!passphrase) throw new BackupError('backup_key_missing',
+    'لا يوجد مفتاح تشفير، فلا تُكتب نسخة غير مشفرة', 'No encryption key is set, so no unencrypted backup is written');
+  const salt = crypto.randomBytes(SALT_BYTES);
+  const iv = crypto.randomBytes(IV_BYTES);
+  const cipher = crypto.createCipheriv('aes-256-gcm', keyFrom(passphrase, salt), iv);
+  const body = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([MAGIC, salt, iv, cipher.getAuthTag(), body]);
+}
+
+export function decryptBuffer(payload, passphrase) {
+  if (!passphrase) throw new BackupError('backup_key_missing',
+    'اكتب مفتاح التشفير الخاص بالنسخة', 'Type the passphrase this backup was written with');
+  if (payload.length < MAGIC.length + SALT_BYTES + IV_BYTES + TAG_BYTES || !payload.subarray(0, MAGIC.length).equals(MAGIC)) {
+    throw new BackupError('backup_not_a_file', 'هذا ليس ملف نسخة احتياطية من قيد', 'That is not a Qayd backup file');
+  }
+  let at = MAGIC.length;
+  const salt = payload.subarray(at, at += SALT_BYTES);
+  const iv = payload.subarray(at, at += IV_BYTES);
+  const tag = payload.subarray(at, at += TAG_BYTES);
+  const body = payload.subarray(at);
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyFrom(passphrase, salt), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(body), decipher.final()]);
+  } catch {
+    // Wrong passphrase and a tampered file are the same answer to the person: this file
+    // cannot be opened with what was typed.
+    throw new BackupError('backup_bad_key',
+      'المفتاح غير صحيح أو الملف تغيّر بعد كتابته', 'The passphrase is wrong, or the file changed after it was written');
+  }
+}
+
+// ---------- dump / load ----------
+const quoteIdent = (name) => `"${String(name).replaceAll('"', '""')}"`;
+
+async function tableNames(db) {
+  const rows = db.driver === 'postgres'
+    ? await db.prepare(`SELECT table_name AS name FROM information_schema.tables
+                         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`).all()
+    : await db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all();
+  return rows.map((r) => r.name).filter((name) => !SKIP_TABLES.has(name)).sort();
+}
+
+export async function dumpDatabase(db, now = new Date()) {
+  const tables = {};
+  let rows = 0;
+  for (const name of await tableNames(db)) {
+    const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+    tables[name] = data;
+    rows += data.length;
+  }
+  return {
+    format: BACKUP_FORMAT,
+    at: now.toISOString(),
+    engine: db.driver,
+    tables,
+    rows,
+  };
+}
+
+export function readDump(payload) {
+  let parsed;
+  try {
+    parsed = JSON.parse(payload.toString('utf8'));
+  } catch {
+    throw new BackupError('backup_corrupt', 'الملف تالف ولا يمكن قراءته', 'The file is damaged and cannot be read');
+  }
+  if (!parsed || parsed.format !== BACKUP_FORMAT || typeof parsed.tables !== 'object' || parsed.tables === null) {
+    throw new BackupError('backup_corrupt', 'محتوى الملف ليس نسخة قيد صحيحة', 'The file does not hold a Qayd backup');
+  }
+  return parsed;
+}
+
+// Rows come back from one engine and may be written into the other, so a boolean becomes
+// the number SQLite stores and a number that Postgres returned as a string stays one.
+function bindable(value, driver) {
+  if (value === true || value === false) return driver === 'postgres' ? value : (value ? 1 : 0);
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object') return JSON.stringify(value);
+  return value;
+}
+
+async function clearAndLoad(db, dump) {
+  const existing = new Set(await tableNames(db));
+  const triggers = db.driver === 'sqlite'
+    ? await db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL`).all()
+    : [];
+  // The tenant triggers refuse a row for any company but the active one, and the ledger
+  // triggers refuse a delete of a posted entry. A restore is neither: it is the whole
+  // database coming back. They are put back exactly as they were before the first write.
+  for (const t of triggers) await db.exec(`DROP TRIGGER IF EXISTS ${quoteIdent(t.name)}`);
+  try {
+    for (const name of existing) await db.exec(`DELETE FROM ${quoteIdent(name)}`);
+    let written = 0;
+    for (const [name, rows] of Object.entries(dump.tables)) {
+      if (!existing.has(name) || !rows.length) continue;
+      const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+      const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')})
+                   VALUES (${columns.map(() => '?').join(', ')})`;
+      for (const row of rows) {
+        await db.prepare(sql).run(...columns.map((c) => bindable(row[c], db.driver)));
+        written += 1;
+      }
+    }
+    return written;
+  } finally {
+    for (const t of triggers) {
+      if (t.sql) await db.exec(t.sql);
+    }
+  }
+}
+
+// ---------- index ----------
+export async function listBackups(db, limit = 7) {
+  return db.prepare(`SELECT id, started_at, finished_at, kind, status, file, bytes, sha256, engine, rows, error
+                       FROM ${BACKUP_TABLE} ORDER BY id DESC LIMIT ?`).all(clamp(limit, 1, 100));
+}
+
+async function recordStart(db, { kind, now }) {
+  const info = await db.prepare(`INSERT INTO ${BACKUP_TABLE} (started_at, kind, status, engine)
+                                 VALUES (?, ?, 'running', ?)`).run(now.toISOString(), kind, db.driver);
+  return Number(info.lastInsertRowid);
+}
+
+async function recordFinish(db, id, fields) {
+  await db.prepare(`UPDATE ${BACKUP_TABLE}
+                       SET finished_at = ?, status = ?, file = ?, bytes = ?, sha256 = ?, rows = ?, error = ?
+                     WHERE id = ?`).run(fields.finished_at, fields.status, fields.file ?? null,
+    fields.bytes ?? null, fields.sha256 ?? null, fields.rows ?? null, fields.error ?? null, id);
+}
+
+// Two runs inside the same second are two files, not one overwriting the other: the
+// random tail is what keeps a quick second click from erasing the copy just written.
+const fileName = (at, kind) => `qayd-${at.replaceAll(':', '').replaceAll('-', '').slice(0, 15)}-${kind}-${crypto.randomBytes(3).toString('hex')}.qayd`;
+
+// ---------- create ----------
+export async function createBackup(db, { kind = 'manual', now = new Date(), config = backupConfig() } = {}) {
+  if (!config.key) {
+    throw new BackupError('backup_key_missing',
+      'التشفير غير مهيأ: عيّن QAYD_BACKUP_KEY أولًا، فلن تُكتب نسخة مكشوفة',
+      'Encryption is not configured: set QAYD_BACKUP_KEY first; no unprotected backup is written');
+  }
+  const id = await recordStart(db, { kind, now });
+  try {
+    const dump = await dumpDatabase(db, now);
+    const plain = zlib.gzipSync(Buffer.from(JSON.stringify(dump), 'utf8'), { level: 9 });
+    const sealed = encryptBuffer(plain, config.key);
+    fs.mkdirSync(config.dir, { recursive: true });
+    const name = fileName(now.toISOString(), kind);
+    const file = path.join(config.dir, name);
+    fs.writeFileSync(file, sealed, { mode: 0o600 });
+    const sha256 = crypto.createHash('sha256').update(sealed).digest('hex');
+    await recordFinish(db, id, {
+      finished_at: new Date().toISOString(), status: 'ok', file: name,
+      bytes: sealed.length, sha256, rows: dump.rows,
+    });
+    await pruneBackups(db, config);
+    return { id, file: name, path: file, bytes: sealed.length, sha256, rows: dump.rows, kind };
+  } catch (error) {
+    await recordFinish(db, id, {
+      finished_at: new Date().toISOString(), status: 'failed',
+      error: String(error && error.code ? error.code : error && error.message || error).slice(0, 300),
+    });
+    throw error;
+  }
+}
+
+// Keeps the newest `keep` of the ordinary runs and the newest `rescueKeep` rescue
+// snapshots, and removes the files of the ones it drops so the folder does not grow
+// without a limit. A failed run has no file and is only history.
+export async function pruneBackups(db, config = backupConfig()) {
+  const all = await db.prepare(`SELECT id, kind, file FROM ${BACKUP_TABLE}
+                                 WHERE status = 'ok' ORDER BY id DESC`).all();
+  const keep = new Set();
+  const ordinary = all.filter((r) => r.kind !== 'rescue').slice(0, config.keep);
+  const rescue = all.filter((r) => r.kind === 'rescue').slice(0, config.rescueKeep);
+  for (const r of [...ordinary, ...rescue]) keep.add(Number(r.id));
+  let removed = 0;
+  for (const r of all) {
+    if (keep.has(Number(r.id))) continue;
+    if (r.file) {
+      try { fs.unlinkSync(path.join(config.dir, r.file)); } catch { /* already gone */ }
+    }
+    await db.prepare(`DELETE FROM ${BACKUP_TABLE} WHERE id = ?`).run(r.id);
+    removed += 1;
+  }
+  return removed;
+}
+
+// ---------- restore ----------
+export async function restoreBackup(db, { id, passphrase, config = backupConfig(), now = new Date() } = {}) {
+  const row = await db.prepare(`SELECT id, file, kind FROM ${BACKUP_TABLE} WHERE id = ?`).get(id);
+  if (!row || !row.file) {
+    throw new BackupError('backup_not_found', 'النسخة غير موجودة', 'That backup is not in the list');
+  }
+  const file = path.join(config.dir, row.file);
+  if (!fs.existsSync(file)) {
+    throw new BackupError('backup_file_missing', 'ملف النسخة غير موجود على القرص', 'The backup file is not on disk');
+  }
+  const dump = readDump(zlib.gunzipSync(decryptBuffer(fs.readFileSync(file), passphrase || config.key)));
+
+  // The rescue snapshot is written before anything is touched, and it is written with the
+  // configured key: a restore must not be able to leave the installation with no way back.
+  const rescue = await createBackup(db, { kind: 'rescue', config, now });
+
+  if (db.driver !== 'sqlite') {
+    throw new BackupError('restore_owner_required',
+      'الاستعادة داخل التطبيق تعمل على SQLite. على Postgres شغّل scripts/restore.mjs بصلاحية المالك، ونسخة الإنقاذ محفوظة الآن.',
+      'In-app restore runs on SQLite. On Postgres run scripts/restore.mjs as the owner; the rescue snapshot is saved.');
+  }
+
+  // Foreign keys are checked after the load instead of during it: rows arrive in file
+  // order, and a child can legitimately come before its parent in a table listing.
+  await db.exec('PRAGMA foreign_keys = OFF');
+  let written = 0;
+  try {
+    await tx(db, async () => { written = await clearAndLoad(db, dump); });
+    const bad = await db.prepare('PRAGMA foreign_key_check').all();
+    if (bad.length) {
+      throw new BackupError('backup_references_broken',
+        'النسخة تحتوي على مراجع مكسورة، ولم تُستعاد', 'The backup holds broken references and was not restored');
+    }
+  } finally {
+    await db.exec('PRAGMA foreign_keys = ON');
+  }
+  // A restore is history, not a copy: it has no file of its own, and the row says which
+  // file was restored and which rescue snapshot was written before it.
+  await db.prepare(`INSERT INTO ${BACKUP_TABLE} (started_at, finished_at, kind, status, file, bytes, engine, rows, error)
+                    VALUES (?, ?, 'restore', 'ok', NULL, NULL, ?, ?, ?)`)
+    .run(now.toISOString(), new Date().toISOString(), db.driver, written, `restored:${row.file} rescue:${rescue.file}`);
+  return { restored: row.file, rows: written, rescue: rescue.file, backupAt: dump.at };
+}
+
+// ---------- summary for the screen ----------
+export async function backupSummary(db, config = backupConfig()) {
+  const runs = await listBackups(db, config.keep + config.rescueKeep + 5);
+  const lastOk = runs.find((r) => r.status === 'ok' && r.kind !== 'restore') || null;
+  const lastScheduled = runs.find((r) => r.kind === 'scheduled' && r.status === 'ok') || null;
+  return {
+    configured: Boolean(config.key),
+    dir: config.dir,
+    hour: config.hour,
+    keep: config.keep,
+    engine: db.driver,
+    lastOk,
+    lastScheduled,
+    runs,
+  };
+}
+
+// ---------- schedule ----------
+// One check every few minutes rather than a timer set for 02:00: a process that was down
+// at two in the morning still writes its backup the moment it is back, which is the case
+// a scheduled backup is actually for.
+export function startBackupScheduler(db, { config = backupConfig(), intervalMs = 5 * 60 * 1000, now = () => new Date() } = {}) {
+  if (!config.key) return null;
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    const at = now();
+    if (at.getHours() < config.hour) return;
+    const day = at.toISOString().slice(0, 10);
+    running = true;
+    try {
+      const done = await db.prepare(`SELECT id FROM ${BACKUP_TABLE}
+                                      WHERE kind = 'scheduled' AND status = 'ok' AND substr(started_at, 1, 10) = ?`).get(day);
+      if (done) return;
+      await createBackup(db, { kind: 'scheduled', config, now: at });
+    } catch (error) {
+      // A failed run is already in the index with its reason; the scheduler keeps going and
+      // tries again on the next tick instead of dying on the first bad night.
+      console.error('backup failed:', error && error.code || error && error.message);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => { tick().catch(() => {}); }, intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  return { stop: () => clearInterval(timer), tick };
+}

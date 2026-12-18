@@ -627,7 +627,15 @@ export function accountBody({ lang, mv, periods }) {
 
 export function settingsBody({ lang, company, etaCfg, periods, callback, missing, theme = 'console-light' }) {
   const on = !!etaCfg.enabled;
-  return `${themeCard({ lang, theme })}<div class="two">
+  return `${themeCard({ lang, theme })}
+  <div class="card">
+    <h2>${esc(L(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'))}</h2>
+    <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
+      'نسخة مشفرة من كل البيانات تُكتب تلقائيًا كل يوم، واستعادة من داخل التطبيق. آخر النسخ وحالتها في صفحة واحدة.',
+      'An encrypted copy of everything, written every day, and a restore from inside the app. The runs and their state are on one screen.'))}</p>
+    <a class="btn" href="/settings/backup">${esc(L(lang, 'النسخ والاستعادة', 'Backup and restore'))}</a>
+  </div>
+  <div class="two">
   <div class="card">
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
     <form method="post" action="/settings/company">

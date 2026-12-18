@@ -87,6 +87,22 @@ CREATE TABLE IF NOT EXISTS tenant_ctx (
 
 INSERT OR IGNORE INTO tenant_ctx (id, company_id) VALUES (1, NULL);
 
+-- Backup history. Installation-wide, not per company: one file holds every company's
+-- books, so the record of the runs belongs above the tenant line.
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at  TEXT NOT NULL,
+  finished_at TEXT,
+  kind        TEXT NOT NULL,
+  status      TEXT NOT NULL,
+  file        TEXT,
+  bytes       INTEGER,
+  sha256      TEXT,
+  engine      TEXT,
+  rows        INTEGER,
+  error       TEXT
+);
+
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id INTEGER NOT NULL,
   key        TEXT NOT NULL,

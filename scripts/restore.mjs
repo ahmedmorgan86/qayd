@@ -1,0 +1,100 @@
+// Restore a Qayd backup into a PostgreSQL database, as the owner.
+//
+// The app restores SQLite itself. Postgres is different on purpose: the ledger triggers
+// refuse a delete of a posted entry, and row level security is FORCED, so the app role
+// cannot replace the books. The owner can, with both switched off for the length of one
+// transaction - which is exactly what this script does, and nothing else does.
+//
+//   DATABASE_URL='postgres://owner@host/db?sslmode=require' \
+//   QAYD_BACKUP_KEY='the passphrase' \
+//   node scripts/restore.mjs --file data/backups/qayd-20261218T020000-scheduled-ab12cd.qayd
+//
+// A rescue snapshot of what is in the database right now is written beside the file before
+// anything is changed, so the restore itself can be undone.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { openDb } from '../src/db.js';
+import { BACKUP_FORMAT, decryptBuffer, dumpDatabase, encryptBuffer, readDump } from '../src/backup.js';
+
+const args = process.argv.slice(2);
+const arg = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : '';
+};
+
+const file = arg('file');
+if (!file) {
+  console.error('usage: node scripts/restore.mjs --file <backup.qayd>');
+  process.exit(2);
+}
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL must point at the database, as its owner.');
+  process.exit(2);
+}
+const key = process.env.QAYD_BACKUP_KEY || '';
+if (!key) {
+  console.error('QAYD_BACKUP_KEY must hold the passphrase the file was written with.');
+  process.exit(2);
+}
+if (!fs.existsSync(file)) {
+  console.error(`no such file: ${file}`);
+  process.exit(2);
+}
+
+const db = await openDb();
+if (db.driver !== 'postgres') {
+  console.error('this script is for PostgreSQL; on SQLite the app restores from its own screen.');
+  process.exit(2);
+}
+
+const dump = readDump(zlib.gunzipSync(decryptBuffer(fs.readFileSync(file), key)));
+
+// Rescue first. The snapshot carries the same passphrase, so it opens the same way.
+const now = new Date();
+const rescueName = `qayd-${now.toISOString().replaceAll(':', '').replaceAll('-', '').slice(0, 15)}-rescue-${Math.random().toString(16).slice(2, 8)}.qayd`;
+const rescuePath = path.join(path.dirname(file), rescueName);
+const current = await dumpDatabase(db, now);
+fs.writeFileSync(rescuePath, encryptBuffer(zlib.gzipSync(Buffer.from(JSON.stringify(current), 'utf8')), key), { mode: 0o600 });
+console.log(`rescue snapshot: ${rescuePath}`);
+
+const quoteIdent = (name) => `"${String(name).replaceAll('"', '""')}"`;
+const bindable = (value) => (value === null || value === undefined ? null : (typeof value === 'object' ? JSON.stringify(value) : value));
+
+const existing = new Set((await db.prepare(`SELECT table_name AS name FROM information_schema.tables
+                                             WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`).all())
+  .map((r) => r.name));
+const tables = Object.keys(dump.tables).filter((name) => existing.has(name) && name !== 'sessions');
+
+await db.exec('BEGIN');
+try {
+  // The owner may switch both guards off for the length of this transaction. They come
+  // back on before the commit, and the rollback restores them if anything throws.
+  await db.exec('SET LOCAL row_security = off');
+  for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} DISABLE TRIGGER USER`);
+  for (const name of tables) await db.exec(`DELETE FROM ${quoteIdent(name)}`);
+  let written = 0;
+  for (const name of tables) {
+    const rows = dump.tables[name];
+    if (!rows.length) continue;
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
+    for (const row of rows) {
+      await db.prepare(sql).run(...columns.map((c) => bindable(row[c])));
+      written += 1;
+    }
+  }
+  for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} ENABLE TRIGGER USER`);
+  await db.exec('COMMIT');
+  console.log(`restored ${written} rows from ${path.basename(file)} (written ${dump.at})`);
+} catch (error) {
+  await db.exec('ROLLBACK');
+  console.error('restore failed, nothing was changed:', error && error.message || error);
+  process.exit(1);
+} finally {
+  await db.close();
+}
+if (dump.format !== BACKUP_FORMAT) {
+  console.error('unexpected format');
+  process.exit(1);
+}

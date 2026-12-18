@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
+import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
+import { backupBody } from './pages-backup.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll } from './chart-mount.js';
 import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
@@ -696,7 +698,7 @@ async function handle(req, res) {
   if (session) {
     // Closing a period stays with the owner. Everything else is decided by the switches, so
     // a refusal shows the app's own page instead of a bare "forbidden".
-    const OWNER_ONLY = ['/periods/close', '/periods/reopen'];
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     if (writing && !Auth.atLeast(role, 'accountant')) {
       send(res, 403, 'forbidden');
@@ -1800,6 +1802,70 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // ---- backups: the schedule, the runs, one button, and a restore that asks first
+  if (url.pathname === '/settings/backup' && req.method === 'GET') {
+    const config = backupConfig();
+    const summary = await backupSummary(db, config);
+    page(res, ctx, t(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'),
+      t(lang, 'نسخة مشفرة كل يوم، واستعادة بضغطة', 'An encrypted copy every day, and a restore in one step'),
+      backupBody({ lang, summary, restoreError: url.searchParams.get('rerr') || '' }), flash);
+    return;
+  }
+  if (url.pathname === '/settings/backup/run' && req.method === 'POST') {
+    try {
+      const made = await createBackup(db, { kind: 'manual' });
+      redirect(res, '/settings/backup?ok=' + encodeURIComponent(t(lang,
+        `تمت النسخة: ${made.rows} صفًا، ${(made.bytes / 1024).toFixed(1)} كيلوبايت`,
+        `Backup written: ${made.rows} rows, ${(made.bytes / 1024).toFixed(1)} KB`)));
+    } catch (error) {
+      const msg = error instanceof BackupError
+        ? (lang === 'en' ? error.messageEn : error.messageAr)
+        : t(lang, 'تعذر إنشاء النسخة', 'The backup could not be written');
+      redirect(res, '/settings/backup?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/settings/backup/restore' && req.method === 'POST') {
+    const body = await readBody(req);
+    const word = lang === 'en' ? 'restore' : 'استعادة';
+    if (String(body.confirm || '').trim().toLowerCase() !== word.toLowerCase()) {
+      redirect(res, '/settings/backup?err=' + encodeURIComponent(t(lang,
+        'لم تُستعد شيء: الكلمة المكتوبة للتأكيد غير مطابقة', 'Nothing was restored: the confirmation word did not match')));
+      return;
+    }
+    try {
+      const done = await restoreBackup(db, { id: Number(body.id), passphrase: String(body.passphrase || '') });
+      redirect(res, '/settings/backup?ok=' + encodeURIComponent(t(lang,
+        `تمت الاستعادة من ${done.restored}: ${done.rows} صفًا. نسخة الإنقاذ: ${done.rescue}`,
+        `Restored from ${done.restored}: ${done.rows} rows. Rescue snapshot: ${done.rescue}`)));
+    } catch (error) {
+      const msg = error instanceof BackupError
+        ? (lang === 'en' ? error.messageEn : error.messageAr)
+        : t(lang, 'تعذرت الاستعادة', 'The restore did not run');
+      redirect(res, '/settings/backup?rerr=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/settings/backup/download' && req.method === 'GET') {
+    const config = backupConfig();
+    const row = await db.prepare('SELECT file FROM backup_runs WHERE id = ? AND status = ?').get(Number(url.searchParams.get('id')), 'ok');
+    const file = row && row.file ? path.join(config.dir, row.file) : '';
+    if (!file || !fs.existsSync(file)) {
+      send(res, 404, t(lang, 'الملف غير موجود', 'That file is not there'));
+      return;
+    }
+    const bytes = fs.readFileSync(file);
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': bytes.length,
+      'Content-Disposition': `attachment; filename="${path.basename(file)}"`,
+      'Cache-Control': 'no-store, must-revalidate',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(bytes);
+    return;
+  }
+
   if (url.pathname === '/settings' && req.method === 'GET') {
     {
         const etaCfg = await etaConfig(db, companyId);
@@ -1978,6 +2044,8 @@ export function createRequestHandler() {
 
 const handler = createRequestHandler();
 const server = process.env.VERCEL ? null : http.createServer(handler);
+// A serverless host has no process to keep; the schedule lives where the process does.
+if (server && process.env.QAYD_BACKUP_SCHEDULE !== 'off') startBackupScheduler(db);
 if (server) {
   server.listen(PORT, HOST, () => {
     console.log(`Qayd on http://localhost:${PORT}  (db: ${DB_FILE})`);
