@@ -1,0 +1,83 @@
+// The WhatsApp screen: which session this company sends from, what it is doing right now, the QR
+// to scan when it is waiting, and the last messages that were queued.
+//
+// Two rules the screen keeps visible, because they are the reason it exists: a company sends from
+// its own phone and no one else's, and nothing leaves while that phone is not connected. When the
+// server has no provider yet, the screen says so instead of offering a button that cannot work.
+import { esc } from './html.js';
+import { L } from './i18n.js';
+import { badge } from './components.js';
+import { WA_STATE_LABEL } from './whatsapp.js';
+
+const STATE_TONE = { disconnected: 'info', waiting_scan: 'warn', connected: 'ok', failed: 'bad' };
+
+const MSG_STATUS = {
+  queued: { ar: 'في الانتظار', en: 'Queued', tone: 'info' },
+  sent: { ar: 'تم الإرسال', en: 'Sent', tone: 'ok' },
+  failed: { ar: 'فشل', en: 'Failed', tone: 'bad' },
+  waiting_provider: { ar: 'مستني ربط المزوّد', en: 'Waiting for the provider', tone: 'warn' },
+  waiting_session: { ar: 'مستني ربط الجلسة', en: 'Waiting for the session', tone: 'warn' },
+};
+
+export function whatsappBody({ lang, session, messages, configured }) {
+  const stateLabel = WA_STATE_LABEL[session.state] || WA_STATE_LABEL.disconnected;
+  const state = `<div class="q-card" style="margin:0">
+    <div class="q-card-head">
+      <h2>${esc(L(lang, 'جلسة واتساب الشركة', "The company's WhatsApp session"))}</h2>
+      ${badge({ label: L(lang, stateLabel.ar, stateLabel.en), tone: STATE_TONE[session.state] || 'info' })}
+    </div>
+    <p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
+      `الجلسة اسمها ${session.session_name}. كل شركة ليها جلسة لوحدها، والرسايل بتخرج من تليفون الشركة بس.`,
+      `The session is ${session.session_name}. Every company has its own, and messages leave from the company's own phone only.`))}</p>
+    ${session.phone ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `الرقم المتصل: ${session.phone}`, `Connected number: ${session.phone}`))}</p>` : ''}
+    ${session.last_error ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `آخر حالة: ${session.last_error}`, `Last state: ${session.last_error}`))}</p>` : ''}
+    ${configured ? '' : `<div class="q-note" style="margin-bottom:var(--s2)">${esc(L(lang,
+      'مفيش مزوّد واتساب متظبط على السيرفر ده، فمفيش ربط ممكن دلوقتي. الرسايل بتتحفظ في الانتظار لحد ما يتظبط.',
+      'No WhatsApp provider is set up on this server yet, so nothing can be linked here. Messages are kept waiting until it is.'))}</div>`}
+    ${session.state === 'waiting_scan' && session.qr_data_url ? `<div style="display:grid;gap:var(--s1);justify-items:center;margin-bottom:var(--s2)">
+      <img src="${esc(session.qr_data_url)}" alt="${esc(L(lang, 'كود ربط واتساب', 'WhatsApp link code'))}" width="240" height="240" style="max-width:100%;height:auto;background:#fff;padding:var(--s1);border-radius:var(--r-in)">
+      <p class="small muted" style="margin:0;text-align:center">${esc(L(lang,
+        'افتح واتساب على تليفون الشركة، الأجهزة المرتبطة، ربط جهاز، وامسح الكود.',
+        'Open WhatsApp on the company phone, Linked devices, Link a device, and scan the code.'))}</p>
+    </div>` : ''}
+    ${session.state === 'waiting_scan' && !session.qr_data_url ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
+      'الجلسة بانتظار المسح، والكود لسه ما وصلش. اضغط تحديث الحالة بعد لحظة.',
+      'The session is waiting to be scanned and the code has not arrived yet. Press refresh in a moment.'))}</p>` : ''}
+    <div class="q-page-actions" style="display:flex;gap:var(--s1);flex-wrap:wrap">
+      ${configured ? `<form method="post" action="/settings/whatsapp/start"><button class="btn sm">${esc(L(lang, 'ربط / كود جديد', 'Link / new code'))}</button></form>` : ''}
+      ${configured ? `<form method="post" action="/settings/whatsapp/refresh"><button class="btn ghost sm">${esc(L(lang, 'تحديث الحالة', 'Refresh state'))}</button></form>` : ''}
+      ${session.state === 'connected' ? `<form method="post" action="/settings/whatsapp/close"><button class="btn ghost sm">${esc(L(lang, 'فصل', 'Disconnect'))}</button></form>` : ''}
+    </div>
+  </div>`;
+
+  const rows = messages.map((m) => {
+    const st = MSG_STATUS[m.status] || { ar: m.status, en: m.status, tone: 'info' };
+    return `<tr>
+      <td class="mono" dir="ltr">${esc(m.phone)}</td>
+      <td>${esc(L(lang, { invoice: 'فاتورة', statement: 'كشف حساب', reminder: 'تذكير', test: 'تجربة' }[m.kind] || m.kind,
+        { invoice: 'Invoice', statement: 'Statement', reminder: 'Reminder', test: 'Test' }[m.kind] || m.kind))}</td>
+      <td>${badge({ label: L(lang, st.ar, st.en), tone: st.tone })}</td>
+      <td class="mono" dir="ltr">${esc(String(m.attempts))}</td>
+      <td class="small muted">${esc(m.error || '')}</td>
+    </tr>`;
+  }).join('');
+
+  const outbox = `<div class="q-card" style="margin:var(--s2) 0 0">
+    <div class="q-card-head"><h2>${esc(L(lang, 'آخر الرسايل', 'The last messages'))}</h2></div>
+    ${messages.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الرسايل', 'Messages table'))}">
+      <table class="account-table">
+        <thead><tr>
+          <th scope="col">${esc(L(lang, 'الرقم', 'Number'))}</th>
+          <th scope="col">${esc(L(lang, 'النوع', 'Kind'))}</th>
+          <th scope="col">${esc(L(lang, 'الحالة', 'State'))}</th>
+          <th scope="col">${esc(L(lang, 'المحاولات', 'Attempts'))}</th>
+          <th scope="col">${esc(L(lang, 'السبب', 'Reason'))}</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>` : `<p class="small muted" style="margin:0">${esc(L(lang,
+        'مفيش رسايل في الطابور. الفاتورة أو كشف الحساب بيتحط هنا لما تتبعت.',
+        'Nothing is queued. An invoice or a statement lands here when it is sent.'))}</p>`}
+  </div>`;
+
+  return state + outbox;
+}

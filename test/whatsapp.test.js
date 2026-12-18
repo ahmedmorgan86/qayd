@@ -26,6 +26,11 @@ after(async () => {
   try { fs.unlinkSync(dbFile); } catch { /* ignore */ }
 });
 
+// A company sends from its own session, and only while that session is connected. These tests
+// are about the queue, so the connection is set up once here and its own rules are tested in
+// whatsapp-session.test.js.
+await W.setSessionState(db, 1, 'connected', { phone: '201000000000' });
+
 const config = { ...W.waConfig({}), quietFrom: '21:00', quietTo: '09:00', timezone: 'Africa/Cairo' };
 // 12:00 in Cairo, well outside the quiet window.
 const noon = new Date('2026-12-18T10:00:00Z');

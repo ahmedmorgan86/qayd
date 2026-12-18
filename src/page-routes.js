@@ -10,7 +10,7 @@ export const PAGE_ROUTES = [
   '/people', '/people/add', '/partners/1', '/audit',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
   '/reports/trial-balance', '/reports/vat', `/reports/account/${ACCOUNTS.sales}`,
-  '/partners', '/search?q=INV', '/settings', '/settings/backup',
+  '/partners', '/search?q=INV', '/settings', '/settings/backup', '/settings/whatsapp',
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
@@ -33,6 +33,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
+  '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close',
   // The audit trail leaves as a file, so the gate has no page to measure there.
   '/audit.csv',
   '/api/version', '/api/health', '/robots.txt', '/favicon.ico',

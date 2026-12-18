@@ -44,8 +44,10 @@ export const TENANT_TABLES = [
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
   'eta_callbacks',
-  // WhatsApp: the queue of what will be sent, and the record of who agreed to be messaged.
-  'wa_messages', 'wa_optins',
+  // WhatsApp: the queue of what will be sent, the record of who agreed to be messaged, and the
+  // session a company sends from. One session per company, so one company's phone is never used
+  // to send another company's invoice.
+  'wa_messages', 'wa_optins', 'wa_sessions',
   // The cash drawer: one open shift at a time, and its counted total at the close.
   'cash_shifts',
   // A subscription paid by transfer: the claim a company files, and the owner's decision on it.
@@ -517,6 +519,19 @@ CREATE TABLE IF NOT EXISTS wa_optins (
   changed_at TEXT NOT NULL,
   actor      INTEGER,
   PRIMARY KEY (company_id, partner_id)
+);
+
+-- The WhatsApp session a company sends from: its own session name, its state, and the QR a person
+-- scans from the company's phone. One row per company, written when the state changes. The four
+-- states are the only ones the product knows: disconnected, waiting_scan, connected, failed.
+CREATE TABLE IF NOT EXISTS wa_sessions (
+  company_id   INTEGER PRIMARY KEY,
+  session_name TEXT NOT NULL,
+  state        TEXT NOT NULL CHECK (state IN ('disconnected', 'waiting_scan', 'connected', 'failed')),
+  qr_data_url  TEXT,
+  phone        TEXT,
+  last_error   TEXT,
+  updated_at   TEXT NOT NULL
 );
 
 -- Cash drawer shifts. One open shift per company at a time, enforced in the code that opens

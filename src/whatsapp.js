@@ -40,6 +40,29 @@ export function waConfig(env = process.env) {
   };
 }
 
+// The four states a company's connection can be in. Nothing else is stored, so a screen can
+// always say what is happening without guessing from a provider's own vocabulary.
+export const WA_STATES = ['disconnected', 'waiting_scan', 'connected', 'failed'];
+export const WA_STATE_LABEL = {
+  disconnected: { ar: 'غير متصل', en: 'Not connected' },
+  waiting_scan: { ar: 'بانتظار مسح الكود', en: 'Waiting for the QR to be scanned' },
+  connected: { ar: 'متصل', en: 'Connected' },
+  failed: { ar: 'الربط فشل', en: 'Connection failed' },
+};
+
+// The session name is the company's, always: two companies on one server must never send from
+// one phone, so the name is derived from the tenant and never read from a shared setting.
+export const sessionNameFor = (companyId) => `qayd-c${Number(companyId)}`;
+
+// What the provider calls a state, in the four words the product uses.
+export function mapProviderStatus(raw) {
+  const v = String(raw || '').toUpperCase();
+  if (v === 'CONNECTED' || v === 'ISLOGGED') return 'connected';
+  if (v === 'QRCODE' || v === 'INITIALIZING' || v === 'PHONECODE' || v === 'MAIN') return 'waiting_scan';
+  if (v === 'CLOSED' || v === 'DISCONNECTED' || v === '') return 'disconnected';
+  return 'failed';
+}
+
 export function providerReady(config = waConfig()) {
   return Boolean(config.url && config.token);
 }
@@ -185,6 +208,44 @@ export async function listMessages(db, companyId, limit = 50) {
                        FROM wa_messages WHERE company_id = ? ORDER BY id DESC LIMIT ?`).all(companyId, Math.min(200, Math.max(1, limit)));
 }
 
+// ---------- the company's own session ----------
+// One row per company, written when the state changes. A company with no row has never been
+// connected, which is the same thing as disconnected.
+export async function getSession(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare(`SELECT company_id, session_name, state, qr_data_url, phone, last_error, updated_at
+                                  FROM wa_sessions WHERE company_id = ?`).get(companyId);
+  return row || {
+    company_id: Number(companyId), session_name: sessionNameFor(companyId), state: 'disconnected',
+    qr_data_url: null, phone: null, last_error: null, updated_at: null,
+  };
+}
+
+export async function setSessionState(db, companyId, state, { qrDataUrl = null, phone = null, error = null, now = new Date() } = {}) {
+  if (!WA_STATES.includes(state)) {
+    throw new WaError('wa_state_invalid', 'حالة الجلسة غير معروفة', 'That session state is not known');
+  }
+  await setTenant(db, companyId);
+  const name = sessionNameFor(companyId);
+  const exists = await db.prepare('SELECT 1 AS one FROM wa_sessions WHERE company_id = ?').get(companyId);
+  if (exists) {
+    await db.prepare(`UPDATE wa_sessions SET session_name = ?, state = ?, qr_data_url = ?, phone = ?,
+                        last_error = ?, updated_at = ? WHERE company_id = ?`)
+      .run(name, state, qrDataUrl, phone, error, now.toISOString(), companyId);
+  } else {
+    await db.prepare(`INSERT INTO wa_sessions (company_id, session_name, state, qr_data_url, phone, last_error, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(companyId, name, state, qrDataUrl, phone, error, now.toISOString());
+  }
+  // What waited for the phone goes back in the queue the moment the phone is there, rather than
+  // sitting in a state nothing picks up.
+  if (state === 'connected') {
+    await db.prepare(`UPDATE wa_messages SET status = 'queued', error = NULL, next_at = ?
+                        WHERE company_id = ? AND status = 'waiting_session'`).run(now.toISOString(), companyId);
+  }
+  return getSession(db, companyId);
+}
+
 // ---------- provider ----------
 // wppconnect on the company's own server: one POST, a token, and a session name. No paid
 // gateway, no per-message price.
@@ -208,6 +269,85 @@ export async function sendViaProvider(message, config = waConfig(), fetchImpl = 
   }
 }
 
+// Starting, reading and closing the company's session. wppconnect answers these on the same host
+// and token as a send; the session name in the path is the company's own.
+async function waCall(pathName, config, fetchImpl, method = 'GET', body = null) {
+  if (!providerReady(config)) return { ok: false, code: 'provider_not_configured' };
+  const url = `${config.url}/api/${encodeURIComponent(config.session)}/${pathName}`;
+  try {
+    const res = await fetchImpl(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await res.text();
+    if (!res.ok) return { ok: false, code: `provider_${res.status}`, detail: text.slice(0, 200) };
+    try { return { ok: true, data: JSON.parse(text) }; } catch { return { ok: true, data: {} }; }
+  } catch (error) {
+    return { ok: false, code: 'provider_unreachable', detail: String((error && error.message) || error).slice(0, 200) };
+  }
+}
+
+// A QR is returned as a data URL so the page can show it without the browser reaching the
+// provider itself: the token never leaves the server, and the image is the company's own.
+export function qrDataUrlFrom(payload) {
+  const raw = payload && (payload.qrcode || payload.qr || payload.base64 || '');
+  const text = String(raw || '');
+  if (!text) return null;
+  if (text.startsWith('data:image')) return text;
+  if (/^[A-Za-z0-9+/=]+$/.test(text) && text.length > 200) return `data:image/png;base64,${text}`;
+  return null;
+}
+
+export async function startSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
+  const one = { ...config, session: sessionNameFor(companyId) };
+  if (!providerReady(one)) {
+    await setSessionState(db, companyId, 'disconnected', { error: 'provider_not_configured' });
+    return { state: 'disconnected', code: 'provider_not_configured' };
+  }
+  const started = await waCall('start-session', one, fetchImpl, 'POST', { waitQrCode: false });
+  if (!started.ok) {
+    await setSessionState(db, companyId, 'failed', { error: started.code });
+    return { state: 'failed', code: started.code, detail: started.detail };
+  }
+  return refreshSession(db, companyId, config, fetchImpl);
+}
+
+// One read of the truth: ask the provider what the session is doing, and write that down. The QR
+// is fetched only while the session is waiting to be scanned, so a connected company keeps no
+// stale code on its screen.
+export async function refreshSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
+  const one = { ...config, session: sessionNameFor(companyId) };
+  if (!providerReady(one)) {
+    await setSessionState(db, companyId, 'disconnected', { error: 'provider_not_configured' });
+    return { state: 'disconnected', code: 'provider_not_configured' };
+  }
+  const status = await waCall('status-session', one, fetchImpl, 'GET');
+  if (!status.ok) {
+    const failed = status.code === 'provider_unreachable' || String(status.code).startsWith('provider_5');
+    await setSessionState(db, companyId, failed ? 'failed' : 'disconnected', { error: status.code });
+    return { state: failed ? 'failed' : 'disconnected', code: status.code };
+  }
+  const payload = status.data || {};
+  const state = mapProviderStatus(payload.status || payload.state || '');
+  const phone = String(payload.phone || payload.me || payload.wid || '') || null;
+  let qr = null;
+  if (state === 'waiting_scan') {
+    const code = await waCall('qrcode', one, fetchImpl, 'GET');
+    if (code.ok) qr = qrDataUrlFrom(code.data);
+  }
+  const row = await setSessionState(db, companyId, state, { qrDataUrl: qr, phone });
+  return { state: row.state, phone: row.phone, has_qr: Boolean(row.qr_data_url) };
+}
+
+export async function closeSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
+  const one = { ...config, session: sessionNameFor(companyId) };
+  if (providerReady(one)) await waCall('close-session', one, fetchImpl, 'POST');
+  await setSessionState(db, companyId, 'disconnected', {});
+  return { state: 'disconnected' };
+}
+
 // ---------- the run ----------
 // One pass over what is due. Quiet hours postpone instead of dropping, a failure keeps its
 // reason and comes back with a longer gap, and a message that keeps failing stops being
@@ -219,6 +359,18 @@ export async function processQueue(db, companyId, { send = sendViaProvider, now 
                                  ORDER BY id LIMIT ?`).all(companyId, now.toISOString(), limit);
   const out = { sent: 0, failed: 0, postponed: 0, waiting: 0 };
   if (!due.length) return out;
+  // Nothing leaves without the company's own session being connected. A queued message waits with
+  // its reason written down instead of going out from somebody else's phone or failing five times.
+  const session = await getSession(db, companyId);
+  if (session.state !== 'connected') {
+    for (const row of due) {
+      await db.prepare(`UPDATE wa_messages SET status = 'waiting_session', error = ? WHERE id = ?`)
+        .run(`session_${session.state}`, row.id);
+    }
+    out.waiting = due.length;
+    return out;
+  }
+  const sessionConfig = { ...config, session: session.session_name };
   if (inQuietHours(now, config.quietFrom, config.quietTo, config.timezone)) {
     const until = quietEndsAt(now, config.quietTo, config.timezone).toISOString();
     for (const row of due) {
@@ -228,7 +380,7 @@ export async function processQueue(db, companyId, { send = sendViaProvider, now 
     return out;
   }
   for (const row of due) {
-    const result = await send(row, config);
+    const result = await send(row, sessionConfig);
     if (result.ok) {
       await db.prepare(`UPDATE wa_messages SET status = 'sent', sent_at = ?, attempts = attempts + 1,
                           provider_ref = ?, error = NULL WHERE id = ?`)

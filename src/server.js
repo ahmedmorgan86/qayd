@@ -16,6 +16,10 @@ import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
+import { whatsappBody } from './pages-whatsapp.js';
+import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
+  refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
+  startWorker as waStartWorker } from './whatsapp.js';
 import { COMPONENT_CSS } from './components.js';
 import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
@@ -85,6 +89,11 @@ if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
 // including the ones created before it was written. It adds accounts and renames them; it
 // never moves a code, a posting or a balance, and it runs once per company.
 const chart = await withConnection(db, () => mountHandsChartAll(db));
+// The queue is drained on a timer, one company at a time, each through its own session. With no
+// provider configured the worker returns without touching anything, so a self-hosted install with
+// WhatsApp off carries no background traffic.
+const waWorker = waStartWorker(db);
+console.log(`whatsapp: worker ${waProviderReady() ? 'running' : 'idle, no provider configured'}`);
 console.log(`chart: ${chart.companies} companies, ${chart.applied} mounted now`);
 // Refuse to serve with isolation switched off, rather than discover it later.
 const isolation = await assertIsolation(db);
@@ -824,7 +833,10 @@ async function handle(req, res) {
   if (session) {
     // Closing a period stays with the owner. Everything else is decided by the switches, so
     // a refusal shows the app's own page instead of a bare "forbidden".
-    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup'];
+    // The company's WhatsApp connection is the owner's: it is the company's phone, and a wrong
+    // link sends the company's invoices from the wrong number.
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup',
+      '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     // An account whose subscription ended keeps every book readable and stops taking new work.
     // The operator is exempt, because turning it back on is his job, and signing out is exempt,
@@ -2397,6 +2409,43 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- backups: the schedule, the runs, one button, and a restore that asks first
+  if (url.pathname === '/settings/whatsapp' && req.method === 'GET') {
+    const session = await waGetSession(db, companyId);
+    const messages = await waListMessages(db, companyId, 10);
+    page(res, ctx, t(lang, 'جلسة واتساب', 'WhatsApp session'),
+      t(lang, 'كل شركة على تليفونها، والرسايل بتخرج من الجلسة دي بس',
+        "Each company on its own phone, and messages leave from that session only"),
+      whatsappBody({ lang, session, messages, configured: waProviderReady() }), flash);
+    return;
+  }
+  if (url.pathname === '/settings/whatsapp/start' && req.method === 'POST') {
+    try {
+      const out = await waStartSession(db, companyId);
+      const msg = out.state === 'connected'
+        ? t(lang, 'الجلسة متصلة', 'The session is connected')
+        : out.code === 'provider_not_configured'
+          ? t(lang, 'مفيش مزوّد واتساب متظبط على السيرفر', 'No WhatsApp provider is set up on this server')
+          : t(lang, 'الكود جاهز للمسح', 'The code is ready to scan');
+      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(msg));
+    } catch (error) {
+      redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(error.messageAr || error.message || String(error)));
+    }
+    return;
+  }
+  if (url.pathname === '/settings/whatsapp/refresh' && req.method === 'POST') {
+    try {
+      const out = await waRefreshSession(db, companyId);
+      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, `الحالة: ${out.state}`, `State: ${out.state}`)));
+    } catch (error) {
+      redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(error.messageAr || error.message || String(error)));
+    }
+    return;
+  }
+  if (url.pathname === '/settings/whatsapp/close' && req.method === 'POST') {
+    await waCloseSession(db, companyId);
+    redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, 'تم فصل الجلسة', 'The session was disconnected')));
+    return;
+  }
   if (url.pathname === '/settings/backup' && req.method === 'GET') {
     const config = backupConfig();
     const summary = await backupSummary(db, config);

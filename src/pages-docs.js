@@ -650,6 +650,13 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
       'An encrypted copy of everything, written every day, and a restore from inside the app. The runs and their state are on one screen.'))}</p>
     <a class="btn" href="/settings/backup">${esc(L(lang, 'النسخ والاستعادة', 'Backup and restore'))}</a>
   </div>
+  <div class="card">
+    <h2>${esc(L(lang, 'واتساب', 'WhatsApp'))}</h2>
+    <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
+      'كل شركة ليها جلسة واتساب على تليفونها هي، بكود بيتقرأ من الموبايل. الفواتير وكشوف الحساب بتتحط في الطابور وبس تخرج من الجلسة دي.',
+      'Every company has its own WhatsApp session on its own phone, linked with a code read from that phone. Invoices and statements wait in the queue and leave from that session only.'))}</p>
+    <a class="btn" href="/settings/whatsapp">${esc(L(lang, 'جلسة واتساب', 'WhatsApp session'))}</a>
+  </div>
   <div class="two">
   <div class="card">
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>

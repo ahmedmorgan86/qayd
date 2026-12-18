@@ -205,6 +205,19 @@ CREATE TABLE IF NOT EXISTS wa_optins (
   PRIMARY KEY (company_id, partner_id)
 );
 
+-- The WhatsApp session a company sends from: its own session name, its state, and the QR a person
+-- scans from the company's phone. One row per company, written when the state changes. The four
+-- states are the only ones the product knows: disconnected, waiting_scan, connected, failed.
+CREATE TABLE IF NOT EXISTS wa_sessions (
+  company_id   INTEGER PRIMARY KEY,
+  session_name TEXT NOT NULL,
+  state        TEXT NOT NULL CHECK (state IN ('disconnected', 'waiting_scan', 'connected', 'failed')),
+  qr_data_url  TEXT,
+  phone        TEXT,
+  last_error   TEXT,
+  updated_at   TEXT NOT NULL
+);
+
 -- Cash drawer shifts. One open shift per company at a time, enforced in the code that opens
 -- it; the close keeps both numbers - what should have been there and what was counted - so
 -- the difference is a fact on the record and not a memory.
@@ -395,7 +408,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','tax_codes','partners','items','number_sequences','periods',
                            'journal_entries','journal_lines','documents','document_lines',
                            'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications',
-                           'eta_callbacks','wa_messages','wa_optins','cash_shifts','payment_claims']
+                           'eta_callbacks','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -516,7 +529,7 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','tax_codes','partners','items','number_sequences','periods',
                            'journal_entries','journal_lines','documents','document_lines',
-                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications','wa_messages','wa_optins','cash_shifts','payment_claims']
+                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims']
   LOOP
     EXECUTE format('CREATE OR REPLACE VIEW v_%I WITH (security_invoker = true) AS SELECT * FROM %I', t, t);
   END LOOP;
