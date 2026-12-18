@@ -97,6 +97,21 @@ An earlier version of this table said "3 documents (one per company)". That was 
 dressed as a record: the real count was 10, and every one of them was created on the 16th, before
 that line was written. A number in this file has to come from a query, or it does not belong here.
 
+## A tenant table refuses a write until the session names a company
+
+`memberships` (and every other tenant table with a forced policy) refuses an UPDATE from the SQL
+editor with `TENANT_VIOLATION: row for company N, session is on none` until the session says who it
+is working for:
+
+```sql
+SET qayd.company_id = '21';
+SET qayd.user_id = '18';
+```
+
+The same applies to a `CREATE TABLE ... AS SELECT` over a tenant table, which is why a migration on
+one of them has no backup table: the old value goes into `docs/perm-migrations.md` instead, in full.
+A plain SELECT over `memberships` also fails without the SET.
+
 ## A table that becomes tenant-scoped needs its policy before the deploy, not after
 
 The app checks isolation at boot: `assertIsolation` reads `pg_class` and refuses to start when any
