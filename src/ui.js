@@ -117,8 +117,8 @@ export const CSS = `
   --lh-1:1.2; --lh-2:1.2; --lh-3:1.5; --lh-4:1.5;
   /* Two steps the Arabic face needs and the old scale did not have: 1.4 for a heading or a
      button label that runs to two lines, and 1.65 for one nowrap line inside a box that clips,
-     because Cairo's glyph box is taller than a 1.5 line and its depth was being cut off. */
-  --lh-5:1.4; --lh-6:1.65;
+     because Cairo's ink box is taller than a 1.5 line and it was being cut off top and bottom. */
+  --lh-5:1.4; --lh-6:1.86;
   --ls-num:-.02em;   /* the big numbers only */
   --ls-title:-.01em; /* page titles only */
   --ls-label:.01em;  /* small caps-ish labels */
@@ -662,7 +662,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
   mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 @media (max-width:900px){.topbar .tb-mark{display:block}}
-.topbar .co b{color:var(--ink);font-size:var(--fs-sm);font-weight:var(--w-label)}
+.topbar .co b{color:var(--ink);font-size:var(--fs-sm);font-weight:var(--w-label);line-height:var(--lh-6)}
 .topbar .co .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .topbar .co a{color:var(--brand)}
 .topbar .co-lbl,.side .who-lbl{color:var(--muted);font-size:var(--fs-xs)}

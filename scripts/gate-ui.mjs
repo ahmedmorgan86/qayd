@@ -125,6 +125,7 @@ const MEASURE = `(() => {
   const off = [];
   const cut = [];
   const vcut = [];
+  const inkcut = [];
   const clamped = [];
   const tight = [];
   const ARABIC = /[\u0600-\u06FF]/;
@@ -146,6 +147,21 @@ const MEASURE = `(() => {
     if (!el.children.length && el.textContent.trim() && s.overflow !== 'visible'
         && el.scrollHeight > el.clientHeight + 1) {
       vcut.push(el.textContent.trim().slice(0, 24) + ' (' + el.scrollHeight + '>' + el.clientHeight + ')');
+    }
+    // The box's own height says nothing about the ink inside it: Cairo's glyphs stand above the
+    // line box and hang below it, so a name in a 23px box drew 26px of ink and overflow:hidden cut
+    // two pixels off the top. The text's own rectangle is measured against the box it is drawn in.
+    if (!el.children.length && el.textContent.trim() && s.overflow !== 'visible') {
+      const rgi = document.createRange();
+      rgi.selectNodeContents(el);
+      const ink = rgi.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      if (ink.height > 0 && (ink.top < box.top - 1 || ink.bottom > box.bottom + 1
+          || ink.left < box.left - 1 || ink.right > box.right + 1)) {
+        inkcut.push(name(el) + ' ' + el.textContent.trim().slice(0, 24) + ' (ink '
+          + Math.round(ink.height) + ' in a ' + Math.round(box.height) + ' box, '
+          + Math.round(Math.max(0, box.top - ink.top)) + 'px off the top)');
+      }
     }
     const clampLines = s.webkitLineClamp || s.lineClamp;
     if (!el.children.length && el.textContent.trim() && clampLines && clampLines !== 'none'
@@ -283,7 +299,7 @@ const MEASURE = `(() => {
   }
   return { tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
-    tight: [...new Set(tight)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
+    tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
 // The bottom bar sits above the page, so the page owes it room. When it does not, the last
@@ -421,6 +437,7 @@ async function check(route, lang, theme, width) {
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
   if (v.vcut.length) failures.push(`${where}: cut from below by its own box -> ${v.vcut.join(', ')}`);
+  if (v.inkcut.length) failures.push(`${where}: ink outside its clipping box -> ${v.inkcut.join(', ')}`);
   if (v.clamped.length) failures.push(`${where}: clamped text -> ${v.clamped.join(', ')}`);
   if (v.tight.length) failures.push(`${where}: Arabic lines closer than 1.35x the type size -> ${v.tight.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);

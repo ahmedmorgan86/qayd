@@ -80,7 +80,7 @@ export const SHELL_CSS = `
 .q-top .grow{flex:1 1 auto}
 .q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);
   background:var(--c-surface);font-size:13px;max-width:340px}
-.q-co b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-co b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.86}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
 .q-body{padding:24px;min-width:0}
@@ -128,7 +128,7 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-co{position:relative}
 .q-co>summary{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);background:var(--c-surface);font-size:13px;cursor:pointer;list-style:none;max-width:300px}
 .q-co>summary::-webkit-details-marker{display:none}
-.q-co>summary b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-co>summary b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.86}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
 .q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in);box-shadow:0 12px 30px rgba(0,0,0,.18);padding:8px}

@@ -68,3 +68,12 @@ test('the gate measures a cut from below, a clamp and tight Arabic leading', () 
   assert.match(gate, /rg\.getClientRects\(\)\.length/, 'only text that runs to two lines can collide');
   assert.match(gate, /QAYD_GATE_CLIP_SELFTEST/, 'without the self-test nobody has seen these probes fail');
 });
+
+test('the gate measures the ink of the text, not only the box it sits in', () => {
+  // Cairo's glyphs stand above the line box and hang below it. The company name drew 24px of ink
+  // in a 21px box and overflow:hidden cut two pixels off the top while every box measurement said
+  // it fitted.
+  assert.match(gate, /rgi\.selectNodeContents\(el\)/, 'the text rectangle is measured');
+  assert.match(gate, /ink\.top < box\.top - 1 \|\| ink\.bottom > box\.bottom \+ 1/, 'ink outside the box is the defect');
+  assert.match(gate, /ink outside its clipping box/, 'and it is named in the failure');
+});

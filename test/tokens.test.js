@@ -57,8 +57,8 @@ test('two weights only, 400 and 700', () => {
 test('line-height and letter-spacing are on their scales', () => {
   assert.deepEqual(off('line-height', /^var\(--lh-[1-6]\)$/), []);
   // 1.4 and 1.65 are the two steps the Arabic face needs: a two-line heading, and one nowrap line
-  // inside a box that clips, where 1.5 was cutting the depth of the glyphs off.
-  assert.match(css, /--lh-1:1\.2; --lh-2:1\.2; --lh-3:1\.5; --lh-4:1\.5;[\s\S]*--lh-5:1\.4; --lh-6:1\.65;/, 'line heights are 1.2, 1.5, 1.4 and 1.65');
+  // inside a box that clips, where 1.5 cut two pixels of ink off the company name.
+  assert.match(css, /--lh-1:1\.2; --lh-2:1\.2; --lh-3:1\.5; --lh-4:1\.5;[\s\S]*--lh-5:1\.4; --lh-6:1\.86;/, 'line heights are 1.2, 1.5, 1.4 and 1.86');
   assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0|wordmark)\)|inherit)$/), []);
 });
 
