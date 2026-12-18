@@ -98,6 +98,31 @@ export function decryptBuffer(payload, passphrase) {
   }
 }
 
+// A dump reads every table, so it runs on its own connection and its own read-only snapshot. Run
+// inside the request's transaction it had two faults: a long read held the request's transaction
+// open, and one failed statement aborted that transaction so the row written at the end answered
+// 25P02. A REPEATABLE READ snapshot also makes the copy consistent: a payment landing halfway
+// through cannot appear in one table and miss its entry in another.
+async function dumpOnOwnConnection(db, now) {
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const reader = {
+      driver: 'postgres',
+      prepare: (sql) => ({ all: async () => (await client.query(sql)).rows }),
+      exec: async (sql) => { await client.query(sql); },
+    };
+    const out = await dumpDatabase(reader, now);
+    await client.query('COMMIT');
+    return out;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* the connection is gone */ }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 // ---------- dump / load ----------
 const quoteIdent = (name) => `"${String(name).replaceAll('"', '""')}"`;
 
@@ -255,7 +280,7 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
       `تعذر تسجيل النسخة في السجل (${why})`, `The backup could not be recorded (${why})`);
   }
   try {
-    const dump = await dumpDatabase(db, now);
+    const dump = db.driver === 'postgres' ? await dumpOnOwnConnection(db, now) : await dumpDatabase(db, now);
     const plain = zlib.gzipSync(Buffer.from(JSON.stringify(dump), 'utf8'), { level: 9 });
     const sealed = encryptBuffer(plain, config.key);
     fs.mkdirSync(config.dir, { recursive: true });

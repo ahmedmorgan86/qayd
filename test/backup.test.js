@@ -176,3 +176,39 @@ test('one unreadable table names itself instead of failing the whole copy with a
   await db.close();
   (await import('node:fs')).rmSync(file, { force: true });
 });
+
+test('on Postgres the dump runs on its own read-only snapshot, not inside the request', async () => {
+  // Inside the request's transaction, one failed statement aborted everything after it and the row
+  // written at the end answered 25P02. The dump now takes its own connection, in a read-only
+  // REPEATABLE READ snapshot, and the request's connection only writes the history row.
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { openDb } = await import('../src/db.js');
+  const B = await import('../src/backup.js');
+  const file = path.join(os.tmpdir(), `qayd-bk-own-${Date.now()}.db`);
+  const db = await openDb(file);
+  const statements = [];
+  const released = [];
+  const client = {
+    query: async (sql) => {
+      statements.push(String(sql));
+      if (/information_schema\.tables/.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+    release: () => released.push(true),
+  };
+  const fake = Object.create(db);
+  fake.driver = 'postgres';
+  fake.pool = { connect: async () => client };
+  fake.prepare = (sql) => ({
+    run: async () => ({ changes: 1, lastInsertRowid: 1 }),
+    all: async () => [],
+  });
+  const made = await B.createBackup(fake, { kind: 'manual', config: { dir: '/tmp', key: 'k'.repeat(20), keep: 7, rescueKeep: 3 } });
+  assert.ok(made.id >= 1, 'the run was recorded');
+  assert.equal(statements[0], 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'the dump opens its own read-only snapshot');
+  assert.ok(statements.includes('COMMIT'), 'and closes it');
+  assert.ok(released.length === 1, 'the connection went back to the pool');
+  await db.close();
+  (await import('node:fs')).rmSync(file, { force: true });
+});
