@@ -600,7 +600,9 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --chart-a:#8f8aff; --chart-b:#5fd3a3;
 }
 [data-theme="console-light"]{
-  --bg:#f2f4fa; --card:#fdfcfa; --surface-2:#eef1f8;
+  /* The background is darker than the card on purpose: white on #f2f4fa measured 1.07 against the
+     card, and a card that does not separate from the page is not a card. #e2e7f2 measures 1.209. */
+  --bg:#e2e7f2; --card:#fdfcfa; --surface-2:#e8ecf6;
   --ink:#101728; --muted:#55617b; --line:#dde3ee; --line-strong:#bfc8d9;
   --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
   --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
@@ -886,6 +888,15 @@ body[data-loading] .main>*:not(.navsk){visibility:hidden}
 }
 @media (min-width:960px){
   .split-list{grid-column:span 3}
+}
+/* At 1280 the record column was five of eight (597px) and the invoice's line table needs about
+   620 before its six columns stop being squeezed, so the list gives up a column and the record
+   takes it. The invoice page's own two-up block then goes single, which is what gives the table
+   the full width instead of half of it. */
+@media (min-width:1100px){
+  .split--detail .split-list{grid-column:span 2}
+  .split--detail .split-detail{grid-column:span 6}
+  .split--detail .split-detail .two{grid-template-columns:minmax(0,1fr)}
 }
 /* ---------- bottom navigation ----------
    The widths here were found by dragging, not by a device list: the list rows turn from cards into
@@ -1896,7 +1907,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
         <th>${esc(ar ? 'قرار' : 'Decision')}</th>
       </tr></thead><tbody>${claimRows}</tbody></table></div>
   </section>`
-    : `<p class="small muted" style="margin:0 0 var(--s2)"><b>${esc(ar ? 'تحويلات بانتظار المراجعة (0)' : 'Transfers waiting for review (0)')}</b> — ${esc(ar ? 'مفيش.' : 'none.')}</p>`;
+    : `<p class="small muted" style="margin:0 0 var(--s2)">${esc(ar ? 'مفيش تحويلات بانتظار المراجعة.' : 'No transfers are waiting for review.')}</p>`;
   const rows = companies.map((c) => {
     const st = subState(c.sub, ar);
     const left = daysLeft(c.sub, ar);

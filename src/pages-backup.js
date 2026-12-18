@@ -42,7 +42,7 @@ export function backupBody({ lang, summary, restoreError = '' }) {
       ` : `<p class="muted">${L2('لا نسخة ناجحة بعد.', 'No successful backup yet.')}</p>`}
       <div class="hr"></div>
       <div class="field"><label>${L2('المجلد', 'Folder')}</label><div class="mono small">${esc(summary.dir)}</div></div>
-      <div class="field"><label>${L2('الموعد اليومي', 'Daily time')}</label><div class="mono small">${esc(String(summary.hour))}:00</div></div>
+      <div class="field"><label>${L2('الموعد اليومي', 'Daily time')}</label><div class="mono small">${esc(String(summary.hour).padStart(2, '0'))}:00</div></div>
       <div class="field"><label>${L2('قاعدة البيانات', 'Database')}</label><div class="mono small">${esc(summary.engine)}</div></div>
       <form method="post" action="/settings/backup/run">
         <button class="btn" ${configured ? '' : 'disabled'}>${L2('خذ نسخة الآن', 'Take a backup now')}</button>

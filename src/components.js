@@ -199,7 +199,7 @@ export const COMPONENT_CSS = `
    palette by default, the console's two themes by override - and a test fails if a theme leaves
    one out or if a rule reaches past them. */
 :root{
-  --c-bg:#f2f4fa; --c-surface:#fff; --c-surface-2:#eef1f8; --c-border:#dde3ec;
+  --c-bg:#e2e7f2; --c-surface:#fff; --c-surface-2:#e8ecf6; --c-border:#dde3ec;
   --c-ink:#101728; --c-muted:#55617b;
   --c-brand:#19634d; --c-brand-deep:#124b3a; --c-brand-soft:#e8f3ed; --c-brand-ink:#fdfcfa;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
@@ -220,7 +220,7 @@ export const COMPONENT_CSS = `
 /* The console, light: the same system as the public site, stated so the library is never
    resolving against a surface that forgot to declare it. */
 [data-theme="console-light"],html[data-theme="console-light"]{
-  --c-bg:#f2f4fa; --c-surface:#fff; --c-surface-2:#eef1f8; --c-border:#dde3ec;
+  --c-bg:#e2e7f2; --c-surface:#fff; --c-surface-2:#e8ecf6; --c-border:#dde3ec;
   --c-ink:#101728; --c-muted:#55617b;
   --c-brand:#19634d; --c-brand-deep:#124b3a; --c-brand-soft:#e8f3ed; --c-brand-ink:#fdfcfa;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
