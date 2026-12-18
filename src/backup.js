@@ -109,13 +109,34 @@ async function tableNames(db) {
   return rows.map((r) => r.name).filter((name) => !SKIP_TABLES.has(name)).sort();
 }
 
+// Every table is read inside its own savepoint. Postgres aborts the whole transaction on the first
+// failed statement and then answers 25P02 to everything after it, so one unreadable table used to
+// turn a backup into "the backup could not be written: 25P02" with no table named. A savepoint per
+// table means the failure says which table and why, and the rest of the dump still runs.
 export async function dumpDatabase(db, now = new Date()) {
   const tables = {};
   let rows = 0;
-  for (const name of await tableNames(db)) {
-    const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
-    tables[name] = data;
-    rows += data.length;
+  const names = await tableNames(db);
+  for (const name of names) {
+    if (db.driver === 'postgres') {
+      await db.exec('SAVEPOINT qayd_backup_table');
+      try {
+        const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+        await db.exec('RELEASE SAVEPOINT qayd_backup_table');
+        tables[name] = data;
+        rows += data.length;
+      } catch (error) {
+        await db.exec('ROLLBACK TO SAVEPOINT qayd_backup_table');
+        const code = String((error && (error.code || error.message)) || error);
+        throw new BackupError('backup_table_unreadable',
+          `تعذرت قراءة جدول ${name} (${code})، فالنسخة ما كانتش هتبقى كاملة`,
+          `The table ${name} could not be read (${code}), so the copy would not be complete`);
+      }
+    } else {
+      const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+      tables[name] = data;
+      rows += data.length;
+    }
   }
   return {
     format: BACKUP_FORMAT,

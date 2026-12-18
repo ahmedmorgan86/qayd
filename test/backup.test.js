@@ -145,3 +145,34 @@ test('the screen states the schedule and the runs without exposing the passphras
   assert.ok(!html.includes(config.key), 'the passphrase never reaches the page');
   assert.ok(!html.includes('undefined'), 'no field prints undefined');
 });
+
+test('one unreadable table names itself instead of failing the whole copy with a bare code', async () => {
+  // Postgres answers 25P02 to every statement after a failed one in the same transaction, so a
+  // backup used to fail with "25P02" and no table named. Each table is read inside its own
+  // savepoint, and the refusal names the table and the reason.
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { openDb } = await import('../src/db.js');
+  const B = await import('../src/backup.js');
+  const file = path.join(os.tmpdir(), `qayd-bk-save-${Date.now()}.db`);
+  const db = await openDb(file);
+  await db.exec('CREATE TABLE if_this_fails (id INTEGER)');
+  // A driver that reports itself as Postgres, so the savepoint path is the one under test.
+  const fake = Object.create(db);
+  fake.driver = 'postgres';
+  let savepoints = 0;
+  fake.exec = async (sql) => { if (/SAVEPOINT/.test(sql)) savepoints += 1; return db.exec(sql); };
+  const realPrepare = db.prepare.bind(db);
+  fake.prepare = (sql) => {
+    if (sql.includes('information_schema.tables')) return { all: async () => [{ name: 'if_this_fails' }] };
+    if (sql.includes('if_this_fails')) {
+      return { all: async () => { const e = new Error('permission denied for table if_this_fails'); e.code = '42501'; throw e; } };
+    }
+    return realPrepare(sql);
+  };
+  await assert.rejects(() => B.dumpDatabase(fake, new Date()), (e) => e.code === 'backup_table_unreadable'
+    && /if_this_fails/.test(e.messageEn) && /42501/.test(e.messageEn));
+  assert.ok(savepoints >= 2, 'a savepoint was opened and rolled back around the failing table');
+  await db.close();
+  (await import('node:fs')).rmSync(file, { force: true });
+});
