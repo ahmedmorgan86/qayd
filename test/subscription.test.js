@@ -54,7 +54,7 @@ const cookie = `${session}; qayd_company=${companyId}`;
 test('a fresh trial runs its course without a warning on the page', async () => {
   const sub = await Sub.state(db, companyId);
   assert.equal(sub.status, 'trial');
-  assert.equal(sub.daysLeft, 30, 'the trial is 30 days, as the terms say');
+  assert.equal(sub.daysLeft, 14, 'the trial is 14 days, as the terms say');
   assert.equal(sub.readOnly, false);
   assert.equal(sub.warning, false, 'no banner on day one');
   const html = await (await fetch(base + '/', { headers: { cookie } })).text();

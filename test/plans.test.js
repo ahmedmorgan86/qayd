@@ -20,9 +20,12 @@ test('the point of sale, payroll and the authority link are included', () => {
   // The owner corrected this: payroll is built and the authority link is built. Neither is a
   // module waiting to exist. What payroll waits on is the rate table, which is a fact about the
   // table, and the authority link is optional rather than a step the product needs.
-  assert.ok(has(pro.featuresAr, 'الرواتب') && has(pro.featuresEn, 'Payroll'), 'payroll reads as included');
+  // Decision of 18 Dec: payroll is not sold until its rate table is confirmed from an official
+  // source, so it reads as coming with that reason beside it, never as something a plan buys.
+  assert.ok(!has(pro.featuresAr, 'الرواتب') && !has(pro.featuresEn, 'Payroll'), 'payroll is not sold');
+  assert.ok(has(pro.comingAr, 'الرواتب') && has(pro.comingEn, 'Payroll'), 'and it is named as coming');
   assert.ok(pro.featuresAr.some((f) => f.includes('اختياري')), 'the authority link is listed as optional');
-  assert.deepEqual(pro.comingAr, [], 'and nothing on this plan is badged as coming');
+  assert.ok(pro.comingAr.every((c) => typeof c === 'string' && c.length > 0), 'every coming line says what it is');
 });
 
 test('nothing is both included and coming in the same plan', () => {
@@ -36,7 +39,9 @@ test('nothing is both included and coming in the same plan', () => {
 
 test('the price, the name and the limits are untouched by the truthfulness fix', () => {
   assert.deepEqual(PLANS.map((p) => [p.code, p.egpPerMonth]), [['starter', 450], ['growth', 950], ['pro', 1900]]);
-  assert.match(byCode('starter').featuresAr.join(' '), /مستخدم واحد/);
-  assert.match(byCode('growth').featuresAr.join(' '), /ثلاثة مستخدمين/);
-  assert.match(byCode('pro').featuresAr.join(' '), /مستخدمون بلا حد/);
+  // 18 Dec: a plan sells companies as well as seats, for the accountants who run several.
+  assert.deepEqual(PLANS.map((p) => [p.companies, p.users]), [[1, 1], [3, 3], [10, null]]);
+  assert.match(byCode('starter').featuresAr.join(' '), /شركة واحدة ومستخدم واحد/);
+  assert.match(byCode('growth').featuresAr.join(' '), /ثلاث شركات وثلاثة مستخدمين/);
+  assert.match(byCode('pro').featuresAr.join(' '), /عشر شركات ومستخدمون بلا حد/);
 });

@@ -11,7 +11,9 @@ export const PLANS = [
     nameAr: 'المبتدئ',
     nameEn: 'Starter',
     egpPerMonth: 450,
-    priceConfirmed: false,
+    priceConfirmed: true,
+    companies: 1,
+    users: 1,
     blurbAr: 'لمن يبدأ الدفاتر الآن',
     blurbEn: 'For a business starting its books',
     featuresAr: [
@@ -19,14 +21,14 @@ export const PLANS = [
       'فواتير بيع وشراء وإشعارات دائنة',
       'الإقرار الضريبي والتقارير',
       'طباعة الفواتير وملف PDF',
-      'مستخدم واحد',
+      'شركة واحدة ومستخدم واحد',
     ],
     featuresEn: [
       'Chart of accounts and journal entries',
       'Sales and purchase invoices and credit notes',
       'VAT return and reports',
       'Invoice printing and PDF',
-      'One user',
+      'One company and one user',
     ],
     comingAr: [],
     comingEn: [],
@@ -36,22 +38,26 @@ export const PLANS = [
     nameAr: 'النمو',
     nameEn: 'Growth',
     egpPerMonth: 950,
-    priceConfirmed: false,
+    priceConfirmed: true,
+    companies: 3,
+    users: 3,
     blurbAr: 'لشركة فيها محاسب وأكثر من مركز تكلفة',
     blurbEn: 'For a company with an accountant and cost centres',
     featuresAr: [
       'كل ما في المبتدئ',
-      'ثلاثة مستخدمين',
+      'ثلاث شركات وثلاثة مستخدمين',
       'مراكز التكلفة',
       'إغلاق الفترات',
       'المخزون والفروع',
+      'الخزينة والورديات',
     ],
     featuresEn: [
       'Everything in Starter',
-      'Three users',
+      'Three companies and three users',
       'Cost centres',
       'Period close',
       'Stock and branches',
+      'Cash drawer and shifts',
     ],
     comingAr: [],
     comingEn: [],
@@ -61,32 +67,51 @@ export const PLANS = [
     nameAr: 'الاحترافي',
     nameEn: 'Pro',
     egpPerMonth: 1900,
+    priceConfirmed: true,
+    companies: 10,
+    users: null,
     blurbAr: 'لشركة تُصدر بكثافة ولها فريق كبير',
     blurbEn: 'For heavy invoicing and a large team',
     featuresAr: [
       'كل ما في النمو',
-      'مستخدمون بلا حد',
+      'عشر شركات ومستخدمون بلا حد',
       'نقطة البيع',
-      'الرواتب',
+      'المساعد داخل التطبيق',
       'الإرسال المباشر للمصلحة (اختياري)',
     ],
     featuresEn: [
       'Everything in Growth',
-      'Unlimited users',
+      'Ten companies and unlimited users',
       'Point of sale',
-      'Payroll',
+      'The in-app assistant',
       'Direct submission to the authority (optional)',
     ],
     // Payroll and the authority link are built and are part of this plan. Payroll waits on one
     // thing that is not a feature: the tax and insurance rate table, which has to be read from
     // an official source before a run posts. The authority link is optional - a customer can
     // issue, print and export invoices without ever switching it on.
-    comingAr: [],
-    comingEn: [],
+    // Not sold yet, and each line says what it is waiting for. Payroll is built; its rate table
+    // is not confirmed from an official source, so a run would not post. The customer portal
+    // needs a link secret the installation has not been given. WhatsApp needs a provider and a
+    // number the owner has not chosen.
+    comingAr: [
+      'الرواتب — جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل ما يترحّل أي مسيّر',
+      'بوابة العميل — محتاجة مفتاح روابط (QAYD_LINK_SECRET) يتظبط على السيرفر',
+      'رسائل واتساب — محتاجة مزوّد ورقم مرسل معتمد من صاحب الحساب',
+    ],
+    comingEn: [
+      'Payroll — the tax and insurance tables are being confirmed from an official source before a run posts',
+      'Customer portal — needs a link secret (QAYD_LINK_SECRET) set on the server',
+      'WhatsApp messages — needs a provider and a sending number the account owner approves',
+    ],
   },
 ];
 
-export const TRIAL_DAYS = 30;
+export const TRIAL_DAYS = 14;
+
+// What a seat beyond the plan costs, and what a year costs against twelve months of it.
+export const EXTRA_USER_EGP = 150;
+export const YEAR_PAYS_MONTHS = 10;
 
 export const planByCode = (code) => PLANS.find((p) => p.code === code) || null;
 export const defaultPlan = () => PLANS[0];
@@ -95,8 +120,8 @@ export const defaultPlan = () => PLANS[0];
 // subscription and no payment details at signup, the first payment after the trial with a notice
 // before it, and an account that goes read-only rather than dark if the trial ends unpaid.
 export const subscriptionTerms = (lang) => lang === 'en'
-  ? 'Signing up creates no subscription and takes no payment details. The trial runs 30 days. The first payment comes after the trial, with a clear notice before it. If the trial ends without payment the account stays readable and its data stays, it is not closed.'
-  : 'إنشاء الحساب لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع. التجربة 30 يومًا. أول دفعة تكون بعد نهاية التجربة، وبإشعار واضح قبلها. ولو انتهت التجربة بدون دفع، الحساب يفضل للقراءة وبياناته تفضل موجودة — مش بيتقفل.';
+  ? 'Signing up creates no subscription and takes no payment details. The trial runs 14 days. The first payment comes after the trial, with a clear notice before it. If the trial ends without payment the account stays readable and its data stays, it is not closed.'
+  : 'إنشاء الحساب لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع. التجربة 14 يومًا. أول دفعة تكون بعد نهاية التجربة، وبإشعار واضح قبلها. ولو انتهت التجربة بدون دفع، الحساب يفضل للقراءة وبياناته تفضل موجودة — مش بيتقفل.';
 
 // A price is shown only once someone with the authority has set it. The slot exists so the page
 // has a place for the number; it does not guess one.

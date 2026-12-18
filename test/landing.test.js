@@ -174,9 +174,11 @@ test('the payroll card says what a run does, and names the rate table separately
   assert.match(html, /جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل الترحيل/, 'and names the rate table as the thing being verified');
   const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();
   assert.match(en, /A monthly payroll run posts one entry[^<]*tax and insurance tables are being confirmed/i, 'the same in English');
-  // The pricing page lists payroll as part of the plan; the two pages agree.
+  // Payroll is built but its rate table is not confirmed, so it is not sold: the pricing page
+  // names it under "coming" with the reason, and the landing card says the same thing.
   const pricing = (await get('/pricing')).html;
-  assert.match(pricing, /الرواتب/, 'payroll is on the pricing page');
+  assert.match(pricing, /الرواتب/, 'payroll is named on the pricing page');
+  assert.match(pricing, /جدول الضريبة والتأمينات/, 'and it is there with the rate table as the reason, not as something a plan buys');
 });
 
 test('a statutory rate is never counted up', async () => {
@@ -189,13 +191,30 @@ test('a statutory rate is never counted up', async () => {
   assert.ok(!/وحدات شغّالة/.test(html), 'and there is no module tally to count');
 });
 
-test('no module that exists carries a coming badge, anywhere on the public site', async () => {
-  // The owner found four «قريبًا» badges on payroll and e-invoicing, both of which are built.
-  for (const route of ['/landing', '/pricing', '/plans']) {
+test('a built module never carries a coming badge, and the unbuilt ones say why they wait', async () => {
+  // The owner found four «قريبًا» badges on payroll and e-invoicing, both of which are built. On
+  // 18 Dec he decided the three things that are genuinely not sellable go under their own
+  // heading, each with what it is waiting for. So the rule is: a badge only on those three, and
+  // never on a module that works.
+  const BUILT = [/الفواتير الإلكترونية/, /الإقرار الضريبي/, /نقطة البيع/, /مراكز التكلفة/, /المخزون/];
+  // The cards are where a badge would sit beside a sold feature; the landing page carries the
+  // same list as running text, so the card pages are what this checks.
+  for (const route of ['/pricing', '/plans']) {
     for (const lang of ['ar', 'en']) {
       const html = await (await fetch(url(route), { headers: { cookie: 'qayd_lang=' + lang } })).text();
-      assert.ok(!/قريبًا/.test(html), `${route} ${lang}: no Arabic coming badge`);
-      assert.ok(!/Coming soon/.test(html), `${route} ${lang}: no English coming badge`);
+      for (const built of BUILT) {
+        const at = html.search(built);
+        if (at === -1) continue;
+        // The badge sits with the thing it badges: look at the text just after the module name.
+        const after = html.slice(at, at + 240);
+        assert.ok(!/قريبًا|Coming soon/.test(after), `${route} ${lang}: a built module is badged as coming`);
+      }
+    }
+  }
+  for (const route of ['/pricing', '/landing']) {
+    const page = await (await fetch(url(route))).text();
+    for (const why of [/جدول الضريبة والتأمينات/, /QAYD_LINK_SECRET/, /مزوّد/]) {
+      assert.match(page, why, `${route}: every coming line names what it is waiting for`);
     }
   }
 });

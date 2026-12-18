@@ -28,7 +28,7 @@ const form = (fields) => {
 
 test('the prices are three plans in one place, at the agreed numbers', () => {
   assert.deepEqual(PLANS.map((p) => p.egpPerMonth), [450, 950, 1900]);
-  assert.equal(TRIAL_DAYS, 30);
+  assert.equal(TRIAL_DAYS, 14);
   for (const p of PLANS) {
     assert.ok(p.nameAr && p.nameEn, `${p.code} has both names`);
     // Two live bullets is the honest floor: Pro's third and fourth are not built yet, so
@@ -68,7 +68,7 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   const settings = Object.fromEntries((await mod.db.prepare('SELECT key, value FROM company_settings WHERE company_id = ?').all(company.id)).map((r) => [r.key, r.value]));
   assert.equal(settings.plan, 'growth', 'the chosen plan is recorded');
   const days = Math.round((new Date(settings.trial_ends_at).getTime() - Date.now()) / 86400000);
-  assert.ok(days >= 29 && days <= 30, `the trial ends in ${days} days`);
+  assert.ok(days >= 13 && days <= 14, `the trial ends in ${days} days`);
   // no card is taken at signup: nothing in the form or the record asks for one
   assert.doesNotMatch(html, /card number|cvv/i);
 });
@@ -89,11 +89,13 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
 // Stock, branches and the point of sale are built and are sold as included now. What is still not
 // finished end to end: payroll refuses to run until the tax and insurance rates are confirmed, and
 // the authority link has never been through a real submission. Those two stay in this list.
-// Payroll and the authority link came off this list when the owner corrected the page: both are
-// built. What is still not finished is the payroll rate table, which is why the landing card
-// says so in words instead of carrying a badge. Nothing is on this list today; it stays as the
-// place to put the next genuinely absent feature.
-const UNBUILT = [];
+// What a plan must never sell. On 18 Dec the owner moved payroll, the customer portal and
+// WhatsApp off the sold lists and under a heading of their own, each with the reason it waits.
+const UNBUILT = [
+  { ar: 'الرواتب', en: 'payroll' },
+  { ar: 'بوابة العميل', en: 'customer portal' },
+  { ar: 'واتساب', en: 'whatsapp' },
+];
 
 test('no plan card sells a feature that is not built yet', async () => {
   for (const p of PLANS) {
@@ -107,9 +109,10 @@ test('no plan card sells a feature that is not built yet', async () => {
     }
   }
   const html = await (await fetch(base + '/pricing')).text();
-  // The list is empty now: payroll and the authority link are built, and the owner corrected the
-  // page for badging them as coming. The block only appears when something is genuinely absent.
-  assert.ok(!/قادم/.test(html), 'nothing is badged as coming while every listed feature exists');
+  // Three things are genuinely not sellable today (18 Dec), so the block exists and names each
+  // one with its reason; nothing that works is in it.
+  assert.match(html, /قادم/, 'the coming block is there');
+  assert.match(html, /جدول الضريبة والتأمينات/, 'and payroll is in it with the rate table as the reason');
   // Compare the markup, not the stylesheet: both class names appear in the CSS too. The page
   // was rebuilt on the public design system, so the card is .price now.
   const lastCard = html.lastIndexOf('<article class="price');
@@ -122,12 +125,12 @@ test('the signup page names the plan and its price before anything is typed', as
   const html = await (await fetch(base + '/signup?plan=growth')).text();
   // The control itself names the plan and its price, in full, before anything is typed. It is
   // said once: a second row repeating the same name and price was removed as noise.
-  assert.match(html, /id="plan-val">النمو · السعر لم يُحدَّد بعد</, 'the chosen plan is on the control and its price slot says it is not set');
+  assert.match(html, /id="plan-val">النمو · 950/, 'the chosen plan is on the control with its price');
   assert.equal((html.match(/النمو · /g) || []).length, 2, 'the plan is named on the control and once in the open list, and nowhere else');
   // It used to promise a 30-day trial here. Nothing reads the trial date and there is no
   // billing, so the promise described a step that never comes. The date is still recorded;
   // the sentence is gone until the trial is a real feature.
-  assert.match(html, /التجربة 30 يومًا/, 'the trial is a stated term, from one place');
+  assert.match(html, /التجربة 14 يومًا/, 'the trial is a stated term, from one place');
   assert.match(html, /لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع/, 'signup charges nothing');
   assert.match(html, /يفضل للقراءة وبياناته تفضل موجودة/, 'an unpaid trial leaves the account readable');
 });
