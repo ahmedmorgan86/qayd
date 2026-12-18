@@ -1940,7 +1940,11 @@ document.getElementById('f').addEventListener('load', function () {
     {
         const etaCfg = await etaConfig(db, companyId);
         const token = await L.etaCallbackToken(db, companyId);
-        const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || 'localhost'}`;
+        // A customer's screen must never print a development host. The public address is stored
+        // per company; when it is unset the request's own origin is the honest fallback, and the
+        // page says so instead of pretending the two are the same thing.
+        const publicUrl = String((await L.getSetting(db, companyId, 'public_url', '')) || '').trim().replace(/\/+$/, '');
+        const origin = publicUrl || `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || 'localhost'}`;
         const callback = {
           ping: `${origin}/eta/callback/${token}/ping`,
           notifications: `${origin}/eta/callback/${token}/notifications`,
@@ -1948,7 +1952,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl }), flash);
     }
     return;
   }
@@ -1969,6 +1973,17 @@ document.getElementById('f').addEventListener('load', function () {
     redirect(res, '/settings?ok=' + encodeURIComponent(on
       ? t(lang, 'تم تشغيل الربط الإلكتروني', 'Electronic submission is on')
       : t(lang, 'تم إيقاف الربط الإلكتروني', 'Electronic submission is off')));
+    return;
+  }
+  if (url.pathname === '/settings/public-url' && req.method === 'POST') {
+    const body = await readBody(req);
+    const raw = String(body.public_url || '').trim().replace(/\/+$/, '');
+    if (raw && !/^https?:\/\/[^\s]+$/i.test(raw)) {
+      redirect(res, '/settings?err=' + encodeURIComponent(t(lang, 'العنوان لازم يبدأ بـhttps:// أو http://', 'The address must start with https:// or http://')));
+      return;
+    }
+    await L.setSetting(db, companyId, 'public_url', raw);
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم حفظ العنوان العام', 'Public address saved')));
     return;
   }
   if (url.pathname === '/settings/eta' && req.method === 'POST') {

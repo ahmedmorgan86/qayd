@@ -22,7 +22,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
   '/invoices/credit',
   '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
-  '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/eta-switch',
+  '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.

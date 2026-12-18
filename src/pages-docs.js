@@ -625,7 +625,7 @@ export function accountBody({ lang, mv, periods }) {
     }));
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing, theme = 'console-light' }) {
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light' }) {
   const on = !!etaCfg.enabled;
   return `${themeCard({ lang, theme })}
   <div class="card">
@@ -702,6 +702,15 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
       <h2>${esc(L(lang, 'عناوين الإشعارات لتسجيلها عند المصلحة', 'Callback URLs to register with ETA'))}</h2>
       <div class="field"><label>${esc(L(lang, 'فحص الاتصال (Ping)', 'ERP ping'))}</label><input value="${esc(callback.ping)}" dir="ltr" readonly></div>
       <div class="field"><label>${esc(L(lang, 'إشعارات المستندات', 'Document notifications'))}</label><input value="${esc(callback.notifications)}" dir="ltr" readonly></div>
+      <form method="post" action="/settings/public-url">
+        <div class="field"><label>${esc(L(lang, 'العنوان العام للمنتج', 'The product\'s public address'))}</label>
+          <input name="public_url" value="${esc(publicUrl)}" dir="ltr" placeholder="https://app.example.com" autocomplete="off">
+          <div class="small muted">${esc(L(lang,
+            'العنوان الذي تصل منه المصلحة إلى قيد. لو تُرك فارغًا يُبنى العنوانان أعلاه من الطلب الحالي، وهو ما يظهر هوست تطوير على شاشة العميل.',
+            'The address ETA reaches Qayd on. Left empty, the two URLs above are built from the current request, which is how a development host ends up on a customer\'s screen.'))}</div>
+        </div>
+        <button class="btn ghost">${esc(L(lang, 'حفظ العنوان', 'Save the address'))}</button>
+      </form>
       <p class="small muted">${esc(L(lang,
         'هذان العنوانان يجب أن يكونا متاحين للجمهور عبر HTTPS عند التسجيل في المصلحة. المفتاح داخل العنوان هو ما يعرّف الشركة، لأن المصلحة لا تحمل جلسة معنا.',
         'Both must be reachable publicly over HTTPS at registration. The token in the URL is what identifies the company, because ETA holds no session with us.'))}</p>` : ''}

@@ -1009,6 +1009,27 @@ test('a numeric column holds numbers, and a header asks the question its values 
   assert.match(accounts, /قابل للترحيل/, 'the postable account is not described in words');
 });
 
+// The callback URLs ETA registers are printed on a customer's screen. Built from the request they
+// carry whatever host served it, so a run on a laptop printed http://localhost:7070 to the person
+// who was reading about their tax integration. The company's public address wins when it is set.
+test('the callback URLs use the public address, not whatever host served the page', async () => {
+  await setTenant(db, COMPANY);
+  const set = await post('/settings/public-url', { public_url: 'https://qayd.example.com/' });
+  assert.equal(set.status, 302, 'the address was not accepted');
+  const html = await (await get('/settings')).text();
+  assert.match(html, /https:\/\/qayd\.example\.com\/eta\/callback\//, 'the public address is not used');
+  assert.doesNotMatch(html, /127\.0\.0\.1:\d+\/eta\/callback/, 'a development host reached the screen');
+
+  const bad = await post('/settings/public-url', { public_url: 'qayd.example.com' });
+  assert.match(bad.headers.get('location') || '', /err=/, 'an address with no scheme was accepted');
+  const after = await (await get('/settings')).text();
+  assert.match(after, /https:\/\/qayd\.example\.com\/eta\/callback\//, 'a refused address overwrote the saved one');
+
+  await post('/settings/public-url', { public_url: '' });
+  const cleared = await (await get('/settings')).text();
+  assert.doesNotMatch(cleared, /qayd\.example\.com/, 'clearing the address left it on the screen');
+});
+
 // A word the program writes itself is read in the language of the screen. Only the record's
 // own data keeps the form it was entered in: a customer's name, a supplier's number, a note.
 test('the interface never shows its own labels in the other language', async () => {
