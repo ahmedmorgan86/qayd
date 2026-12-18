@@ -139,3 +139,47 @@ running the previous commit, so the site stays up while the deploy is retried.
 There is a short window in the other direction too: once a policy is applied, an older instance
 that does not set the new session setting can stop seeing rows. Apply the schema and trigger the
 deploy back to back, and check sign-in as soon as the new commit is live.
+## A schema change needs its migration run before the deploy
+
+`schema.pg.sql` is written so it can be applied to a live database: every column added after the
+first release is an `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. Nothing runs that file on a deploy,
+so a database created before the column existed never gets it.
+
+The app does try to apply the file at boot, and it cannot: it connects as `qayd_app`, and
+`ALTER TABLE` needs the table owner; every table here belongs to `neondb_owner`. The boot logs that
+and carries on, and the drift check decides whether the process may serve. Before that guard existed,
+a database missing a column failed on its first query, from the Render log of 7ef0324:
+
+    error: column "notes" of relation "accounts" does not exist
+        at ... mountHandsChartAll (src/chart-mount.js:84)
+    ==> Exited with status 1
+    ==> Instance srv-dch8d77lot8c73a9rsfg-mzvd8 restarted
+
+The build was green and the deploy hook answered 200. The process died on its first query, Render
+kept the previous instance live, and `/api/version` stayed on the old commit. That is what a schema
+drift looks like from the outside: a green Gate run, a healthy site, and the new code nowhere.
+
+**Before deploying a change that touches `schema.pg.sql`:**
+
+    DATABASE_URL=<owner connection> npm run migrate
+
+It is idempotent: it applies the whole schema with `IF NOT EXISTS`, creates or updates the app role
+when the provider allows it, and exits non-zero if isolation is not fully in place. Then deploy.
+
+**What the app does about it now (applied 2026-12-18, commit 5337786):**
+
+- At boot it applies `schema.pg.sql` when the connection is allowed to, and when the role cannot
+  change the schema it logs one line and carries on instead of dying.
+- It then compares the file with the database (tables, views, functions) and prints what is missing.
+  A missing object stops the boot only when the migration itself failed as well.
+- `GET /api/health` answers 200 with `missing_schema_objects: []`, or 500 with the list. It is the
+  one endpoint to watch after a deploy.
+- `npm run schema-drift` runs the same comparison against `DATABASE_URL` and exits 1 on drift; run
+  it after every deploy.
+
+The owner connection is still the only way to apply a change, because the app role cannot alter a
+table. Keeping that migrate in the Gate workflow, with the credential in the repository secret
+store, is still the parent's call and is not implemented.
+
+**A missing column is a stop, not a warning.** A deploy whose instance exits on boot has not
+deployed, whatever the dashboard's deploy list says. Read `/api/version`; it is the only answer.
