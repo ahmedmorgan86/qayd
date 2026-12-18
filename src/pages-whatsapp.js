@@ -33,7 +33,10 @@ export function whatsappBody({ lang, session, messages, configured }) {
     ${session.last_error ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `آخر حالة: ${session.last_error}`, `Last state: ${session.last_error}`))}</p>` : ''}
     ${configured ? '' : `<div class="q-note" style="margin-bottom:var(--s2)">${esc(L(lang,
       'مفيش مزوّد واتساب متظبط على السيرفر ده، فمفيش ربط ممكن دلوقتي. الرسايل بتتحفظ في الانتظار لحد ما يتظبط.',
-      'No WhatsApp provider is set up on this server yet, so nothing can be linked here. Messages are kept waiting until it is.'))}</div>`}
+      'No WhatsApp provider is set up on this server yet, so nothing can be linked here. Messages are kept waiting until it is.'))}
+      <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+        'اللي محتاجينه: خدمة wppconnect شغالة على سيرفر الشركة، ومتغيّرين على السيرفر: QAYD_WA_URL (رابط الخدمة) وQAYD_WA_TOKEN (التوكن بتاعها). بعدها الزرار بيظهر هنا.',
+        'What it needs: a wppconnect service running on the company server, and two variables on this server: QAYD_WA_URL (its address) and QAYD_WA_TOKEN (its token). The button appears here once they are set.'))}</p></div>`}
     ${session.state === 'waiting_scan' && session.qr_data_url ? `<div style="display:grid;gap:var(--s1);justify-items:center;margin-bottom:var(--s2)">
       <img src="${esc(session.qr_data_url)}" alt="${esc(L(lang, 'كود ربط واتساب', 'WhatsApp link code'))}" width="240" height="240" style="max-width:100%;height:auto;background:#fff;padding:var(--s1);border-radius:var(--r-in)">
       <p class="small muted" style="margin:0;text-align:center">${esc(L(lang,
