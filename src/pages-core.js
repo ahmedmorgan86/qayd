@@ -303,6 +303,7 @@ export function accountsBody({ lang, accounts }) {
     .account-table th[scope=col]{white-space:nowrap}
     /* The connector is drawn, not typed: a hairline corner, the way a tree is printed. A glyph
        like U+21B3 falls back to whatever the font has, which in Arabic text reads as a stray letter. */
+    .acc-col-type{white-space:nowrap}
     .acc-step{position:relative;display:inline-block;width:12px;height:14px;margin-inline-end:var(--s1);vertical-align:-2px}
     .acc-step::before{content:"";position:absolute;top:-6px;bottom:50%;inset-inline-start:3px;border-inline-start:1px solid var(--c-muted);opacity:.5}
     .acc-step::after{content:"";position:absolute;top:50%;inset-inline-start:3px;width:7px;border-top:1px solid var(--c-muted);opacity:.5}
