@@ -274,13 +274,27 @@ export async function listBackups(db, limit = 7) {
                        FROM ${BACKUP_TABLE} ORDER BY id DESC LIMIT ?`).all(clamp(limit, 1, 100));
 }
 
-async function recordStart(db, { kind, now }) {
+// Exported for test/backup-history.test.js: the id has to come back from Postgres as well as
+// from SQLite, and the two engines answer differently.
+export async function recordStart(db, { kind, now }) {
+  // Postgres has no lastInsertRowid: an INSERT without RETURNING hands back no rows, so the id
+  // came through as NaN and the next statement was rejected with 22P02.
+  if (db.driver === 'postgres') {
+    const row = await db.prepare(`INSERT INTO ${BACKUP_TABLE} (started_at, kind, status, engine)
+                                  VALUES (?, ?, 'running', ?) RETURNING id`).get(now.toISOString(), kind, db.driver);
+    const id = Number(row && row.id);
+    if (!Number.isFinite(id)) {
+      throw new BackupError('backup_history_unwritable',
+        'تعذر تسجيل النسخة في السجل (لم يرجع رقم الصف)', 'The backup could not be recorded (no row id came back)');
+    }
+    return id;
+  }
   const info = await db.prepare(`INSERT INTO ${BACKUP_TABLE} (started_at, kind, status, engine)
                                  VALUES (?, ?, 'running', ?)`).run(now.toISOString(), kind, db.driver);
   return Number(info.lastInsertRowid);
 }
 
-async function recordFinish(db, id, fields) {
+export async function recordFinish(db, id, fields) {
   await db.prepare(`UPDATE ${BACKUP_TABLE}
                        SET finished_at = ?, status = ?, file = ?, bytes = ?, sha256 = ?, rows = ?, error = ?
                      WHERE id = ?`).run(fields.finished_at, fields.status, fields.file ?? null,
