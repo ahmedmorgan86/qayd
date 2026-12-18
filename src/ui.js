@@ -1776,7 +1776,7 @@ ${signup ? `<script>
 export function refusalPage({ lang, title, body, href, cta }) {
   const d = dir(lang);
   const ar = lang === 'ar';
-  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="clean"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="console-light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}

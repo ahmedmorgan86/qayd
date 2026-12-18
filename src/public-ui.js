@@ -32,9 +32,9 @@ export const PUBLIC_CSS = `
    and labels are all at 4.5:1 or better, so the palette cannot drift into a pretty grey that
    nobody can read. */
 :root{
-  --paper:#f8faf7; --surface:#fff; --surface-2:#fbfcfa; --surface-3:#f7f9f7;
-  --ink:#132c30; --muted:#586b6b; --nav-ink:#435953;
-  --green:#12684f; --green-deep:#0b503d; --green-tint:#eaf5ec; --green-line:#d9e9dc;
+  --paper:#f2f4fa; --surface:#fff; --surface-2:#eef1f8; --surface-3:#f7f9f7;
+  --ink:#101728; --muted:#55617b; --nav-ink:#435953;
+  --green:#19634d; --green-deep:#124b3a; --green-tint:#e8f3ed; --green-line:#d9e9dc;
   --mint:#baf4d3; --mint-ink:#103c2b;
   --line:#dce6e0; --line-2:#e4ebe5; --line-3:#e7eee8;
   --dark:#102823; --dark-2:#0d1f1b; --dark-line:#4b6555; --dark-muted:#b4c9bc; --dark-overline:#a9d3ba;

@@ -199,11 +199,11 @@ export const COMPONENT_CSS = `
    palette by default, the console's two themes by override - and a test fails if a theme leaves
    one out or if a rule reaches past them. */
 :root{
-  --c-bg:#f8faf7; --c-surface:#fff; --c-surface-2:#f7f9f7; --c-border:#dce6e0;
-  --c-ink:#132c30; --c-muted:#586b6b;
-  --c-brand:#12684f; --c-brand-deep:#0b503d; --c-brand-soft:#eaf5ec; --c-brand-ink:#fff;
+  --c-bg:#f2f4fa; --c-surface:#fff; --c-surface-2:#eef1f8; --c-border:#dde3ec;
+  --c-ink:#101728; --c-muted:#55617b;
+  --c-brand:#19634d; --c-brand-deep:#124b3a; --c-brand-soft:#e8f3ed; --c-brand-ink:#fdfcfa;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
-  --c-link:#12684f;
+  --c-link:#19634d;
   --c-ok:#0b7285; --c-ok-bg:#e5f3f7; --c-warn:#8d6517; --c-warn-bg:#fbf0d8;
   --c-error:#b91c1c; --c-error-bg:#fdeaea;
 }
@@ -220,11 +220,11 @@ export const COMPONENT_CSS = `
 /* The console, light: the same system as the public site, stated so the library is never
    resolving against a surface that forgot to declare it. */
 [data-theme="console-light"],html[data-theme="console-light"]{
-  --c-bg:#f8faf7; --c-surface:#fff; --c-surface-2:#f7f9f7; --c-border:#dde3ec;
-  --c-ink:#132c30; --c-muted:#586b6b;
-  --c-brand:#12684f; --c-brand-deep:#0b503d; --c-brand-soft:#eaf5ec; --c-brand-ink:#fff;
+  --c-bg:#f2f4fa; --c-surface:#fff; --c-surface-2:#eef1f8; --c-border:#dde3ec;
+  --c-ink:#101728; --c-muted:#55617b;
+  --c-brand:#19634d; --c-brand-deep:#124b3a; --c-brand-soft:#e8f3ed; --c-brand-ink:#fdfcfa;
   --c-ring:#3f9f83; --c-tip-bg:#102823;
-  --c-link:#12684f;
+  --c-link:#19634d;
   --c-ok:#0b7285; --c-ok-bg:#e5f3f7; --c-warn:#8d6517; --c-warn-bg:#fdf3dd;
   --c-error:#b91c1c; --c-error-bg:#fdeaea;
 }
