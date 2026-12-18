@@ -522,7 +522,12 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .fl{display:none}
 
 /* ---------- invoice line block ---------- */
-.invlines{display:flex;flex-direction:column}
+/* The line block is six columns of numbers, and the card it sits in is about 350px wide at 1280.
+   Left to itself the grid divided that into slivers (one cell measured 1px) and every amount and
+   description wrapped into three lines. The block keeps its real widths and scrolls inside its own
+   box instead: the page still does not move sideways. */
+.invlines{display:flex;flex-direction:column;overflow-x:auto}
+.invhead,.invline,.invtot{min-width:620px}
 .invhead,.invline,.invtot{display:grid;grid-template-columns:1.7fr .6fr .9fr 1fr 1.25fr 1.1fr;gap:var(--s1);
   align-items:baseline;padding:var(--s1) var(--s1);border-bottom:1px solid var(--line)}
 .invhead{font-size:var(--fs-xs);color:var(--muted);letter-spacing:var(--ls-label);border-bottom:1px solid var(--line)}
