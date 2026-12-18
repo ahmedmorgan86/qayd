@@ -2498,7 +2498,11 @@ document.getElementById('f').addEventListener('load', function () {
     const out = { keyConfigured: Boolean(config.key), file: null, bytes: null, sha256: null };
     try {
       const runs = await listBackups(db, 20);
-      const run = runs.find((r) => r.status === 'ok' && r.file);
+      // The newest run whose file is still on disk: a deploy wipes the container's disk, so the
+      // newest row can name a file that is no longer there.
+      const run = runs
+        .filter((r) => r.status === 'ok' && r.file && fs.existsSync(path.join(config.dir, r.file)))
+        .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
       if (!run) throw new BackupError('backup_not_found', 'لا نسخة', 'No backup in the list');
       out.file = run.file;
       const sealed = fs.readFileSync(path.join(config.dir, run.file));
