@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { scryptSync } from 'node:crypto';
 import zlib from 'node:zlib';
-import { tx } from './db.js';
+import { tx, toPg } from './db.js';
 
 export const BACKUP_FORMAT = 'qayd-backup-v1';
 const MAGIC = Buffer.from('QAYDBK1\n', 'utf8');
@@ -109,10 +109,10 @@ async function onOwnConnection(db, fn) {
     const writer = {
       driver: 'postgres',
       prepare: (sql) => ({
-        get: async (...p) => (await client.query(sql, p)).rows[0],
-        all: async (...p) => (await client.query(sql, p)).rows,
+        get: async (...p) => (await client.query(toPg(sql), p)).rows[0],
+        all: async (...p) => (await client.query(toPg(sql), p)).rows,
         run: async (...p) => {
-          const r = await client.query(sql, p);
+          const r = await client.query(toPg(sql), p);
           return { changes: r.rowCount, lastInsertRowid: r.rows[0] && r.rows[0].id != null ? Number(r.rows[0].id) : undefined };
         },
       }),

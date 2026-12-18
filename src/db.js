@@ -746,7 +746,9 @@ const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'it
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.
-function toPg(sql) {
+// Turns the ? placeholders the code writes into the $1, $2 Postgres expects. Exported because a
+// short transaction of its own (a backup's history row) needs the same conversion.
+export function toPg(sql) {
   let out = '';
   let n = 0;
   let quote = null;
