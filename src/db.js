@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS items (
   name_en      TEXT NOT NULL,
   unit         TEXT NOT NULL DEFAULT 'EA',
   tax_code_id  INTEGER NOT NULL,
-  account_code TEXT NOT NULL DEFAULT '4100',
+  account_code TEXT NOT NULL DEFAULT '4101',
   unit_price_cents INTEGER NOT NULL DEFAULT 0,
   unit_cost_cents INTEGER NOT NULL DEFAULT 0,
   track_stock INTEGER NOT NULL DEFAULT 1,
@@ -451,7 +451,7 @@ CREATE TABLE IF NOT EXISTS document_lines (
   tax_rate_bp   INTEGER NOT NULL,
   tax_cents     INTEGER NOT NULL,
   total_cents   INTEGER NOT NULL,
-  account_code  TEXT NOT NULL DEFAULT '4100',
+  account_code  TEXT NOT NULL DEFAULT '4101',
   FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)
 );
 
@@ -934,7 +934,7 @@ export async function seedCompany(db, cfg) {
     await db.prepare(`INSERT INTO items (company_id, code, egs_code, item_type, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, it.code, it.egs_code, it.item_type || 'EGS', it.name_ar, it.name_en, it.unit || 'EA',
-           await taxId(it.tax_code), it.account_code || '4100', it.price_cents,
+           await taxId(it.tax_code), it.account_code || ACCOUNTS.sales, it.price_cents,
            it.cost_cents || 0, flag(db, it.track_stock !== false));
   }
   for (const p of cfg.partners || []) {

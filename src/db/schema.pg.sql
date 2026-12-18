@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS items (
   name_en      TEXT NOT NULL,
   unit         TEXT NOT NULL DEFAULT 'EA',
   tax_code_id  INTEGER NOT NULL,
-  account_code TEXT NOT NULL DEFAULT '4100',
+  account_code TEXT NOT NULL DEFAULT '4101',
   unit_price_cents INTEGER NOT NULL DEFAULT 0,
   UNIQUE (company_id, code),
   UNIQUE (company_id, id),
@@ -266,7 +266,7 @@ CREATE TABLE IF NOT EXISTS document_lines (
   tax_rate_bp   INTEGER NOT NULL,
   tax_cents     INTEGER NOT NULL,
   total_cents   INTEGER NOT NULL,
-  account_code  TEXT NOT NULL DEFAULT '4100',
+  account_code  TEXT NOT NULL DEFAULT '4101',
   FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)
 );
 CREATE TABLE IF NOT EXISTS eta_submissions (

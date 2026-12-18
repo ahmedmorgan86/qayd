@@ -73,3 +73,60 @@ test('a company created while the server runs gets the whole workbook chart imme
   const again = await mountHandsChart(db, id);
   assert.equal(again.applied, false, 'mounting twice changes nothing');
 });
+
+// The live companies kept their pre-workbook accounts at the old numbering while the workbook's
+// accounts took the new work. A posting must never land on a leftover alias, whichever screen it
+// came from, so this puts an alias beside the real account and posts an invoice over HTTP.
+test('a leftover alias never takes a new posting', async () => {
+  const base = `http://127.0.0.1:${mod.server.address().port}`;
+  const form = (fields) => {
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(fields)) body.append(k, v);
+    return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' };
+  };
+  const signed = await fetch(base + '/signup', form({
+    name: 'هدى', company: 'شركة الألياس', email: 'alias@example.com', password: 'a-long-password',
+  }));
+  assert.equal(signed.status, 302, 'signed up');
+  const cookie = (signed.headers.get('set-cookie') || '').split(';')[0];
+  assert.match(cookie, /^qayd_session=/, 'signed in');
+  const auth = { 'Content-Type': 'application/x-www-form-urlencoded', cookie };
+  const mine = await db.prepare(`SELECT m.company_id FROM memberships m JOIN users u ON u.id = m.user_id
+    WHERE u.email = ? ORDER BY m.company_id DESC LIMIT 1`).get('alias@example.com');
+  const C = Number(mine.company_id);
+
+  // The alias: the old root and the old receivables code, beside the workbook's own accounts.
+  await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
+    VALUES (?, '1000', 'الأصول', 'Assets', 'asset', NULL, 0, 'debit')`).run(C);
+  await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
+    VALUES (?, '1200', 'العملاء', 'Receivables', 'asset', '1000', 1, 'debit')`).run(C);
+
+  // A customer and one item, written the way the product writes them: the item carries the
+  // workbook's sales account, which is what the invoice line will follow.
+  await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin) VALUES (?, 'customer', 'عميل تجربة', 'Test customer', '200300400')`).run(C);
+  const partner = await db.prepare('SELECT id FROM partners WHERE company_id = ? ORDER BY id LIMIT 1').get(C);
+  const tax = await db.prepare("SELECT id FROM tax_codes WHERE company_id = ? AND code = 'VAT14' LIMIT 1").get(C);
+  await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
+    VALUES (?, 'T-1', 'صنف تجربة', 'Test item', 'EA', ?, ?, 10000, 5000, 0)`).run(C, tax.id, ACCOUNTS.sales);
+  const item = await db.prepare('SELECT id, tax_code_id FROM items WHERE company_id = ? AND code = ?').get(C, 'T-1');
+  const made = await fetch(base + '/invoices', {
+    ...form({
+      partner_id: String(partner.id), issue_date: '2026-12-18', notes: 'اختبار',
+      'item_id': [String(item.id)], 'description': ['صنف تجربة'], 'qty': ['1'],
+      'price': ['100.00'], 'discount': ['0'], 'tax_code_id': [String(item.tax_code_id)],
+    }),
+    headers: auth,
+  });
+  assert.equal(made.status, 302, 'the invoice was accepted');
+  assert.match(decodeURIComponent(made.headers.get('location') || ''), /ok=/, `the invoice was accepted, not bounced: ${decodeURIComponent(made.headers.get('location') || '')}`);
+  const doc = await db.prepare("SELECT * FROM v_documents WHERE company_id = ? AND status = 'draft' ORDER BY id DESC LIMIT 1").get(C);
+  assert.ok(doc, 'a draft exists');
+  const issued = await fetch(base + `/documents/${doc.id}/issue`, { ...form({}), headers: auth });
+  assert.equal(issued.status, 302, 'the invoice was issued');
+  const posted = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(doc.id);
+  const lines = await db.prepare('SELECT account_code FROM v_journal_lines WHERE entry_id = ?').all(posted.journal_entry_id);
+  const codes = lines.map((l) => String(l.account_code));
+  assert.ok(codes.includes(ACCOUNTS.ar), 'the receivable went to the workbook account');
+  assert.ok(!codes.includes('1200'), 'and never to the leftover alias');
+  assert.ok(codes.includes(ACCOUNTS.sales), 'the sale went to the workbook account too');
+});
