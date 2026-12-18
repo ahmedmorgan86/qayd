@@ -39,7 +39,7 @@ export const TENANT_TABLES = [
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
-  'employees', 'payroll_runs', 'payroll_lines', 'invitations',
+  'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -356,6 +356,32 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- A recurring entry is a template plus the day it falls on each month. Posting it creates an
+-- ordinary journal entry, so a template that has posted looks exactly like anything typed by hand.
+CREATE TABLE IF NOT EXISTS recurring_entries (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  code         TEXT NOT NULL,
+  name_ar      TEXT NOT NULL,
+  name_en      TEXT NOT NULL,
+  memo         TEXT,
+  day_of_month INTEGER NOT NULL DEFAULT 1,
+  active       INTEGER NOT NULL DEFAULT 1,
+  last_posted_period TEXT,
+  created_at   TEXT NOT NULL,
+  UNIQUE (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS recurring_lines (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  template_id  INTEGER NOT NULL,
+  account_code TEXT NOT NULL,
+  side         TEXT NOT NULL CHECK (side IN ('debit','credit')),
+  amount_cents INTEGER NOT NULL,
+  description  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS journal_entries (
