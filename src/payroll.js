@@ -28,15 +28,34 @@ const NET_PAYABLE = ACCOUNTS.netPayable;
 // before it is used; the flag below is what stops a run from posting until then.
 // ---------------------------------------------------------------------------
 export const PAYROLL_RATES = {
+  // The tax table is read from the law itself. The insurance share is not: see the note below,
+  // and until it is, a run still refuses to post.
   verified: false,
-  note_ar: 'أسعار ضريبة المرتبات والتأمينات لم تُعتمد بعد من مصدر رسمي، فلا يتم ترحيل الرواتب.',
-  note_en: 'Payroll tax brackets and insurance rate are not yet confirmed from an official source, so a run will not post.',
-  source_ar: 'قانون 91 لسنة 2005 المعدل بالقانون 30 لسنة 2023، المادة 8 (جدول أسعار الضريبة على المرتبات)',
-  source_en: 'Law 91 of 2005, as amended by Law 30 of 2023, Article 8 (the payroll tax rate table)',
-  // Annual slices, in piastres, applied progressively. [{ up_to_cents, rate_bp }]
-  brackets: [],
-  personal_exemption_cents: 0,
-  insurance: { employee_rate_bp: 0, min_base_cents: 0, max_base_cents: 0 },
+  tax_verified: true,
+  consulted_at: '2026-12-18',
+  note_ar: 'جدول الضريبة مقروء من نص القانون. حصة العامل في التأمينات لسه مش متحسمة: نص المادة 19 بيقول 9%، والمصادر المتداولة بتقول 11%، فمفيش ترحيل لحد ما يتحدد.',
+  note_en: 'The tax table is read from the law. The employee insurance share is still unresolved: Article 19 says 9%, widely-cited sources say 11%, so a run will not post until that is settled.',
+  source_ar: 'قانون 7 لسنة 2024 بتعديل قانون الضريبة على الدخل 91 لسنة 2005 — المادة 8 (جدول الأسعار) والمادة 13 بند 1 (الإعفاء الشخصي)، الجريدة الرسمية العدد 7 مكرر (أ) في 21 فبراير 2024',
+  source_en: 'Law 7 of 2024 amending the Income Tax Law 91 of 2005 — Article 8 (the rate table) and Article 13 item 1 (the personal exemption), Official Gazette no. 7 bis (a), 21 February 2024',
+  source_url: 'https://www.investinegypt.gov.eg/Documents/%D9%82%D8%A7%D9%86%D9%88%D9%86%20%D8%B1%D9%82%D9%85%207%20%D9%84%D8%B3%D9%86%D8%A9%202024.pdf',
+  source_confirm_ar: 'مصلحة الضرائب المصرية: الإعفاء الشخصي 20,000 سنويًا والأسعار تبدأ 10% بعد شريحة صفرية قدرها 40,000',
+  source_confirm_url: 'https://eta.gov.eg/ar/node/1382',
+  // Annual slices in piastres, applied progressively. Article 8, as replaced by Law 7 of 2024.
+  brackets: [
+    { up_to_cents: 4_000_000, rate_bp: 0 },        // to 40,000
+    { up_to_cents: 5_500_000, rate_bp: 1000 },     // to 55,000 at 10%
+    { up_to_cents: 7_000_000, rate_bp: 1500 },     // to 70,000 at 15%
+    { up_to_cents: 20_000_000, rate_bp: 2000 },    // to 200,000 at 20%
+    { up_to_cents: 40_000_000, rate_bp: 2250 },    // to 400,000 at 22.5%
+    { up_to_cents: 120_000_000, rate_bp: 2500 },   // to 1,200,000 at 25%
+    { up_to_cents: null, rate_bp: 2750 },          // above 1,200,000 at 27.5%
+  ],
+  personal_exemption_cents: 2_000_000, // 20,000 a year, Article 13 item 1
+  // Unresolved, so left at zero rather than guessed: Law 148 of 2019 Article 19(1) puts the
+  // insured person's share at 9% and the employer's at 12% for private-sector workers, while the
+  // figure in circulation is 11% / 18.75%, which must include other branches. The insured wage
+  // floor and ceiling from 1 January 2026 are 2,700 and 16,700 (NOSI, 30 November 2025).
+  insurance: { employee_rate_bp: 0, min_base_cents: 270_000, max_base_cents: 1_670_000 },
 };
 
 // Progressive tax over annual slices. The last bracket has up_to_cents = null.
@@ -68,7 +87,10 @@ export function computePayslip({ gross_cents, insured = true }, rates = PAYROLL_
     insurance = Math.round((base * rates.insurance.employee_rate_bp) / 10000);
   }
   const monthlyTaxable = gross - insurance;
-  const annualTaxable = monthlyTaxable * 12 - (rates.personal_exemption_cents || 0);
+  // Article 8 of the income tax law: the annual net income is rounded down to the nearest ten
+  // pounds before the table is applied. Ten pounds is 1,000 piastres.
+  const annualBeforeRounding = monthlyTaxable * 12 - (rates.personal_exemption_cents || 0);
+  const annualTaxable = Math.floor(Math.max(0, annualBeforeRounding) / 1000) * 1000;
   const tax = Math.max(0, Math.round(annualTax(annualTaxable, rates.brackets || []) / 12));
   return { gross_cents: gross, insurance_cents: insurance, tax_cents: tax, net_cents: gross - insurance - tax };
 }
