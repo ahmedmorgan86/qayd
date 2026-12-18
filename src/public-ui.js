@@ -51,9 +51,11 @@ export const PUBLIC_CSS = `
   --t-16:16px; --t-17:17px; --t-19:19px; --t-20:20px; --t-23:23px; --t-25:25px;
   --t-31:31px; --t-33:33px; --t-35:35px; --t-50:50px; --t-84:84px;
 
-  --sh-1:0 1px 2px rgba(20,60,37,.06);
-  --sh-2:0 8px 30px rgba(20,60,37,.10);
-  --sh-3:0 24px 70px rgba(20,60,37,.13);
+  /* One shadow, the same value the app uses: the marketing page and the product are one
+     product, and a card that floats higher on the landing page than in the app is a promise
+     the app does not keep. */
+  --shadow:0 4px 16px rgba(20,60,37,.10);
+  --sh-1:var(--shadow); --sh-2:var(--shadow); --sh-3:var(--shadow);
 
   --dur:200ms; --ease:cubic-bezier(.16,1,.3,1);
 

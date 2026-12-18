@@ -249,6 +249,12 @@ export const COMPONENT_CSS = `
 .q-field .q-req{color:var(--c-error)}
 .q-field input,.q-field select,.q-field textarea{font:inherit;color:var(--c-ink);background:var(--c-surface);
   border:1px solid var(--c-border);border-radius:var(--r-in,16px);padding:var(--sp-3, var(--s2, 12px));min-width:0}
+/* A field is 50 high: inside the 48-52 band a thumb aims at, and no taller. A select came out at
+   57 because the browser adds its own arrow box to the padding, so the block padding is removed
+   and the height is set once for every field, whatever the control. */
+.q-field input,.q-field select,.q-field textarea{height:50px}
+.q-field select{padding-block:0}
+.q-field textarea{height:auto;min-height:50px}
 .q-field input:focus-visible,.q-field select:focus-visible,.q-field textarea:focus-visible{outline:3px solid var(--c-ring);outline-offset:1px;border-color:var(--c-brand)}
 .q-field input:disabled,.q-field select:disabled,.q-field textarea:disabled{background:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
 .q-field .q-hint{font-size:var(--t-xs,12px);color:var(--c-muted);margin:0}
@@ -349,7 +355,7 @@ export const COMPONENT_CSS = `
 .q-menu summary{list-style:none;cursor:pointer}
 .q-menu summary::-webkit-details-marker{display:none}
 .q-menu[open] > div{position:absolute;inset-inline-start:0;top:calc(100% + 4px);z-index:5;min-width:180px;
-  background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in,16px);padding:var(--sp-1, var(--s1, 4px));box-shadow:var(--sh-2,0 8px 30px rgba(20,60,37,.10))}
+  background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in,16px);padding:var(--sp-1, var(--s1, 4px));box-shadow:var(--shadow,0 4px 16px rgba(20,60,37,.10))}
 .q-menu a{display:block;padding:var(--sp-2, var(--s1, 8px));border-radius:var(--r-in,16px);color:var(--c-ink);text-decoration:none;font-size:var(--t-14,14px)}
 .q-menu a:hover{background:var(--c-brand-soft)}
 @media(prefers-reduced-motion:reduce){.btn,.q-menu a{transition:none}}

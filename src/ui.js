@@ -126,9 +126,11 @@ export const CSS = `
 
   /* depth: three steps and nothing in between. Cards sit on the page: step 1 plus a
      hairline border, never a float. */
-  --sh-1:0 1px 2px rgba(28,25,23,.05);
-  --sh-2:0 1px 2px rgba(28,25,23,.04),0 4px 12px rgba(28,25,23,.06);
-  --sh-3:0 2px 6px rgba(28,25,23,.05),0 16px 32px rgba(28,25,23,.09);
+  /* One shadow. Three elevations (1px, 12px, 32px) all said "this thing floats" in three
+     different voices; a menu, a dialog and a tooltip are the same distance from the page, so
+     they cast the same shadow. A surface that carries a border instead keeps none. */
+  --shadow:0 4px 16px rgba(20,60,37,.10);
+  --sh-1:var(--shadow); --sh-2:var(--shadow); --sh-3:var(--shadow);
   --sh-ring:0 0 0 3px var(--ring-soft, rgba(67,60,214,.16));
   --sh-underline:inset 0 -2px 0 currentColor;
 
@@ -148,9 +150,9 @@ export const CSS = `
   --icon-tile:#3730a3; --icon-paper:#f6f5f2;
   --ok:#067647; --ok-soft:#ecfdf3; --warn:#b54708; --warn-soft:#fffaeb; --bad:#b42318; --bad-soft:#fef3f2; --info:#175cd3; --info-soft:#eff8ff;
   --side-bg:#fdfcfa; --side-ink:#475467; --side-strong:#101828; --side-active-bg:#eef3ff; --side-active-ink:#1d4ed8; --side-line:#e7eaf0;
-  --card-border:0; --card-shadow:var(--sh-1);
+  --card-border:0; --card-shadow:var(--shadow);
   --radius:var(--r-out); --pad:var(--card-pad); --r-inner:var(--r-in); --side-w:234px; --gap:var(--card-gap);
-  --kpi-bg:#fdfcfa; --kpi-border:0; --kpi-shadow:var(--sh-1);
+  --kpi-bg:#fdfcfa; --kpi-border:0; --kpi-shadow:var(--shadow);
   --nav-radius:9px; --ic-op:.9;
   --ring:#3f63d6; --ring-soft:rgba(37,99,235,.16); --row-hover:rgba(37,99,235,.04);
   --sk-base:#eceef2; --sk-hi:rgba(255,255,255,.7);
@@ -1343,9 +1345,11 @@ details[open]>.co-menu,details[open]>.tb-menu{
    The doubled class is deliberate: the themes size these controls with a scoped selector such as
    .console .tb-ic, which is a class and a class, so a plain .tb-ic loses to it whatever the order. */
 a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
-a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px;min-width:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:48px;min-width:44px}
 button{min-height:44px;min-width:44px}
-input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
+/* A field is aimed at, so it is 44 at the very least and 48 in practice: the minimum is a
+   floor for the odd dense screen, not the size a form is drawn at. */
+input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:48px}
 .tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
 a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
 tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px;padding-block:8px}
