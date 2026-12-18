@@ -148,7 +148,7 @@ export const CSS = `
   /* The two colours of the approved Qayd mark: the indigo tile and the paper it sits on. They are
      tokens so the head tags and the web manifest read them from here instead of repeating a hex. */
   --icon-tile:#3730a3; --icon-paper:#f6f5f2;
-  --ok:#067647; --ok-soft:#ecfdf3; --warn:#b54708; --warn-soft:#fffaeb; --bad:#b42318; --bad-soft:#fef3f2; --info:#175cd3; --info-soft:#eff8ff;
+  --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#b54708; --warn-soft:#fffaeb; --bad:#b42318; --bad-soft:#fef3f2; --info:#175cd3; --info-soft:#eff8ff;
   --side-bg:#fdfcfa; --side-ink:#475467; --side-strong:#101828; --side-active-bg:#eef3ff; --side-active-ink:#1d4ed8; --side-line:#e7eaf0;
   --card-border:0; --card-shadow:var(--shadow);
   --radius:var(--r-out); --pad:var(--card-pad); --r-inner:var(--r-in); --side-w:234px; --gap:var(--card-gap);
@@ -162,7 +162,7 @@ export const CSS = `
   --bg:#0a0c0f; --card:#12161c; --surface-2:#171d25;
   --ink:#e7ebf1; --muted:#8d9aad; --line:#212831; --line-strong:#2c3540;
   --brand:#34d399; --brand-ink:#05281a; --brand-soft:#0e2a1f;
-  --ok:#34d399; --ok-soft:#0e2a1f; --warn:#fdb022; --warn-soft:#2a2313; --bad:#f97066; --bad-soft:#2b1615; --info:#60a5fa; --info-soft:#132033;
+  --ok:#22d3ee; --ok-soft:#0b2b33; --warn:#fdb022; --warn-soft:#2a2313; --bad:#f97066; --bad-soft:#2b1615; --info:#60a5fa; --info-soft:#132033;
   --side-bg:#0d1015; --side-ink:#8d9aad; --side-strong:#e7ebf1; --side-active-bg:#171d25; --side-active-ink:#34d399; --side-line:#1b222b;
   --card-border:1px solid #1e252e; --card-shadow:none;
   --radius:var(--r-out); --pad:var(--card-pad); --r-inner:var(--r-in); --side-w:230px; --gap:var(--card-gap);
@@ -176,7 +176,7 @@ export const CSS = `
   --bg:#fdfcfa; --card:transparent; --surface-2:#fafafa;
   --ink:#0a0a0a; --muted:#5f5f5f; --line:#dcdcdc; --line-strong:#0a0a0a;
   --brand:#0f5132; --brand-ink:#fdfcfa; --brand-soft:#f2f5f3;
-  --ok:#0f5132; --ok-soft:#f2f5f3; --warn:#8a4b00; --warn-soft:#fdf6ec; --bad:#8c1d1d; --bad-soft:#fbf1f1; --info:#1f4e79; --info-soft:#f1f5f9;
+  --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#8a4b00; --warn-soft:#fdf6ec; --bad:#8c1d1d; --bad-soft:#fbf1f1; --info:#1f4e79; --info-soft:#f1f5f9;
   --side-bg:#fdfcfa; --side-ink:#3f3f3f; --side-strong:#0a0a0a; --side-active-bg:transparent; --side-active-ink:#0a0a0a; --side-line:#0a0a0a;
   --card-border:0; --card-shadow:none;
   --radius:0; --pad:var(--card-pad); --r-inner:0; --side-w:222px; --gap:var(--card-gap);
@@ -510,7 +510,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --bg:#f6f5f2; --card:#fdfcfa; --surface-2:#f4f2ee;
   --ink:#1a1917; --muted:#6f6b66; --line:#e8e4dd; --line-strong:#d5d0c7;
   --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
-  --ok:#2f6b4f; --ok-soft:#e9f2ec; --warn:#8a5a1f; --warn-soft:#f9f1e4; --bad:#9c3a35; --bad-soft:#faedec;
+  --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#8a5a1f; --warn-soft:#f9f1e4; --bad:#9c3a35; --bad-soft:#faedec;
   --info:#3730a3; --info-soft:#eceafb;
   --side-bg:#fbfaf7; --side-ink:#6f6b66; --side-strong:#1a1917; --side-active-bg:#eceafb; --side-active-ink:#3730a3; --side-line:#e8e4dd;
   --ring:#3730a3; --ring-soft:rgba(55,48,163,.16); --row-hover:rgba(55,48,163,.04);
@@ -525,7 +525,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --bg:#0a0a0b; --card:#111113; --surface-2:#171719;
   --ink:#ecebe8; --muted:#9c99a2; --line:#232327; --line-strong:#323237;
   --brand:#75d6af; --brand-ink:#08281e; --brand-soft:#15312a; --brand-deep:#a8ecd1;
-  --ok:#5dbb8c; --ok-soft:#11251b; --warn:#cfa063; --warn-soft:#241d12; --bad:#d8837c; --bad-soft:#251515;
+  --ok:#67e8f9; --ok-soft:#0d2b31; --warn:#cfa063; --warn-soft:#241d12; --bad:#d8837c; --bad-soft:#251515;
   --info:#918cf6; --info-soft:#1a1a2e;
   --side-bg:#0d0d0f; --side-ink:#9c99a2; --side-strong:#ecebe8; --side-active-bg:#171719; --side-active-ink:#ecebe8; --side-line:#1e1e22;
   --ring:#918cf6; --ring-soft:rgba(145,140,246,.28); --row-hover:rgba(255,255,255,.04);
@@ -544,7 +544,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --bg:#0b0f19; --card:#131a29; --surface-2:#1a2233;
   --ink:#e9edf7; --muted:#9fabbf; --line:#242e44; --line-strong:#35415a;
   --brand:#75d6af; --brand-ink:#08281e; --brand-soft:#15312a; --brand-deep:#a8ecd1;
-  --ok:#5fd3a3; --ok-soft:#102a22; --warn:#f0b45e; --warn-soft:#2b2213; --bad:#ff8a80; --bad-soft:#2c1717;
+  --ok:#22d3ee; --ok-soft:#0b2b33; --warn:#f0b45e; --warn-soft:#2b2213; --bad:#ff8a80; --bad-soft:#2c1717;
   --info:#8fb8ff; --info-soft:#131f36;
   --side-bg:#0e1421; --side-ink:#a6b1c7; --side-strong:#eef2fb; --side-active-bg:#1b2340; --side-active-ink:#b9b5ff; --side-line:#1e2740;
   --card-border:1px solid var(--line); --card-shadow:none;
@@ -565,7 +565,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --bg:#f2f4fa; --card:#fdfcfa; --surface-2:#eef1f8;
   --ink:#101728; --muted:#55617b; --line:#dde3ee; --line-strong:#bfc8d9;
   --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
-  --ok:#1f6b4d; --ok-soft:#e7f3ec; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
+  --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
   --info:#2b4fb8; --info-soft:#eaf0fd;
   --side-bg:#fdfcfa; --side-ink:#55617b; --side-strong:#101728; --side-active-bg:#ecebfc; --side-active-ink:#3a34c4; --side-line:#dde3ee;
   --card-border:1px solid var(--line); --card-shadow:var(--sh-1);
