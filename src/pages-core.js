@@ -541,7 +541,7 @@ export function entryViewBody({ lang, entry, lines }) {
 // ---------- customers and suppliers ----------
 // The parties an invoice names. Adding one is a real form that writes a real row, because
 // the dashboard's quick actions point here.
-export function partnersBody({ lang, partners, kind }) {
+export function partnersBody({ lang, partners, kind, active = kind, counts = {} }) {
   const rows = partners.map((p) => `<tr>
     <td>${p.kind === 'supplier' ? pill(L(lang, 'مورد', 'Supplier'), 'info') : pill(L(lang, 'عميل', 'Customer'), 'ok')}</td>
     <td class="mono" style="white-space:nowrap">${esc(p.code || '—')}</td>
@@ -573,6 +573,15 @@ export function partnersBody({ lang, partners, kind }) {
     </div>
     <div class="card parties-table-card">
       <div class="card-head"><h2>${esc(L(lang, 'الأطراف', 'Parties'))}</h2><span class="small muted">${esc(String(partners.length))}</span></div>
+      ${C.tabs({
+        items: [
+          { key: 'customer', label: `${L(lang, 'العملاء', 'Customers')} (${counts.customer || 0})` },
+          { key: 'supplier', label: `${L(lang, 'الموردون', 'Suppliers')} (${counts.supplier || 0})` },
+          { key: 'all', label: `${L(lang, 'الكل', 'All')} (${counts.all || 0})` },
+        ],
+        active,
+        href: (k) => `/partners?kind=${k}`,
+      })}
       ${partners.length ? `<div class="tscroll"><table class="stack parties-table">
         <thead><tr><th>${esc(L(lang, 'النوع', 'Kind'))}</th><th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الاسم', 'Name'))}</th><th>${esc(L(lang, 'الرقم الضريبي', 'RIN'))}</th><th>${esc(L(lang, 'رصيد أول المدة', 'Opening balance'))}</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : emptyState({

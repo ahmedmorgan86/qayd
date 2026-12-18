@@ -1859,10 +1859,21 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   if (url.pathname === '/partners' && req.method === 'GET') {
-    const kind = url.searchParams.get('kind') === 'supplier' ? 'supplier' : 'customer';
+    // The tab decides which parties are listed, and the form's kind follows the tab, so a person
+    // standing on the customers tab never sees a supplier in the list or adds one by accident.
+    const asked = url.searchParams.get('kind');
+    const kind = asked === 'all' ? 'all' : asked === 'supplier' ? 'supplier' : 'customer';
+    const all = await L.listPartners(db, companyId);
+    const counts = {
+      customer: all.filter((p) => p.kind === 'customer').length,
+      supplier: all.filter((p) => p.kind === 'supplier').length,
+      all: all.length,
+    };
+    const listed = kind === 'all' ? all : all.filter((p) => p.kind === kind);
     page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
       t(lang, 'الأطراف التي تُصدر لها الفواتير وتشتري منها', 'The parties you invoice and buy from'),
-      C.partnersBody({ lang, partners: await L.listPartners(db, companyId), kind }) + importPanel({ lang, entity: 'partners', title: 'partners' }), flash);
+      C.partnersBody({ lang, partners: listed, kind: kind === 'all' ? 'customer' : kind, active: kind, counts })
+        + importPanel({ lang, entity: 'partners', title: 'partners', kind: kind === 'all' ? 'customer' : kind }), flash);
     return;
   }
   if (url.pathname === '/partners' && req.method === 'POST') {

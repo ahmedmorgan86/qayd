@@ -3,7 +3,7 @@
 const L = (lang, ar, en) => (lang === 'en' ? en : ar);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function importPanel({ lang, entity, title }) {
+export function importPanel({ lang, entity, title, kind }) {
   return `
   <section class="q-card q-import" data-entity="${esc(entity)}" data-label="${esc(title)}">
     <div class="q-card-head">
@@ -30,8 +30,8 @@ export function importPanel({ lang, entity, title }) {
           ${entity === 'partners' ? `<div class="q-field" style="margin-block:var(--s2)">
             <label for="q-import-kind-${esc(entity)}">${esc(L(lang, 'الملف ده بيتكلم عن', 'This file is about'))}</label>
             <select id="q-import-kind-${esc(entity)}" class="q-import-kind">
-              <option value="customer">${esc(L(lang, 'عملاء', 'Customers'))}</option>
-              <option value="supplier">${esc(L(lang, 'موردين', 'Suppliers'))}</option>
+              <option value="customer"${kind === 'supplier' ? '' : ' selected'}>${esc(L(lang, 'عملاء', 'Customers'))}</option>
+              <option value="supplier"${kind === 'supplier' ? ' selected' : ''}>${esc(L(lang, 'موردين', 'Suppliers'))}</option>
             </select>
           </div>` : ''}
           <fieldset class="q-import-mode">
