@@ -1193,7 +1193,9 @@ document.getElementById('f').addEventListener('load', function () {
     const kind = url.pathname.startsWith('/purchases') ? 'purchase' : 'sales';
     page(res, ctx,
       kind === 'purchase' ? t(lang, 'فاتورة شراء جديدة', 'New purchase invoice') : t(lang, 'فاتورة بيع جديدة', 'New sales invoice'),
-      t(lang, 'الضريبة تُحسب على السيرفر سطرًا سطرًا، والشاشة تعرض معاينة فقط', 'VAT is computed on the server line by line; the screen only previews'),
+      // No technical subtitle above the form: the first thing a person meets is the heading and
+      // the first field. How the totals are computed is said once, small, next to the totals.
+      '',
       D.documentFormBody({
         lang,
         kind,

@@ -139,6 +139,10 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
           <span class="chip">${esc(L(lang, 'الإجمالي', 'Total'))} <span class="mono" id="tTotal">0.00</span></span>
         </div>
       </div>
+      <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang, 'الإجماليات النهائية تُحسب عند الحفظ.', 'The final totals are computed when you save.'))}</p>
+      <div class="actions" style="margin:0">
+        <div></div>
+      </div>
       <div class="actions" style="margin-top:var(--s2)">
         <button class="btn form-primary">${esc(isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
         <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
