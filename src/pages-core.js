@@ -267,17 +267,29 @@ export function accountsBody({ lang, accounts }) {
     }
     return Math.min(seen.size - 1, 5);
   };
-  const rows = accounts.map((a) => `<tr>
+  // A chart is a tree, and a reader has to see the levels: every level steps in, a child carries a
+  // connector, and a child that repeats its parent's name also names that parent by its code so
+  // the two rows cannot be mistaken for each other.
+  const nameOf = (x) => (lang === 'en' ? x.name_en : x.name_ar);
+  const rows = accounts.map((a) => {
+    const d = depth(a);
+    const parent = byCode.get(String(a.parent_code || ''));
+    const repeats = parent && String(nameOf(parent)).trim() === String(nameOf(a)).trim();
+    const lead = d === 0 ? '' : `<span class="acc-step" aria-hidden="true">↳</span>${repeats
+      ? `<span class="acc-parent small muted">${esc(String(parent.code))} › </span>` : ''}`;
+    const name = esc(nameOf(a));
+    return `<tr data-level="${d}">
     <td class="mono" style="white-space:nowrap">${esc(a.code)}</td>
-    <td style="padding-inline-start:calc(var(--s1) * ${depth(a)})">
-      ${a.postable ? esc(lang === 'en' ? a.name_en : a.name_ar) : `<b>${esc(lang === 'en' ? a.name_en : a.name_ar)}</b>`}
+    <td class="acc-name" style="padding-inline-start:calc(var(--acc-step,var(--s2)) * ${d})">
+      ${lead}${a.postable ? name : `<b>${name}</b>`}
     </td>
     <td class="small muted">${esc(L(lang,
       ({ asset: 'أصول', liability: 'التزامات', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' })[a.type] || a.type,
       a.type))}</td>
     <td>${a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '')}</td>
     <td class="small muted">${esc(a.normal_side === 'debit' ? L(lang, 'مدين', 'Debit') : L(lang, 'دائن', 'Credit'))}</td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
   return `
   <style>
     .account-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
@@ -285,6 +297,9 @@ export function accountsBody({ lang, accounts }) {
     .account-table{width:100%;min-width:32rem;display:table;border-collapse:collapse}
     .account-table th,.account-table td{padding-block:var(--s2);padding-inline:var(--s2);text-align:start}
     .account-table th[scope=col]{white-space:nowrap}
+    .acc-step{color:var(--c-muted);margin-inline-end:var(--s1);font-size:12px}
+    /* The step is 16px a level on a wide screen and 8px on a phone, so the tree still fits. */
+    @media(max-width:600px){.acc-name{--acc-step:8px}}
     @media(max-width:1050px){.account-layout{grid-template-columns:minmax(0,1fr)}}
   </style>
   <div class="two account-layout">

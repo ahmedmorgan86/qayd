@@ -145,3 +145,21 @@ test('every account code in use points at an account that exists', async () => {
   }
   assert.deepEqual(orphans, [], 'a posting or a line points at an account that does not exist');
 });
+
+// A chart with two rows carrying the same name is a chart a reader cannot follow unless the tree
+// shows through: the child steps in, carries a connector, and names its parent's code.
+test('a header and its child of the same name do not look alike', async () => {
+  const { accountsBody } = await import('../src/pages-core.js');
+  const accounts = [
+    { code: '5105', name_ar: 'تكلفة البضاعة المباعة', name_en: 'Cost of goods sold', type: 'expense', parent_code: '51', postable: 0, normal_side: 'debit' },
+    { code: '510501', name_ar: 'تكلفة البضاعة المباعة', name_en: 'Cost of goods sold', type: 'expense', parent_code: '5105', postable: 1, normal_side: 'debit' },
+  ];
+  const html = accountsBody({ lang: 'ar', accounts });
+  const parentRow = html.slice(html.indexOf('data-level="0"'), html.indexOf('data-level="1"'));
+  const childRow = html.slice(html.indexOf('data-level="1"'));
+  assert.match(parentRow, /padding-inline-start:calc\(var\(--acc-step,var\(--s2\)\) \* 0\)/, 'the header sits at the margin');
+  assert.match(childRow, /calc\(var\(--acc-step,var\(--s2\)\) \* 1\)/, 'the child steps in by one level');
+  assert.match(childRow, /acc-step/, 'and carries a connector');
+  assert.match(childRow, /5105 ›/, 'and names the parent it belongs to');
+  assert.ok(!parentRow.includes('class="acc-step"'), `the header has no connector: ${parentRow.slice(0, 200)}`);
+});
