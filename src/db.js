@@ -877,7 +877,27 @@ export async function withConnection(db, fn) {
   // second connection per nested call halves the concurrency the pool can serve, and
   // under load the pool starves and requests are dropped with a connect timeout.
   const open = als.getStore();
-  if (open && open.client) return await fn();
+  if (open && open.client) {
+    // Nested inside a request that already owns a transaction. Postgres aborts the whole
+    // transaction on one failed statement and then answers 25P02 to everything after it, so a
+    // caller that catches an error and carries on used to leave the request dead: every later
+    // write in it failed, including a backup's own history row. A savepoint around the nested
+    // work makes the failure local, and the reason is logged instead of disappearing.
+    if (db.driver === 'postgres') {
+      await open.client.query('SAVEPOINT qayd_nested');
+      try {
+        const out = await fn();
+        await open.client.query('RELEASE SAVEPOINT qayd_nested');
+        return out;
+      } catch (err) {
+        try { await open.client.query('ROLLBACK TO SAVEPOINT qayd_nested'); } catch { /* the transaction is gone */ }
+        const why = String((err && (err.code || err.message)) || err).slice(0, 200);
+        console.error(`db: a nested step failed inside a request and was rolled back to a savepoint: ${why}`);
+        throw err;
+      }
+    }
+    return await fn();
+  }
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
