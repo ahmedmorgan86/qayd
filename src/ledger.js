@@ -264,8 +264,13 @@ export async function etaCallbackToken(db, companyId) {
 
 export async function companyByCallbackToken(db, token) {
   if (!token || !/^[a-f0-9]{32}$/.test(String(token))) return null;
-  const row = await db.prepare('SELECT company_id FROM eta_callbacks WHERE token = ?').get(String(token));
-  return row ? Number(row.company_id) : null;
+  // The row is tenant-scoped, and a callback arrives with no tenant. On Postgres the lookup goes
+  // through the one SECURITY DEFINER function that maps a token to a company id; on SQLite, where
+  // the tenant lives in a table the process owns, the read is direct.
+  const row = db.driver === 'postgres'
+    ? await db.prepare('SELECT qayd_company_by_callback_token(?) AS company_id').get(String(token))
+    : await db.prepare('SELECT company_id FROM eta_callbacks WHERE token = ?').get(String(token));
+  return row && row.company_id != null ? Number(row.company_id) : null;
 }
 
 // Idempotent by construction: the unique key is the notification's own correlation id, so a

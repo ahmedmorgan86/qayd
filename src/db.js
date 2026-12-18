@@ -28,6 +28,10 @@ export const TENANT_TABLES = [
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations',
+  // A callback token names a company to the authority, which holds no session with us. The row
+  // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
+  // function companyByCallbackToken calls on Postgres, and it returns the id alone.
+  'eta_callbacks',
 ];
 
 const SCHEMA = `

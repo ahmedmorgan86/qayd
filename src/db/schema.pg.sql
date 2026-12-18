@@ -325,7 +325,8 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','tax_codes','partners','items','number_sequences','periods',
                            'journal_entries','journal_lines','documents','document_lines',
-                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications']
+                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications',
+                           'eta_callbacks']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -721,6 +722,18 @@ ALTER TABLE memberships ADD CONSTRAINT memberships_role_check
 -- An invitation is found by its token before the company is known, and the tenant policy
 -- hides rows from a statement with no company set. This function reads exactly one row, by
 -- its hash, and nothing else.
+-- A callback arrives with no session: the token is the whole of what ETA knows about the
+-- company. The table is tenant-scoped like every other one, so the app cannot look a token up
+-- by itself; this function does the one lookup a callback needs, and returns the company id and
+-- nothing else. It is SECURITY DEFINER, so it reads past the policy deliberately, and it is the
+-- only path from a token to a company.
+CREATE OR REPLACE FUNCTION qayd_company_by_callback_token(p_token text)
+RETURNS integer
+LANGUAGE sql SECURITY DEFINER STABLE AS $$
+  SELECT company_id FROM eta_callbacks WHERE token = p_token;
+$$;
+GRANT EXECUTE ON FUNCTION qayd_company_by_callback_token(text) TO qayd_app;
+
 CREATE OR REPLACE FUNCTION qayd_invite_by_token(p_hash text)
 RETURNS SETOF invitations
 LANGUAGE sql SECURITY DEFINER STABLE AS $$

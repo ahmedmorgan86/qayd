@@ -41,3 +41,27 @@ If `npm test` or `npm run gate:ui` fails locally, the push does not happen, what
 afterwards. CI passing later does not make the push fine; it means the failure went unseen. If the
 local gate is wrong about something - a route that is not a page, a check measuring the wrong thing -
 fix the gate first, prove it green locally, then push.
+
+## Applying the migration when the owner credential cannot leave the console
+
+The owner password must never be typed into a message, a log or a file the agent can read. When
+the owner connection is not already available, the same statements can be applied from the Neon
+console's SQL editor in the signed-in browser: open the project, the `production` branch, SQL
+Editor, paste the statements, Run. The connection string never leaves the browser, and the editor
+runs as the project owner, which is the role a schema change needs.
+
+That is an approved alternative, not a different procedure: apply exactly the statements the
+migration carries, then prove the result. The proof used on 2026-12-18 was a before/after listing
+of `information_schema.columns` for the whole schema - 522 columns, and the diff was the four
+columns the migration adds, nothing else.
+
+Note that the console role is the table owner and bypasses row level security, so a query there
+cannot prove that the app role is isolated. Isolation is proved by the schema (RLS enabled and
+forced, a policy present) and by the app role's own attributes (not owner, no BYPASSRLS).
+
+## What production held on 2026-12-18
+
+Recorded so a number quoted from memory can be checked instead of trusted: 3 companies, 4 users,
+5 memberships, 3 documents (one per company), 126 sessions. The cleanup of the accidental
+company 19 (and user 15) removed 71 rows, which are archived in the cleanup JSON; the document
+count did not change, because that company had no documents.
