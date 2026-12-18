@@ -1800,6 +1800,9 @@ export function refusalBody({ lang, title, body, href, cta }) {
 function peopleCount(n, lang) {
   const k = Number(n) || 0;
   if (k === 0) return lang === 'en' ? 'no users' : 'مفيش مستخدمين';
+  // One reads as a word, not a digit: "1 مستخدم" is read wrong at a glance on a card with three
+  // companies on it.
+  if (k === 1) return lang === 'en' ? 'one user' : 'مستخدم واحد';
   return count(lang, k, COUNT.member);
 }
 
@@ -1878,7 +1881,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
         <th>${esc(ar ? 'قرار' : 'Decision')}</th>
       </tr></thead><tbody>${claimRows}</tbody></table></div>
   </section>`
-    : `<p class="small muted" style="margin:0 0 var(--s2)">${esc(ar ? 'مفيش تحويلات بانتظار المراجعة.' : 'No transfers waiting for review.')}</p>`;
+    : `<p class="small muted" style="margin:0 0 var(--s2)"><b>${esc(ar ? 'تحويلات بانتظار المراجعة (0)' : 'Transfers waiting for review (0)')}</b> — ${esc(ar ? 'مفيش.' : 'none.')}</p>`;
   const rows = companies.map((c) => {
     const st = subState(c.sub, ar);
     const left = daysLeft(c.sub, ar);
