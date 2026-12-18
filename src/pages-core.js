@@ -256,7 +256,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
   </div>`;
 }
 
-export function accountsBody({ lang, accounts }) {
+export function accountsBody({ lang, accounts, total = null, q = '', type = '' }) {
   const byCode = new Map(accounts.map((a) => [String(a.code), a]));
   const depth = (account) => {
     const seen = new Set([String(account.code)]);
@@ -280,9 +280,11 @@ export function accountsBody({ lang, accounts }) {
     const name = esc(nameOf(a));
     const kindPill = a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '');
     const sideText = L(lang, a.normal_side === 'debit' ? 'مدين' : 'دائن', a.normal_side === 'debit' ? 'Debit' : 'Credit');
-    return `<tr data-level="${d}">
+    const hasKids = accounts.some((x) => String(x.parent_code || '') === String(a.code));
+    return `<tr data-level="${d}" data-code="${esc(String(a.code))}"${hasKids ? ' data-parent="1"' : ''}>
     <td class="mono" style="white-space:nowrap">${esc(a.code)}</td>
     <td class="acc-name" style="padding-inline-start:calc(var(--acc-step,var(--s2)) * ${d})">
+      ${hasKids ? `<button type="button" class="acc-fold" data-fold="${esc(String(a.code))}" aria-expanded="true" aria-label="${esc(L(lang, 'اطوِ المستوى', 'Collapse this level'))}"></button>` : '<span class="acc-fold-gap" aria-hidden="true"></span>'}
       ${lead}${a.postable ? name : `<b>${name}</b>`}
       <span class="acc-meta">${kindPill}<span class="small muted">${esc(sideText)}</span></span>
     </td>
@@ -294,8 +296,32 @@ export function accountsBody({ lang, accounts }) {
   </tr>`;
   }).join('');
 
+  const filtering = Boolean(q || type);
+  const filterForm = `<form method="get" action="/accounts" class="acc-filters" role="search">
+      <label class="q-field acc-search">${esc(L(lang, 'ابحث بالكود أو الاسم', 'Search by code or name'))}
+        <input type="search" name="q" value="${esc(q)}" placeholder="${esc(L(lang, 'مثال: 1103 أو العملاء', 'e.g. 1103 or customers'))}"></label>
+      <label class="q-field">${esc(L(lang, 'النوع', 'Type'))}
+        <select name="type">
+          <option value="">${esc(L(lang, 'الكل', 'All'))}</option>
+          ${[['asset', 'أصول', 'Assets'], ['liability', 'التزامات', 'Liabilities'], ['equity', 'حقوق ملكية', 'Equity'], ['revenue', 'إيرادات', 'Revenue'], ['expense', 'مصروفات', 'Expenses']]
+            .map(([v, ar, en]) => `<option value="${v}"${type === v ? ' selected' : ''}>${esc(L(lang, ar, en))}</option>`).join('')}
+        </select></label>
+      <div class="q-page-actions">
+        ${C.button({ type: 'submit', label: L(lang, 'تطبيق', 'Apply'), size: 'sm' })}
+        ${filtering ? C.button({ href: '/accounts', label: L(lang, 'مسح', 'Clear'), kind: 'ghost', size: 'sm' }) : ''}
+      </div>
+    </form>`;
   return `
   <style>
+    .acc-filters{display:flex;gap:var(--s2);align-items:flex-end;flex-wrap:wrap;margin-bottom:var(--s2)}
+    .acc-filters .acc-search{flex:1 1 240px}
+    .acc-fold{width:20px;height:20px;border:0;background:transparent;color:var(--c-muted);cursor:pointer;
+      display:inline-grid;place-items:center;margin-inline-end:var(--s1);vertical-align:middle}
+    .acc-fold::before{content:"";width:7px;height:7px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+      transform:rotate(45deg);transition:transform .12s ease}
+    .acc-fold[aria-expanded="false"]::before{transform:rotate(-45deg)}
+    .acc-fold-gap{display:inline-block;width:20px;margin-inline-end:var(--s1)}
+    @media(max-width:600px){.acc-fold{width:16px}.acc-fold-gap{width:16px}}
     .account-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
     .account-table-scroll{overflow-x:auto}
     .account-table{width:100%;min-width:32rem;display:table;border-collapse:collapse}
@@ -321,8 +347,11 @@ export function accountsBody({ lang, accounts }) {
   </style>
   <div class="two account-layout">
     <div class="card">
-      <div class="small muted" style="margin-bottom:var(--s1)">${esc(String(accounts.length))} ${esc(L(lang, 'حساب', 'accounts'))}</div>
-      ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table"><thead><tr>
+      ${filterForm}
+      <div class="small muted" style="margin-bottom:var(--s1)" data-acc-count>${esc(filtering
+        ? L(lang, `${accounts.length} من ${total == null ? accounts.length : total} حساب`, `${accounts.length} of ${total == null ? accounts.length : total} accounts`)
+        : L(lang, `${accounts.length} حساب`, `${accounts.length} accounts`))}</div>
+      ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table" data-acc-table><thead><tr>
         <th scope="col">${esc(L(lang, 'الكود', 'Code'))}</th><th scope="col">${esc(L(lang, 'الاسم', 'Name'))}</th>
         <th scope="col" class="acc-col-type">${esc(L(lang, 'النوع', 'Type'))}</th><th scope="col" class="acc-col-kind">${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th scope="col" class="acc-col-side">${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
@@ -357,6 +386,16 @@ export function accountsBody({ lang, accounts }) {
         <button class="btn">${esc(L(lang, 'إضافة', 'Add'))}</button>
       </form>
     </div>
+  <script>(function(){var t=document.querySelector('[data-acc-table]');if(!t)return;
+    t.addEventListener('click',function(e){var b=e.target.closest('[data-fold]');if(!b)return;
+      var code=b.getAttribute('data-fold');var rows=[].slice.call(t.querySelectorAll('tbody tr'));
+      var at=rows.findIndex(function(r){return r.getAttribute('data-code')===code;});
+      if(at<0)return;var level=Number(rows[at].getAttribute('data-level'));
+      var open=b.getAttribute('aria-expanded')!=='false';
+      b.setAttribute('aria-expanded',open?'false':'true');
+      for(var i=at+1;i<rows.length;i++){var lv=Number(rows[i].getAttribute('data-level'));
+        if(lv<=level)break; if(open){rows[i].setAttribute('hidden','');}else{rows[i].removeAttribute('hidden');}}
+    });})();</script>
   </div>`;
 }
 

@@ -1123,8 +1123,21 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- accounts
   if (url.pathname === '/accounts' && req.method === 'GET') {
+    // A chart is a hundred rows and more: finding one is a search, not a scroll. The search reads
+    // the code and both names, and the type filter narrows the list to one side of the books.
+    const all = await L.listAccounts(db, companyId);
+    const q = String(url.searchParams.get('q') || '').trim();
+    const type = String(url.searchParams.get('type') || '').trim();
+    const needle = q.toLowerCase();
+    const accounts = all.filter((a) => {
+      if (type && String(a.type) !== type) return false;
+      if (!needle) return true;
+      return String(a.code).includes(needle)
+        || String(a.name_ar || '').toLowerCase().includes(needle)
+        || String(a.name_en || '').toLowerCase().includes(needle);
+    });
     page(res, ctx, t(lang, 'دليل الحسابات', 'Chart of accounts'), null,
-      C.accountsBody({ lang, accounts: await L.listAccounts(db, companyId) }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
+      C.accountsBody({ lang, accounts, total: all.length, q, type }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
     return;
   }
   if (url.pathname === '/accounts' && req.method === 'POST') {

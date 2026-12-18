@@ -5,7 +5,7 @@
 import { esc } from './html.js';
 import { L, fmtDateTime, fmtDayFirst } from './i18n.js';
 import { fmtMoney } from './money.js';
-import { auditLine } from './pages-people.js';
+import { auditLine, actorLabel } from './pages-people.js';
 import * as C from './components.js';
 
 const ENTITY_LABEL = {
@@ -80,7 +80,7 @@ export function auditBody({ lang, rows = [], total = 0, filters = {}, actors = [
     ],
     rows: rows.map((r) => [
       `<span class="q-num">${esc(fmtDateTime(r.at, lang))}</span>`,
-      esc(r.actor_name || r.actor || ''),
+      esc(r.actor_name && r.actor_name !== r.actor ? r.actor_name : actorLabel(r.actor, lang)),
       `${esc(auditLine(r, lang))}${r.entity_id ? ` <span class="q-num muted">#${esc(String(r.entity_id))}</span>` : ''}`,
       `<span class="small muted q-num">${esc(detailLine(r.details, lang))}</span>`,
     ]),

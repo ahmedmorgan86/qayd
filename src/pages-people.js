@@ -13,18 +13,42 @@ const ENTITY_AR = {
   item: ['صنف', 'item'], partner: ['طرف', 'partner'], company: ['بيانات الشركة', 'company'],
   period: ['فترة', 'period'], payment: ['دفعة', 'payment'], stock_movement: ['حركة مخزون', 'stock movement'],
   employee: ['موظف', 'employee'], payroll_run: ['مرتب شهر', 'payroll run'],
+  chart: ['شجرة الحسابات', 'chart'], subscription: ['اشتراك', 'subscription'],
+  eta_notification: ['إشعار مصلحة الضرائب', 'ETA notice'], cost_center: ['مركز تكلفة', 'cost centre'],
+  settings: ['إعدادات', 'settings'], import: ['استيراد', 'import'],
 };
 const VERB_AR = {
   create: ['إنشاء', 'created'], issue: ['إصدار', 'issued'], post: ['ترحيل', 'posted'],
   update: ['تعديل', 'updated'], delete: ['حذف', 'deleted'], remove: ['إزالة', 'removed'],
   permissions: ['تعديل صلاحيات', 'changed permissions'], close: ['إقفال', 'closed'],
   reopen: ['إعادة فتح', 'reopened'], pay: ['سداد', 'paid'],
+  merge_flat_codes: ['دمج أكواد الشجرة القديمة', 'merged the old chart codes'],
+  activate: ['تفعيل', 'activated'], deactivate: ['إيقاف', 'deactivated'],
+  cancel_draft: ['إلغاء مسودة', 'cancelled a draft'], eta: ['إرسال للمصلحة', 'sent to the ETA'],
+  accept: ['قبول', 'accepted'], reject: ['رفض', 'rejected'],
 };
+
+// An action nobody wrote a label for still has to read like words: snake_case is a column name,
+// not a sentence. The same goes for the actor, which the app stores as a role or a handle.
+export function humanise(raw) {
+  return String(raw || '').replace(/[_-]+/g, ' ').trim();
+}
+const ACTOR_AR = {
+  owner: ['المالك', 'owner'], accountant: ['المحاسب', 'accountant'], cashier: ['الكاشير', 'cashier'],
+  storekeeper: ['المخزني', 'storekeeper'], platform: ['مالك المنصّة', 'platform owner'],
+  system: ['النظام', 'system'], seed: ['بيانات تجريبية', 'demo data'],
+};
+export function actorLabel(actor, lang) {
+  const key = String(actor || '').trim();
+  const known = ACTOR_AR[key.toLowerCase()];
+  if (known) return lang === 'en' ? known[1] : known[0];
+  return key; // a person's name or email is already readable
+}
 
 export function auditLine(a, lang) {
   const ar = lang !== 'en';
-  const entity = ENTITY_AR[a.entity] || [a.entity || '', a.entity || ''];
-  const verb = VERB_AR[a.action] || [a.action || '', a.action || ''];
+  const entity = ENTITY_AR[a.entity] || [humanise(a.entity), humanise(a.entity)];
+  const verb = VERB_AR[a.action] || [humanise(a.action), humanise(a.action)];
   if (!ar) return `${verb[1]} ${entity[1]}${a.entity_id ? ' #' + a.entity_id : ''}`;
   // A document's issue reads as one phrase, the way a person would say it.
   if (a.entity === 'document' && a.action === 'issue') return 'إصدار فاتورة';

@@ -27,6 +27,9 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
   // On a phone six filters stack into a full screen before the first row, so the whole form moves
   // behind one button that says how many filters are on. It is a details element: it opens without
   // JavaScript, it closes with the keyboard, and the same markup stays a plain row on a desktop.
+  // A closed <details> hides its form in every browser, whatever the stylesheet says, so on a wide
+  // screen the sheet would be a card with nothing in it. The sheet opens itself where there is room
+  // and stays a button on a phone, which is where the button earns its place.
   const filterForm = `<details class="q-filters-sheet"${activeCount ? ' open' : ''}>
     <summary class="q-filters-open">${esc(L(lang, 'فلترة', 'Filter'))}${activeCount ? ` <span class="q-filters-count">${activeCount}</span>` : ''}</summary>
     <form method="get" action="${base}" class="q-stack q-filters" aria-label="${esc(L(lang, 'تصفية الفواتير', 'Filter invoices'))}">
@@ -64,6 +67,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
     actions: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref }),
   })}
   <div class="q-filters-wrap">${C.card({ body: filterForm })}</div>
+  <script>(function(){var d=document.querySelector('.q-filters-sheet');if(!d)return;var m=window.matchMedia('(min-width:901px)');var set=function(){if(m.matches&&!d.hasAttribute('open'))d.setAttribute('open','');};set();if(m.addEventListener)m.addEventListener('change',set);})();</script>
   ${C.card({
     body: docs.length ? `${C.table({
       // The page heading already names the list; a caption repeating it is a second title.
