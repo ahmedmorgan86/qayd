@@ -116,26 +116,40 @@ async function tableNames(db) {
 export async function dumpDatabase(db, now = new Date()) {
   const tables = {};
   let rows = 0;
-  const names = await tableNames(db);
+  const stage = (what, error) => {
+    const code = String((error && (error.code || error.message)) || error).slice(0, 120);
+    return new BackupError('backup_table_unreadable',
+      `تعذرت قراءة ${what} (${code})، فالنسخة ما كانتش هتبقى كاملة`,
+      `${what} could not be read (${code}), so the copy would not be complete`);
+  };
+  let names;
+  try {
+    names = await tableNames(db);
+  } catch (error) {
+    throw stage('the list of tables', error);
+  }
   for (const name of names) {
     if (db.driver === 'postgres') {
-      await db.exec('SAVEPOINT qayd_backup_table');
+      // The savepoint is opened inside the guard too: if the transaction was already aborted by
+      // something earlier, the refusal has to say so instead of surfacing a bare 25P02.
       try {
+        await db.exec('SAVEPOINT qayd_backup_table');
         const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
         await db.exec('RELEASE SAVEPOINT qayd_backup_table');
         tables[name] = data;
         rows += data.length;
       } catch (error) {
-        await db.exec('ROLLBACK TO SAVEPOINT qayd_backup_table');
-        const code = String((error && (error.code || error.message)) || error);
-        throw new BackupError('backup_table_unreadable',
-          `تعذرت قراءة جدول ${name} (${code})، فالنسخة ما كانتش هتبقى كاملة`,
-          `The table ${name} could not be read (${code}), so the copy would not be complete`);
+        try { await db.exec('ROLLBACK TO SAVEPOINT qayd_backup_table'); } catch { /* the transaction is gone */ }
+        throw stage(`the table ${name}`, error);
       }
     } else {
-      const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
-      tables[name] = data;
-      rows += data.length;
+      try {
+        const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+        tables[name] = data;
+        rows += data.length;
+      } catch (error) {
+        throw stage(`the table ${name}`, error);
+      }
     }
   }
   return {
