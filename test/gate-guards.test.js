@@ -44,7 +44,7 @@ test('every stylesheet that draws a screen carries the floor for a link that is 
     const rule = src.split('\n').find((line) => line.startsWith('a.btn.btn,button.btn.btn,.q-btn.q-btn{')
       || line.startsWith('a.btn.btn{'));
     assert.ok(rule, `${file} must keep a floor rule for a.btn`);
-    assert.match(rule, /min-height:44px/, `${file}: a button that is a link is still 44 high`);
+    assert.match(rule, /min-height:(48|44)px/, `${file}: a button that is a link keeps its height floor`);
     assert.match(rule, /min-width:44px/, `${file}: and 44 wide, or an icon-sized one passes as a link`);
   }
 });
