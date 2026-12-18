@@ -2512,7 +2512,16 @@ document.getElementById('f').addEventListener('load', function () {
       const drillPath = `/tmp/qayd-drill-${Date.now()}.db`;
       const drill = await openDb(drillPath);
       try {
-        out.restoredRows = await clearAndLoad(drill, dump);
+        // Foreign keys are checked after the load, not during it: rows arrive in file order and a
+        // child can legitimately come before its parent. This is the same order the app's own
+        // SQLite restore uses.
+        await drill.exec('PRAGMA foreign_keys = OFF');
+        try {
+          out.restoredRows = await clearAndLoad(drill, dump);
+        } finally {
+          await drill.exec('PRAGMA foreign_keys = ON');
+        }
+        out.brokenReferences = (await drill.prepare('PRAGMA foreign_key_check').all()).length;
         const after = await dumpDatabase(drill);
         out.drillTables = Object.keys(after.tables).length;
         out.drillRows = after.rows;
