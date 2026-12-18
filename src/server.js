@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
+import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll } from './chart-mount.js';
 import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
@@ -1344,6 +1345,59 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- reports
+  // One export route for every report: the model is built from the same ledger functions the
+  // screen uses, so a file can never disagree with the page it came from.
+  if (url.pathname.startsWith('/reports/') && url.pathname.endsWith('/export') && req.method === 'GET') {
+    const kind = url.pathname.slice('/reports/'.length, -'/export'.length);
+    if (!isReport(kind)) {
+      send(res, 404, t(lang, 'لا تقرير بهذا الاسم', 'There is no report by that name'));
+      return;
+    }
+    const format = url.searchParams.get('format') || 'xlsx';
+    const query = Object.fromEntries(url.searchParams.entries());
+    try {
+      const model = await REPORTS[kind].build(db, companyId, query);
+      const sheets = model.sheets(lang);
+      assertWithinLimits(sheets, format);
+      const title = lang === 'en' ? REPORTS[kind].title[1] : REPORTS[kind].title[0];
+      const subtitle = lang === 'en' ? model.subtitle[1] : model.subtitle[0];
+      const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      if (format === 'csv') {
+        const body = csvText(sheets);
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="qayd-${kind}-${stamp.slice(0, 10)}.csv"`,
+          'Cache-Control': 'no-store, must-revalidate',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(body);
+        return;
+      }
+      if (format === 'print') {
+        send(res, 200, printHtml({
+          sheets, title, subtitle, lang, generatedAt: stamp,
+          company: (company && (lang === 'en' ? company.name_en : company.name_ar)) || '',
+        }), { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'" });
+        return;
+      }
+      const bytes = workbook(sheets);
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="qayd-${kind}-${stamp.slice(0, 10)}.xlsx"`,
+        'Content-Length': bytes.length,
+        'Cache-Control': 'no-store, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(bytes);
+      return;
+    } catch (error) {
+      if (error instanceof ExportLimitError) {
+        send(res, 413, error.messageAr && lang !== 'en' ? error.messageAr : error.messageEn);
+        return;
+      }
+      throw error;
+    }
+  }
   if (url.pathname === '/reports/vat' && req.method === 'GET') {
     const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
     const periods = await L.listPeriods(db, companyId);
@@ -1361,7 +1415,7 @@ document.getElementById('f').addEventListener('load', function () {
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: vatFlash,
-      body: closeReview + D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
+      body: exportBar(lang, 'vat', { period }) + closeReview + D.vatBody({ lang, report, periods: periods.length ? periods : [{ period }] }),
     }));
     return;
   }
@@ -1369,7 +1423,7 @@ document.getElementById('f').addEventListener('load', function () {
     const asOf = dayOrThrow(url.searchParams.get('as-of') || todayIso());
     const tb = await L.trialBalance(db, companyId, asOf);
     page(res, ctx, t(lang, 'ميزان المراجعة', 'Trial balance'), null,
-      D.trialBody({ lang, tb, asOf }), flash);
+      exportBar(lang, 'trial-balance', { 'as-of': asOf }) + D.trialBody({ lang, tb, asOf }), flash);
     return;
   }
 
@@ -1386,7 +1440,7 @@ document.getElementById('f').addEventListener('load', function () {
       : await L.incomeStatement(db, companyId, compareRange.from, compareRange.to);
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
-      D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+      exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
     return;
   }
   if (url.pathname === '/reports/cost-centers' && req.method === 'GET') {
@@ -1395,7 +1449,7 @@ document.getElementById('f').addEventListener('load', function () {
     const report = await L.costCenterReport(db, companyId, period);
     page(res, ctx, t(lang, 'التقرير حسب مركز التكلفة', 'Report by cost centre'),
       t(lang, 'ما أنتجه كل جزء من النشاط وما تحمّله من مصروف', 'What each part of the business earned and what it carried'),
-      D.costCenterReportBody({ lang, report, periods: periods.length ? periods : [{ period }] }), flash);
+      exportBar(lang, 'cost-centers', { period }) + D.costCenterReportBody({ lang, report, periods: periods.length ? periods : [{ period }] }), flash);
     return;
   }
   const ccMv = url.pathname.match(/^\/reports\/cost-centers\/([A-Za-z0-9-]+)$/);
@@ -1427,7 +1481,7 @@ document.getElementById('f').addEventListener('load', function () {
     const bs = await L.balanceSheet(db, companyId, asOf);
     page(res, ctx, t(lang, 'الميزانية العمومية', 'Balance sheet'),
       t(lang, 'الأصول = الالتزامات + حقوق الملكية', 'Assets = liabilities + equity'),
-      D.balanceSheetBody({ lang, bs }), flash);
+      exportBar(lang, 'balance-sheet', { 'as-of': bs.asOf || todayIso() }) + D.balanceSheetBody({ lang, bs }), flash);
     return;
   }
 
