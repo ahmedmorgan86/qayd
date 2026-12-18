@@ -973,7 +973,17 @@ async function handle(req, res) {
               planName: plan ? (lang === 'en' ? plan.nameEn : plan.nameAr) : '',
             };
           })),
-          claims: await pendingClaims(db),
+          invite: url.searchParams.get('invite') || '',
+          inviteSent: url.searchParams.get('sent') === '1',
+          claims: await Promise.all((await pendingClaims(db)).map(async (c) => {
+            // A transfer is a month. The date is offered, not demanded: +30 days from what the
+            // company already paid for, or from today when nothing is paid, and he can change it.
+            const paid = await L.getSetting(db, Number(c.company_id), 'paid_until', '');
+            const base = paid && paid >= Sub.todayCairo() ? paid : Sub.todayCairo();
+            const d = new Date(`${base}T00:00:00Z`);
+            d.setUTCDate(d.getUTCDate() + 30);
+            return { ...c, suggested: d.toISOString().slice(0, 10) };
+          })),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
         }));
@@ -1082,7 +1092,6 @@ async function handle(req, res) {
       }
       const ownerEmail = Auth.normaliseEmail(body.owner_email);
       const ownerName = String(body.owner_name || '').trim();
-      const ownerPassword = String(body.owner_password || '');
       try {
         const made = await tx(db, async () => {
           const r = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
@@ -1092,23 +1101,46 @@ async function handle(req, res) {
           await ensureAccountingDefaults(db, newId);
           await mountHandsChart(db, newId);
           await Inv.ensureInventory(db, newId);
+          // The plan he chose, and the same 30-day trial a signup gets: a company made here is
+          // not left with no record at all, which is what "لا سجل اشتراك — مفتوح" was.
+          const chosen = planByCode(String(body.plan || '')) || defaultPlan();
+          const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
+          await L.setSetting(db, newId, 'plan', chosen.code);
+          await L.setSetting(db, newId, 'trial_ends_at', trialEnds);
+          // Nobody's password is set here and none is handed over: an email that already has an
+          // account is made the owner, and a new one gets an invitation to set its own password.
           let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
-          let created = false;
-          if (ownerEmail && !owner) {
-            owner = await Auth.createUser(db, { email: ownerEmail, password: ownerPassword, name: ownerName || ownerEmail });
-            created = true;
-          }
           if (owner) await Auth.addMember(db, { userId: owner.id, companyId: newId, role: 'owner' });
-          return { created, hasOwner: !!owner, email: ownerEmail };
+          return { hasOwner: !!owner, email: ownerEmail, companyId: newId, plan: chosen, trialEnds };
         });
+        const planName = lang === 'en' ? made.plan.nameEn : made.plan.nameAr;
         const msg = !made.hasOwner
-          ? t(lang, 'أُنشئت الشركة بلا مالك. ادخلها وأضف مالكها من صفحة الأشخاص.',
-            'The company is created with no owner. Open it and add one from the People page.')
-          : made.created
-            ? t(lang, `أُنشئت الشركة، وأنشأنا حساب ${made.email} مالكًا لها. سلّمه كلمة المرور التي كتبتها.`,
-              `The company is created, and ${made.email} now has an owner account. Hand over the password you typed.`)
-            : t(lang, `أُنشئت الشركة، و${made.email} صار مالكها بحسابه الحالي.`,
-              `The company is created, and ${made.email} is its owner with the account they already have.`);
+          ? t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها ${TRIAL_DAYS} يوم لحد ${ltrDate(made.trialEnds)}. بلا مالك لحد ما تضيف واحد من صفحة الأشخاص.`,
+            `The company is created on the ${planName} plan, its ${TRIAL_DAYS}-day trial runs to ${ltrDate(made.trialEnds)}. It has no owner until you add one from the People page.`)
+          : t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها ${TRIAL_DAYS} يوم لحد ${ltrDate(made.trialEnds)}. و${made.email} صار مالكها بحسابه الحالي.`,
+            `The company is created on the ${planName} plan, its ${TRIAL_DAYS}-day trial runs to ${ltrDate(made.trialEnds)}. ${made.email} is its owner with the account they already have.`);
+        // No account and no password: an invitation, and the link is on the page for him to send.
+        if (ownerEmail && !made.hasOwner) {
+          const made2 = await withConnection(db, () => Invites.createInvite(db, made.companyId, {
+            email: ownerEmail, role: 'owner',
+          }, session && session.user ? session.user.id : 0));
+          const link = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || ''}/invite/${made2.token}`;
+          let sentNote = '';
+          const cfg = mailConfig();
+          if (mailReady(cfg)) {
+            const sent = await sendMail({
+              to: ownerEmail,
+              subject: t(lang, 'دعوة لإدارة شركتك على قيد', 'An invitation to run your company on Qayd'),
+              text: t(lang,
+                `أُنشئت لك شركة ${nameAr} على قيد، وأنت مالكها. افتح الرابط لتعمل كلمة مرورك: ${link}`,
+                `Your company ${nameAr} is on Qayd and you are its owner. Open this link to set your password: ${link}`),
+            }, cfg);
+            sentNote = sent.ok ? '&sent=1' : '&warn=' + encodeURIComponent(sent.code || 'mail_failed');
+          }
+          redirect(res, '/platform?ok=' + encodeURIComponent(msg)
+            + '&invite=' + encodeURIComponent(link) + sentNote);
+          return;
+        }
         redirect(res, '/platform?ok=' + encodeURIComponent(msg));
         return;
       } catch (err) {

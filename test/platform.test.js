@@ -98,18 +98,25 @@ test('a company owner cannot reach another company by naming it in the URL', asy
   assert.doesNotMatch(html, /شركة النيل/);
 });
 
-test('the platform owner creates a company and hands it to someone else as its owner', async () => {
+test('the platform owner creates a company and hands it over by invitation, never a password', async () => {
   const made = await post('/platform/new', {
-    name_ar: 'شركة الأمل', name_en: 'Amal Co', rin: '300400500',
-    owner_email: 'new@amal.example', owner_name: 'منى', owner_password: 'a-long-password',
+    name_ar: 'شركة الأمل', name_en: 'Amal Co', rin: '300400500', plan: 'growth',
+    owner_email: 'new@amal.example', owner_name: 'منى',
   }, cookieA);
   assert.equal(made.status, 302);
-  assert.match(decodeURIComponent(made.headers.get('location')), /أنشأنا حساب/);
+  const where = new URL(decodeURIComponent(made.headers.get('location')), base);
+  assert.match(where.searchParams.get('ok'), /باقة النمو/, 'the plan he chose is the plan the company is on');
+  assert.match(where.searchParams.get('ok'), /تجربتها \d+ يوم لحد [^.]*\d{2}\/\d{2}\/\d{4}/, 'and it starts a trial with its length and its end date');
+  const invite = where.searchParams.get('invite') || '';
+  assert.match(invite, /\/invite\//, 'the owner gets an invitation link on the page');
+  const token = invite.split('/invite/')[1];
+  const page = await (await get('/platform?invite=' + encodeURIComponent(invite), cookieA)).text();
+  assert.match(page, /رابط دعوة المالك/);
 
-  // the new owner signs in and lands in their own company
-  const signin = await post('/signin', { email: 'new@amal.example', password: 'a-long-password' });
-  assert.equal(signin.status, 302);
-  const cookieNew = cookieOf(signin);
+  // the owner sets their own password through the invitation and lands in their own company
+  const accepted = await post('/invite/' + token, { password: 'a-long-password', name: 'منى' });
+  assert.equal(accepted.status, 302, 'the invitation is accepted');
+  const cookieNew = cookieOf(accepted);
   const dash = await fetch(base + '/', { headers: { cookie: cookieNew } });
   const html = await dash.text();
   assert.match(html, /شركة الأمل/);
