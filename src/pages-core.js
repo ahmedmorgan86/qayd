@@ -268,28 +268,32 @@ export function accountsBody({ lang, accounts }) {
     return Math.min(seen.size - 1, 5);
   };
   // A chart is a tree, and a reader has to see the levels: every level steps in, a child carries a
-  // connector, and a child that repeats its parent's name also names that parent by its code so
-  // the two rows cannot be mistaken for each other.
+  // connector drawn by CSS (never a glyph the font may not have), and a child that repeats its
+  // parent's name also names that parent by its code so the two rows cannot be mistaken.
   const nameOf = (x) => (lang === 'en' ? x.name_en : x.name_ar);
   const rows = accounts.map((a) => {
     const d = depth(a);
     const parent = byCode.get(String(a.parent_code || ''));
     const repeats = parent && String(nameOf(parent)).trim() === String(nameOf(a)).trim();
-    const lead = d === 0 ? '' : `<span class="acc-step" aria-hidden="true">↳</span>${repeats
+    const lead = d === 0 ? '' : `<span class="acc-step" aria-hidden="true"></span>${repeats
       ? `<span class="acc-parent small muted">${esc(String(parent.code))} › </span>` : ''}`;
     const name = esc(nameOf(a));
+    const kindPill = a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '');
+    const sideText = L(lang, a.normal_side === 'debit' ? 'مدين' : 'دائن', a.normal_side === 'debit' ? 'Debit' : 'Credit');
     return `<tr data-level="${d}">
     <td class="mono" style="white-space:nowrap">${esc(a.code)}</td>
     <td class="acc-name" style="padding-inline-start:calc(var(--acc-step,var(--s2)) * ${d})">
       ${lead}${a.postable ? name : `<b>${name}</b>`}
+      <span class="acc-meta">${kindPill}<span class="small muted">${esc(sideText)}</span></span>
     </td>
-    <td class="small muted">${esc(L(lang,
+    <td class="small muted acc-col-type">${esc(L(lang,
       ({ asset: 'أصول', liability: 'التزامات', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' })[a.type] || a.type,
       a.type))}</td>
-    <td>${a.postable ? pill(L(lang, 'قابل للترحيل', 'Postable'), 'ok') : pill(L(lang, 'تجميعي', 'Header'), '')}</td>
-    <td class="small muted">${esc(a.normal_side === 'debit' ? L(lang, 'مدين', 'Debit') : L(lang, 'دائن', 'Credit'))}</td>
+    <td class="acc-col-kind">${kindPill}</td>
+    <td class="small muted acc-col-side">${esc(sideText)}</td>
   </tr>`;
   }).join('');
+
   return `
   <style>
     .account-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
@@ -297,9 +301,21 @@ export function accountsBody({ lang, accounts }) {
     .account-table{width:100%;min-width:32rem;display:table;border-collapse:collapse}
     .account-table th,.account-table td{padding-block:var(--s2);padding-inline:var(--s2);text-align:start}
     .account-table th[scope=col]{white-space:nowrap}
-    .acc-step{color:var(--c-muted);margin-inline-end:var(--s1);font-size:12px}
+    /* The connector is drawn, not typed: a hairline corner, the way a tree is printed. A glyph
+       like U+21B3 falls back to whatever the font has, which in Arabic text reads as a stray letter. */
+    .acc-step{position:relative;display:inline-block;width:12px;height:14px;margin-inline-end:var(--s1);vertical-align:-2px}
+    .acc-step::before{content:"";position:absolute;top:-6px;bottom:50%;inset-inline-start:3px;border-inline-start:1px solid var(--c-muted);opacity:.5}
+    .acc-step::after{content:"";position:absolute;top:50%;inset-inline-start:3px;width:7px;border-top:1px solid var(--c-muted);opacity:.5}
+    .acc-meta{display:none;gap:var(--s1);align-items:center;margin-top:var(--s1);flex-wrap:nowrap;white-space:nowrap}
     /* The step is 16px a level on a wide screen and 8px on a phone, so the tree still fits. */
-    @media(max-width:600px){.acc-name{--acc-step:8px}}
+    @media(max-width:600px){
+      .acc-name{--acc-step:8px}
+      /* Two columns of chips squeezed the name into two or three lines on a phone. The kind and the
+         side move under the name as chips, and the name takes the width it needs. */
+      .acc-col-kind,.acc-col-side{display:none}
+      .acc-meta{display:flex}
+      .account-table{min-width:0}
+    }
     @media(max-width:1050px){.account-layout{grid-template-columns:minmax(0,1fr)}}
   </style>
   <div class="two account-layout">
@@ -307,7 +323,7 @@ export function accountsBody({ lang, accounts }) {
       <div class="small muted" style="margin-bottom:var(--s1)">${esc(String(accounts.length))} ${esc(L(lang, 'حساب', 'accounts'))}</div>
       ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table"><thead><tr>
         <th scope="col">${esc(L(lang, 'الكود', 'Code'))}</th><th scope="col">${esc(L(lang, 'الاسم', 'Name'))}</th>
-        <th scope="col">${esc(L(lang, 'النوع', 'Type'))}</th><th scope="col">${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th scope="col">${esc(L(lang, 'الطبيعة', 'Side'))}</th>
+        <th scope="col" class="acc-col-type">${esc(L(lang, 'النوع', 'Type'))}</th><th scope="col" class="acc-col-kind">${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th scope="col" class="acc-col-side">${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
         icon: '/accounts',
         title: L(lang, 'لا توجد حسابات بعد', 'No accounts yet'),

@@ -159,7 +159,8 @@ test('a header and its child of the same name do not look alike', async () => {
   const childRow = html.slice(html.indexOf('data-level="1"'));
   assert.match(parentRow, /padding-inline-start:calc\(var\(--acc-step,var\(--s2\)\) \* 0\)/, 'the header sits at the margin');
   assert.match(childRow, /calc\(var\(--acc-step,var\(--s2\)\) \* 1\)/, 'the child steps in by one level');
-  assert.match(childRow, /acc-step/, 'and carries a connector');
+  assert.match(childRow, /class="acc-step"/, 'and carries a connector');
+  assert.doesNotMatch(html, /↳|└|├/, 'the connector is drawn in CSS, not typed as a glyph the font may not have');
   assert.match(childRow, /5105 ›/, 'and names the parent it belongs to');
   assert.ok(!parentRow.includes('class="acc-step"'), `the header has no connector: ${parentRow.slice(0, 200)}`);
 });
