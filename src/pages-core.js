@@ -334,7 +334,7 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
     /* The corner is positioned against the cell, not carried in the text: an empty inline box
        between two Arabic runs gets moved by the bidi algorithm, which put it at the wrong end. */
     .acc-name{position:relative}
-    .acc-step{position:absolute;inset-inline-start:calc(var(--indent,0px) + 1px);top:50%;translate:0 -50%;
+    .acc-step{position:absolute;inset-inline-start:calc(var(--indent,0px) - 8px);top:50%;translate:0 -50%;
       width:8px;height:8px;border-inline-start:1px solid var(--c-muted);border-top:1px solid var(--c-muted);
       border-start-start-radius:3px;opacity:.55;pointer-events:none}
     .acc-meta{display:none;gap:var(--s1);align-items:center;margin-top:var(--s1);flex-wrap:nowrap;white-space:nowrap}
@@ -344,6 +344,8 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
       /* Two columns of chips squeezed the name into two or three lines on a phone. The kind and the
          side move under the name as chips, and the name takes the width it needs. */
       .acc-col-kind,.acc-col-side{display:none}
+      /* Eight a side instead of sixteen keeps the three remaining columns inside a 390 screen. */
+      .account-table th,.account-table td{padding-inline:var(--s1)}
       .acc-meta{display:flex}
       .account-table{min-width:0}
     }
