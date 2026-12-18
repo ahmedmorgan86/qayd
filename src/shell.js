@@ -108,6 +108,8 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-search input:focus{outline:none}
 .q-search:focus-within{outline:3px solid var(--c-ring);outline-offset:2px}
 .q-ic{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-ink)}
+
+
 .q-ic:hover{background:var(--c-surface-2)}
 .q-ic svg{width:18px;height:18px}
 .q-ic .tb-badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--c-brand);color:var(--c-brand-ink);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 8px}
@@ -151,6 +153,32 @@ body[data-loading] .q-body>:not(.navsk){display:none}
   .q-table td.q-num{text-align:end}
   .q-table-wrap{overflow:visible}
 }
+
+/* Two kinds of target, two rules.
+   A control - a button, an icon button, a tab, a filter chip, a field, a nav item - is what a
+   finger aims at, so it is 44x44 for real. A link inside running text or inside a table cell is
+   not a control: growing every one of them to 44px would stretch a ledger to twice its height for
+   nothing. WCAG 2.2 AA asks 24x24 with space around it, and the hit area grows through padding and
+   line height, so the link is easier to hit without the row getting taller. The gate measures the
+   two classes separately: one number for both would either pass a 30px button or fail a 22px link
+   in a sentence.
+   The doubled class is deliberate: the themes size these controls with a scoped selector such as
+   .console .tb-ic, which is a class and a class. A plain .tb-ic loses to it whatever the order, so
+   the floor would be a promise in a comment. Written this way it holds in every theme. */
+a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px}
+input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
+.tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+tbody td a,td a.mono{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+.q-shell-side a,.q-shell nav a{min-height:44px}
+/* A bare button in a form - sign out, cancel - is a control like any other. */
+button{min-height:44px;min-width:44px}
+/* A link inside a sentence is read as text and clicked as a target: it keeps its place in the
+   line and gains height from its own line box and padding, never from a box that would break the
+   sentence around it. */
+p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
+
 `;
 
 const ICONS = {

@@ -96,6 +96,7 @@ export const CSS = `
   --section-gap:var(--s3);   /* between groups */
   --num-gap:var(--s1);       /* a number and its label */
   --row-pad:var(--s1);       /* rhythm inside a row or list item */
+  --tap:44px;                /* the smallest thing a finger can hit, on every screen */
 
   /* type: one size ramp, one weight scale, one line-height scale, one tracking scale.
      Nothing outside these is allowed; test/tokens.test.js fails the build otherwise. */
@@ -337,6 +338,7 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 
 /* ---------- tables ---------- */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+
 th,td{padding:var(--s1) var(--s1);border-bottom:1px solid var(--line);text-align:start;font-size:var(--body);vertical-align:middle;overflow-wrap:anywhere}
 th{font-size:var(--fs-xs);color:var(--muted);font-weight:var(--w-label);background:var(--surface-2);
   letter-spacing:var(--ls-label);text-transform:uppercase}
@@ -1321,6 +1323,28 @@ details[open]>.co-menu,details[open]>.tb-menu{
    is what made the card scroll at 960 and 1024 while its column was wide enough. */
 .split-detail{display:block}
 .split-detail > *{width:100%;max-width:100%;box-sizing:border-box}
+
+
+/* Two kinds of target, two rules - the same floor as the app shell's stylesheet, because some
+   screens are drawn by this layout and some by the shell. One floor, written where each of them
+   can see it.
+   A control - a button, an icon button, a tab, a filter chip, a field, a nav item - is what a
+   finger aims at, so it is 44x44 for real. A link inside running text or inside a table cell is
+   not a control: growing every one of them to 44px would stretch a ledger to twice its height for
+   nothing. WCAG 2.2 AA asks 24x24 with space around it, and the hit area grows through padding and
+   line height, so the link is easier to hit without the row getting taller.
+   The doubled class is deliberate: the themes size these controls with a scoped selector such as
+   .console .tb-ic, which is a class and a class, so a plain .tb-ic loses to it whatever the order. */
+a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px}
+button{min-height:44px;min-width:44px}
+input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
+.tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+tbody td a,td a.mono{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
+.side a,.nav a{min-height:44px}
+
 `;
 
 

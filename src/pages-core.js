@@ -78,6 +78,11 @@ const DASH_CSS = `
 .q-quick a svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
 .q-delta{font-weight:600;color:var(--c-ok)}
 .q-delta.down{color:var(--c-error)}
+/* The dashboard's own stylesheet is injected after the shell's, so the target floor is repeated
+   here, last, for the two links this sheet draws itself: the period sentence and the company
+   menu. A floor written only where it loses the cascade is a promise in a comment. */
+.q-period a,.q-co-menu a{display:inline-block;vertical-align:middle;line-height:var(--lh-3,1.5);padding-block:8px}
+
 `;
 
 // The twelve-month chart. Every bar is a query result; the axis top is the data's own maximum.

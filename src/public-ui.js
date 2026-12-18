@@ -382,6 +382,10 @@ html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity .45s ea
   html.motion [data-reveal],html.motion [data-reveal].in{opacity:1;transform:none;transition:none}
 }
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+/* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
+   button in the console theme is a button a thumb misses. */
+a.btn.btn{min-height:44px}
+
 `;
 
 // The brand mark and the icon set, as one sprite. The mark is the geometric ledger: three

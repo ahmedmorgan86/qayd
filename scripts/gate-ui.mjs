@@ -207,7 +207,28 @@ const MEASURE = `(() => {
     const hit = tagIn(n.nodeValue || '');
     if (hit) raw.push((n.parentElement ? n.parentElement.className.toString().slice(0, 18) + ': ' : '') + hit.slice(0, 24));
   }
-  return { theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  // Two kinds of target, measured separately. A control is aimed at, so it is 44x44; a link in
+  // running text or in a table cell is read and then clicked, so WCAG 2.2 AA asks 24x24 with
+  // space around it. One number for both would either pass a 30px button or fail a 22px link in a
+  // sentence, which is how a real floor turns into a number nobody trusts.
+  const tapSmall = [];
+  {
+    const seen = [...document.querySelectorAll('a[href],button,input:not([type="hidden"]),select,summary,[role="button"]')]
+      .filter((el) => { const b = el.getBoundingClientRect(); const cs2 = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs2.visibility !== 'hidden' && cs2.display !== 'none'; })
+      .filter((el) => !(el.tagName === 'INPUT' && /^(checkbox|radio)$/.test(el.type)));
+    const control = (el) => /^(BUTTON|SELECT|SUMMARY|INPUT)$/.test(el.tagName)
+      || el.getAttribute('role') === 'button'
+      || /btn|tab|chip|tb-ic|q-ic|menu-btn/.test(String(el.className));
+    for (const el of seen) {
+      const b = el.getBoundingClientRect();
+      const floor = control(el) ? 44 : 24;
+      if (b.height < floor || b.width < floor) {
+        tapSmall.push(el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '')
+          + ' ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' <' + floor);
+      }
+    }
+  }
+  return { tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
@@ -264,6 +285,7 @@ async function check(route, lang, theme, width) {
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
+  if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   // The font has to be the product's own, not a system fallback: every measurement above is about

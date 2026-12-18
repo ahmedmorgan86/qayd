@@ -65,3 +65,26 @@ Recorded so a number quoted from memory can be checked instead of trusted: 3 com
 5 memberships, 3 documents (one per company), 126 sessions. The cleanup of the accidental
 company 19 (and user 15) removed 71 rows, which are archived in the cleanup JSON; the document
 count did not change, because that company had no documents.
+
+## A table that becomes tenant-scoped needs its policy before the deploy, not after
+
+The app checks isolation at boot: `assertIsolation` reads `pg_class` and refuses to start when any
+tenant table is not both RLS-enabled and forced. So the order for a change that turns a table into
+a tenant table is:
+
+1. apply the schema statements to the database (see the two routes above),
+2. then deploy.
+
+Doing it the other way round fails the way 8099ce9 failed on 2026-12-18: the build succeeded, the
+instance started, and it exited in under a second with
+
+    Error: isolation check: row level security is not enabled and forced on memberships.
+    Run src/db/schema.pg.sql first.
+
+That failure is the guard working, not a bug: a version of the app that believes a table is
+isolated must never serve requests against a database where it is not. The live instance keeps
+running the previous commit, so the site stays up while the deploy is retried.
+
+There is a short window in the other direction too: once a policy is applied, an older instance
+that does not set the new session setting can stop seeing rows. Apply the schema and trigger the
+deploy back to back, and check sign-in as soon as the new commit is live.
