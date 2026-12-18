@@ -223,7 +223,10 @@ test('the authority link reads as an option, never as a requirement', async () =
   const { html } = await get('/landing');
   assert.match(html, /الإرسال المباشر للمصلحة اختياري/, 'the e-invoice card says it is optional');
   assert.match(html, /والفاتورة شغّالة من غيره/, 'and that the invoice works without it');
+  // 18 Dec: the link is not sold at all until it has been run against the authority, so the
+  // plan list does not carry it. What must still hold is that nothing claims it is required.
   const pricing = (await get('/pricing')).html;
-  assert.match(pricing, /\(اختياري\)/, 'the plan list marks it optional too');
+  assert.ok(!/\(اختياري\)/.test(pricing), 'the plan list does not sell it while it is unproved');
+  assert.match(pricing, /الإرسال المباشر للمصلحة/, 'and it is named under what is coming, with the reason');
   assert.ok(!/بدون الربط بالمصلحة لا|لازم تربط بالمصلحة|required for e-invoicing/i.test(html + pricing), 'nothing says the product needs it');
 });

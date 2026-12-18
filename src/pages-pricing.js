@@ -30,7 +30,7 @@ export function pricingPage({ lang }) {
   const comingList = coming.length
     ? `<section class="wrap coming-block">
       <h2>${L('قادم', 'Coming')}</h2>
-      <p>${L('ما تحت هذا العنوان ليس جزءًا من أي خطة بعد، ويُعلَّم بالخطة التي سينزل فيها.', 'Nothing under this heading is part of a plan yet, and each line names the plan it will land in.')}</p>
+      <p>${L('تحت العنوان ده حاجات مش متاحة في أي باقة دلوقتي — مش في المبتدئ ولا النمو ولا الاحترافي. كل سطر مكتوب جنبه اللي ناقصه، وأول ما يشتغل بينزل في الاحترافي.', 'Nothing under this heading is available in any plan today — not Starter, not Growth, not Pro. Each line says what it is waiting for, and it lands in Pro when it works.')}</p>
       <ul>${coming.map((c) => `<li>${esc(c.f)} <span class="soon">${esc(c.plan)}</span></li>`).join('')}</ul>
     </section>`
     : '';
@@ -55,7 +55,7 @@ ${HEAD_ICONS}
 .coming-block p{margin:0 0 var(--sp-3);color:var(--muted);font-size:var(--t-14);max-width:64ch}
 .coming-block ul{list-style:none;padding:0;margin:0;display:grid;gap:var(--sp-2)}
 .coming-block li{font-size:var(--t-14);color:var(--ink)}
-.coming-block .soon{margin-inline-start:var(--sp-2)}
+.coming-block .soon{margin-inline-start:var(--sp-2);color:var(--ink-2);background:none;border:0;padding:0;font-size:var(--t-xs)}
 .pub-foot{margin-top:var(--sp-10);padding:var(--sp-6) 0;border-top:1px solid var(--line);
   display:flex;gap:var(--sp-4);flex-wrap:wrap;justify-content:space-between;color:var(--muted);font-size:var(--t-13)}
 .pub-foot a{color:var(--green);font-weight:600}

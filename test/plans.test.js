@@ -14,7 +14,7 @@ test('stock and branches are included, not coming', () => {
   assert.ok(!has(growth.comingAr, 'المخزون') && !has(growth.comingEn, 'Stock'), 'and no longer as coming');
 });
 
-test('the point of sale, payroll and the authority link are included', () => {
+test('the point of sale is included; payroll and the authority link are not sold yet', () => {
   const pro = byCode('pro');
   assert.ok(has(pro.featuresAr, 'نقطة البيع') && has(pro.featuresEn, 'Point of sale'), 'the till is built and reads as included');
   // The owner corrected this: payroll is built and the authority link is built. Neither is a
@@ -24,7 +24,10 @@ test('the point of sale, payroll and the authority link are included', () => {
   // source, so it reads as coming with that reason beside it, never as something a plan buys.
   assert.ok(!has(pro.featuresAr, 'الرواتب') && !has(pro.featuresEn, 'Payroll'), 'payroll is not sold');
   assert.ok(has(pro.comingAr, 'الرواتب') && has(pro.comingEn, 'Payroll'), 'and it is named as coming');
-  assert.ok(pro.featuresAr.some((f) => f.includes('اختياري')), 'the authority link is listed as optional');
+  // 18 Dec: the authority link is a real POST in the code, but it has never run against the
+  // authority (no credentials, no sandbox run), so it is not sold either.
+  assert.ok(!has(pro.featuresAr, 'المصلحة'), 'the authority link is not sold');
+  assert.ok(has(pro.comingAr, 'المصلحة'), 'and it is named as coming with what it waits for');
   assert.ok(pro.comingAr.every((c) => typeof c === 'string' && c.length > 0), 'every coming line says what it is');
 });
 

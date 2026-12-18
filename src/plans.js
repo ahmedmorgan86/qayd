@@ -77,14 +77,12 @@ export const PLANS = [
       'عشر شركات ومستخدمون بلا حد',
       'نقطة البيع',
       'المساعد داخل التطبيق',
-      'الإرسال المباشر للمصلحة (اختياري)',
     ],
     featuresEn: [
       'Everything in Growth',
       'Ten companies and unlimited users',
       'Point of sale',
       'The in-app assistant',
-      'Direct submission to the authority (optional)',
     ],
     // Payroll and the authority link are built and are part of this plan. Payroll waits on one
     // thing that is not a feature: the tax and insurance rate table, which has to be read from
@@ -98,11 +96,13 @@ export const PLANS = [
       'الرواتب — جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل ما يترحّل أي مسيّر',
       'بوابة العميل — محتاجة مفتاح روابط (QAYD_LINK_SECRET) يتظبط على السيرفر',
       'رسائل واتساب — محتاجة مزوّد ورقم مرسل معتمد من صاحب الحساب',
+      'الإرسال المباشر للمصلحة — الكود بيبعت فعلاً (POST على documentsubmissions) بس مفيش اعتماد ولا تجربة حقيقية على بيئة المصلحة بعد',
     ],
     comingEn: [
       'Payroll — the tax and insurance tables are being confirmed from an official source before a run posts',
       'Customer portal — needs a link secret (QAYD_LINK_SECRET) set on the server',
       'WhatsApp messages — needs a provider and a sending number the account owner approves',
+      'Direct submission to the authority — the code really posts to documentsubmissions, but there are no credentials and no real run against the authority yet',
     ],
   },
 ];
