@@ -875,7 +875,7 @@ async function handle(req, res) {
     // a refusal shows the app's own page instead of a bare "forbidden".
     // The company's WhatsApp connection is the owner's: it is the company's phone, and a wrong
     // link sends the company's invoices from the wrong number.
-    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup', '/platform/backup-drill',
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup', '/settings/backup/drill',
       '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     // An account whose subscription ended keeps every book readable and stops taking new work.
@@ -2493,7 +2493,7 @@ document.getElementById('f').addEventListener('load', function () {
   // never touches production data and it never returns the key. It exists to answer one question -
   // does the production file open, and does it hold every row the database holds - and it is
   // removed once that is answered.
-  if (url.pathname === '/platform/backup-drill' && req.method === 'GET') {
+  if (url.pathname === '/settings/backup/drill' && req.method === 'GET') {
     const config = backupConfig();
     const out = { keyConfigured: Boolean(config.key), file: null, bytes: null, sha256: null };
     try {
