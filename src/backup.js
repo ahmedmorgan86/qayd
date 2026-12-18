@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { scryptSync } from 'node:crypto';
 import zlib from 'node:zlib';
-import { tx, toPg } from './db.js';
+import { tx, toPg, TENANT_TABLES } from './db.js';
 
 export const BACKUP_FORMAT = 'qayd-backup-v1';
 const MAGIC = Buffer.from('QAYDBK1\n', 'utf8');
@@ -183,16 +183,45 @@ export async function dumpDatabase(db, now = new Date()) {
   } catch (error) {
     throw stage('the list of tables', error);
   }
+  // On Postgres every tenant table is behind forced row level security: a read with no
+  // `qayd.company_id` set sees nothing, which is how a "successful" backup came out holding
+  // 9 rows while one company's chart alone is 220. So the read walks the companies and sets the
+  // tenant for each one inside the same read-only snapshot. RLS stays forced and no role with
+  // BYPASSRLS is involved.
+  const tenantTables = db.driver === 'postgres' ? new Set(TENANT_TABLES) : null;
+  let companies = [];
+  if (tenantTables) {
+    try {
+      companies = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+    } catch (error) {
+      throw stage('the list of companies', error);
+    }
+    if (!companies.length) {
+      throw new BackupError('backup_no_companies',
+        'لا توجد شركة تُقرأ، فالنسخة ما كانتش هتبقى كاملة',
+        'No company could be read, so the copy would not be complete');
+    }
+  }
   for (const name of names) {
     if (db.driver === 'postgres') {
       // The savepoint is opened inside the guard too: if the transaction was already aborted by
       // something earlier, the refusal has to say so instead of surfacing a bare 25P02.
       try {
         await db.exec('SAVEPOINT qayd_backup_table');
-        const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+        if (tenantTables && tenantTables.has(name)) {
+          const collected = [];
+          for (const id of companies) {
+            await db.exec(`SET LOCAL qayd.company_id = '${Number(id)}'`);
+            collected.push(...await db.prepare(`SELECT * FROM ${quoteIdent(name)} WHERE company_id = ${Number(id)}`).all());
+          }
+          tables[name] = collected;
+          rows += collected.length;
+        } else {
+          const data = await db.prepare(`SELECT * FROM ${quoteIdent(name)}`).all();
+          tables[name] = data;
+          rows += data.length;
+        }
         await db.exec('RELEASE SAVEPOINT qayd_backup_table');
-        tables[name] = data;
-        rows += data.length;
       } catch (error) {
         try { await db.exec('ROLLBACK TO SAVEPOINT qayd_backup_table'); } catch { /* the transaction is gone */ }
         throw stage(`the table ${name}`, error);

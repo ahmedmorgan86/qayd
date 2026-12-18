@@ -165,6 +165,8 @@ test('one unreadable table names itself instead of failing the whole copy with a
   const realPrepare = db.prepare.bind(db);
   fake.prepare = (sql) => {
     if (sql.includes('information_schema.tables')) return { all: async () => [{ name: 'if_this_fails' }] };
+    // Every tenant table is read per company, so the dump asks which companies there are first.
+    if (/SELECT id FROM companies/.test(sql)) return { all: async () => [{ id: 1 }] };
     if (sql.includes('if_this_fails')) {
       return { all: async () => { const e = new Error('permission denied for table if_this_fails'); e.code = '42501'; throw e; } };
     }
@@ -193,6 +195,7 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
     query: async (sql) => {
       statements.push(String(sql));
       if (/information_schema\.tables/.test(sql)) return { rows: [] };
+      if (/SELECT id FROM companies/.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 };
       if (/INSERT INTO backup_runs/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     },
@@ -204,7 +207,7 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
   fake.pool = { connect: async () => { connects += 1; return { ...client, release: () => released.push(true) }; } };
   fake.prepare = (sql) => ({
     run: async () => ({ changes: 1, lastInsertRowid: 1 }),
-    all: async () => [],
+    all: async () => (/SELECT id FROM companies/.test(sql) ? [{ id: 1 }] : []),
   });
   const made = await B.createBackup(fake, { kind: 'manual', config: { dir: '/tmp', key: 'k'.repeat(20), keep: 7, rescueKeep: 3 } });
   assert.ok(made.id >= 1, 'the run was recorded');
