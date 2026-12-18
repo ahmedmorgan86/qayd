@@ -4,6 +4,7 @@
 // lives, and where it can leave the product as a file.
 import { esc } from './html.js';
 import { L, fmtDateTime, fmtDayFirst } from './i18n.js';
+import { fmtMoney } from './money.js';
 import { auditLine } from './pages-people.js';
 import * as C from './components.js';
 
@@ -20,6 +21,25 @@ const ENTITY_LABEL = {
   import: ['استيراد', 'Import'],
   eta_notification: ['إشعار مصلحة', 'ETA notice'],
 };
+
+// The stored details are JSON. A person reading the trail wants the document number, the entry
+// number and the amount, not the braces, so the known keys are lifted out in that order.
+const DETAIL_KEYS = ['docNo', 'entryNo', 'entry_no', 'code', 'nameAr', 'period', 'total', 'debit', 'reversal_entry', 'closing_entry'];
+export function detailLine(details, lang) {
+  if (!details) return '';
+  let obj = null;
+  try { obj = typeof details === 'string' ? JSON.parse(details) : details; } catch { return String(details).slice(0, 80); }
+  if (!obj || typeof obj !== 'object') return String(obj);
+  const parts = [];
+  for (const k of DETAIL_KEYS) {
+    const v = obj[k];
+    if (v == null || v === '') continue;
+    if (k === 'total' || k === 'debit') parts.push(fmtMoney(Number(v)));
+    else if (k === 'entryNo' || k === 'entry_no' || k === 'reversal_entry' || k === 'closing_entry') parts.push(L(lang, `قيد ${v}`, `entry ${v}`));
+    else parts.push(String(v));
+  }
+  return parts.slice(0, 3).join(' · ');
+}
 
 const label = (map, key, lang) => {
   const v = map[key];
@@ -62,14 +82,12 @@ export function auditBody({ lang, rows = [], total = 0, filters = {}, actors = [
       `<span class="q-num">${esc(fmtDateTime(r.at, lang))}</span>`,
       esc(r.actor_name || r.actor || ''),
       `${esc(auditLine(r, lang))}${r.entity_id ? ` <span class="q-num muted">#${esc(String(r.entity_id))}</span>` : ''}`,
-      `<span class="small muted">${esc((r.details || '').slice(0, 120))}</span>`,
+      `<span class="small muted q-num">${esc(detailLine(r.details, lang))}</span>`,
     ]),
   });
 
-  return `${C.pageHeader({
-    title: L(lang, 'سجل المراجعة', 'Audit log'),
-    subtitle: L(lang, `${total} سجل`, `${total} records`),
-  })}
-  ${C.card({ body: filterForm })}
+  const count = `<p class="small muted" data-audit-count>${esc(L(lang, `${total} سجل`, `${total} records`))}</p>`;
+  return `${C.card({ body: filterForm })}
+  ${count}
   ${C.card({ body: rows.length ? table : C.emptyState({ title: L(lang, 'لا يوجد سجل بهذه الفلاتر', 'No records match these filters'), body: L(lang, 'جرّب مدى تاريخ أوسع أو امسح الفلاتر.', 'Try a wider date range, or clear the filters.') }) })}`;
 }
