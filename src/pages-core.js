@@ -655,11 +655,11 @@ export function entryViewBody({ lang, entry, lines }) {
 // ---------- customers and suppliers ----------
 // The parties an invoice names. Adding one is a real form that writes a real row, because
 // the dashboard's quick actions point here.
-export function partnersBody({ lang, partners, kind, active = kind, counts = {} }) {
+export function partnersBody({ lang, partners, kind, active = kind, counts = {}, portal = false }) {
   const rows = partners.map((p) => `<tr>
     <td>${p.kind === 'supplier' ? pill(L(lang, 'مورد', 'Supplier'), 'info') : pill(L(lang, 'عميل', 'Customer'), 'ok')}</td>
     <td class="mono" style="white-space:nowrap">${esc(p.code || '—')}</td>
-    <td class="p-name">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.name_en && p.name_ar && p.name_en !== p.name_ar && lang !== 'en' ? `<div class="small muted" dir="ltr">${esc(p.name_en)}</div>` : ''}</td>
+    <td class="p-name">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.name_en && p.name_ar && p.name_en !== p.name_ar && lang !== 'en' ? `<div class="small muted" dir="ltr">${esc(p.name_en)}</div>` : ''}${portal && p.kind === 'customer' ? `<div class="small"><a href="/partners/${esc(String(p.id))}/portal" target="_blank" rel="noopener">${esc(L(lang, 'بوابة العميل', 'Customer portal'))}</a></div>` : ''}</td>
     <td class="mono">${esc(p.rin || '—')}</td>
     <td class="num mono">${p.opening_cents ? esc(fmtMoney(p.opening_cents)) : '—'}</td>
   </tr>`).join('');

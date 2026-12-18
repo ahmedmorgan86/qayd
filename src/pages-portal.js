@@ -1,0 +1,95 @@
+// The two pages a customer can open: their statement, and a refusal that says why.
+// Both stand on their own - no app shell, no navigation into the books - because the person
+// reading them has no account here and must not be able to walk into one.
+import { esc } from './ui.js';
+import { L, fmtDate } from './i18n.js';
+
+const money = (cents) => new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  .format(Number(cents || 0) / 100);
+
+const shell = ({ lang, title, body }) => `<!doctype html><html lang="${lang === 'en' ? 'en' : 'ar'}" dir="${lang === 'en' ? 'ltr' : 'rtl'}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${esc(title)}</title>
+<style>
+  :root{--ink:#14161a;--muted:#5b616b;--line:#e3e5e9;--brand:#1f6feb;--ok:#0f7b3f;--warn:#8a5a00;--bg:#f6f7f9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,sans-serif;line-height:1.6}
+  .wrap{max-width:56rem;margin:0 auto;padding:16px}
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  h1{font-size:20px;margin:0}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{border:1px solid var(--line);border-radius:10px;padding:12px}
+  .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:start}
+  th{background:#fafbfc;font-weight:700}
+  td.n{font-variant-numeric:tabular-nums;direction:ltr;text-align:end;white-space:nowrap}
+  a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;font:inherit;cursor:pointer}
+  a.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  @media (max-width:420px){ .wrap{padding:12px} h1{font-size:18px} th,td{padding:8px 6px} }
+  @media print{ body{background:#fff} .noprint{display:none} .card{border:0;padding:0} }
+</style></head><body><div class="wrap">${body}</div></body></html>`;
+
+export function statementPage({ lang, company, partner, invoices, credits, totals, invoiceLinks, expiresAt }) {
+  const t = (ar, en) => esc(L(lang, ar, en));
+  const name = lang === 'en' ? partner.name_en || partner.name_ar : partner.name_ar || partner.name_en;
+  const rows = invoices.map((d) => `<tr>
+    <td class="small">${esc(d.doc_no || '')}</td>
+    <td class="small">${esc(fmtDate(d.issue_datetime, lang))}</td>
+    <td class="n">${esc(money(d.total_cents))}</td>
+    <td class="n">${esc(money(d.paid_cents))}</td>
+    <td class="n">${esc(money(d.open_cents))}</td>
+    <td class="noprint">${invoiceLinks && invoiceLinks[d.id] ? `<a class="btn small" href="${esc(invoiceLinks[d.id])}">${t('عرض', 'View')}</a>` : ''}</td>
+  </tr>`).join('');
+  const creditRows = credits.map((d) => `<tr>
+    <td class="small">${esc(d.doc_no || '')}</td>
+    <td class="small">${esc(fmtDate(d.issue_datetime, lang))}</td>
+    <td class="n">${esc(money(d.total_cents))}</td>
+  </tr>`).join('');
+  return shell({
+    lang,
+    title: `${name} — ${L(lang, 'كشف حساب', 'Statement')}`,
+    body: `
+    <header>
+      <div><h1>${esc(company)}</h1><div class="muted small">${t('كشف حساب العميل', 'Customer statement')} · ${esc(name)}</div></div>
+      <div class="row noprint"><button class="btn" onclick="window.print()">${t('طباعة / حفظ PDF', 'Print / save PDF')}</button></div>
+    </header>
+    <div class="card">
+      <div class="kpis">
+        <div class="kpi"><span class="small muted">${t('إجمالي الفواتير', 'Invoiced')}</span><b>${esc(money(totals.billed))}</b></div>
+        <div class="kpi"><span class="small muted">${t('إشعارات دائنة', 'Credit notes')}</span><b>${esc(money(totals.credited))}</b></div>
+        <div class="kpi"><span class="small muted">${t('المدفوع', 'Paid')}</span><b>${esc(money(totals.paid))}</b></div>
+        <div class="kpi"><span class="small muted">${t('المتبقي', 'Open')}</span><b>${esc(money(totals.open))}</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:16px;margin:0 0 8px">${t('الفواتير', 'Invoices')}</h2>
+      ${invoices.length ? `<table><thead><tr>
+        <th>${t('الرقم', 'Number')}</th><th>${t('التاريخ', 'Date')}</th>
+        <th>${t('الإجمالي', 'Total')}</th><th>${t('المدفوع', 'Paid')}</th><th>${t('المتبقي', 'Open')}</th><th class="noprint"></th>
+      </tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">${t('لا فواتير صادرة بعد.', 'No issued invoices yet.')}</p>`}
+    </div>
+    ${credits.length ? `<div class="card">
+      <h2 style="font-size:16px;margin:0 0 8px">${t('إشعارات دائنة', 'Credit notes')}</h2>
+      <table><thead><tr><th>${t('الرقم', 'Number')}</th><th>${t('التاريخ', 'Date')}</th><th>${t('القيمة', 'Value')}</th></tr></thead><tbody>${creditRows}</tbody></table>
+    </div>` : ''}
+    <p class="small muted">${t('هذه صفحة خاصة برابط موقّع، تنتهي صلاحيتها في', 'This page opens from a signed link that expires on')} ${esc(fmtDate(new Date(expiresAt).toISOString(), lang))}. ${t('لو الرابط مش بتاعك، اقفله.', 'If the link is not yours, close it.')}</p>`,
+  });
+}
+
+export function portalRefusalPage({ lang, reason }) {
+  const t = (ar, en) => esc(L(lang, ar, en));
+  const text = reason === 'expired'
+    ? [t('الرابط انتهت صلاحيته', 'This link has expired'), t('اطلب من المحاسب رابطًا جديدًا.', 'Ask your accountant for a new link.')]
+    : [t('الرابط غير صحيح', 'This link is not valid'), t('الرابط ناقص أو اتغيّر. اطلب من المحاسب رابطًا جديدًا.', 'The link is incomplete or was changed. Ask your accountant for a new one.')];
+  return shell({
+    lang,
+    title: text[0],
+    body: `<div class="card"><h1>${text[0]}</h1><p class="muted">${text[1]}</p></div>`,
+  });
+}

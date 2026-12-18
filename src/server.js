@@ -378,6 +378,9 @@ function signInDestination(value) {
   return destination.pathname + destination.search;
 }
 
+import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink, signInvoiceLink, verifyInvoiceLink } from './portal.js';
+import { statementPage, portalRefusalPage } from './pages-portal.js';
+
 async function handleAuth(req, res, url, lang, cookies) {
   // The sign-in page wears the same mode as the app, so a person who works in the dark mode
   // does not get a white flash on the way in, and the lockup is drawn for that surface.
@@ -400,6 +403,63 @@ async function handleAuth(req, res, url, lang, cookies) {
     send(res, 200, landingPage({ lang, theme: authTheme }));
     return true;
   }
+  // The customer portal. The signed link is the permission, so these two routes answer before
+  // the session gate, and each returns one partner's data or one document's page - never a way
+  // into the books. A link that was edited, kept past its date, or pointed at another partner
+  // gets a page that says so instead of a page that shows somebody else's invoices.
+  const linkSecret = process.env.QAYD_LINK_SECRET || '';
+  const portalMatch = url.pathname.match(/^\/p\/(\d+)\/(\d+)\/([^/]+)$/);
+  if (portalMatch && req.method === 'GET') {
+    const companyId = Number(portalMatch[1]);
+    const partnerId = Number(portalMatch[2]);
+    const token = portalMatch[3];
+    const linkState = checkPartnerLink(companyId, partnerId, token, linkSecret);
+    if (linkState !== 'ok') {
+      send(res, linkState === 'expired' ? 410 : 403,
+        portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid' }));
+      return true;
+    }
+    const company = await withConnection(db, () => db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(companyId));
+    const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
+    if (!company || !statement) {
+      send(res, 404, portalRefusalPage({ lang, reason: 'invalid' }));
+      return true;
+    }
+    const expiresAt = Number(String(token).split('.')[0]) * 1000;
+    const invoiceLinks = {};
+    for (const doc of statement.invoices) {
+      invoiceLinks[doc.id] = `/i/${companyId}/${doc.id}/${signInvoiceLink(companyId, doc.id, expiresAt, linkSecret)}`;
+    }
+    send(res, 200, statementPage({
+      lang,
+      company: lang === 'en' ? company.name_en || company.name_ar : company.name_ar || company.name_en,
+      partner: statement.partner,
+      invoices: statement.invoices,
+      credits: statement.credits,
+      totals: statement.totals,
+      invoiceLinks,
+      expiresAt,
+    }));
+    return true;
+  }
+  const invoiceMatch = url.pathname.match(/^\/i\/(\d+)\/(\d+)\/([^/]+)$/);
+  if (invoiceMatch && req.method === 'GET') {
+    const companyId = Number(invoiceMatch[1]);
+    const docId = Number(invoiceMatch[2]);
+    if (!verifyInvoiceLink(companyId, docId, invoiceMatch[3], linkSecret)) {
+      send(res, 403, portalRefusalPage({ lang, reason: 'invalid' }));
+      return true;
+    }
+    const detail = await withConnection(db, () => L.getDocument(db, companyId, docId));
+    const company = await withConnection(db, () => db.prepare('SELECT name_ar, name_en, rin, activity_code, governate, region_city, street, building_number, postal_code, phone FROM companies WHERE id = ?').get(companyId));
+    if (!detail || !company) {
+      send(res, 404, portalRefusalPage({ lang, reason: 'invalid' }));
+      return true;
+    }
+    send(res, 200, D.printDocumentPage({ lang, detail, company, etaEnabled: await etaEnabled(db, companyId) }));
+    return true;
+  }
+
   // An invitation link works without a session: the person has no account yet, which is the
   // whole point. The token names the company, the role and the switches.
   if (url.pathname.startsWith('/invite/')) {
@@ -2173,6 +2233,23 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // One customer's portal link, made on demand. The owner copies it from the address bar and
+  // sends it however they like; nothing about it is stored.
+  const portalLink = url.pathname.match(/^\/partners\/(\d+)\/portal$/);
+  if (portalLink && req.method === 'GET') {
+    const secret = process.env.QAYD_LINK_SECRET || '';
+    if (!secret) {
+      redirect(res, '/partners?err=' + encodeURIComponent(t(lang,
+        'بوابة العميل تحتاج مفتاح الروابط QAYD_LINK_SECRET على السيرفر',
+        'The customer portal needs QAYD_LINK_SECRET on the server')));
+      return;
+    }
+    const days = Math.min(365, Math.max(1, Number(process.env.QAYD_LINK_DAYS || 30)));
+    const token = signPartnerLink(companyId, Number(portalLink[1]), Date.now() + days * 86400000, secret);
+    redirect(res, `/p/${companyId}/${portalLink[1]}/${token}`);
+    return;
+  }
+
   if (url.pathname === '/partners' && req.method === 'GET') {
     // The tab decides which parties are listed, and the form's kind follows the tab, so a person
     // standing on the customers tab never sees a supplier in the list or adds one by accident.
@@ -2187,7 +2264,7 @@ document.getElementById('f').addEventListener('load', function () {
     const listed = kind === 'all' ? all : all.filter((p) => p.kind === kind);
     page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
       t(lang, 'الأطراف التي تُصدر لها الفواتير وتشتري منها', 'The parties you invoice and buy from'),
-      C.partnersBody({ lang, partners: listed, kind: kind === 'all' ? 'customer' : kind, active: kind, counts })
+      C.partnersBody({ lang, partners: listed, kind: kind === 'all' ? 'customer' : kind, active: kind, counts, portal: Boolean(process.env.QAYD_LINK_SECRET) })
         + importPanel({ lang, entity: 'partners', title: 'partners', kind: kind === 'all' ? 'customer' : kind }), flash);
     return;
   }
