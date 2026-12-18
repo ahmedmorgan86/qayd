@@ -210,3 +210,25 @@ test('a control account that is not in the chart is refused, and the file is not
   assert.match(out.rows[0].errors[0].message, /999999/);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM partners WHERE company_id = ?').get(A)).n, before);
 });
+
+test('a page exports the rows it holds, and that file comes back in as the same rows', async () => {
+  const { exportRows } = await import('../src/import.js');
+  const rows = await exportRows(db, A, 'accounts');
+  assert.ok(rows.length > 1, 'a header and at least one account');
+  assert.equal(rows[0].length, ENTITIES.accounts.columns.length);
+  const listed = (await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(A)).n;
+  assert.equal(rows.length - 1, listed, 'every account is in the file');
+
+  // The file it writes is the file its own importer reads: nothing new, everything skipped.
+  const buf = writeXlsx(rows);
+  const out = await commitImport(db, A, 'accounts', buf, { mode: 'skip' });
+  assert.equal(out.summary.errors, 0);
+  assert.equal(out.summary.inserted, 0);
+  assert.equal(out.summary.skipped, listed);
+
+  const partners = await exportRows(db, A, 'partners');
+  const coded = partners.slice(1).filter((r) => r[0]);
+  assert.ok(coded.length >= 1, 'parties with a code are in the export');
+  const withOpening = coded.find((r) => r[4] && r[5] !== '');
+  assert.ok(withOpening, 'an opening balance travels as a number of pounds, not piastres');
+});

@@ -18,6 +18,7 @@ export function importPanel({ lang, entity, title, kind }) {
           <div class="q-import-links">
             <a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=ar" download>${esc(L(lang, 'قالب عربي', 'Arabic template'))}</a>
             <a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=en" download>${esc(L(lang, 'قالب إنجليزي', 'English template'))}</a>
+            <a class="q-import-link" href="/export/${esc(entity)}.xlsx" download>${esc(L(lang, 'نزّل الموجود دلوقتي', 'Download what is there now'))}</a>
           </div>
         </div>
       </div>

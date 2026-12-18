@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll } from './chart-mount.js';
-import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport } from './import.js';
+import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
 import { importPanel } from './pages-import.js';
+import { writeXlsx } from './xlsx.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
 import { COMPONENT_CSS } from './components.js';
@@ -982,6 +983,20 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- import from Excel: a template, a preview that writes nothing, and one atomic save
+  const expPath = url.pathname.match(/^\/export\/([a-z-]+)\.xlsx$/);
+  if (expPath && IMPORT_ENTITIES[expPath[1]] && req.method === 'GET') {
+    const entity = expPath[1];
+    const rows = await exportRows(db, companyId, entity);
+    const buf = writeXlsx(rows, { sheet: entity });
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="qayd-${entity}-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      'Content-Length': buf.length,
+      'Cache-Control': 'no-store',
+    });
+    res.end(buf);
+    return;
+  }
   const impPath = url.pathname.match(/^\/import\/([a-z-]+)\/(template\.xlsx|preview|commit)$/);
   if (impPath && IMPORT_ENTITIES[impPath[1]]) {
     const entity = impPath[1];

@@ -55,6 +55,8 @@ export const ENTITIES = {
     route: '/accounts',
     title: T('دليل الحسابات', 'Chart of accounts'),
     unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, type, parent_code, normal_side
+        FROM accounts WHERE company_id = ? ORDER BY code`).all(companyId)),
     columns: [
       { key: 'code', ar: 'الكود', en: 'Code', required: true },
       { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
@@ -78,6 +80,8 @@ export const ENTITIES = {
     route: '/partners',
     title: T('العملاء والموردون', 'Customers and suppliers'),
     unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, kind, name_ar, name_en, account_code,
+          opening_cents, rin, phone FROM partners WHERE company_id = ? ORDER BY kind, code, name_ar`).all(companyId)),
     // A partner can be brought in without a code (hand lists), so the fallback identity is the
     // name within its kind. With a code, the code wins and the import updates instead of adding.
     columns: [
@@ -123,6 +127,8 @@ export const ENTITIES = {
     route: '/items',
     title: T('الأصناف', 'Items'),
     unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, unit, unit_price_cents, unit_cost_cents, tax_code
+        FROM v_items ORDER BY code`).all()),
     columns: [
       { key: 'code', ar: 'الكود', en: 'Code', required: true },
       { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
@@ -154,6 +160,8 @@ export const ENTITIES = {
     route: '/people',
     title: T('الموظفون', 'Employees'),
     unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, gross_cents, hired_on
+        FROM employees WHERE company_id = ? ORDER BY code`).all(companyId)),
     columns: [
       { key: 'code', ar: 'الكود', en: 'Code', required: true },
       { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
@@ -177,6 +185,7 @@ export const ENTITIES = {
     route: '/cost-centers',
     title: T('مراكز التكلفة', 'Cost centres'),
     unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en FROM cost_centers WHERE company_id = ? ORDER BY code`).all(companyId)),
     columns: [
       { key: 'code', ar: 'الكود', en: 'Code', required: true },
       { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
@@ -346,6 +355,24 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
       skipped: dryRun ? 0 : skipped,
     },
   };
+}
+
+// What a page holds now, as the same rows its template accepts, so a download can be edited and
+// uploaded again without hand-formatting.
+export async function exportRows(db, companyId, entity) {
+  const e = ENTITIES[entity];
+  await setTenant(db, companyId);
+  const rows = await e.export(db, companyId);
+  const header = e.columns.map((c) => `${c.ar} / ${c.en}`);
+  const body = rows.map((r) => e.columns.map((c) => {
+    if (c.key === 'opening') return r.opening_cents ? (r.opening_cents / 100) : '';
+    if (c.key === 'price') return r.unit_price_cents ? (r.unit_price_cents / 100) : '';
+    if (c.key === 'cost') return r.unit_cost_cents ? (r.unit_cost_cents / 100) : '';
+    if (c.key === 'gross') return r.gross_cents ? (r.gross_cents / 100) : '';
+    const v = r[c.key];
+    return v == null ? '' : v;
+  }));
+  return [header, ...body];
 }
 
 export const previewImport = (db, companyId, entity, buffer, opts = {}) => run(db, companyId, entity, buffer, { ...opts, dryRun: true });
