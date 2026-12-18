@@ -29,3 +29,13 @@ test('drift names exactly what is missing, and nothing when nothing is', () => {
   assert.deepEqual(drift({ tables: ['Backup_Runs'], views: [], functions: [] },
     { tables: ['backup_runs'], views: [], functions: [] }), []);
 });
+
+test('a drift check that cannot run is a failure, not a green light', async () => {
+  // Production answered "no drift" while a table and a function the code calls were missing: the
+  // check itself had thrown and the boot code only logged it. A guard that cannot measure must not
+  // report green, so the router now records the failure as drift.
+  const fs = await import('node:fs');
+  const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
+  assert.match(server, /SCHEMA_DRIFT\.push\(`the drift check could not run: \$\{why\}`\)/,
+    'the boot code must record a check that could not run');
+});

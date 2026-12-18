@@ -2794,7 +2794,12 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
       console.log('schema: no drift');
     }
   } catch (err) {
-    console.error(`schema: the drift check itself failed: ${err && err.message ? err.message : err}`);
+    // A check that could not run is not a check that passed. It used to log and leave the health
+    // answer green, so a production database missing a table and a function reported "no drift"
+    // while two pages answered 500. The failure is now the drift.
+    const why = String(err && err.message ? err.message : err).slice(0, 200);
+    SCHEMA_DRIFT.push(`the drift check could not run: ${why}`);
+    console.error(`schema: the drift check itself failed: ${why}`);
   }
 }
 
