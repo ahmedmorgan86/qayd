@@ -162,7 +162,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .avatar{background:#e0ede1;color:#23604a;width:27px;height:27px;display:grid;place-items:center;
   border-radius:50%;font-weight:700;font-size:var(--t-sm)}
 .dash-heading{display:flex;align-items:center;justify-content:space-between;margin:var(--sp-4) 0 var(--sp-3);gap:var(--sp-2)}
-.dash-heading h2{font-size:var(--t-20);margin:0;line-height:1.2;color:var(--ink)}
+.dash-heading h2{font-size:var(--t-20);margin:0;line-height:var(--lh-5);color:var(--ink)}
 .dash-heading p{font-size:var(--t-xs);margin:var(--sp-1) 0 0;color:#55645c}
 .dash-heading .btn{font-size:var(--t-xs);padding:7px 12px;border-radius:var(--r-xs)}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
@@ -196,7 +196,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .section{padding:var(--sp-22) 0}
 .section-title{max-width:700px;margin-bottom:var(--sp-8)}
 .overline{font-size:var(--t-13);color:var(--green);font-weight:700}
-.section h2{font-size:clamp(31px,4.1vw,50px);letter-spacing:-1.3px;line-height:1.3;
+.section h2{font-size:clamp(31px,4.1vw,50px);letter-spacing:-1.3px;line-height:var(--lh-5);
   margin:var(--sp-2) 0 var(--sp-3);color:var(--ink)}
 .section-title p{color:var(--muted);margin:0;font-size:var(--t-17)}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
@@ -279,7 +279,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 .price.highlight{border:2px solid var(--green);padding:23px}
 .price h3{font-size:var(--t-23);margin:0;color:var(--ink)}
 .price p{font-size:var(--t-14);color:var(--muted);margin:3px 0 var(--sp-4)}
-.amount{font-size:var(--t-35);font-weight:700;line-height:1.3;letter-spacing:-1px;
+.amount{font-size:var(--t-35);font-weight:700;line-height:var(--lh-5);letter-spacing:-1px;
   font-variant-numeric:tabular-nums;color:var(--ink)}
 .amount small{font-size:var(--t-sm);color:var(--muted);font-weight:400;letter-spacing:0}
 .price ul{padding:0;list-style:none;margin:var(--sp-5) 0 var(--sp-7);flex:1;font-size:var(--t-14);color:#3f574b}

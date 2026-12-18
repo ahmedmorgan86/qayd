@@ -58,3 +58,13 @@ test('the gate starts Chrome again instead of failing the build on a cold start'
   assert.match(gate, /lastWords\(chromeLog\)/, 'and carry Chrome\'s own last words, not one bare line');
   assert.match(gate, /chrome did not start after 3 attempts/, 'giving up must say how many attempts were made');
 });
+
+test('the gate measures a cut from below, a clamp and tight Arabic leading', () => {
+  // A width check never sees the defect Ahmed saw on the chart months: Arabic carries its depth
+  // under the baseline, so a box that is too short cuts the word from below.
+  assert.match(gate, /el\.scrollHeight > el\.clientHeight \+ 1/, 'the vertical cut must be measured');
+  assert.match(gate, /webkitLineClamp \|\| s\.lineClamp/, 'a line clamp must be named');
+  assert.match(gate, /lh < fs \* 1\.35/, 'Arabic leading under 1.35x the type size is a defect');
+  assert.match(gate, /rg\.getClientRects\(\)\.length/, 'only text that runs to two lines can collide');
+  assert.match(gate, /QAYD_GATE_CLIP_SELFTEST/, 'without the self-test nobody has seen these probes fail');
+});

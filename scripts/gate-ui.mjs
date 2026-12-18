@@ -124,6 +124,10 @@ const MEASURE = `(() => {
     ? '.' + el.className.trim().split(/\\s+/).join('.') : '');
   const off = [];
   const cut = [];
+  const vcut = [];
+  const clamped = [];
+  const tight = [];
+  const ARABIC = /[\u0600-\u06FF]/;
   for (const el of document.querySelectorAll('body *')) {
     const s = getComputedStyle(el);
     if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') continue;
@@ -135,6 +139,34 @@ const MEASURE = `(() => {
     if (!el.children.length && el.textContent.trim() && s.overflow !== 'visible'
         && el.scrollWidth > el.clientWidth + 1) {
       cut.push(el.textContent.trim().slice(0, 24) + ' (' + el.scrollWidth + '>' + el.clientWidth + ')');
+    }
+    // The same cut, from below. Arabic carries its depth under the baseline (ج ي ع) and its marks
+    // above it, so a box whose height is a number, or a line box that is too short, cuts the word
+    // and the width check never sees it. This is the defect Ahmed saw on the chart months.
+    if (!el.children.length && el.textContent.trim() && s.overflow !== 'visible'
+        && el.scrollHeight > el.clientHeight + 1) {
+      vcut.push(el.textContent.trim().slice(0, 24) + ' (' + el.scrollHeight + '>' + el.clientHeight + ')');
+    }
+    const clampLines = s.webkitLineClamp || s.lineClamp;
+    if (!el.children.length && el.textContent.trim() && clampLines && clampLines !== 'none'
+        && el.scrollHeight > el.clientHeight + 1) {
+      clamped.push(el.textContent.trim().slice(0, 24) + ' (line-clamp ' + clampLines + ')');
+    }
+    // Arabic lines that sit closer than 1.35 times the type size touch each other: the descender of
+    // one line lands on the marks of the next. Only text that actually runs to more than one line is
+    // measured, because a single line cannot collide with anything.
+    if (!el.children.length && ARABIC.test(el.textContent) && s.overflow === 'visible') {
+      const fs = parseFloat(s.fontSize);
+      const lh = parseFloat(s.lineHeight);
+      // Count the line boxes the text is actually drawn on. An element's height includes its
+      // padding, so a tall button read as two lines and a tight label was reported that cannot
+      // collide with anything.
+      const rg = document.createRange();
+      rg.selectNodeContents(el);
+      const lines = rg.getClientRects().length;
+      if (fs > 0 && lh > 0 && lines > 1 && lh < fs * 1.35) {
+        tight.push(el.textContent.trim().slice(0, 24) + ' (line-height ' + (lh / fs).toFixed(2) + '×, ' + lines + ' lines)');
+      }
     }
   }
   // Contrast, measured on the text that is actually drawn: the colour of the glyphs against
@@ -250,7 +282,8 @@ const MEASURE = `(() => {
     }
   }
   return { tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
-    cut: [...new Set(cut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
+    cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
+    tight: [...new Set(tight)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
 
 // The bottom bar sits above the page, so the page owes it room. When it does not, the last
@@ -352,6 +385,16 @@ async function check(route, lang, theme, width) {
     const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
     if (st.result.result.value === 'complete') break;
   }
+  // QAYD_GATE_CLIP_SELFTEST=1 puts two Arabic boxes on the page that are cut on purpose, one by a
+  // fixed height and one by a line clamp. The probes above must catch both, or nobody has seen them
+  // work and a green run means nothing.
+  if (process.env.QAYD_GATE_CLIP_SELFTEST) {
+    await send('Runtime.evaluate', { expression: "(() => {"
+      + "const t = 'قيد محاسبة وفاتورة إلكترونية مصرية بتتقطع من تحت';"
+      + "const a = document.createElement('div'); a.style.cssText = 'overflow:hidden;height:14px;font-size:16px;line-height:1.2'; a.textContent = t; document.body.appendChild(a);"
+      + "const b = document.createElement('div'); b.style.cssText = 'overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;font-size:16px'; b.textContent = t; document.body.appendChild(b);"
+      + "})()" });
+  }
   const r = await send('Runtime.evaluate', { expression: MEASURE, returnByValue: true });
   if (process.env.QAYD_GATE_DEBUG) console.log('DEBUG raw:', JSON.stringify(r).slice(0, 300));
   const v = r.result && r.result.result ? r.result.result.value : undefined;
@@ -377,6 +420,9 @@ async function check(route, lang, theme, width) {
   if (v.scrollWidth > width) failures.push(`${where}: the page is ${v.scrollWidth} wide, wider than the ${width} screen`);
   if (v.off.length) failures.push(`${where}: half hidden off the edge -> ${v.off.join(', ')}`);
   if (v.cut.length) failures.push(`${where}: cut by its own box -> ${v.cut.join(', ')}`);
+  if (v.vcut.length) failures.push(`${where}: cut from below by its own box -> ${v.vcut.join(', ')}`);
+  if (v.clamped.length) failures.push(`${where}: clamped text -> ${v.clamped.join(', ')}`);
+  if (v.tight.length) failures.push(`${where}: Arabic lines closer than 1.35x the type size -> ${v.tight.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);

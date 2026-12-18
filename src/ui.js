@@ -115,6 +115,10 @@ export const CSS = `
   --fs-md:16px; --fs-lg:20px; --fs-xl:20px; --fs-2xl:28px;
   --w-body:400; --w-label:400; --w-bold:700; --w-display:700;
   --lh-1:1.2; --lh-2:1.2; --lh-3:1.5; --lh-4:1.5;
+  /* Two steps the Arabic face needs and the old scale did not have: 1.4 for a heading or a
+     button label that runs to two lines, and 1.65 for one nowrap line inside a box that clips,
+     because Cairo's glyph box is taller than a 1.5 line and its depth was being cut off. */
+  --lh-5:1.4; --lh-6:1.65;
   --ls-num:-.02em;   /* the big numbers only */
   --ls-title:-.01em; /* page titles only */
   --ls-label:.01em;  /* small caps-ish labels */
@@ -291,9 +295,11 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
 .main{flex:1;min-width:0;padding:var(--s3) var(--s3) var(--s3)}
 @media (min-width:1180px){.main{max-width:1240px;margin-inline:auto;width:100%}}
 .top{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2);flex-wrap:wrap}
-h1{font-size:var(--h1);font-weight:var(--h1-w);margin:0 0 var(--s1);letter-spacing:var(--ls-title);line-height:var(--lh-2)}
+/* A heading that runs to two lines needs leading that clears the Arabic glyph box. At 1.2 the
+   descender of one line sat on the marks of the next, and the gate now measures that. */
+h1{font-size:var(--h1);font-weight:var(--h1-w);margin:0 0 var(--s1);letter-spacing:var(--ls-title);line-height:var(--lh-5)}
 .sub{color:var(--muted);font-size:var(--small)}
-h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:var(--lh-2)}
+h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:var(--lh-5)}
 [data-theme="editorial"] h1{letter-spacing:var(--ls-title)}
 [data-theme="editorial"] h2{letter-spacing:var(--ls-label);text-transform:none}
 
@@ -399,7 +405,7 @@ tfoot th,tfoot td{font-weight:var(--w-bold)}
    button. 20 inline, and the height does the vertical work. */
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;
   border-radius:var(--r-in);border:1px solid var(--brand);
-  background:var(--brand);color:var(--brand-ink);font-size:var(--fs-sm);cursor:pointer;font-family:inherit;font-weight:var(--w-label);line-height:var(--lh-2)}
+  background:var(--brand);color:var(--brand-ink);font-size:var(--fs-sm);cursor:pointer;font-family:inherit;font-weight:var(--w-label);line-height:var(--lh-5)}
 [data-theme="editorial"] .btn{border-radius:0}
 .btn:hover{text-decoration:none;filter:brightness(1.06)}
 /* One button height everywhere, and 8 between them, so a row of actions sits on one line. */
@@ -1030,7 +1036,9 @@ details[open]>.co-menu,details[open]>.tb-menu{
   [data-theme="clean"] .nav a .ic,[data-theme="glassy"] .nav a .ic{width:19px;height:19px;flex:0 0 19px}
   [data-theme="clean"] .topbar,[data-theme="glassy"] .topbar{flex-wrap:nowrap;gap:var(--s1);padding:var(--s1) 0}
   [data-theme="clean"] .topbar .co,[data-theme="glassy"] .topbar .co{gap:var(--s1);font-size:var(--fs-xs);min-width:0;overflow:hidden;white-space:nowrap}
-  [data-theme="clean"] .topbar .co b,[data-theme="glassy"] .topbar .co b{font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+  /* Cairo's glyph box is taller than a 1.2 line: at this size the name was 21px of text in a 17px
+     box and its depth was cut off. The line box is given the room the face asks for. */
+  [data-theme="clean"] .topbar .co b,[data-theme="glassy"] .topbar .co b{font-size:var(--fs-xs);line-height:var(--lh-6);overflow:hidden;text-overflow:ellipsis}
   [data-theme="clean"] .topbar .co span,[data-theme="glassy"] .topbar .co span{display:none}
   .chart-legend{font-size:var(--fs-xs)}
 }
@@ -1104,7 +1112,9 @@ details[open]>.co-menu,details[open]>.tb-menu{
 .console .co-sw>summary::-webkit-details-marker{display:none}
 .console .co-sw>summary:hover{border-color:var(--line-strong)}
 .console .co-txt{display:flex;flex-direction:column;min-width:0;line-height:var(--lh-1);text-align:start}
-.console .co-nm{font-weight:var(--w-label);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}
+/* The name is one nowrap line inside a 1.2 line box, which is shorter than Cairo's glyph box: its
+   depth was cut off. The line box is given the room the face asks for. */
+.console .co-nm{font-weight:var(--w-label);font-size:var(--fs-sm);line-height:var(--lh-6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}
 .console .rin{font-family:var(--mono);font-size:var(--fs-2xs);color:var(--muted);display:block;margin-top:var(--s1)}
 .console .co-sw .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 8px}
 .console .co-chev{color:var(--muted);font-size:var(--fs-2xs)}
