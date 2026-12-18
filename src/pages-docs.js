@@ -63,7 +63,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
     subtitle: `${count(lang, total == null ? docs.length : total, COUNT.document)}`,
     actions: C.button({ label: isPurchase ? L(lang, 'فاتورة شراء', 'Purchase invoice') : L(lang, 'فاتورة بيع', 'Sales invoice'), href: newHref }),
   })}
-  ${C.card({ body: filterForm })}
+  <div class="q-filters-wrap">${C.card({ body: filterForm })}</div>
   ${C.card({
     body: docs.length ? `${C.table({
       // The page heading already names the list; a caption repeating it is a second title.

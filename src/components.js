@@ -290,6 +290,9 @@ export const COMPONENT_CSS = `
    control, so it is 44 high, and it carries the number of filters that are on so the screen never
    hides a filter that is changing the rows below it. */
 .q-filters-sheet>summary{display:none}
+/* A card around one button is a wide empty box: on a phone the wrapper drops its surface and the
+   button stands on its own, while the desktop row keeps the card it lives in. */
+@media (max-width:900px){.q-filters-wrap>.q-card{padding:0;border:0;background:transparent}}
 .q-filters-sheet>form{display:block}
 @media (max-width:900px){
   .q-filters-sheet>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
