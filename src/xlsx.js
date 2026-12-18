@@ -3,6 +3,14 @@
 // Writing uses inline strings so a template is one self-contained sheet.
 import zlib from 'node:zlib';
 
+const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+
+const escXml = (value) => String(value)
+  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;').replaceAll("'", '&apos;')
+  // Characters XML 1.0 forbids: a control byte from a pasted field must not break the file.
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+
 /* ---------- zip ---------- */
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -19,63 +27,64 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function zipWrite(files) {
-  const locals = [];
-  const centrals = [];
+export function zip(entries) {
+  const chunks = [];
+  const central = [];
   let offset = 0;
-  for (const f of files) {
-    const name = Buffer.from(f.name, 'utf8');
-    const raw = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data, 'utf8');
-    const deflated = zlib.deflateRawSync(raw);
-    const useDeflate = deflated.length < raw.length;
-    const body = useDeflate ? deflated : raw;
-    const method = useDeflate ? 8 : 0;
+  const now = new Date();
+  const time = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() / 2)) & 0xffff;
+  const date = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+  for (const [name, content] of entries) {
+    const nameBytes = Buffer.from(name, 'utf8');
+    const raw = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    const packed = zlib.deflateRawSync(raw, { level: 9 });
     const crc = crc32(raw);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6); // UTF-8 names
-    local.writeUInt16LE(method, 8);
-    local.writeUInt16LE(0, 10);
-    local.writeUInt16LE(0, 12);
+    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(time, 10);
+    local.writeUInt16LE(date, 12);
     local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(packed.length, 18);
     local.writeUInt32LE(raw.length, 22);
-    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(nameBytes.length, 26);
     local.writeUInt16LE(0, 28);
-    locals.push(local, name, body);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt16LE(0, 12);
-    central.writeUInt16LE(0, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(raw.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt16LE(0, 30);
-    central.writeUInt16LE(0, 32);
-    central.writeUInt16LE(0, 34);
-    central.writeUInt16LE(0, 36);
-    central.writeUInt32LE(0, 38);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, name);
-    offset += local.length + name.length + body.length;
+    chunks.push(local, nameBytes, packed);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE(20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt16LE(0x0800, 8);
+    dir.writeUInt16LE(8, 10);
+    dir.writeUInt16LE(time, 12);
+    dir.writeUInt16LE(date, 14);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(packed.length, 20);
+    dir.writeUInt32LE(raw.length, 24);
+    dir.writeUInt16LE(nameBytes.length, 28);
+    dir.writeUInt16LE(0, 30);
+    dir.writeUInt16LE(0, 32);
+    dir.writeUInt16LE(0, 34);
+    dir.writeUInt16LE(0, 36);
+    dir.writeUInt32LE(0, 38);
+    dir.writeUInt32LE(offset, 42);
+    central.push(dir, nameBytes);
+    offset += local.length + nameBytes.length + packed.length;
   }
-  const centralBuf = Buffer.concat(centrals);
+  const centralStart = offset;
+  const centralBytes = Buffer.concat(central);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
   end.writeUInt16LE(0, 4);
   end.writeUInt16LE(0, 6);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(centralBuf.length, 12);
-  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralBytes.length, 12);
+  end.writeUInt32LE(centralStart, 16);
   end.writeUInt16LE(0, 20);
-  return Buffer.concat([...locals, centralBuf, end]);
+  return Buffer.concat([...chunks, centralBytes, end]);
 }
 
 export function zipRead(buf) {
@@ -106,53 +115,106 @@ export function zipRead(buf) {
   return out;
 }
 
-/* ---------- writing a workbook ---------- */
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const colName = (i) => {
-  let n = i + 1;
-  let s = '';
+// ---------- sheet ----------
+const colName = (index) => {
+  let n = index + 1;
+  let out = '';
   while (n > 0) {
-    const m = (n - 1) % 26;
-    s = String.fromCharCode(65 + m) + s;
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
     n = Math.floor((n - 1) / 26);
   }
-  return s;
+  return out;
 };
 
-// rows: array of arrays of strings or numbers. The first row is the header.
-export function writeXlsx(rows, { sheet = 'Sheet1' } = {}) {
-  const sheetRows = rows.map((row, r) => {
-    const cells = row.map((v, c) => {
-      if (v == null || v === '') return '';
-      const ref = colName(c) + (r + 1);
-      if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
-      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+const STYLE = { plain: 0, header: 1, money: 2 };
+
+function cellXml(value, style, ref) {
+  if (value === null || value === undefined || value === '') return `<c r="${ref}"${style ? ` s="${style}"` : ''}/>`;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return `<c r="${ref}"${style ? ` s="${style}"` : ''}><v>${value}</v></c>`;
+  }
+  return `<c r="${ref}"${style ? ` s="${style}"` : ''} t="inlineStr"><is><t xml:space="preserve">${escXml(value)}</t></is></c>`;
+}
+
+// A sheet is {name, columns:[{label, width, type}], rows:[[...]], rtl}
+function sheetXml(sheet) {
+  const rows = [];
+  const header = sheet.columns.map((c, i) => cellXml(c.label, STYLE.header, `${colName(i)}1`)).join('');
+  rows.push(`<row r="1">${header}</row>`);
+  sheet.rows.forEach((row, r) => {
+    const cells = row.map((value, i) => {
+      const type = sheet.columns[i] && sheet.columns[i].type;
+      return cellXml(value, type === 'money' ? STYLE.money : 0, `${colName(i)}${r + 2}`);
     }).join('');
-    return `<row r="${r + 1}">${cells}</row>`;
-  }).join('');
-  const files = [
-    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+    rows.push(`<row r="${r + 2}">${cells}</row>`);
+  });
+  const cols = sheet.columns.length
+    ? `<cols>${sheet.columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width || 16}" customWidth="1"/>`).join('')}</cols>`
+    : '';
+  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<sheetViews><sheetView${sheet.rtl === false ? '' : ' rightToLeft="1"'} workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>
+<autoFilter ref="A1:${colName(Math.max(0, sheet.columns.length - 1))}1"/>
+</worksheet>`;
+}
+
+const STYLES_XML = `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+<borders count="1"><border/></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="3">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+export function workbookBuffer(sheets) {
+  const list = sheets.length ? sheets : [{ name: 'Sheet1', columns: [], rows: [] }];
+  const parts = [];
+  parts.push(['[Content_Types].xml', `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>` },
-    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+${list.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}
+</Types>`]);
+  parts.push(['_rels/.rels', `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>` },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="${esc(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
-    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>` },
-    { name: 'xl/worksheets/sheet1.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>` },
-  ];
-  return zipWrite(files);
+</Relationships>`]);
+  parts.push(['xl/workbook.xml', `${XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets>${list.map((s, i) => `<sheet name="${escXml(safeSheetName(s.name, i))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>
+</workbook>`]);
+  parts.push(['xl/_rels/workbook.xml.rels', `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${list.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}
+<Relationship Id="rId${list.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`]);
+  parts.push(['xl/styles.xml', STYLES_XML]);
+  list.forEach((sheet, i) => parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)]));
+  return zip(parts);
+}
+
+// Excel refuses a sheet name over 31 characters or one holding any of : \ / ? * [ ]
+function safeSheetName(name, index) {
+  const clean = String(name || `Sheet${index + 1}`).replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31);
+  return clean || `Sheet${index + 1}`;
+}
+
+// The simple shape the import templates and the page exports use: a header row, then data rows.
+// It is the same writer the reports use, so a file from a page and a file from a report open the
+// same way and a page's export can be uploaded straight back into that page.
+export function writeXlsx(rows, { sheet = 'Sheet1', moneyColumns = [] } = {}) {
+  const [header = [], ...body] = rows;
+  const columns = header.map((label, i) => ({
+    label: label == null ? '' : label,
+    type: moneyColumns.includes(i) ? 'money' : 'text',
+  }));
+  return workbookBuffer([{ name: sheet, columns, rows: body }]);
 }
 
 /* ---------- reading a workbook ---------- */

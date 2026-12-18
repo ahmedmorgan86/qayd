@@ -8,7 +8,7 @@
 //    answer says how many rows there are and what to narrow.
 //  · The workbook and the print page carry the company, the period and the moment they were
 //    made, because a report that cannot be dated cannot be filed.
-import { workbookBuffer } from './export-xlsx.js';
+import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
 export const EXPORT_LIMITS = { rowsPerSheet: 50000, rowsTotal: 100000, printRows: 10000 };

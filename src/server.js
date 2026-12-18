@@ -8,7 +8,7 @@ import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupSc
 import { backupBody } from './pages-backup.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
-import { mountHandsChartAll } from './chart-mount.js';
+import { mountHandsChartAll, mountHandsChart } from './chart-mount.js';
 import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
 import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
@@ -483,6 +483,9 @@ async function handleAuth(req, res, url, lang, cookies) {
         const companyId = Number(res2.lastInsertRowid);
         await ensureAccountingDefaults(db, companyId);
         await Inv.ensureInventory(db, companyId);
+        // A company made now gets the workbook's chart now: waiting for the next restart would
+        // leave the new books on the old 25 accounts.
+        await mountHandsChart(db, companyId);
         // The stored date is available for subscription management. Signup collects no payment.
         const chosen = planByCode(String(body.plan || '')) || defaultPlan();
         const trialEnds = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString().slice(0, 10);
@@ -740,7 +743,7 @@ async function handle(req, res) {
       EXISTS (SELECT 1 FROM v_accounts WHERE code = '1200') AS receivables,
       EXISTS (SELECT 1 FROM v_tax_codes WHERE code = 'VAT14') AS standard_vat`).get();
     if (!ready.sales || !ready.receivables || !ready.standard_vat) {
-      await tx(db, () => ensureAccountingDefaults(db, companyId));
+      await tx(db, async () => { await ensureAccountingDefaults(db, companyId); await mountHandsChart(db, companyId); });
     }
   }
   // ---- the platform: one person above every company
@@ -829,6 +832,7 @@ async function handle(req, res) {
             .run(nameAr, nameEn, rin, String(body.activity_code || '6201'), new Date().toISOString());
           const newId = Number(r.lastInsertRowid);
           await ensureAccountingDefaults(db, newId);
+          await mountHandsChart(db, newId);
           await Inv.ensureInventory(db, newId);
           let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
           let created = false;

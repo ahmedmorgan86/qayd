@@ -289,4 +289,18 @@ export function mountPlan(existingCodes) {
 export const HANDS_CODE_FIX = { '1110': '1112' };
 const fixCode = (code) => HANDS_CODE_FIX[code] || code;
 
-export const CHART_VERSION = 'hands-1';
+
+// Qayd's first chart was written before the workbook arrived, and 25 of its codes differ from the
+// workbook's. The workbook is the chart the owner reads and files against, so its codes win: each
+// account is renamed to the workbook's code and every reference to it follows in the same
+// transaction. 52 and 53 are the pair that matters most: the workbook's 52 is administrative and
+// 53 is selling, and Qayd had them the other way round.
+export const HANDS_RENAME = {
+  '1': '1000', '1101': '1100', '1102': '1110', '1103': '1200', '1105': '1300',
+  '110801': '1400', '12': '1500', '2': '2000', '2101': '2100', '210501': '2200',
+  '210502': '2300', '210503': '2400', '3': '3000', '3101': '3100', '310301': '3200',
+  '4': '4000', '4101': '4100', '4201': '4200', '4102': '4900', '5': '5000',
+  '51': '5100', '53': '5200', '52': '5300', '5304': '5400', '540102': '5500',
+};
+
+export const CHART_VERSION = 'hands-2';
