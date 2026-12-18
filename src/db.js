@@ -44,6 +44,8 @@ export const TENANT_TABLES = [
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
   'eta_callbacks',
+  // WhatsApp: the queue of what will be sent, and the record of who agreed to be messaged.
+  'wa_messages', 'wa_optins',
   // A membership is read before a company is chosen - the sign-in has to find which companies a
   // person belongs to - so on Postgres its policy allows the row by person as well as by company,
   // and writes stay inside the active company. Here the tenant triggers are the same as the rest:
@@ -472,6 +474,38 @@ CREATE TABLE IF NOT EXISTS eta_submissions (
 -- A notification is a record a person can open, mark read and count. One row per person
 -- per event, keyed by what caused it, so the same event cannot notify twice and the bell's
 -- number is a count of these rows rather than a figure worked out again on every render.
+-- WhatsApp outbox. A message is a row before it is a send: the queue survives a restart,
+-- a failure keeps its reason, and the retry has a time on it.
+CREATE TABLE IF NOT EXISTS wa_messages (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id   INTEGER NOT NULL,
+  partner_id   INTEGER,
+  doc_id       INTEGER,
+  kind         TEXT NOT NULL,
+  lang         TEXT NOT NULL DEFAULT 'ar',
+  phone        TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  status       TEXT NOT NULL,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  next_at      TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  sent_at      TEXT,
+  provider_ref TEXT,
+  error        TEXT,
+  actor        INTEGER
+);
+CREATE INDEX IF NOT EXISTS wa_messages_due ON wa_messages (company_id, status, next_at);
+
+-- Consent is a state per partner, written when it changes, never inferred.
+CREATE TABLE IF NOT EXISTS wa_optins (
+  company_id INTEGER NOT NULL,
+  partner_id INTEGER NOT NULL,
+  state      TEXT NOT NULL CHECK (state IN ('in', 'out')),
+  changed_at TEXT NOT NULL,
+  actor      INTEGER,
+  PRIMARY KEY (company_id, partner_id)
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id          INTEGER PRIMARY KEY,
   company_id  INTEGER NOT NULL,

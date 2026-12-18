@@ -1,0 +1,295 @@
+// WhatsApp as a sending channel: an invoice, a statement, a payment reminder.
+//
+// Five rules, each one a thing that goes wrong in real use:
+//  · Nothing is sent to a partner who did not agree to be messaged. The state is per
+//    partner and stored, not assumed.
+//  · Nothing is sent at night. Quiet hours are per company and the clock is Cairo's, not
+//    the server's.
+//  · A message is a record in a queue before it is a send. A failed send keeps its reason
+//    and is retried with a growing gap, so a provider that is down for an hour does not
+//    lose the invoice that was supposed to go out.
+//  · Without a provider configured nothing is sent and nothing pretends to be: the row
+//    says it is waiting for the connection.
+//  · The link in the message is signed and expires, because it opens a page with the
+//    customer's own invoice on it.
+import crypto from 'node:crypto';
+import { setTenant } from './db.js';
+
+export const WA_KINDS = ['invoice', 'statement', 'reminder', 'test'];
+export const MAX_ATTEMPTS = 5;
+
+export class WaError extends Error {
+  constructor(code, messageAr, messageEn) {
+    super(messageEn || code);
+    this.code = code;
+    this.messageAr = messageAr;
+    this.messageEn = messageEn;
+  }
+}
+
+export function waConfig(env = process.env) {
+  return {
+    url: (env.QAYD_WA_URL || '').replace(/\/+$/, ''),
+    token: env.QAYD_WA_TOKEN || '',
+    session: env.QAYD_WA_SESSION || 'qayd',
+    linkSecret: env.QAYD_LINK_SECRET || '',
+    linkDays: Number(env.QAYD_LINK_DAYS || 30),
+    quietFrom: env.QAYD_WA_QUIET_FROM || '21:00',
+    quietTo: env.QAYD_WA_QUIET_TO || '09:00',
+    timezone: env.QAYD_TZ || 'Africa/Cairo',
+  };
+}
+
+export function providerReady(config = waConfig()) {
+  return Boolean(config.url && config.token);
+}
+
+// ---------- templates ----------
+// The words a customer receives. {placeholders} are filled from the document, and a
+// placeholder with no value is reported instead of being sent as an empty gap.
+export const TEMPLATES = {
+  invoice: {
+    ar: 'مرحبًا {name}،\nفاتورة رقم {number} بتاريخ {date} بمبلغ {total} {currency}.\nللاطلاع والطباعة: {link}\n— {company}',
+    en: 'Hello {name},\nInvoice {number} dated {date} for {total} {currency}.\nView and print: {link}\n— {company}',
+  },
+  statement: {
+    ar: 'مرحبًا {name}،\nرصيد حسابك مع {company}: {balance} {currency}.\nعدد الفواتير غير المسددة: {open}.\n— {company}',
+    en: 'Hello {name},\nYour balance with {company}: {balance} {currency}.\nOpen invoices: {open}.\n— {company}',
+  },
+  reminder: {
+    ar: 'مرحبًا {name}،\nتذكير ودّي: فاتورة رقم {number} بمبلغ {total} {currency} مستحقة بتاريخ {due}.\n— {company}',
+    en: 'Hello {name},\nA friendly reminder: invoice {number} for {total} {currency} is due on {due}.\n— {company}',
+  },
+  test: {
+    ar: 'رسالة تجربة من قيد. لو وصلتك، القناة تعمل.',
+    en: 'A test message from Qayd. If you can read this, the channel works.',
+  },
+};
+
+export function renderTemplate(kind, lang, vars = {}, custom = null) {
+  const source = (custom && custom[lang]) || (TEMPLATES[kind] && TEMPLATES[kind][lang]) || '';
+  if (!source) throw new WaError('wa_template_missing', 'لا يوجد قالب لهذه الرسالة', 'There is no template for that message');
+  const missing = [];
+  const body = source.replace(/\{(\w+)\}/g, (whole, key) => {
+    const value = vars[key];
+    if (value === undefined || value === null || value === '') { missing.push(key); return whole; }
+    return String(value);
+  });
+  return { body, missing };
+}
+
+// ---------- consent ----------
+export async function optInState(db, companyId, partnerId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT state FROM wa_optins WHERE company_id = ? AND partner_id = ?').get(companyId, partnerId);
+  return row ? row.state : 'unknown';
+}
+
+export async function setOptIn(db, companyId, partnerId, state, actor = 0, now = new Date()) {
+  if (!['in', 'out'].includes(state)) throw new WaError('wa_optin_invalid', 'حالة الموافقة غير صحيحة', 'That consent state is not valid');
+  await setTenant(db, companyId);
+  await db.prepare(`INSERT INTO wa_optins (company_id, partner_id, state, changed_at, actor)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT (company_id, partner_id) DO UPDATE SET state = excluded.state,
+                      changed_at = excluded.changed_at, actor = excluded.actor`)
+    .run(companyId, partnerId, state, now.toISOString(), actor);
+}
+
+// ---------- quiet hours ----------
+const minutesOf = (hhmm) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+export function localMinutes(now, timezone) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour').value);
+  const minute = Number(parts.find((p) => p.type === 'minute').value);
+  return hour * 60 + minute;
+}
+
+// A window that crosses midnight (21:00 to 09:00) is the normal case, and it is the one a
+// naive "from <= now < to" gets wrong.
+export function inQuietHours(now, from = '21:00', to = '09:00', timezone = 'Africa/Cairo') {
+  const start = minutesOf(from);
+  const end = minutesOf(to);
+  if (start === null || end === null || start === end) return false;
+  const at = localMinutes(now, timezone);
+  return start < end ? (at >= start && at < end) : (at >= start || at < end);
+}
+
+// When the quiet window ends, as a real instant, so the queue can say "after nine".
+export function quietEndsAt(now, to = '09:00', timezone = 'Africa/Cairo') {
+  const end = minutesOf(to) ?? 540;
+  const at = localMinutes(now, timezone);
+  const waitMinutes = at < end ? end - at : (24 * 60 - at) + end;
+  return new Date(now.getTime() + waitMinutes * 60000);
+}
+
+// ---------- the link ----------
+export function signDocLink(companyId, docId, expiresAt, secret) {
+  if (!secret) throw new WaError('wa_link_secret_missing', 'مفتاح روابط الفواتير غير مهيأ', 'The invoice-link secret is not configured');
+  const payload = `${companyId}:${docId}:${Math.floor(expiresAt / 1000)}`;
+  const mac = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${Math.floor(expiresAt / 1000)}.${mac}`;
+}
+
+export function verifyDocLink(companyId, docId, token, secret, now = Date.now()) {
+  if (!secret) return false;
+  const [stamp, mac] = String(token || '').split('.');
+  const seconds = Number(stamp);
+  if (!Number.isFinite(seconds) || !mac) return false;
+  if (seconds * 1000 < now) return false;
+  const payload = `${companyId}:${docId}:${seconds}`;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  const a = Buffer.from(mac);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// ---------- queue ----------
+export async function queueMessage(db, companyId, {
+  kind, partnerId, phone, lang = 'ar', vars = {}, docId = null, actor = 0, now = new Date(), custom = null,
+}) {
+  if (!WA_KINDS.includes(kind)) throw new WaError('wa_kind_invalid', 'نوع الرسالة غير معروف', 'That message kind is not known');
+  const digits = String(phone || '').replace(/[^\d]/g, '');
+  if (digits.length < 10 || digits.length > 15) throw new WaError('wa_phone_invalid', 'رقم الهاتف غير صحيح', 'That phone number is not valid');
+  if (partnerId) {
+    const state = await optInState(db, companyId, partnerId);
+    if (state !== 'in') {
+      throw new WaError('wa_no_consent', 'العميل لم يوافق على الرسائل', 'That customer has not agreed to be messaged');
+    }
+  }
+  const { body, missing } = renderTemplate(kind, lang, vars, custom);
+  if (missing.length) {
+    throw new WaError('wa_template_vars_missing', `بيانات ناقصة في الرسالة: ${missing.join(', ')}`,
+      `The message is missing: ${missing.join(', ')}`);
+  }
+  await setTenant(db, companyId);
+  // The same invoice is not sent to the same person twice in one day by accident.
+  const duplicate = await db.prepare(`SELECT id FROM wa_messages
+      WHERE company_id = ? AND partner_id IS ? AND kind = ? AND doc_id IS ? AND created_at >= ?
+        AND status IN ('queued','sent')`).get(companyId, partnerId ?? null, kind, docId ?? null,
+    new Date(now.getTime() - 24 * 3600 * 1000).toISOString());
+  if (duplicate) return { queued: false, id: Number(duplicate.id), reason: 'duplicate' };
+  const info = await db.prepare(`INSERT INTO wa_messages
+      (company_id, partner_id, doc_id, kind, lang, phone, body, status, attempts, next_at, created_at, actor)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?)`)
+    .run(companyId, partnerId ?? null, docId ?? null, kind, lang, digits, body, now.toISOString(), now.toISOString(), actor);
+  return { queued: true, id: Number(info.lastInsertRowid) };
+}
+
+export async function listMessages(db, companyId, limit = 50) {
+  await setTenant(db, companyId);
+  return db.prepare(`SELECT id, kind, phone, status, attempts, next_at, created_at, sent_at, error, partner_id, doc_id
+                       FROM wa_messages WHERE company_id = ? ORDER BY id DESC LIMIT ?`).all(companyId, Math.min(200, Math.max(1, limit)));
+}
+
+// ---------- provider ----------
+// wppconnect on the company's own server: one POST, a token, and a session name. No paid
+// gateway, no per-message price.
+export async function sendViaProvider(message, config = waConfig(), fetchImpl = fetch) {
+  if (!providerReady(config)) return { ok: false, code: 'provider_not_configured' };
+  const url = `${config.url}/api/${encodeURIComponent(config.session)}/send-message`;
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
+      body: JSON.stringify({ phone: message.phone, isGroup: false, message: message.body }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await res.text();
+    if (!res.ok) return { ok: false, code: `provider_${res.status}`, detail: text.slice(0, 200) };
+    let ref = '';
+    try { ref = String((JSON.parse(text) || {}).id || ''); } catch { ref = ''; }
+    return { ok: true, ref };
+  } catch (error) {
+    return { ok: false, code: 'provider_unreachable', detail: String(error && error.message || error).slice(0, 200) };
+  }
+}
+
+// ---------- the run ----------
+// One pass over what is due. Quiet hours postpone instead of dropping, a failure keeps its
+// reason and comes back with a longer gap, and a message that keeps failing stops being
+// retried instead of hammering the provider forever.
+export async function processQueue(db, companyId, { send = sendViaProvider, now = new Date(), limit = 25, config = waConfig() } = {}) {
+  await setTenant(db, companyId);
+  const due = await db.prepare(`SELECT id, kind, phone, body, attempts FROM wa_messages
+                                 WHERE company_id = ? AND status = 'queued' AND next_at <= ?
+                                 ORDER BY id LIMIT ?`).all(companyId, now.toISOString(), limit);
+  const out = { sent: 0, failed: 0, postponed: 0, waiting: 0 };
+  if (!due.length) return out;
+  if (inQuietHours(now, config.quietFrom, config.quietTo, config.timezone)) {
+    const until = quietEndsAt(now, config.quietTo, config.timezone).toISOString();
+    for (const row of due) {
+      await db.prepare(`UPDATE wa_messages SET next_at = ? WHERE id = ?`).run(until, row.id);
+    }
+    out.postponed = due.length;
+    return out;
+  }
+  for (const row of due) {
+    const result = await send(row, config);
+    if (result.ok) {
+      await db.prepare(`UPDATE wa_messages SET status = 'sent', sent_at = ?, attempts = attempts + 1,
+                          provider_ref = ?, error = NULL WHERE id = ?`)
+        .run(now.toISOString(), result.ref || '', row.id);
+      out.sent += 1;
+      continue;
+    }
+    const attempts = Number(row.attempts) + 1;
+    if (result.code === 'provider_not_configured') {
+      await db.prepare(`UPDATE wa_messages SET status = 'waiting_provider', error = ? WHERE id = ?`)
+        .run('provider_not_configured', row.id);
+      out.waiting += 1;
+      continue;
+    }
+    if (attempts >= MAX_ATTEMPTS) {
+      await db.prepare(`UPDATE wa_messages SET status = 'failed', attempts = ?, error = ? WHERE id = ?`)
+        .run(attempts, String(result.code || 'failed').slice(0, 200), row.id);
+      out.failed += 1;
+      continue;
+    }
+    const backoffMinutes = 2 ** attempts;
+    await db.prepare(`UPDATE wa_messages SET attempts = ?, next_at = ?, error = ? WHERE id = ?`)
+      .run(attempts, new Date(now.getTime() + backoffMinutes * 60000).toISOString(), String(result.code || 'failed').slice(0, 200), row.id);
+    out.failed += 1;
+  }
+  return out;
+}
+
+export async function runAllCompanies(db, options = {}) {
+  const companies = await db.prepare('SELECT id FROM companies').all();
+  const total = { sent: 0, failed: 0, postponed: 0, waiting: 0 };
+  for (const c of companies) {
+    const one = await processQueue(db, Number(c.id), options);
+    for (const k of Object.keys(total)) total[k] += one[k];
+  }
+  return total;
+}
+
+// A message that was waiting for the connection is picked up again as soon as one exists:
+// the row keeps its place in the queue instead of being written off.
+export async function reviveWaiting(db) {
+  const info = await db.prepare(`UPDATE wa_messages SET status = 'queued', next_at = created_at
+                                  WHERE status = 'waiting_provider'`).run();
+  return Number(info.changes || 0);
+}
+
+export function startWorker(db, { intervalMs = 60 * 1000, config = waConfig() } = {}) {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      if (!providerReady(config)) return;
+      await runAllCompanies(db, { config, now: new Date() });
+    } catch (error) {
+      console.error('whatsapp worker:', error && error.code || error && error.message);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => { tick().catch(() => {}); }, intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  return { stop: () => clearInterval(timer), tick };
+}
