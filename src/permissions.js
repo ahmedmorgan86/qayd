@@ -20,6 +20,7 @@ export const AREAS = [
   ['payroll', 'المرتبات', 'Payroll'],
   ['settings', 'الإعدادات', 'Settings'],
   ['people', 'الأشخاص والصلاحيات', 'People and permissions'],
+  ['cash', 'الخزينة والورديات', 'Cash drawer and shifts'],
 ];
 
 export const AREA_CODES = AREAS.map((a) => a[0]);
@@ -54,8 +55,11 @@ const ROLE_DEFAULTS = {
   ])),
   cashier: () => Object.fromEntries(AREA_CODES.map((a) => [a,
     ['pos', 'invoices'].includes(a) ? { view: true, create: true, edit: false, delete: false }
-      : a === 'partners' ? { view: true, create: true, edit: false, delete: false }
-        : a === 'stock' ? { ...READ } : { ...NONE },
+      // The drawer is the cashier's own job: opening a shift is a create, closing it an edit.
+      // Without this the one person who counts the money cannot say what they counted.
+      : a === 'cash' ? { view: true, create: true, edit: true, delete: false }
+        : a === 'partners' ? { view: true, create: true, edit: false, delete: false }
+          : a === 'stock' ? { ...READ } : { ...NONE },
   ])),
   storekeeper: () => Object.fromEntries(AREA_CODES.map((a) => [a,
     a === 'stock' ? { ...ALL } : a === 'reports' ? { ...READ } : { ...NONE },
@@ -142,6 +146,7 @@ const ROUTE_RULES = [
   ['/settings', 'settings'],
   ['/payroll', 'payroll'],
   ['/pos', 'pos'],
+  ['/shift', 'cash'],
   ['/invoices', 'invoices'],
   ['/purchases', 'invoices'],
   ['/items', 'stock'],

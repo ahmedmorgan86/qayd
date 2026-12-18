@@ -380,6 +380,8 @@ function signInDestination(value) {
 
 import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink, signInvoiceLink, verifyInvoiceLink } from './portal.js';
 import { statementPage, portalRefusalPage } from './pages-portal.js';
+import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftError } from './shift.js';
+import { shiftBody } from './pages-shift.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -808,7 +810,13 @@ async function handle(req, res) {
         return;
       }
     }
-    if (writing && !Auth.atLeast(role, 'accountant')) {
+    // One exception, named rather than general: the cash drawer is a cashier's own job, and the
+    // key that opens it is 'cash' on that person's row. Every other write keeps the accountant
+    // floor, and this covers the drawer's two paths and nothing else.
+    const cashDrawer = writing && Perm.areaFor(url.pathname) === 'cash'
+      && Perm.can((await Perm.permsFor(db, session && session.user ? session.user.id : 0, companyId) || { perms: null }).perms,
+        'cash', Perm.actionFor(req.method, url.pathname));
+    if (writing && !Auth.atLeast(role, 'accountant') && !cashDrawer) {
       send(res, 403, 'forbidden');
       return;
     }
@@ -1523,6 +1531,48 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'المساعد', 'Assistant'),
       t(lang, 'اسأل عن شاشة، أو عن رقم في دفاترك', 'Ask about a screen, or about a number in your books'),
       assistantBody({ lang, question, result }), flash);
+    return;
+  }
+
+  // ---- the cash drawer
+  if (url.pathname === '/shift' && req.method === 'GET') {
+    const open = await currentShift(db, companyId);
+    const totals = open ? await shiftTotals(db, companyId, open) : null;
+    page(res, ctx, t(lang, 'الخزينة', 'Cash drawer'),
+      t(lang, 'وردية مفتوحة، ومتوقع مقابل معدود', 'The open shift, expected against counted'),
+      shiftBody({ lang, shift: open, totals, past: await listShifts(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/shift/open' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await openShift(db, companyId, {
+        openingCents: parseAmount(body.opening || 0),
+        actor: session && session.user ? session.user.id : 0,
+      });
+      redirect(res, '/shift?ok=' + encodeURIComponent(t(lang, 'الوردية مفتوحة', 'The shift is open')));
+    } catch (error) {
+      const msg = error instanceof ShiftError ? (lang === 'en' ? error.messageEn : error.messageAr) : t(lang, 'تعذر فتح الوردية', 'The shift could not be opened');
+      redirect(res, '/shift?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/shift/close' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const done = await closeShift(db, companyId, {
+        id: Number(body.id),
+        countedCents: parseAmount(body.counted || 0),
+        note: body.note,
+        actor: session && session.user ? session.user.id : 0,
+      });
+      redirect(res, '/shift?ok=' + encodeURIComponent(t(lang,
+        `الوردية اتقفلت. المتوقع ${(done.expectedCents / 100).toFixed(2)} والمعدود ${(done.countedCents / 100).toFixed(2)}`,
+        `Shift closed. Expected ${(done.expectedCents / 100).toFixed(2)}, counted ${(done.countedCents / 100).toFixed(2)}`)));
+    } catch (error) {
+      const msg = error instanceof ShiftError ? (lang === 'en' ? error.messageEn : error.messageAr) : t(lang, 'تعذر إقفال الوردية', 'The shift could not be closed');
+      redirect(res, '/shift?err=' + encodeURIComponent(msg));
+    }
     return;
   }
 

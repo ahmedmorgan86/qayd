@@ -21,6 +21,7 @@ const GROUPS = (lang, people, platform) => [
   ] },
   { label: ['الفواتير والضريبة', 'Invoices and VAT'], items: [
     ['/pos', ['نقطة البيع', 'Point of sale'], 'pos'],
+    ['/shift', ['الخزينة', 'Cash drawer'], 'wallet'],
     ['/invoices', ['فواتير البيع', 'Sales invoices'], 'invoices'],
     ['/purchases', ['فواتير الشراء', 'Purchase invoices'], 'invoices'],
     ['/partners', ['العملاء والموردون', 'Customers and suppliers'], 'people'],

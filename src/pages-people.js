@@ -26,6 +26,7 @@ const VERB_AR = {
   activate: ['تفعيل', 'activated'], deactivate: ['إيقاف', 'deactivated'],
   cancel_draft: ['إلغاء مسودة', 'cancelled a draft'], eta: ['إرسال للمصلحة', 'sent to the ETA'],
   accept: ['قبول', 'accepted'], reject: ['رفض', 'rejected'],
+  open: ['فتح وردية', 'opened a shift'], close: ['إقفال وردية', 'closed a shift'],
 };
 
 // An action nobody wrote a label for still has to read like words: snake_case is a column name,

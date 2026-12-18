@@ -46,6 +46,8 @@ export const TENANT_TABLES = [
   'eta_callbacks',
   // WhatsApp: the queue of what will be sent, and the record of who agreed to be messaged.
   'wa_messages', 'wa_optins',
+  // The cash drawer: one open shift at a time, and its counted total at the close.
+  'cash_shifts',
   // A membership is read before a company is chosen - the sign-in has to find which companies a
   // person belongs to - so on Postgres its policy allows the row by person as well as by company,
   // and writes stay inside the active company. Here the tenant triggers are the same as the rest:
@@ -504,6 +506,24 @@ CREATE TABLE IF NOT EXISTS wa_optins (
   changed_at TEXT NOT NULL,
   actor      INTEGER,
   PRIMARY KEY (company_id, partner_id)
+);
+
+-- Cash drawer shifts. One open shift per company at a time, enforced in the code that opens
+-- it; the close keeps both numbers - what should have been there and what was counted - so
+-- the difference is a fact on the record and not a memory.
+CREATE TABLE IF NOT EXISTS cash_shifts (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id       INTEGER NOT NULL,
+  opened_at        TEXT NOT NULL,
+  opened_by        INTEGER,
+  opening_cents    INTEGER NOT NULL DEFAULT 0,
+  closed_at        TEXT,
+  closed_by        INTEGER,
+  counted_cents    INTEGER,
+  expected_cents   INTEGER,
+  difference_cents INTEGER,
+  note             TEXT,
+  status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed'))
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
