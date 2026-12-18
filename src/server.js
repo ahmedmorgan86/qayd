@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
+import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
@@ -777,8 +777,13 @@ async function handle(req, res) {
     }
     if (url.pathname === '/platform' && req.method === 'GET') {
       const all = await withConnection(db, () => L.listCompanies(db));
-      const counts = await withConnection(db, () =>
-        db.prepare('SELECT company_id, count(*) AS n FROM memberships GROUP BY company_id').all());
+      // The platform owner counts members across every company. A membership row is visible to
+      // its own person or inside its own company, so this count is the one read that needs to
+      // cross tenants: it goes through a SECURITY DEFINER function that returns counts and
+      // nothing else, and the route is refused above for anyone who is not the platform owner.
+      const counts = await withConnection(db, async () => (db.driver === 'postgres'
+        ? await db.prepare('SELECT company_id, n FROM qayd_member_counts()').all()
+        : await db.prepare('SELECT company_id, count(*) AS n FROM memberships GROUP BY company_id').all()));
       const byId = new Map(counts.map((r) => [Number(r.company_id), Number(r.n)]));
       // The platform page wears the same shell as the rest of the app: same sidebar, same
       // header, same type ramp. Only what is inside it is different.

@@ -39,10 +39,13 @@ test('a new invoice writes a notification record for the other people in the com
   const mate = await fetch(base + '/signup', form({ name: 'سارة', company: 'شركة دلتا', email: 'mate@nile.example', password: 'a-long-password' }));
   assert.equal(mate.status, 302);
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
-  await mod.db.prepare("INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, (SELECT id FROM companies WHERE name_ar = 'شركة النيل'), 'accountant', ?)")
-    .run(mateId, new Date().toISOString());
-
   const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  // The membership is written inside the company it belongs to: the row is tenant-scoped, and
+  // the database refuses a membership written from another company's session.
+  const { setTenant } = await import('../src/db.js');
+  await setTenant(mod.db, company.id);
+  await mod.db.prepare('INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, ?, ?, ?)')
+    .run(mateId, company.id, 'accountant', new Date().toISOString());
   const partner = await fetch(base + '/partners', form({ kind: 'customer', name_ar: 'شركة الأمل' }, ownerCookie));
   assert.equal(partner.status, 302);
 

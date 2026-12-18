@@ -263,7 +263,20 @@ test('no shared password stands in front of the sign-in page', async () => {
 test('the lock is stored, so emptying the users table does not open the app', async () => {
   const flag = await db.prepare("SELECT value FROM app_state WHERE name = 'auth_required'").get();
   assert.equal(flag && flag.value, '1', 'the first sign-up set the lock');
-  await db.prepare('DELETE FROM memberships').run();
+  // A membership row is only deletable inside its own company now, so the wipe walks the rows
+  // one at a time, each under the company it belongs to.
+  const { setTenant } = await import('../src/db.js');
+  for (const m of await db.prepare('SELECT rowid AS r, company_id AS c FROM memberships').all()) {
+    await setTenant(db, m.c);
+    await db.prepare('DELETE FROM memberships WHERE rowid = ?').run(m.r);
+  }
+  // A notification is tenant-scoped too, and deleting a user cascades into it, so the same walk.
+  for (const n of await db.prepare('SELECT id, company_id AS c FROM notifications').all()) {
+    await setTenant(db, n.c);
+    await db.prepare('DELETE FROM notifications WHERE id = ?').run(n.id);
+  }
+  const left = await db.prepare('SELECT count(*) AS n FROM memberships').get();
+  assert.equal(Number(left.n), 0, `memberships left: ${left.n}`);
   await db.prepare('DELETE FROM sessions').run();
   await db.prepare('DELETE FROM users').run();
   const users = await db.prepare('SELECT count(*) AS n FROM users').get();

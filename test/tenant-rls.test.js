@@ -26,12 +26,10 @@ function tablesWithCompanyId() {
   return found;
 }
 
-// A table that carries a company_id and is deliberately not tenant-scoped, with the reason.
-// Anything else that appears in the schema with a company_id and no isolation fails the test.
-const EXEMPT = new Map([
-  ['memberships', 'read before a tenant exists: the sign-in has to find which companies a person '
-    + 'belongs to, so its policy has to allow the row by user as well as by company. Open finding.'],
-]);
+// No exemptions. Every table with a company_id is isolated, and memberships is isolated with a
+// read policy that also allows a row by person, because the sign-in has to find which companies
+// a person belongs to before a company is chosen. Its writes are still company-only.
+const EXEMPT = new Map();
 
 test('every table with a company_id is in the tenant list', () => {
   const declared = tablesWithCompanyId();

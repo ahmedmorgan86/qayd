@@ -715,6 +715,25 @@ CREATE TRIGGER tenant_guard BEFORE INSERT OR UPDATE ON invitations
 GRANT SELECT, INSERT, UPDATE, DELETE ON invitations TO qayd_app;
 
 -- A membership written before the wider roles existed can keep its old value; widen the check.
+-- Memberships are the one tenant table read before a company is chosen: the sign-in asks which
+-- companies a person belongs to, and there is no tenant yet. So the read policy allows the row
+-- by company or by person, and every write stays inside the active company. Reads by person are
+-- reads: an update is checked against the company alone, which is what stops a member promoting
+-- themselves in a company they are not currently acting in.
+ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON memberships;
+CREATE POLICY tenant_read ON memberships FOR SELECT
+  USING (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint
+         OR user_id = nullif(current_setting('qayd.user_id', true), '')::bigint);
+DROP POLICY IF EXISTS tenant_write ON memberships;
+CREATE POLICY tenant_write ON memberships FOR ALL
+  USING (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint)
+  WITH CHECK (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint);
+DROP TRIGGER IF EXISTS tenant_guard ON memberships;
+CREATE TRIGGER tenant_guard BEFORE INSERT OR UPDATE ON memberships
+  FOR EACH ROW EXECUTE FUNCTION qayd_tenant_guard();
+
 ALTER TABLE memberships DROP CONSTRAINT IF EXISTS memberships_role_check;
 ALTER TABLE memberships ADD CONSTRAINT memberships_role_check
   CHECK (role IN ('owner','manager','accountant','cashier','storekeeper','viewer'));
@@ -727,6 +746,16 @@ ALTER TABLE memberships ADD CONSTRAINT memberships_role_check
 -- by itself; this function does the one lookup a callback needs, and returns the company id and
 -- nothing else. It is SECURITY DEFINER, so it reads past the policy deliberately, and it is the
 -- only path from a token to a company.
+-- The platform page counts how many people are in each company. That is a read across tenants,
+-- and it exists for one caller: the operator's page, which the route refuses to anyone else. It
+-- returns counts, never a row.
+CREATE OR REPLACE FUNCTION qayd_member_counts()
+RETURNS TABLE(company_id integer, n bigint)
+LANGUAGE sql SECURITY DEFINER STABLE AS $$
+  SELECT m.company_id, count(*)::bigint FROM memberships m GROUP BY m.company_id;
+$$;
+GRANT EXECUTE ON FUNCTION qayd_member_counts() TO qayd_app;
+
 CREATE OR REPLACE FUNCTION qayd_company_by_callback_token(p_token text)
 RETURNS integer
 LANGUAGE sql SECURITY DEFINER STABLE AS $$

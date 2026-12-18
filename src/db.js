@@ -20,6 +20,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const als = new AsyncLocalStorage();
+// The person a request acts as, for the one table that has to be read before a company is
+// chosen: memberships, where the sign-in asks which companies this person belongs to. It is set
+// by the function that needs it, on the connection it is about to use, inside the same
+// transaction - never inherited from a previous request, because a pooled connection would
+// carry it to the next one.
+export async function setActor(db, userId) {
+  const id = userId == null || userId === '' ? null : Number(userId);
+  if (db.driver !== 'postgres' || !Number.isSafeInteger(id) || id <= 0) return;
+  const store = als.getStore();
+  if (!store || !store.client) throw new Error('setActor outside withConnection(): the setting would not apply');
+  await store.client.query('SELECT set_config($1, $2, true)', ['qayd.user_id', String(id)]);
+}
 
 
 export const TENANT_TABLES = [
@@ -32,6 +44,11 @@ export const TENANT_TABLES = [
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
   'eta_callbacks',
+  // A membership is read before a company is chosen - the sign-in has to find which companies a
+  // person belongs to - so on Postgres its policy allows the row by person as well as by company,
+  // and writes stay inside the active company. Here the tenant triggers are the same as the rest:
+  // a write for another company is refused.
+  'memberships',
 ];
 
 const SCHEMA = `

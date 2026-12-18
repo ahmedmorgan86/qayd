@@ -8,6 +8,7 @@
 //   - every company a person can see is a membership row with a role.
 import crypto from 'node:crypto';
 import { passwordProblem } from './password-rule.js';
+import { setActor, setTenant } from './db.js';
 
 export const ROLES = ['owner', 'manager', 'accountant', 'cashier', 'storekeeper', 'viewer'];
 
@@ -120,12 +121,18 @@ export function isPlatformOwner(session) {
 // ---------- membership ----------
 
 export async function listMemberships(db, userId) {
+  // The one read that happens before a company is chosen: the policy allows a row by person as
+  // well as by company, and the person is named here, on this connection, before the query.
+  await setActor(db, userId);
   return await db.prepare(`SELECT m.company_id, m.role, c.name_ar, c.name_en, c.rin
                              FROM memberships m JOIN companies c ON c.id = m.company_id
                             WHERE m.user_id = ? ORDER BY m.company_id`).all(userId);
 }
 
 export async function memberRole(db, userId, companyId) {
+  // A membership belongs to a company, and the database now says so on every write: the row is
+  // written and read inside that company, so the tenant is set here rather than assumed.
+  await setTenant(db, companyId);
   const row = await db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?')
     .get(userId, companyId);
   return row ? row.role : null;
@@ -133,6 +140,7 @@ export async function memberRole(db, userId, companyId) {
 
 export async function addMember(db, { userId, companyId, role }) {
   if (!ROLES.includes(role)) throw new Error('role_invalid');
+  await setTenant(db, companyId);
   const existing = await memberRole(db, userId, companyId);
   if (existing) {
     await db.prepare('UPDATE memberships SET role = ? WHERE user_id = ? AND company_id = ?')
@@ -145,6 +153,7 @@ export async function addMember(db, { userId, companyId, role }) {
 }
 
 export async function removeMember(db, { userId, companyId }) {
+  await setTenant(db, companyId);
   const role = await memberRole(db, userId, companyId);
   if (role === 'owner') {
     const owners = await db.prepare("SELECT count(*) AS n FROM memberships WHERE company_id = ? AND role = 'owner'")
