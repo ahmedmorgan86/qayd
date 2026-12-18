@@ -196,7 +196,12 @@ button{min-height:44px;min-width:44px}
 /* A link inside a sentence is read as text and clicked as a target: it keeps its place in the
    line and gains height from its own line box and padding, never from a box that would break the
    sentence around it. */
-p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
+/* A nav link is a flex row of icon and label, not a link inside a sentence. The rule for an
+   anchor with no class matches the nav links too (they carry no class attribute), and with the
+   same specificity it won by coming later: the sidebar links became display:inline-block inside
+   a flex column, which blockifies them and drops the 16px gap, so the icon sat against the word.
+   Excluding the two navigation bars keeps the prose rule for prose. */
+p a,li a,.q-empty a,a:not([class]):not(.q-nav a):not(.q-bottom a),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
 
 `;
 
