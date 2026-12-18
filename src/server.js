@@ -694,14 +694,16 @@ async function handle(req, res) {
   const lang = langParam === 'en' || langParam === 'ar'
     ? langParam
     : (cookies.qayd_lang === 'en' ? 'en' : 'ar');
-  // The two offered themes are clean (light, the default) and glassy (night). The three
-  // earlier ones still resolve so an old cookie does not break, but a first visit gets
-  // the light theme, and ?theme= can name either of the offered two.
+  // The product ships one design in two modes: console-light (light, the default) and console
+  // (night). The earlier names still resolve so an old cookie does not break, but a first visit
+  // gets the light theme, which is the one every design review has been done against. This used
+  // to fall back to console, so a visitor with no cookie saw the night palette while the person
+  // reviewing saw light: the same page looked like two different generations.
   const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam
-    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console');
+    : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
   // Fonts and static files are served without a session: the sign-in page is set in them,
   // and a font file is not data.
   if (serveFont(url, res)) return;
