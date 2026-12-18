@@ -690,6 +690,11 @@ CREATE TABLE IF NOT EXISTS payments (
   note             TEXT,
   created_at       TEXT NOT NULL
 );
+-- The branch the money came into, copied from the document. A per-branch cash report that ignores
+-- it counts every collection in every branch.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS branch_id integer;
+UPDATE payments SET branch_id = d.branch_id FROM documents d
+  WHERE payments.document_id = d.id AND payments.branch_id IS NULL;
 
 DO $$
 DECLARE t text;
@@ -805,6 +810,11 @@ DROP TRIGGER IF EXISTS tenant_guard ON invitations;
 CREATE TRIGGER tenant_guard BEFORE INSERT OR UPDATE ON invitations
   FOR EACH ROW EXECUTE FUNCTION qayd_tenant_guard();
 GRANT SELECT, INSERT, UPDATE, DELETE ON invitations TO qayd_app;
+-- Every tenant table is readable through a v_ view that runs as the caller, so row level security
+-- applies to a read through the view exactly as it does to the table. Invitations was the one table
+-- without one.
+CREATE OR REPLACE VIEW v_invitations WITH (security_invoker = true) AS SELECT * FROM invitations;
+GRANT SELECT ON v_invitations TO qayd_app;
 
 -- A membership written before the wider roles existed can keep its old value; widen the check.
 -- Memberships are the one tenant table read before a company is chosen: the sign-in asks which

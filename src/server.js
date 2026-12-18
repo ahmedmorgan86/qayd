@@ -378,6 +378,13 @@ async function authConfigured() {
   }
 }
 
+// The same guard, for the doors that are not a password: a burst of sign-ups from one host and a
+// run of wrong invitation tokens are both a script trying its luck. The key is the caller, not an
+// email, because a sign-up flood changes the email every time.
+function callerKey(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || '');
+}
+
 // Sign in, sign up and sign out. They are answered before the session check, and they are
 // found by a query marker because a platform rewrite does not always keep the path.
 // The page a person sees while the door is waiting. It says the number of minutes, because
@@ -501,8 +508,18 @@ async function handleAuth(req, res, url, lang, cookies) {
   // whole point. The token names the company, the role and the switches.
   if (url.pathname.startsWith('/invite/')) {
     const token = url.pathname.slice('/invite/'.length);
+    // A token that names nothing is the shape of a guess, so it is counted like a wrong password:
+    // otherwise the whole space of tokens is free to walk, one 404 at a time.
+    const caller = callerKey(req);
+    const inviteLock = await lockState(db, caller, new Date(), 'invite');
+    if (inviteLock.locked) {
+      send(res, 429, lockedPage({ lang, minutes: inviteLock.minutesLeft }));
+      return true;
+    }
     const invite = await withConnection(db, () => Invites.inviteByToken(db, token));
     if (!invite || invite.used || invite.expired) {
+      const failed = await recordFailure(db, caller, new Date(), 'invite');
+      if (failed.locked) { send(res, 429, lockedPage({ lang, minutes: failed.minutesLeft })); return true; }
       send(res, invite && invite.used ? 410 : 404, authPage({
         lang, mode: 'signin', theme: authTheme,
         err: invite && invite.used ? 'invite_used' : invite && invite.expired ? 'invite_expired' : 'invite_not_found',
@@ -526,8 +543,11 @@ async function handleAuth(req, res, url, lang, cookies) {
       const out = await withConnection(db, () => Invites.acceptInvite(db, token, { password: body.password, name: body.name }));
       const { token: sessionToken, expiresAt } = await withConnection(db, () => Auth.createSession(db, out.user.id));
       const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+      await clearFailures(db, caller, 'invite');
       redirect(res, '/', [sessionCookie(sessionToken, maxAge)]);
     } catch (err) {
+      const failed = await recordFailure(db, caller, new Date(), 'invite');
+      if (failed.locked) { send(res, 429, lockedPage({ lang, minutes: failed.minutesLeft })); return true; }
       send(res, 400, authPage({ lang, mode: 'invite', theme: authTheme, token, email: invite.email, err: err && err.code ? err.code : 'invite_failed' }));
     }
     return true;
@@ -584,12 +604,25 @@ async function handleAuth(req, res, url, lang, cookies) {
   }
 
   if (req.method === 'POST' && isSignup) {
+    // Accounts are free to create and expensive to clean up, so the same five-tries guard that
+    // watches a password watches a flood of sign-ups from one host.
+    const signupCaller = callerKey(req);
+    const signupLock = await lockState(db, signupCaller, new Date(), 'signup');
+    if (signupLock.locked) {
+      send(res, 429, lockedPage({ lang, minutes: signupLock.minutesLeft }));
+      return true;
+    }
     const body = await readBody(req);
     const email = String(body.email || '');
     const password = String(body.password || '');
     const name = String(body.name || '');
     const companyName = String(body.company || '').trim();
-    if (!companyName) { send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name, plan: String(body.plan || '') })); return true; }
+    if (!companyName) {
+      const failed = await recordFailure(db, signupCaller, new Date(), 'signup');
+      if (failed.locked) { send(res, 429, lockedPage({ lang, minutes: failed.minutesLeft })); return true; }
+      send(res, 400, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name, plan: String(body.plan || '') }));
+      return true;
+    }
     let created;
     try {
       created = await tx(db, async () => {
@@ -629,11 +662,14 @@ async function handleAuth(req, res, url, lang, cookies) {
       // A refusal we did not anticipate says so. Blaming the email address for a failure it
       // did not cause sends the person to fix the wrong field.
       const known = ['email_taken', 'password_rule', 'email_invalid'].includes(err.message) ? err.message : 'unexpected';
+      const failed = await recordFailure(db, signupCaller, new Date(), 'signup');
+      if (failed.locked) { send(res, 429, lockedPage({ lang, minutes: failed.minutesLeft })); return true; }
       send(res, known === 'unexpected' ? 500 : 400, authPage({
         lang, mode: 'signup', theme: authTheme, err: known, email, name, company: companyName, plan: String(body.plan || ''),
       }));
       return true;
     }
+    await clearFailures(db, signupCaller, 'signup');
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, created.id));
     const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
     redirect(res, '/', [sessionCookie(token, maxAge)]);
@@ -862,17 +898,11 @@ async function handle(req, res) {
         return;
       }
     }
-    // One exception, named rather than general: the cash drawer is a cashier's own job, and the
-    // key that opens it is 'cash' on that person's row. Every other write keeps the accountant
-    // floor, and this covers the drawer's two paths and nothing else.
-    const cashDrawer = writing && Perm.areaFor(url.pathname) === 'cash'
-      && Perm.can((await Perm.permsFor(db, session && session.user ? session.user.id : 0, companyId) || { perms: null }).perms,
-        'cash', Perm.actionFor(req.method, url.pathname));
-    if (writing && !Auth.atLeast(role, 'accountant') && !cashDrawer) {
-      send(res, 403, 'forbidden');
-      return;
-    }
-    if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && !Auth.atLeast(role, 'owner')) {
+    // Who may write is decided by the switches on the person's own row, one area and one action
+    // at a time. It used to be a rank floor as well, and a rank puts a cashier, a storekeeper, an
+    // accountant and a manager on the same number: a role added later would have inherited every
+    // write in the app by sharing that number. A rank is a label now, not a key.
+    if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && role !== 'owner') {
       send(res, 403, 'forbidden');
       return;
     }
@@ -1170,7 +1200,7 @@ async function handle(req, res) {
 
   await setTenant(db, companyId);
   const company = await L.getCompany(db, companyId);
-  const canManagePeople = !!session && Auth.atLeast(role, 'owner');
+  const canManagePeople = !!session && role === 'owner';
   // The bar names who is signed in, so it needs the person as well as the company.
   const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
     me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null };

@@ -664,6 +664,12 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
   return out;
 }
 
+// What these two return, in one place, because the difference is not obvious from the names:
+//   createDocument(...) -> the new document's id, as a number. Nothing else.
+//   issueDocument(id)   -> { id, doc_no, journal_entry_id }, the number it took from the sequence
+//                          and the entry it posted.
+// A caller that needs the number of a document it just created has to issue it, or read it back;
+// it cannot expect the number from the create.
 export async function createDocument(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const docType = input.doc_type;
@@ -866,6 +872,7 @@ export async function countDocuments(db, companyId, opts = {}) {
   return (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents d ${f.sql}`).get(...f.params)).n;
 }
 
+// Returns { id, doc_no, journal_entry_id }. See the note above createDocument.
 export async function issueDocument(db, companyId, id, actor) {
   await setTenant(db, companyId);
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
@@ -1389,9 +1396,10 @@ export async function recordPayment(db, companyId, input, actor) {
   return await tx(db, async () => {
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO payments
-      (company_id, document_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-      .run(companyId, docId, date, method, account, amount, String(input.note || '') || null, ts);
+      (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+      .run(companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount,
+        String(input.note || '') || null, ts);
     const paymentId = Number(info.lastInsertRowid);
     const entry = await postEntry(db, companyId, {
       date,

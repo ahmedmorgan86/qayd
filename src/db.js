@@ -271,6 +271,9 @@ CREATE TABLE IF NOT EXISTS payments (
   id               INTEGER PRIMARY KEY,
   company_id       INTEGER NOT NULL,
   document_id      INTEGER NOT NULL,
+  -- The branch the money came into. A document carries its branch; a payment that did not copy it
+  -- made a per-branch cash report wrong by counting every collection everywhere.
+  branch_id        INTEGER,
   paid_on          TEXT NOT NULL,
   method           TEXT NOT NULL CHECK (method IN ('cash','card','bank','wallet')),
   account_code     TEXT NOT NULL,
@@ -677,6 +680,7 @@ function addMissingColumns(raw) {
     ['items', 'unit_cost_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
     ['documents', 'branch_id', 'INTEGER'],
+    ['payments', 'branch_id', 'INTEGER'],
     ['memberships', 'perms', 'TEXT'],
     ['sessions', 'ip', 'TEXT'],
     ['sessions', 'user_agent', 'TEXT'],
@@ -702,6 +706,9 @@ function openSqlite(file) {
   raw.exec('PRAGMA journal_mode = WAL;');
   raw.exec(SCHEMA);
   addMissingColumns(raw);
+  // A payment made before the column existed takes its branch from the document it pays, once.
+  raw.exec(`UPDATE payments SET branch_id = (SELECT d.branch_id FROM documents d WHERE d.id = payments.document_id)
+             WHERE branch_id IS NULL`);
   tenantObjects(raw);
   const cache = new Map();
   const stmt = (sql) => {

@@ -16,6 +16,10 @@ export const ROLES = ['owner', 'manager', 'accountant', 'cashier', 'storekeeper'
 // an owner also decides who is in the company.
 // The rank only answers "is this person staff or a reader". What each person may do inside
 // an area is decided by src/permissions.js, one switch at a time.
+// A rank is a label for ordering people on a screen. It decides no permission: a cashier, a
+// storekeeper, an accountant and a manager share one number, so any gate written as "rank at least
+// X" would hand a role added later everything the number carries. Permissions live in
+// permissions.js as one switch per area and action, and the server asks that module.
 export const ROLE_RANK = { viewer: 1, cashier: 2, storekeeper: 2, accountant: 2, manager: 2, owner: 3 };
 
 const SESSION_DAYS = 30;
@@ -89,12 +93,26 @@ export async function createSession(db, userId, { ip = '', userAgent = '' } = {}
 
 // Returns the signed-in user with their memberships, or null. A revoked, expired or
 // unknown token is null: there is no other state a session can be in.
+// How stale "last seen" is allowed to be before it is written again. Every request writing the
+// row would turn a read into a write on the busiest path in the app; never writing it after the
+// session was made turns the sessions screen into a list of when people signed in, which is a
+// different and less useful fact.
+export const LAST_SEEN_EVERY_MS = 5 * 60 * 1000;
+
 export async function resolveSession(db, token) {
   if (!token) return null;
   const row = await db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash(token));
   if (!row) return null;
   if (row.revoked_at) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  // Best effort: a failed write of a timestamp must never fail the request that carried it.
+  const seen = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
+  if (!seen || Date.now() - seen > LAST_SEEN_EVERY_MS) {
+    try {
+      await db.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?')
+        .run(new Date().toISOString(), row.token_hash);
+    } catch { /* the session is valid whether or not the clock was written */ }
+  }
   const user = await getUser(db, row.user_id);
   if (!user) return null;
   const memberships = await listMemberships(db, user.id);
@@ -184,6 +202,8 @@ export function roleIn(session, companyId) {
   return m ? m.role : null;
 }
 
+// Kept for a display decision that asks "is this person at least a manager", and never for a
+// permission: see the note on ROLE_RANK.
 export function atLeast(role, needed) {
   return (ROLE_RANK[role] || 0) >= (ROLE_RANK[needed] || 99);
 }

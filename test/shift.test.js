@@ -48,9 +48,13 @@ async function cashPayment(amountCents, method = 'cash') {
     lines: [{ description: 'خدمة', quantity_milli: 1000, unit_price_cents: amountCents, tax_code_id: tax.id }],
   }, 'owner');
   await L.issueDocument(db, COMPANY, draftId, 'owner');
+  // The account follows the method here: cash into النقدية, a card into البنوك. The drawer counts
+  // the account, so the fixture has to post the way a real collection does.
+  const { ACCOUNTS } = await import('../src/accounts.js');
+  const account = method === 'cash' ? ACCOUNTS.cash : ACCOUNTS.banks;
   await db.prepare(`INSERT INTO payments (company_id, document_id, paid_on, method, account_code, amount_cents, created_at)
-                    VALUES (?, ?, ?, ?, '1110', ?, ?)`)
-    .run(COMPANY, draftId, new Date().toISOString().slice(0, 10), method, amountCents, new Date().toISOString());
+                    VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(COMPANY, draftId, new Date().toISOString().slice(0, 10), method, account, amountCents, new Date().toISOString());
   return draftId;
 }
 
@@ -191,4 +195,36 @@ test('opening and closing are written to the audit log with the difference', asy
   const people = await fetch(`${base}/people`);
   const html = await people.text();
   assert.match(html, /فتح وردية|إقفال وردية/, 'the history reads as words on the people screen');
+});
+
+test('the account decides what is in the drawer, not the method label', async () => {
+  // A collection labelled cash but posted to another account never entered this drawer, and one
+  // labelled card but posted to the cash account did. The label is what a person picked; the
+  // account is where the money went.
+  const { ACCOUNTS } = await import('../src/accounts.js');
+  const { default: Shift } = { default: await import('../src/shift.js') };
+  // This test needs a shift that is open now, so it opens its own if the earlier ones left none.
+  let shift = await db.prepare('SELECT * FROM cash_shifts WHERE company_id = ? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(COMPANY);
+  if (!shift) {
+    const id = await Shift.openShift(db, COMPANY, { openingCents: 0, actor: 'owner' });
+    shift = await db.prepare('SELECT * FROM cash_shifts WHERE company_id = ? AND id = ?').get(COMPANY, id);
+  }
+  const partner = await db.prepare("SELECT id FROM partners WHERE company_id = ? AND kind = 'customer' LIMIT 1").get(COMPANY);
+  const tax = await db.prepare("SELECT id FROM tax_codes WHERE company_id = ? AND code = 'VAT14'").get(COMPANY);
+  const draft = await L.createDocument(db, COMPANY, {
+    doc_type: 'invoice', partner_id: Number(partner.id), issue_datetime: new Date().toISOString(),
+    lines: [{ description: 'خدمة', quantity_milli: 1000, unit_price_cents: 10000, tax_code_id: tax.id }],
+  }, 'owner');
+  await L.issueDocument(db, COMPANY, draft, 'owner');
+  const before = (await Shift.shiftTotals(db, COMPANY, shift)).cashIn;
+  // labelled cash, posted to the bank account: not in the drawer
+  await db.prepare(`INSERT INTO payments (company_id, document_id, paid_on, method, account_code, amount_cents, created_at)
+                    VALUES (?, ?, ?, 'cash', ?, 7000, ?)`)
+    .run(COMPANY, draft, new Date().toISOString().slice(0, 10), ACCOUNTS.banks, new Date().toISOString());
+  assert.equal((await Shift.shiftTotals(db, COMPANY, shift)).cashIn, before, 'a cash label on a bank account is not cash in the drawer');
+  // labelled card, posted to the cash account: in the drawer
+  await db.prepare(`INSERT INTO payments (company_id, document_id, paid_on, method, account_code, amount_cents, created_at)
+                    VALUES (?, ?, ?, 'card', ?, 9000, ?)`)
+    .run(COMPANY, draft, new Date().toISOString().slice(0, 10), ACCOUNTS.cash, new Date().toISOString());
+  assert.equal((await Shift.shiftTotals(db, COMPANY, shift)).cashIn, before + 9000, 'money in the cash account is cash');
 });

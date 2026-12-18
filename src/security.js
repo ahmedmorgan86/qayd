@@ -14,9 +14,16 @@ export const sessionTokenHash = tokenHash;
 
 const minutes = (ms) => Math.max(1, Math.ceil(ms / 60000));
 
+// One table, several doors. A sign-in lock, a sign-up flood and a run of wrong invitation tokens
+// are the same question asked about different keys, so each door names its own scope and the
+// counter is kept apart by the prefix. Without it, a burst of sign-ups would lock a person out of
+// signing in, which is a denial of service dressed as a guard.
+export const SCOPES = ['signin', 'signup', 'invite'];
+const keyFor = (email, scope) => `${scope}:${String(email || '').trim().toLowerCase()}`;
+
 // ---------- failed sign-ins ----------
-export async function lockState(db, email, now = new Date()) {
-  const key = String(email || '').trim().toLowerCase();
+export async function lockState(db, email, now = new Date(), scope = 'signin') {
+  const key = keyFor(email, scope);
   if (!key) return { locked: false, failures: 0 };
   const row = await db.prepare('SELECT count, first_at, locked_until FROM login_attempts WHERE email = ?').get(key);
   if (!row) return { locked: false, failures: 0 };
@@ -35,10 +42,10 @@ export async function lockState(db, email, now = new Date()) {
   return { locked: false, failures: Number(row.count) };
 }
 
-export async function recordFailure(db, email, now = new Date()) {
-  const key = String(email || '').trim().toLowerCase();
+export async function recordFailure(db, email, now = new Date(), scope = 'signin') {
+  const key = keyFor(email, scope);
   if (!key) return { locked: false, failures: 0 };
-  const state = await lockState(db, email, now);
+  const state = await lockState(db, email, now, scope);
   const count = state.failures + 1;
   const lockedUntil = count >= MAX_FAILURES ? new Date(now.getTime() + LOCK_MINUTES * 60000).toISOString() : null;
   if (!state.failures) {
@@ -52,8 +59,8 @@ export async function recordFailure(db, email, now = new Date()) {
   return { locked: Boolean(lockedUntil), failures: count, minutesLeft: lockedUntil ? LOCK_MINUTES : 0 };
 }
 
-export async function clearFailures(db, email) {
-  await db.prepare('DELETE FROM login_attempts WHERE email = ?').run(String(email || '').trim().toLowerCase());
+export async function clearFailures(db, email, scope = 'signin') {
+  await db.prepare('DELETE FROM login_attempts WHERE email = ?').run(keyFor(email, scope));
 }
 
 // ---------- sessions ----------

@@ -5,6 +5,7 @@
 // explanation. "الخزينة ناقصة 200" is a fact; why it is short is the thing a person writes
 // down while they still remember.
 import { setTenant } from './db.js';
+import { ACCOUNTS } from './accounts.js';
 
 export class ShiftError extends Error {
   constructor(code, messageAr, messageEn) {
@@ -51,17 +52,21 @@ export async function openShift(db, companyId, { openingCents = 0, actor = 0, no
   return id;
 }
 
-// What the drawer should hold: the float plus every cash payment recorded while the shift was
-// open. Card and bank payments are receipts too, but they never entered this drawer.
+// What the drawer should hold: the float plus every payment that went into the cash account while
+// the shift was open. The account decides, not the method label: a collection recorded as cash but
+// posted to another account never entered this drawer, and a payment recorded as a card but posted
+// to the cash account did. The cash account is النقدية and its sub-accounts, which is why the match
+// is on the code's prefix rather than on one exact code.
 export async function shiftTotals(db, companyId, shift) {
   await setTenant(db, companyId);
-  const rows = await db.prepare(`SELECT p.method, COALESCE(SUM(p.amount_cents), 0) AS total, COUNT(*) AS n
+  const rows = await db.prepare(`SELECT p.method, p.account_code, COALESCE(SUM(p.amount_cents), 0) AS total, COUNT(*) AS n
                                    FROM v_payments p
                                   WHERE p.created_at >= ? AND (? IS NULL OR p.created_at <= ?)
-                                  GROUP BY p.method`).all(shift.opened_at, shift.closed_at, shift.closed_at);
-  const byMethod = new Map(rows.map((r) => [String(r.method), { total: Number(r.total), n: Number(r.n) }]));
-  const cashIn = (byMethod.get('cash') || { total: 0 }).total;
-  const otherIn = rows.filter((r) => String(r.method) !== 'cash').reduce((s, r) => s + Number(r.total), 0);
+                                  GROUP BY p.method, p.account_code`).all(shift.opened_at, shift.closed_at, shift.closed_at);
+  const isCashAccount = (code) => String(code || '') === ACCOUNTS.cash || String(code || '').startsWith(`${ACCOUNTS.cash}-`)
+    || String(code || '').startsWith(ACCOUNTS.cash) && String(code || '').length > ACCOUNTS.cash.length;
+  const cashIn = rows.filter((r) => isCashAccount(r.account_code)).reduce((s, r) => s + Number(r.total), 0);
+  const otherIn = rows.filter((r) => !isCashAccount(r.account_code)).reduce((s, r) => s + Number(r.total), 0);
   const movements = await db.prepare(`SELECT p.id, p.paid_on, p.method, p.amount_cents, p.document_id, d.doc_no
                                         FROM v_payments p LEFT JOIN v_documents d ON d.id = p.document_id
                                        WHERE p.created_at >= ? AND (? IS NULL OR p.created_at <= ?)
