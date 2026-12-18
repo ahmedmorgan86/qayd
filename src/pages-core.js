@@ -256,7 +256,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
   </div>`;
 }
 
-export function accountsBody({ lang, accounts, total = null, q = '', type = '' }) {
+export function accountsBody({ lang, accounts, total = null, q = '', type = '', companyId = '' }) {
   const byCode = new Map(accounts.map((a) => [String(a.code), a]));
   const depth = (account) => {
     const seen = new Set([String(account.code)]);
@@ -357,7 +357,7 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
       <div class="small muted" style="margin-bottom:var(--s1)" data-acc-count>${esc(filtering
         ? L(lang, `${accounts.length} من ${total == null ? accounts.length : total} حساب`, `${accounts.length} of ${total == null ? accounts.length : total} accounts`)
         : L(lang, `${accounts.length} حساب`, `${accounts.length} accounts`))}</div>
-      ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table" data-acc-table><thead><tr>
+      ${accounts.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الحسابات', 'Accounts table'))}"><table class="account-table" data-acc-table="${esc(String(companyId))}"><thead><tr>
         <th scope="col">${esc(L(lang, 'الكود', 'Code'))}</th><th scope="col">${esc(L(lang, 'الاسم', 'Name'))}</th>
         <th scope="col" class="acc-col-type">${esc(L(lang, 'النوع', 'Type'))}</th><th scope="col" class="acc-col-kind">${esc(L(lang, 'نوع الحساب', 'Kind'))}</th><th scope="col" class="acc-col-side">${esc(L(lang, 'الطبيعة', 'Side'))}</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : emptyState({
@@ -393,12 +393,29 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '' }
       </form>
     </div>
   <script>(function(){var t=document.querySelector('[data-acc-table]');if(!t)return;
+    // A level a person folded stays folded: the state is kept on this device, per company and
+    // per list, and put back when the page is opened again. Without it every reload reopened
+    // everything and the screen forgot what the person had just done.
+    var KEY='qayd.folded.'+t.getAttribute('data-acc-table');
+    function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+    function save(list){try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}}
+    function foldRows(code){var rows=[].slice.call(t.querySelectorAll('tbody tr'));
+      var at=rows.findIndex(function(r){return r.getAttribute('data-code')===code;});
+      if(at<0)return;var level=Number(rows[at].getAttribute('data-level'));
+      for(var i=at+1;i<rows.length;i++){var lv=Number(rows[i].getAttribute('data-level'));
+        if(lv<=level)break;rows[i].setAttribute('hidden','');}}
+    var saved=load();
+    for(var s=0;s<saved.length;s++){foldRows(saved[s]);
+      var b0=t.querySelector('[data-fold="'+saved[s]+'"]');if(b0)b0.setAttribute('aria-expanded','false');}
     t.addEventListener('click',function(e){var b=e.target.closest('[data-fold]');if(!b)return;
       var code=b.getAttribute('data-fold');var rows=[].slice.call(t.querySelectorAll('tbody tr'));
       var at=rows.findIndex(function(r){return r.getAttribute('data-code')===code;});
       if(at<0)return;var level=Number(rows[at].getAttribute('data-level'));
       var open=b.getAttribute('aria-expanded')!=='false';
       b.setAttribute('aria-expanded',open?'false':'true');
+      var now=load();var idx=now.indexOf(code);
+      if(open){if(idx<0)now.push(code);}else if(idx>=0){now.splice(idx,1);}
+      save(now);
       for(var i=at+1;i<rows.length;i++){var lv=Number(rows[i].getAttribute('data-level'));
         if(lv<=level)break; if(open){rows[i].setAttribute('hidden','');}else{rows[i].removeAttribute('hidden');}}
     });})();</script>

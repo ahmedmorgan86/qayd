@@ -1353,7 +1353,7 @@ document.getElementById('f').addEventListener('load', function () {
         || String(a.name_en || '').toLowerCase().includes(needle);
     });
     page(res, ctx, t(lang, 'دليل الحسابات', 'Chart of accounts'), null,
-      C.accountsBody({ lang, accounts, total: all.length, q, type }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
+      C.accountsBody({ lang, accounts, total: all.length, q, type, companyId }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
     return;
   }
   if (url.pathname === '/accounts' && req.method === 'POST') {

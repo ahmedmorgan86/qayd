@@ -68,8 +68,19 @@ test('a company created while the server runs gets the whole workbook chart imme
   await ensureAccountingDefaults(db, id);
   const out = await mountHandsChart(db, id);
   assert.equal(out.applied, true);
-  const n = (await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(id)).n;
-  assert.ok(n >= HANDS_CHART.length, `the new company has the workbook's ${HANDS_CHART.length} accounts, got ${n}`);
+  // Exactly the workbook's rows plus the product's own detail accounts, and nothing else: no
+  // second numbering, no renumbering step, no alias left beside a real account. The companies that
+  // were created before the workbook chart existed are the only ones that differ, and they are
+  // left as they are.
+  const { SYSTEM_ACCOUNTS } = await import('../src/accounts.js');
+  const want = HANDS_CHART.length + SYSTEM_ACCOUNTS.length;
+  const rows = await db.prepare('SELECT code FROM accounts WHERE company_id = ?').all(id);
+  assert.equal(rows.length, want, `a new company has the workbook's ${HANDS_CHART.length} plus the product's ${SYSTEM_ACCOUNTS.length}, got ${rows.length}`);
+  const codes = rows.map((r) => String(r.code));
+  assert.equal(new Set(codes).size, codes.length, 'no code is written twice');
+  assert.ok(!codes.includes('1112'), 'the old work-not-invoiced code is not created beside the workbook\'s 1110');
+  const bank = await db.prepare('SELECT name_ar FROM accounts WHERE company_id = ? AND code = ?').get(id, '1102');
+  assert.equal(bank.name_ar, String(HANDS_CHART.find((h) => String(h[0]) === '1102')[1]), '1102 carries the workbook\'s own name');
   const again = await mountHandsChart(db, id);
   assert.equal(again.applied, false, 'mounting twice changes nothing');
 });
