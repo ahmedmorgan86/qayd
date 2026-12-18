@@ -106,7 +106,7 @@ test('the platform owner creates a company and hands it over by invitation, neve
   assert.equal(made.status, 302);
   const where = new URL(decodeURIComponent(made.headers.get('location')), base);
   assert.match(where.searchParams.get('ok'), /باقة النمو/, 'the plan he chose is the plan the company is on');
-  assert.match(where.searchParams.get('ok'), /تجربتها لحد [^.]*\d{2}\/\d{2}\/\d{4}/, 'and it starts a trial instead of no record at all');
+  assert.match(where.searchParams.get('ok'), /تجربتها \d+ يوم لحد [^.]*\d{2}\/\d{2}\/\d{4}/, 'and it starts a trial with its length and its end date');
   const invite = where.searchParams.get('invite') || '';
   assert.match(invite, /\/invite\//, 'the owner gets an invitation link on the page');
   const token = invite.split('/invite/')[1];

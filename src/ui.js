@@ -16,7 +16,7 @@ import { RULE, REASONS, reason } from './password-rule.js';
 
 const rule = (lang) => (lang === 'en' ? RULE.en : RULE.ar);
 
-import { PLANS, planByCode, subscriptionTerms, priceLabel } from './plans.js';
+import { PLANS, TRIAL_DAYS, planByCode, subscriptionTerms, priceLabel } from './plans.js';
 
 
 // The product ships one design in two modes. The older names stay in the stylesheet so a
@@ -1950,8 +1950,8 @@ export function platformNewBody({ lang }) {
     <div class="field"><label for="n-plan">${esc(ar ? 'الباقة' : 'Plan')}</label>
       <select id="n-plan" name="plan">${PLANS.map((p) => `<option value="${esc(p.code)}">${esc(`${ar ? p.nameAr : p.nameEn} · ${priceLabel(p, ar ? 'ar' : 'en')}`)}</option>`).join('')}</select>
       <span class="small muted">${esc(ar
-        ? 'الشركة تبدأ بتجربة على هذه الباقة، وتاريخ انتهائها يظهر على كارت الشركة. التفعيل المدفوع إجراء منفصل.'
-        : 'A new company starts on a trial on this plan; its end date shows on the company card. Paid activation is a separate step.')}</span></div>
+        ? `الشركة تبدأ بتجربة ${TRIAL_DAYS} يوم، وتاريخ انتهائها يظهر على كارت الشركة، وبعدها تختار الباقة. التفعيل المدفوع إجراء منفصل.`
+        : `A new company starts with a ${TRIAL_DAYS}-day trial; its end date shows on the company card, and the plan follows. Paid activation is a separate step.`)}</span></div>
     <h2 style="margin:var(--s2) 0 var(--s1)">${esc(ar ? 'مالكها' : 'Its owner')}</h2>
     <p class="small muted" style="margin:0 0 var(--s1)">${esc(ar
       ? 'لو البريد له حساب على قيد، الشركة تتسجّل باسمه ويدخل بكلمة مروره. لو مفيش حساب، بيوصله رابط دعوة يعمل بيه كلمة مروره بنفسه — مفيش كلمة مرور بتتكتب هنا ولا بتتسلّم بإيد.'

@@ -1115,10 +1115,10 @@ async function handle(req, res) {
         });
         const planName = lang === 'en' ? made.plan.nameEn : made.plan.nameAr;
         const msg = !made.hasOwner
-          ? t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها لحد ${ltrDate(made.trialEnds)}. بلا مالك لحد ما تضيف واحد من صفحة الأشخاص.`,
-            `The company is created on the ${planName} plan, its trial runs to ${ltrDate(made.trialEnds)}. It has no owner until you add one from the People page.`)
-          : t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها لحد ${ltrDate(made.trialEnds)}. و${made.email} صار مالكها بحسابه الحالي.`,
-            `The company is created on the ${planName} plan, its trial runs to ${ltrDate(made.trialEnds)}. ${made.email} is its owner with the account they already have.`);
+          ? t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها ${TRIAL_DAYS} يوم لحد ${ltrDate(made.trialEnds)}. بلا مالك لحد ما تضيف واحد من صفحة الأشخاص.`,
+            `The company is created on the ${planName} plan, its ${TRIAL_DAYS}-day trial runs to ${ltrDate(made.trialEnds)}. It has no owner until you add one from the People page.`)
+          : t(lang, `أُنشئت الشركة على باقة ${planName}، وتجربتها ${TRIAL_DAYS} يوم لحد ${ltrDate(made.trialEnds)}. و${made.email} صار مالكها بحسابه الحالي.`,
+            `The company is created on the ${planName} plan, its ${TRIAL_DAYS}-day trial runs to ${ltrDate(made.trialEnds)}. ${made.email} is its owner with the account they already have.`);
         // No account and no password: an invitation, and the link is on the page for him to send.
         if (ownerEmail && !made.hasOwner) {
           const made2 = await withConnection(db, () => Invites.createInvite(db, made.companyId, {
