@@ -1336,7 +1336,7 @@ details[open]>.co-menu,details[open]>.tb-menu{
    The doubled class is deliberate: the themes size these controls with a scoped selector such as
    .console .tb-ic, which is a class and a class, so a plain .tb-ic loses to it whatever the order. */
 a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
-a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:44px;min-width:44px}
 button{min-height:44px;min-width:44px}
 input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
 .tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
@@ -1436,7 +1436,7 @@ ${HEAD_ICONS}
 .auth-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);
   margin:0 auto var(--sp-5);width:100%;max-width:440px}
 .auth-top .auth-brand{margin:0}
-.auth-back{font-size:var(--t-13);color:var(--green);font-weight:var(--w-6);text-decoration:none}
+.auth-back{font-size:var(--t-13);color:var(--green);font-weight:var(--w-6);text-decoration:none;display:inline-block;padding-block:8px;line-height:var(--lh-3)}
 .auth-back:hover{text-decoration:underline}
 /* The illustration: a dark panel, the promise in one line, and one card of worked figures.
    It is marked as illustrative twice - the label on the card, and the sentence under it - so
@@ -1487,7 +1487,7 @@ ${HEAD_ICONS}
 .auth .field input:focus{border-color:var(--green)}
 .auth-password{position:relative}
 .auth-password #auth-password{padding-inline-end:var(--sp-10)}
-.auth-password-toggle{position:absolute;inset-inline-end:var(--sp-1);top:50%;transform:translateY(-50%);
+.auth-password-toggle{position:absolute;inset-inline-end:var(--sp-1);top:50%;transform:translateY(-50%);min-width:44px;min-height:44px;
   padding:var(--sp-1);border:0;border-radius:var(--r-sm);background:var(--surface);color:var(--green);
   font:inherit;font-size:var(--t-13);cursor:pointer}
 [dir="rtl"] .auth-password #auth-password{padding-inline-start:var(--sp-10);padding-inline-end:var(--sp-3)}
