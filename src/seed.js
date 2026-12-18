@@ -48,8 +48,8 @@ export async function seedIfEmpty(db) {
     date: '2026-12-01',
     memo: 'رأس المال الافتتاحي',
     lines: [
-      { account_code: '1110', debit_cents: 10000000, credit_cents: 0, description: 'إيداع البنك' },
-      { account_code: '3100', debit_cents: 0, credit_cents: 10000000, description: 'رأس المال' },
+      { account_code: ACCOUNTS.banks, debit_cents: 10000000, credit_cents: 0, description: 'إيداع البنك' },
+      { account_code: ACCOUNTS.capital, debit_cents: 0, credit_cents: 10000000, description: 'رأس المال' },
     ],
   }, 'seed');
 

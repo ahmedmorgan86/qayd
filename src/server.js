@@ -12,6 +12,7 @@ import { mountHandsChartAll, mountHandsChart } from './chart-mount.js';
 import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
 import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
+import { ACCOUNTS } from './accounts.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
 import { COMPONENT_CSS } from './components.js';
@@ -739,9 +740,9 @@ async function handle(req, res) {
   if (url.pathname === '/' && req.method === 'GET' && session && role === 'owner' && companyId) {
     await setTenant(db, companyId);
     const ready = await db.prepare(`SELECT
-      EXISTS (SELECT 1 FROM v_accounts WHERE code = '4100') AS sales,
-      EXISTS (SELECT 1 FROM v_accounts WHERE code = '1200') AS receivables,
-      EXISTS (SELECT 1 FROM v_tax_codes WHERE code = 'VAT14') AS standard_vat`).get();
+      EXISTS (SELECT 1 FROM v_accounts WHERE code = ?) AS sales,
+      EXISTS (SELECT 1 FROM v_accounts WHERE code = ?) AS receivables,
+      EXISTS (SELECT 1 FROM v_tax_codes WHERE code = 'VAT14') AS standard_vat`).get(ACCOUNTS.sales, ACCOUNTS.ar);
     if (!ready.sales || !ready.receivables || !ready.standard_vat) {
       await tx(db, async () => { await ensureAccountingDefaults(db, companyId); await mountHandsChart(db, companyId); });
     }
