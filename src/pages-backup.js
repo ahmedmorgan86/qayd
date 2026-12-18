@@ -1,7 +1,7 @@
 // The backup screen: what the schedule is, what the last runs were, one button to take a
 // copy now, and a restore that asks for the word before it does anything.
 import { esc } from './ui.js';
-import { L, fmtDateTime } from './i18n.js';
+import { L, asRun, fmtDateTime } from './i18n.js';
 
 const KIND = {
   scheduled: ['تلقائية', 'Scheduled'],
@@ -37,7 +37,7 @@ export function backupBody({ lang, summary, restoreError = '' }) {
     <div class="card">
       <h2>${L2('آخر نسخة', 'Last backup')}</h2>
       ${last ? `
-        <div class="kpi"><div class="kpi-v">${esc(fmtDateTime(last.finished_at || last.started_at, lang))}</div>
+        <div class="kpi"><div class="kpi-v">${esc(asRun(fmtDateTime(last.finished_at || last.started_at, lang)))}</div>
         <div class="small muted">${t(KIND[last.kind] || ['نسخة', 'Backup'])} · ${kb(last.bytes)} · ${esc(String(last.rows ?? ''))} ${L2('صف', 'rows')}</div></div>
       ` : `<p class="muted">${L2('لا نسخة ناجحة بعد.', 'No successful backup yet.')}</p>`}
       <div class="hr"></div>
@@ -60,7 +60,7 @@ export function backupBody({ lang, summary, restoreError = '' }) {
       <form method="post" action="/settings/backup/restore">
         <div class="field"><label>${L2('النسخة', 'Backup')}</label>
           <select name="id" required>
-            ${restorable.map((r) => `<option value="${esc(String(r.id))}">${esc(fmtDateTime(r.finished_at || r.started_at, lang))} · ${t(KIND[r.kind] || ['نسخة', 'Backup'])} · ${kb(r.bytes)}</option>`).join('')}
+            ${restorable.map((r) => `<option value="${esc(String(r.id))}">${esc(asRun(fmtDateTime(r.finished_at || r.started_at, lang)))} · ${t(KIND[r.kind] || ['نسخة', 'Backup'])} · ${kb(r.bytes)}</option>`).join('')}
           </select></div>
         <div class="field"><label>${L2('مفتاح التشفير', 'Passphrase')}</label>
           <input name="passphrase" type="password" dir="ltr" autocomplete="off"
@@ -82,7 +82,7 @@ export function backupBody({ lang, summary, restoreError = '' }) {
         <th>${L2('الحجم', 'Size')}</th><th>${L2('الصفوف', 'Rows')}</th><th></th>
       </tr></thead>
       <tbody>${rows.map((r) => `<tr>
-        <td>${esc(fmtDateTime(r.finished_at || r.started_at, lang))}</td>
+        <td>${esc(asRun(fmtDateTime(r.finished_at || r.started_at, lang)))}</td>
         <td>${t(KIND[r.kind] || ['نسخة', 'Backup'])}</td>
         <td>${t(STATUS[r.status] || ['—', '—'])}${r.error ? ` <span class="small muted">${esc(r.error)}</span>` : ''}</td>
         <td>${r.bytes ? kb(r.bytes) : '—'}</td>

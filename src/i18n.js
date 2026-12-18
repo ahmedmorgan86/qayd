@@ -7,6 +7,24 @@ export function dir(lang) {
   return lang === 'en' ? 'ltr' : 'rtl';
 }
 
+// A date or a time is a left-to-right run dropped into an Arabic sentence. The digits are fine,
+// but the space between a date and a time, and any slash or colon, are neutral characters: the
+// paragraph's direction decides their order, and "05/12/2026 14:30" came out as "14:30 05/12/2026".
+// These two invisible marks isolate the run so it reads the same in both directions. They are
+// characters, not markup, so the value survives escaping on its way into the page.
+const LRI = '\u2066';
+const PDI = '\u2069';
+// Only for text a person reads. A formatted date also travels into an input value, where an
+// invisible mark would be data, so the isolation happens where the value is drawn, not here.
+const ltr = (s) => (s ? LRI + s + PDI : s);
+
+// For a value that is drawn as text: a date, a time, a number next to another number. The
+// formatters above stay pure because a formatted date also travels into an input value, where an
+// invisible mark would be data rather than layout.
+export function asRun(value) {
+  return ltr(String(value == null ? '' : value));
+}
+
 export function fmtDate(iso, lang) {
   // iso like 2026-12-16 or 2026-12-16T10:00:00Z
   if (!iso) return '';

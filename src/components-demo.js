@@ -45,7 +45,7 @@ export function demo({ lang }) {
       rows: [['INV-1024', t('شركة النور', 'Al Nour'), '18,500.00', C.badge({ label: t('مدفوعة', 'Paid'), tone: 'ok' })],
              ['INV-1023', t('شركة الأفق', 'Al Ofuq'), '12,400.00', C.badge({ label: t('مستحقة', 'Due'), tone: 'warn' })],
              ['INV-1022', t('مجموعة المدى', 'Al Mada'), '9,250.00', C.badge({ label: t('مدفوعة', 'Paid'), tone: 'ok' })]],
-      sort: { by: 'no', dir: 'asc', href: (k) => `?sort=${k}` } }) + C.pagination({ page: 2, pages: 5, href: (n) => `?p=${n}` }) })}
+      sort: { by: 'no', dir: 'asc', href: (k) => `?sort=${k}` } }) + C.pagination({ page: 2, pages: 5, href: (n) => `?p=${n}`, lang }) })}
   <div class="grid2">
     ${C.card({ title: t('الحالات', 'States'), body: C.alert({ tone: 'ok', title: t('تم الحفظ', 'Saved'), body: t('القيد رقم 14', 'Entry 14') })
       + C.alert({ tone: 'error', title: t('لم يتم الحفظ', 'Not saved'), body: t('الرصيد غير متوازن', 'The entry does not balance') })

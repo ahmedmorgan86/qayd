@@ -142,15 +142,22 @@ export function table({ caption, columns, rows, foot, sort }) {
 // Previous and next take their href from the caller when it has one: the document list
 // walks by cursor (the row's own key) so a deep page never costs the database the rows
 // above it. A caller with only page numbers keeps working exactly as before.
-export function pagination({ page, pages, href, prevHref = null, nextHref = null }) {
+export function pagination({ page, pages, href, prevHref = null, nextHref = null, lang = 'ar' }) {
   if (!pages || pages < 2) return '';
-  const link = (target, label) => (target
-    ? `<a class="q-pager-page" href="${esc(target)}">${esc(label)}</a>`
+  const ar = lang !== 'en';
+  const link = (target, label, aria) => (target
+    ? `<a class="q-pager-page" href="${esc(target)}"${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</a>`
     : `<span class="q-pager-page is-current" aria-current="page">${esc(label)}</span>`);
-  return `<nav class="q-pager" aria-label="pagination">
-      ${page > 1 ? link(prevHref ?? href(page - 1), '‹') : ''}
-      <span class="q-pager-info">${esc(String(page))} / ${esc(String(pages))}</span>
-      ${page < pages ? link(nextHref ?? href(page + 1), '›') : ''}
+  // "2 / 5" in an Arabic sentence is drawn "5 / 2": the slash is a neutral character between two
+  // numbers, so the line's direction decides which number comes first. Said in words instead, and
+  // each number is wrapped in bdi so it can never be reordered by the text around it.
+  const info = ar
+    ? `صفحة <bdi dir="ltr">${esc(String(page))}</bdi> من <bdi dir="ltr">${esc(String(pages))}</bdi>`
+    : `Page <bdi dir="ltr">${esc(String(page))}</bdi> of <bdi dir="ltr">${esc(String(pages))}</bdi>`;
+  return `<nav class="q-pager" aria-label="${ar ? 'التنقل بين الصفحات' : 'Pagination'}">
+      ${page > 1 ? link(prevHref ?? href(page - 1), '‹', ar ? 'الصفحة السابقة' : 'Previous page') : ''}
+      <span class="q-pager-info">${info}</span>
+      ${page < pages ? link(nextHref ?? href(page + 1), '›', ar ? 'الصفحة التالية' : 'Next page') : ''}
     </nav>`;
 }
 

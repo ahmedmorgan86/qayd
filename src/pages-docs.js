@@ -1,5 +1,5 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
-import { L, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L, asRun, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import * as C from './components.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { fmtMoney, fmtQty, parseFixed, roundHalfUp } from './money.js';
@@ -69,7 +69,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
         { label: L(lang, 'الحالة', 'Status') },
       ],
       rows,
-    })}${C.pagination({ page, pages, href: pageHref, prevHref, nextHref })}` : C.emptyState({
+    })}${C.pagination({ page, pages, href: pageHref, prevHref, nextHref, lang })}` : C.emptyState({
       title: hasFilters ? L(lang, 'لا توجد نتائج مطابقة', 'No matching documents') : isPurchase ? L(lang, 'لا توجد فواتير شراء بعد', 'No purchase invoices yet') : L(lang, 'لا توجد فواتير بيع بعد', 'No sales invoices yet'),
       body: hasFilters ? L(lang, 'غيّر الفلاتر أو امسحها لعرض كل المستندات.', 'Change or clear the filters to see more documents.') : isPurchase
         ? L(lang, 'سجّل فاتورة شراء ليُحسب عليها ضريبة المدخلات.', 'Record a purchase invoice and input VAT is computed from it.')
@@ -240,7 +240,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     <div class="actions" style="justify-content:space-between">
       <div>
         <h2 style="margin:0" class="mono">${esc(doc.doc_no || L(lang, 'مسودة بدون رقم', 'Draft, not numbered'))}</h2>
-        <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(fmtDateTime(doc.issue_datetime, lang))}</div>
+        <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(asRun(fmtDateTime(doc.issue_datetime, lang)))}</div>
         <div class="small muted" style="margin-top:var(--s1)">${qr
           ? `<span>${esc(L(lang, 'معرّف المصلحة', 'ETA identifier'))}</span> <span class="mono">${esc(qr.uuid)}</span>`
           : esc(L(lang, 'لا QR ولا معرّف قبل قبول المصلحة', 'No QR and no identifier until ETA accepts it'))}</div>
@@ -261,7 +261,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">${doc.partner_rin ? 'RIN ' + esc(doc.partner_rin) : esc(L(lang, 'عميل غير مسجل بالضريبة (فرد)', 'Individual customer, not VAT-registered'))}</div></dd>
       </dl></div>
       <div><dl class="dl">
-        <dt>${esc(L(lang, 'تاريخ الإصدار', 'Issued'))}</dt><dd class="mono">${esc(fmtDateTime(doc.issue_datetime, lang))}</dd>
+        <dt>${esc(L(lang, 'تاريخ الإصدار', 'Issued'))}</dt><dd class="mono">${esc(asRun(fmtDateTime(doc.issue_datetime, lang)))}</dd>
         ${doc.reference_document_id ? `<dt>${esc(L(lang, 'الفاتورة الأصلية', 'Original invoice'))}</dt><dd><a class="mono" href="/invoices/${doc.reference_document_id}">#${esc(doc.reference_document_id)}</a></dd>` : ''}
       </dl></div>
     </div>
@@ -319,7 +319,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       ${submissions.map((s) => `<div style="border-bottom:1px solid var(--line);padding:var(--s1) 0">
         <div class="actions" style="justify-content:space-between">
           <span class="small">#${s.attempt} · ${esc(s.state)}</span>
-          <span class="small muted mono">${esc(fmtDateTime(s.created_at, lang))}</span>
+          <span class="small muted mono">${esc(asRun(fmtDateTime(s.created_at, lang)))}</span>
         </div>
         ${s.error ? `<div class="small muted">${esc(s.error)}</div>` : ''}
         ${s.response_json ? `<details><summary class="small">${esc(L(lang, 'الرد', 'Response'))}</summary><div class="pre"><code>${esc(s.response_json)}</code></div></details>` : ''}

@@ -258,7 +258,7 @@ ${BRAND_SPRITE}
 
   <section class="section wrap" id="what">
     <div class="section-title" data-reveal>
-      <span class="overline">01 / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
+      <span class="overline"><bdi dir="ltr">01</bdi> / ${L10('منصة واحدة، رؤية متكاملة', 'One platform, one view')}</span>
       <h2>${L10('كل ما تحتاجه لإدارة أعمالك المالية.', 'Everything you need to run the money side.')}</h2>
       <p>${L10('مفيش ملفات متفرقة ولا ورقة تانية تتظبط لوحدها: الفواتير والمخزون بيتحطّوا على نفس القيود، والتقارير المالية بتتقرأ منها.', 'No scattered files and no second sheet to keep in step: invoices and stock post to the same entries, and the financial reports read from them.')}</p>
     </div>
@@ -270,7 +270,7 @@ ${BRAND_SPRITE}
   <section class="dark-section section" id="how">
     <div class="wrap">
       <div class="section-title" data-reveal>
-        <span class="overline">02 / ${L10('بداية بسيطة', 'A simple start')}</span>
+        <span class="overline"><bdi dir="ltr">02</bdi> / ${L10('بداية بسيطة', 'A simple start')}</span>
         <h2>${L10('من أول حساب إلى أول فاتورة.', 'From a new account to a first invoice.')}</h2>
         <p>${L10('ثلاث خطوات علشان تبدأ شغلك على قيد.', 'Three steps to get your work onto Qayd.')}</p>
       </div>
@@ -282,7 +282,7 @@ ${BRAND_SPRITE}
 
   <section class="section wrap" id="price">
     <div class="section-title" data-reveal>
-      <span class="overline">03 / ${L10('أسعار واضحة', 'Straight pricing')}</span>
+      <span class="overline"><bdi dir="ltr">03</bdi> / ${L10('أسعار واضحة', 'Straight pricing')}</span>
       <h2>${L10('خطة تناسب حجم أعمالك.', 'A plan that fits the size of your business.')}</h2>
       <p>${L10('ثلاث خطط شهرية بالجنيه المصري.', 'Three monthly plans in Egyptian pounds.')}</p>
     </div>
