@@ -8,6 +8,7 @@
 import { esc } from './html.js';
 import { COMPONENT_CSS } from './components.js';
 import { showsSearch } from './page-routes.js';
+import { subBanner } from './components.js';
 
 const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -209,7 +210,7 @@ const ICONS = {
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ICONS.dashboard}</svg>`;
 
-export function appShell({ lang = 'ar', company, companies = [], active = '/', title = '', subtitle = '', body = '', theme = 'console', people = false, platform = false, me = '', meEmail = '', notif = 0, flash = '', skel = 'dashboard' }) {
+export function appShell({ lang = 'ar', company, companies = [], active = '/', title = '', subtitle = '', body = '', theme = 'console', people = false, platform = false, me = '', meEmail = '', notif = 0, flash = '', skel = 'dashboard', sub = null }) {
   const ar = lang === 'ar';
   const L = (a, e) => (ar ? a : e);
   const on = (href) => (href === '/' ? active === '/' : active === href || active.startsWith(href + '/'));
@@ -276,7 +277,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
       ${co}
       ${user}
     </header>
-    <main class="q-body">${skeleton}${flash || ''}${body}</main>
+    <main class="q-body">${skeleton}${subBanner(sub, lang)}${flash || ''}${body}</main>
   </div>
   <nav class="q-bottom" aria-label="${esc(L('التنقل', 'Navigation'))}">
     ${BOTTOM.map(([href, label, ic]) => `<a href="${href}"${on(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(ar ? label[0] : label[1])}</span></a>`).join('')}

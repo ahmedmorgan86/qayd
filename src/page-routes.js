@@ -26,7 +26,7 @@ export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').repl
 // Routes that answer with a redirect or a file: there is no page to measure or parse.
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
-  '/invoices/credit',
+  '/invoices/credit', '/platform/subscribe',
   '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
   '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',

@@ -35,6 +35,7 @@ import { parseAmount, parseQty } from './money.js';
 import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
+import * as Sub from './subscription.js';
 import { landingPage } from './pages-landing.js';
 import { inventoryBody, itemsBody, itemsList, itemDetailBody } from './pages-inventory.js';
 import { payrollBody } from './pages-payroll.js';
@@ -244,6 +245,7 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     me: ctx.me,
     notif: ctx.notif,
     hideTop: ctx.hideTop,
+    sub: ctx.sub,
   }));
 }
 
@@ -706,6 +708,30 @@ async function handle(req, res) {
     // a refusal shows the app's own page instead of a bare "forbidden".
     const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
+    // An account whose subscription ended keeps every book readable and stops taking new work.
+    // The operator is exempt, because turning it back on is his job, and signing out is exempt,
+    // because a person must always be able to leave.
+    const SUB_EXEMPT = ['/signout'];
+    if (writing && !platformOwner && companyId && !SUB_EXEMPT.some((p) => url.pathname.startsWith(p))) {
+      const sub = await Sub.state(db, companyId);
+      if (sub.readOnly) {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(layout({
+          lang, company: null, headerCompany: null, companies, active: url.pathname,
+          title: t(lang, 'الحساب للقراءة فقط', 'The account is read only'),
+          subtitle: '',
+          sub,
+          body: `<div class="card"><h2>${esc(t(lang, 'الاشتراك انتهى، والبيانات كلها موجودة', 'The subscription ended, and all the data is here'))}</h2>
+            <p class="muted">${esc(t(lang,
+              'تقدر تفتح أي شاشة وتطبع وتصدّر. الإضافة والتعديل والترحيل مقفولين لحد ما يتجدد الاشتراك.',
+              'You can open any screen, print and export. Adding, editing and posting stay closed until the subscription is renewed.'))}</p>
+            <p><a class="btn" href="/">${esc(t(lang, 'رجوع للوحة التحكم', 'Back to the dashboard'))}</a></p></div>`,
+          me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null,
+          theme, notif: 0,
+        }));
+        return;
+      }
+    }
     if (writing && !Auth.atLeast(role, 'accountant')) {
       send(res, 403, 'forbidden');
       return;
@@ -801,10 +827,40 @@ async function handle(req, res) {
         t(lang, 'كل الشركات على هذه النسخة', 'Every company on this installation'),
         platformBody({
           lang,
-          companies: all.map((c) => ({ ...c, members: byId.get(Number(c.id)) || 0 })),
+          companies: await Promise.all(all.map(async (c) => ({
+            ...c, members: byId.get(Number(c.id)) || 0, sub: await Sub.state(db, Number(c.id)),
+          }))),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
         }));
+      return;
+    }
+    // Manual activation: the operator decides when an account is paid up and until when. Nothing
+    // is charged here and no price is involved; this is a date a person types, written to the
+    // company's own settings and to its audit log with his name on it.
+    if (url.pathname === '/platform/subscribe' && req.method === 'POST') {
+      const body = await readBody(req);
+      const id = Number(body.company_id);
+      const until = String(body.paid_until || '').trim();
+      const exists = await withConnection(db, () => L.getCompany(db, id));
+      if (!exists) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          'اكتب التاريخ بصيغة YYYY-MM-DD.', 'Write the date as YYYY-MM-DD.')));
+        return;
+      }
+      const before = await Sub.state(db, id);
+      await L.setSetting(db, id, 'subscription_status', 'active');
+      await L.setSetting(db, id, 'paid_until', until);
+      await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+        VALUES (?, 'subscription', ?, 'activate', ?, ?, ?)`)
+        .run(id, String(id), session && session.user ? session.user.id : 0, new Date().toISOString(),
+             JSON.stringify({ paid_until: until, was: before.status, was_ends: before.endsAt || null })));
+      redirect(res, '/platform?ok=' + encodeURIComponent(t(lang,
+        `تم تفعيل اشتراك ${exists.name_ar || exists.name_en} حتى ${until}`, `Subscription active until ${until}`)));
       return;
     }
     if (url.pathname === '/platform/enter' && req.method === 'POST') {
@@ -881,6 +937,8 @@ async function handle(req, res) {
   // One count for the bell, on every page, so the number is the same everywhere it shows.
   // It is the unread notification records of this person, not a figure worked out again here.
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
+  // The subscription state every page reads, computed once per request.
+  ctx.sub = company ? await Sub.state(db, companyId) : null;
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const errField = url.searchParams.get('errf');
@@ -989,6 +1047,7 @@ document.getElementById('f').addEventListener('load', function () {
       title: t(lang, 'لوحة التحكم', 'Dashboard'),
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
+      sub: ctx.sub,
       flash: flashHtml,
       body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
         demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),

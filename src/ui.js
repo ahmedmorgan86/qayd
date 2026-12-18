@@ -58,7 +58,7 @@ const ICONS = {
 
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
 
-import { COMPONENT_CSS } from './components.js';
+import { COMPONENT_CSS, subBanner } from './components.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
 
@@ -1777,14 +1777,36 @@ export function refusalBody({ lang, title, body, href, cta }) {
 </div>`;
 }
 
+// One line per company: where its subscription stands, in the words a person would use.
+function subLine(sub, ar) {
+  if (!sub) return ar ? 'لا اشتراك' : 'No subscription';
+  if (sub.status === 'active') {
+    return sub.endsAt
+      ? (ar ? `مدفوع حتى ${sub.endsAt} — باقي ${sub.daysLeft} يوم` : `Paid until ${sub.endsAt} — ${sub.daysLeft} days left`)
+      : (ar ? 'مفعّل بدون تاريخ انتهاء' : 'Active, no end date');
+  }
+  if (sub.status === 'trial') {
+    return ar ? `تجربة تنتهي ${sub.endsAt} — باقي ${sub.daysLeft} يوم` : `Trial ends ${sub.endsAt} — ${sub.daysLeft} days left`;
+  }
+  if (sub.status === 'untracked') return ar ? 'لا سجل اشتراك — مفتوح' : 'No subscription record — open';
+  return ar ? `انتهى${sub.endsAt ? ` في ${sub.endsAt}` : ''} — للقراءة فقط` : `Ended${sub.endsAt ? ` on ${sub.endsAt}` : ''} — read only`;
+}
+
 export function platformBody({ lang, companies, ok, err }) {
   const ar = lang === 'ar';
   const rows = companies.map((c) => `<div class="card co-card">
       <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
         <span class="rin">RIN ${esc(c.rin)}</span></div>
       <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
+      <div class="small" data-sub-state="${esc(c.sub ? c.sub.status : '')}">${esc(subLine(c.sub, ar))}</div>
       <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
         <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
+      <form method="post" action="/platform/subscribe" class="inline-form">
+        <input type="hidden" name="company_id" value="${esc(c.id)}">
+        <label class="small muted" for="pu-${esc(c.id)}">${esc(ar ? 'مدفوع حتى' : 'Paid until')}</label>
+        <input id="pu-${esc(c.id)}" name="paid_until" placeholder="YYYY-MM-DD" inputmode="numeric" size="10">
+        <button class="btn ghost" type="submit">${esc(ar ? 'تفعيل' : 'Activate')}</button>
+      </form>
     </div>`).join('');
   return `<p class="muted">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
 ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
@@ -2057,7 +2079,7 @@ export function fieldError(err, errField, name, lang) {
   return `<div class="field-err">${esc(err)}</div>`;
 }
 
-export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop }) {
+export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop, sub = null }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
   // One navigation, grouped: a label above each set, an icon on every item. The groups
@@ -2178,6 +2200,7 @@ ${HEAD_ICONS}
     ${topbar}
     <main class="main">
       ${skeletonFor(body)}
+      ${subBanner(sub, lang)}
       ${hideTop ? '' : `<div class="top"><div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div></div>`}
       ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
       ${err ? `<div class="msg err">${esc(err)}</div>` : ''}

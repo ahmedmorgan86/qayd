@@ -389,3 +389,31 @@ export const COMPONENT_CSS = `
 .q-menu a:hover{background:var(--c-brand-soft)}
 @media(prefers-reduced-motion:reduce){.btn,.q-menu a{transition:none}}
 `;
+
+// The subscription speaks on every page while it matters: a warning in its last week, and a plain
+// statement once the account is read-only. Both say what still works, because a person who reads
+// "read only" needs to know their books are still there.
+export function subBanner(sub, lang) {
+  if (!sub || (!sub.warning && !sub.readOnly)) return '';
+  const ar = lang !== 'en';
+  const date = sub.endsAt || '';
+  let text = '';
+  if (sub.readOnly) {
+    text = ar
+      ? `انتهى الاشتراك${date ? ` في ${date}` : ''}. الحساب للقراءة فقط: تقدر تفتح كل شاشة وتطبع وتصدّر، ومش تقدر تضيف أو تعدّل أو ترحّل. البيانات كلها مكانها.`
+      : `The subscription ended${date ? ` on ${date}` : ''}. The account is read only: every screen, print and export still works, and adding, editing and posting do not. All the data is still here.`;
+  } else if (sub.daysLeft === 0) {
+    text = ar
+      ? `آخر يوم في الاشتراك هو النهارده (${date}). من بكره الحساب يبقى للقراءة فقط.`
+      : `Today is the last day of the subscription (${date}). From tomorrow the account is read only.`;
+  } else if (sub.status === 'trial') {
+    text = ar
+      ? `التجربة تنتهي ${date} — باقي ${sub.daysLeft} ${sub.daysLeft === 1 ? 'يوم' : 'أيام'}. بعدها الحساب يبقى للقراءة فقط.`
+      : `The trial ends ${date} — ${sub.daysLeft} ${sub.daysLeft === 1 ? 'day' : 'days'} left. After that the account is read only.`;
+  } else {
+    text = ar
+      ? `الاشتراك ينتهي ${date} — باقي ${sub.daysLeft} ${sub.daysLeft === 1 ? 'يوم' : 'أيام'}. بعدها الحساب يبقى للقراءة فقط.`
+      : `The subscription ends ${date} — ${sub.daysLeft} ${sub.daysLeft === 1 ? 'day' : 'days'} left. After that the account is read only.`;
+  }
+  return `<div class="msg ${sub.readOnly ? 'err' : 'info'}" data-sub-banner data-sub-state="${esc(sub.status)}">${esc(text)}</div>`;
+}
