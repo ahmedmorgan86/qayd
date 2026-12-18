@@ -52,13 +52,42 @@ jobs:
       - name: Every page, both widths, both languages, every direction
         run: npm run gate:ui -- http://127.0.0.1:4173
 
+  # The production database must already carry everything schema.pg.sql declares, before anything
+  # is deployed. A deploy of code that needs a table the database does not have does not fail in
+  # the build: the process dies on its first query, Render keeps the previous instance live, and
+  # the new code is simply nowhere. So the check runs here, against the real database, and a drift
+  # stops the deploy. The connection string is a repository secret and never printed.
+  schema:
+    name: schema drift on production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The production database carries everything schema.pg.sql declares
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::No DATABASE_URL secret. Add the owner connection string as the repository secret DATABASE_URL so the schema can be checked before a deploy."
+            exit 1
+          fi
+          npm run schema-drift || {
+            echo "::error::The production database is missing objects that schema.pg.sql declares. Apply schema.pg.sql to production (Neon SQL editor, owner role) and re-run this workflow."
+            exit 1
+          }
+
   # The deploy is part of the gate, not something that watches it from outside. Render's own
   # "After CI Checks Pass" trigger proved unreliable on this repository: a green run, no deploy and
   # no event at all. So the last job asks Render to deploy, and it can only run when both jobs above
   # have passed. Auto-Deploy on the service is Off; this is the only path to production.
   deploy:
     name: deploy to Render
-    needs: [tests, ui]
+    needs: [tests, ui, schema]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
