@@ -14,6 +14,10 @@ test('the schema file is read into the three lists the check compares', () => {
   assert.ok(e.tables.includes('accounts'), 'a table the product cannot run without');
   assert.ok(e.tables.includes('backup_runs'), 'the table whose absence made /settings/backup a 500');
   assert.ok(e.functions.includes('qayd_member_counts'), 'the function whose absence made /platform a 500');
+  // The schema builds some views with format('CREATE OR REPLACE VIEW v_%I …'); a parser that reads
+  // that template invents a view called "v_", and a server that then refuses to boot over it.
+  assert.deepEqual(e.views.filter((v) => v.endsWith('_')), [], 'no view name is a format template');
+  assert.ok(e.views.includes('v_documents'), 'and the views it really declares are there');
 });
 
 test('drift names exactly what is missing, and nothing when nothing is', () => {

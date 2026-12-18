@@ -2298,8 +2298,17 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     await applySchema(url);
     console.log('schema: applied schema.pg.sql');
   } catch (err) {
-    migrated = false;
-    console.error(`schema: applying schema.pg.sql reported: ${err && err.message ? err.message : err}`);
+    const why = String(err && err.message ? err.message : err);
+    // The app connects as its own role, which is not allowed to change the schema on a managed
+    // database. That is the normal case in production, not a failure: the file is applied by a
+    // person or by npm run migrate, and the drift check below is what decides whether this
+    // process can serve.
+    if (/permission denied for schema|must be owner/i.test(why)) {
+      console.log(`schema: this role cannot change the schema (${why}); the drift check is the gate`);
+    } else {
+      migrated = false;
+      console.error(`schema: applying schema.pg.sql reported: ${why}`);
+    }
   }
   try {
     const { missing } = await checkDrift(url);

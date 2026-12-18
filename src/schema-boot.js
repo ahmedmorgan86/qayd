@@ -17,10 +17,13 @@ export function expectedObjects(schemaText = fs.readFileSync(SCHEMA_FILE, 'utf8'
   const tables = new Set();
   const views = new Set();
   const functions = new Set();
-  for (const m of schemaText.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)/gi)) {
+  // A name has to be followed by the syntax that defines it: the schema builds some views with
+  // format('CREATE OR REPLACE VIEW v_%I …'), and a looser pattern reads that template as a view
+  // called "v_" that no database will ever have.
+  for (const m of schemaText.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)\s*\(/gi)) {
     tables.add(m[1].toLowerCase());
   }
-  for (const m of schemaText.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)) {
+  for (const m of schemaText.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+(?:WITH|AS|\()/gi)) {
     views.add(m[1].toLowerCase());
   }
   for (const m of schemaText.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)\s*\(/gi)) {
