@@ -3,6 +3,8 @@
 نظام محاسبة وفوترة إلكترونية مصري، من الصفر، متعدد الشركات من أول جدول.
 Accounting and e-invoicing core for Egypt. Multi-tenant from the first table.
 
+The stack and the reasons behind it, binding for anyone working in this repository: [docs/STACK.md](docs/STACK.md).
+
 ## التشغيل / Run
 
 ```bash
