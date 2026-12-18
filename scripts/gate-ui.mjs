@@ -23,19 +23,7 @@ const WIDTHS = (process.env.GATE_WIDTHS || '390,1280').split(',').map(Number);
 
 // Every page a signed-in person can open. The check below refuses a list that misses a
 // route in the server, so a new page cannot quietly stay out of the gate.
-const ROUTES = [
-  '/', '/landing', '/accounts', '/cost-centers', '/entries', '/entries/new', '/entries/1',
-  '/invoices', '/invoices/new', '/invoices/1',
-  '/purchases', '/purchases/new', '/documents/1',
-  '/people', '/people/add', '/partners/1',
-  '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
-  '/reports/trial-balance', '/reports/vat', '/reports/account/4100',
-  '/partners', '/search?q=INV', '/settings', '/settings/company', '/settings/eta',
-  '/platform', '/platform/new', '/signin', '/signup',
-  // The screens that arrived with the till, payroll, stock and the notification centre were
-  // built after this list was written, so the gate walked past them for weeks.
-  '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
-];
+const ROUTES = PAGE_ROUTES;
 
 // The pages that carry every kind of layout, repeated for each direction: a dashboard, a
 // table and a form. Running the whole matrix in every theme would take a quarter of an hour
@@ -46,19 +34,7 @@ function checkRouteCoverage() {
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
   const literals = [...server.matchAll(/url\.pathname === '(\/[^']*)'/g)].map((m) => m[1]);
   // Action routes: they answer with a redirect, so there is no page to measure.
-  const skip = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
-    '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
-    // The same kind of route: a form posts, the server answers with a redirect, and there is
-    // no page to measure. They are listed one by one, so a new page cannot hide in a pattern.
-    '/invoices/credit',
-    '/pos/sell', '/payroll/employee', '/payroll/run', '/inventory/branch', '/inventory/move',
-    '/people/invite', '/people/perm', '/settings/eta-switch',
-    '/notifications/read', '/notifications/read-all',
-    // Not pages at all: a version string, a crawler file and an icon.
-    '/api/version', '/robots.txt', '/favicon.ico',
-    // Not a page in the product: the component library's own harness, which only exists when the
-    // development switch is on. Its components are walked through the screens that use them.
-    '/__components', '/__shell']);
+  const skip = NOT_PAGES;
   const missing = [...new Set(literals)]
     .filter((r) => !skip.has(r))
     .filter((r) => !ROUTES.some((x) => x === r || x.startsWith(r + '/') || x.startsWith(r + '?')));

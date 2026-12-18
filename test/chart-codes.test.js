@@ -37,10 +37,13 @@ test('52 is administrative and 53 is selling, the way the workbook has them', as
   assert.match(selling.name_ar, /بيع/);
 });
 
-test('the sales returns account is credit-sided, as the workbook says', async () => {
+test('the sales returns account keeps the side the workbook gives it: debit, not credit', async () => {
+  // The workbook has no 4900. Its 4102 «مردودات وخصومات المبيعات» is a level-3 header whose
+  // nature is «—», and its three children (410201..410203) are all debit. Qayd's 4900 is that
+  // account, so debit is right and the earlier "the file says credit" was the mistake.
   const r = await row('4900');
   assert.ok(r, '4900 exists');
-  assert.equal(r.normal_side, 'credit');
+  assert.equal(r.normal_side, 'debit');
 });
 
 test('a header account with no postings under it is a header, and one with postings stays postable', async () => {
