@@ -23,8 +23,10 @@ test('the gate measures two kinds of target, and the floors are 44 and 24', () =
 });
 
 test('the gate checks the bottom bar at the end of the scroll', () => {
-  assert.match(gate, /const bar = document\.querySelector\('\.bottomnav'\)/,
-    'the bar probe must find the real bar, not a guess');
+  assert.match(gate, /querySelectorAll\('\.bottomnav, \.q-bottom'\)/,
+    'the probe must know both bars: the console draws .bottomnav and the report shell .q-bottom');
+  assert.match(gate, /getComputedStyle\(el\)\.position !== 'fixed'/,
+    'and it must fall back to any fixed strip at the bottom edge, so a third shell is not unchecked');
   assert.match(gate, /if \(width < 600\) \{/, 'the bar only exists on a phone width');
   assert.match(gate, /covered by the bottom bar/, 'a covered element has to be named in the failure');
   assert.match(gate, /atEnd/, 'a page that cannot reach its end is its own failure, not an overlap');
