@@ -33,8 +33,6 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
-  // A temporary owner-only drill that answers with JSON, not a page.
-  '/settings/backup/drill',
   '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close',
   // The audit trail leaves as a file, so the gate has no page to measure there.
   '/audit.csv',

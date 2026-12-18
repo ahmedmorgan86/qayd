@@ -2,11 +2,9 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
-import { backupConfig, backupSummary, clearAndLoad, createBackup, decryptBuffer, dumpDatabase, listBackups, readDump, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
+import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
@@ -875,7 +873,7 @@ async function handle(req, res) {
     // a refusal shows the app's own page instead of a bare "forbidden".
     // The company's WhatsApp connection is the owner's: it is the company's phone, and a wrong
     // link sends the company's invoices from the wrong number.
-    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup', '/settings/backup/drill',
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup',
       '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     // An account whose subscription ended keeps every book readable and stops taking new work.
@@ -2488,65 +2486,6 @@ document.getElementById('f').addEventListener('load', function () {
       backupBody({ lang, summary, restoreError: url.searchParams.get('rerr') || '' }), flash);
     return;
   }
-  // A temporary, owner-only drill: read the newest backup with the key the server already holds,
-  // load it into a throwaway SQLite database under /tmp, count what came back, and delete it. It
-  // never touches production data and it never returns the key. It exists to answer one question -
-  // does the production file open, and does it hold every row the database holds - and it is
-  // removed once that is answered.
-  if (url.pathname === '/settings/backup/drill' && req.method === 'GET') {
-    const config = backupConfig();
-    const out = { keyConfigured: Boolean(config.key), file: null, bytes: null, sha256: null };
-    try {
-      const runs = await listBackups(db, 20);
-      // The newest run whose file is still on disk: a deploy wipes the container's disk, so the
-      // newest row can name a file that is no longer there.
-      const run = runs
-        .filter((r) => r.status === 'ok' && r.file && fs.existsSync(path.join(config.dir, r.file)))
-        .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
-      if (!run) throw new BackupError('backup_not_found', 'لا نسخة', 'No backup in the list');
-      out.file = run.file;
-      const sealed = fs.readFileSync(path.join(config.dir, run.file));
-      out.bytes = sealed.length;
-      out.sha256 = crypto.createHash('sha256').update(sealed).digest('hex');
-      const dump = readDump(zlib.gunzipSync(decryptBuffer(sealed, config.key)));
-      out.dumpAt = dump.at;
-      out.dumpEngine = dump.engine;
-      out.dumpTables = Object.keys(dump.tables).length;
-      out.dumpRows = dump.rows;
-      const drillPath = `/tmp/qayd-drill-${Date.now()}.db`;
-      const drill = await openDb(drillPath);
-      try {
-        // Foreign keys are checked after the load, not during it: rows arrive in file order and a
-        // child can legitimately come before its parent. This is the same order the app's own
-        // SQLite restore uses.
-        await drill.exec('PRAGMA foreign_keys = OFF');
-        try {
-          out.restoredRows = await clearAndLoad(drill, dump);
-        } finally {
-          await drill.exec('PRAGMA foreign_keys = ON');
-        }
-        out.brokenReferences = (await drill.prepare('PRAGMA foreign_key_check').all()).length;
-        const after = await dumpDatabase(drill);
-        out.drillTables = Object.keys(after.tables).length;
-        out.drillRows = after.rows;
-        const diffs = Object.keys(dump.tables)
-          .filter((t) => (after.tables[t] || []).length !== dump.tables[t].length)
-          .map((t) => `${t} ${dump.tables[t].length}->${(after.tables[t] || []).length}`);
-        out.tableMismatches = diffs.slice(0, 10);
-        out.biggest = Object.entries(dump.tables)
-          .sort((a, b) => b[1].length - a[1].length).slice(0, 5)
-          .map(([t, rows]) => `${t}:${rows.length}`);
-      } finally {
-        try { await drill.close(); } catch { /* already closed */ }
-        try { fs.rmSync(drillPath, { force: true }); } catch { /* ignore */ }
-      }
-    } catch (error) {
-      out.error = String((error && (error.messageEn || error.message || error.code)) || error).slice(0, 200);
-    }
-    send(res, 200, JSON.stringify(out), { 'content-type': 'application/json; charset=utf-8' });
-    return;
-  }
-
   if (url.pathname === '/settings/backup/run' && req.method === 'POST') {
     try {
       const made = await createBackup(db, { kind: 'manual' });
