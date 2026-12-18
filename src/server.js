@@ -2491,9 +2491,15 @@ document.getElementById('f').addEventListener('load', function () {
         `تمت النسخة: ${made.rows} صفًا، ${(made.bytes / 1024).toFixed(1)} كيلوبايت`,
         `Backup written: ${made.rows} rows, ${(made.bytes / 1024).toFixed(1)} KB`)));
     } catch (error) {
-      const msg = error instanceof BackupError
+      // A refusal Qayd names is shown in the person's language. Anything else carries its own
+      // reason into the message and the log: "the backup could not be written" with nothing else
+      // is a dead end for the person reading it and for whoever has to fix it.
+      const known = error instanceof BackupError;
+      const detail = String((error && (error.code || error.message)) || error).slice(0, 160);
+      console.error(`backup: manual run failed: ${detail}`);
+      const msg = known
         ? (lang === 'en' ? error.messageEn : error.messageAr)
-        : t(lang, 'تعذر إنشاء النسخة', 'The backup could not be written');
+        : t(lang, `تعذر إنشاء النسخة: ${detail}`, `The backup could not be written: ${detail}`);
       redirect(res, '/settings/backup?err=' + encodeURIComponent(msg));
     }
     return;
