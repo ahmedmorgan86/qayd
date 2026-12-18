@@ -35,6 +35,22 @@ run, the hook did not deploy: work through the section above.
   this page says so, and the reason is written down.
 - Do not print, copy or paste the hook URL anywhere but the secret store.
 
+## A test command is never piped
+
+`npm test | tail` reports the exit code of `tail`. Twice in round three a failing suite was
+committed because the failure was hidden behind a pipe, and both times the commit looked
+verified. So:
+
+- run `npm run test:safe`. It writes the full log to /tmp/qayd-test.log, prints the last 14
+  lines itself, and exits with the test runner's own code.
+- never put `| tail`, `| grep`, `| head` or `| tee` on a test or gate command, and never read
+  the result from a pipe. Read `$?`, or read the `exit N` line test:safe prints.
+- `npm run verify` runs the unit tests and then the UI gate against a server it starts and
+  stops itself, and exits with the first failure. Use it as the pre-push check: one command,
+  no pipe, one exit code.
+- CI does the same: `.github/workflows/gate.yml` runs the two commands as separate steps, so a
+  failure stops the job and the deploy job never runs.
+
 ## A local gate failure is a stop
 
 If `npm test` or `npm run gate:ui` fails locally, the push does not happen, whatever CI might say
@@ -65,3 +81,26 @@ Recorded so a number quoted from memory can be checked instead of trusted: 3 com
 5 memberships, 3 documents (one per company), 126 sessions. The cleanup of the accidental
 company 19 (and user 15) removed 71 rows, which are archived in the cleanup JSON; the document
 count did not change, because that company had no documents.
+
+## A table that becomes tenant-scoped needs its policy before the deploy, not after
+
+The app checks isolation at boot: `assertIsolation` reads `pg_class` and refuses to start when any
+tenant table is not both RLS-enabled and forced. So the order for a change that turns a table into
+a tenant table is:
+
+1. apply the schema statements to the database (see the two routes above),
+2. then deploy.
+
+Doing it the other way round fails the way 8099ce9 failed on 2026-12-18: the build succeeded, the
+instance started, and it exited in under a second with
+
+    Error: isolation check: row level security is not enabled and forced on memberships.
+    Run src/db/schema.pg.sql first.
+
+That failure is the guard working, not a bug: a version of the app that believes a table is
+isolated must never serve requests against a database where it is not. The live instance keeps
+running the previous commit, so the site stays up while the deploy is retried.
+
+There is a short window in the other direction too: once a policy is applied, an older instance
+that does not set the new session setting can stop seeing rows. Apply the schema and trigger the
+deploy back to back, and check sign-in as soon as the new commit is live.

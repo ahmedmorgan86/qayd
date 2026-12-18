@@ -44,18 +44,22 @@ const BOTTOM = [
 ];
 
 export const SHELL_CSS = `
+/* One radius scale, the same two numbers the console uses: 24 outside, 16 inside. This
+   stylesheet loads on its own for the report screens, so it declares the scale itself instead
+   of borrowing a token that happens to be missing on the page. */
+:root{--r-out:24px;--r-in:16px;--r-xs:var(--r-in);--r-sm:var(--r-in);--r-md:var(--r-in);--r-lg:var(--r-out);--r-pill:999px}
 .q-shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh;background:var(--c-bg);color:var(--c-ink)}
 .q-shell-side{position:sticky;top:0;height:100vh;overflow:auto;border-inline-end:1px solid var(--c-border);
   background:var(--c-surface);padding:16px 16px;display:flex;flex-direction:column;gap:16px}
 .q-shell-brand{display:flex;align-items:center;gap:16px;padding:0 8px;color:var(--c-ink);font-weight:700;font-size:22px;line-height:1}
-.q-shell-brand .m{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--c-brand);color:var(--c-brand-ink)}
+.q-shell-brand .m{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-in);background:var(--c-brand);color:var(--c-brand-ink)}
 .q-shell-brand .m::before{content:'';width:22px;height:22px;background:currentColor;
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
   mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .q-shell-brand small{display:block;font-size:10px;letter-spacing:2.4px;color:var(--c-muted);margin-top:3px;font-weight:600}
 .q-nav{display:flex;flex-direction:column;gap:8px}
 .q-nav-gl{font-size:11px;letter-spacing:.4px;color:var(--c-muted);padding:16px 8px var(--sp-1,4px);font-weight:600}
-.q-nav a{display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:8px;color:var(--c-ink);
+.q-nav a{display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:var(--r-in);color:var(--c-ink);
   font-size:14px;font-weight:500;text-decoration:none}
 .q-nav a:hover{background:var(--c-surface-2)}
 .q-nav a[aria-current="page"]{background:var(--c-brand-soft);color:var(--c-brand);font-weight:700}
@@ -66,7 +70,7 @@ export const SHELL_CSS = `
 .q-top h1{margin:0;font-size:17px;font-weight:700;color:var(--c-ink)}
 .q-top .sub{color:var(--c-muted);font-size:12px}
 .q-top .grow{flex:1 1 auto}
-.q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;
+.q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);
   background:var(--c-surface);font-size:13px;max-width:340px}
 .q-co b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
@@ -92,8 +96,8 @@ export const SHELL_CSS = `
 body[data-loading] .navsk{display:block}
 body[data-loading] .q-body>:not(.navsk){display:none}
 .navsk .sk-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
-.navsk .sk-b{height:96px;border-radius:12px;background:var(--c-surface-2)}
-.navsk .sk-wide{height:220px;border-radius:12px;background:var(--c-surface-2);margin-bottom:16px}
+.navsk .sk-b{height:96px;border-radius:var(--r-in);background:var(--c-surface-2)}
+.navsk .sk-wide{height:220px;border-radius:var(--r-in);background:var(--c-surface-2);margin-bottom:16px}
 @media (max-width:900px){.navsk .sk-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Utilities the shell owns so a screen never has to invent one. */
@@ -102,23 +106,25 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-h2{margin:0 0 6px;font-size:16px;font-weight:700}
 .q-stack{display:flex;flex-direction:column;gap:16px}
 /* Top bar actions: search, the bell, the company, the person. Same destinations as before. */
-.q-search{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);min-width:220px;max-width:340px}
+.q-search{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);background:var(--c-surface);min-width:220px;max-width:340px}
 .q-search svg{width:16px;height:16px;color:var(--c-muted);flex:0 0 auto}
 .q-search input{border:0;background:transparent;color:var(--c-ink);font:inherit;font-size:13px;width:100%;min-width:0}
 .q-search input:focus{outline:none}
 .q-search:focus-within{outline:3px solid var(--c-ring);outline-offset:2px}
-.q-ic{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-ink)}
+.q-ic{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:var(--r-in);border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-ink)}
+
+
 .q-ic:hover{background:var(--c-surface-2)}
 .q-ic svg{width:18px;height:18px}
-.q-ic .tb-badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--c-brand);color:var(--c-brand-ink);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 8px}
+.q-ic .tb-badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;border-radius:var(--r-in);background:var(--c-brand);color:var(--c-brand-ink);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 8px}
 .q-co{position:relative}
-.q-co>summary{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);font-size:13px;cursor:pointer;list-style:none;max-width:300px}
+.q-co>summary{display:flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);background:var(--c-surface);font-size:13px;cursor:pointer;list-style:none;max-width:300px}
 .q-co>summary::-webkit-details-marker{display:none}
 .q-co>summary b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
-.q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:8px}
-.q-co-menu a,.q-user-menu a,.q-user-menu button{display:block;width:100%;text-align:start;padding:8px 16px;border-radius:8px;color:var(--c-ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
+.q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in);box-shadow:0 12px 30px rgba(0,0,0,.18);padding:8px}
+.q-co-menu a,.q-user-menu a,.q-user-menu button{display:block;width:100%;text-align:start;padding:8px 16px;border-radius:var(--r-in);color:var(--c-ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
 .q-co-menu a:hover,.q-user-menu a:hover,.q-user-menu button:hover{background:var(--c-surface-2)}
 .q-menu-lbl{font-size:11px;color:var(--c-muted);padding:8px 16px;font-weight:600}
 .q-menu-cur{padding:0 16px 8px;display:flex;flex-direction:column;gap:8px}
@@ -145,12 +151,43 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 @media (max-width:717px){
   .q-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .q-table,.q-table tbody,.q-table tr,.q-table td{display:block;width:100%}
-  .q-table tr{border:1px solid var(--c-border);border-radius:12px;background:var(--c-surface);padding:16px;margin-bottom:8px}
+  .q-table tr{border:1px solid var(--c-border);border-radius:var(--r-in);background:var(--c-surface);padding:16px;margin-bottom:8px}
   .q-table td{border:0;padding:8px 0;display:flex;justify-content:space-between;gap:16px;text-align:start}
   .q-table td::before{content:attr(data-label);color:var(--c-muted);font-size:12px;font-weight:600;flex:0 0 auto}
+  /* With the table laid out as blocks the caption is wrapped in an anonymous table box and
+     shrinks to its narrowest word, so a four-word title was drawn one word per line. */
+  .q-table caption{display:block;width:100%;text-align:start}
   .q-table td.q-num{text-align:end}
   .q-table-wrap{overflow:visible}
 }
+
+/* Two kinds of target, two rules.
+   A control - a button, an icon button, a tab, a filter chip, a field, a nav item - is what a
+   finger aims at, so it is 44x44 for real. A link inside running text or inside a table cell is
+   not a control: growing every one of them to 44px would stretch a ledger to twice its height for
+   nothing. WCAG 2.2 AA asks 24x24 with space around it, and the hit area grows through padding and
+   line height, so the link is easier to hit without the row getting taller. The gate measures the
+   two classes separately: one number for both would either pass a 30px button or fail a 22px link
+   in a sentence.
+   The doubled class is deliberate: the themes size these controls with a scoped selector such as
+   .console .tb-ic, which is a class and a class. A plain .tb-ic loses to it whatever the order, so
+   the floor would be a promise in a comment. Written this way it holds in every theme. */
+a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
+a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:48px;min-width:44px}
+/* A field is aimed at, so it is 44 at the very least and 48 in practice: the minimum is a
+   floor for the odd dense screen, not the size a form is drawn at. */
+input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:48px}
+.tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px;padding-block:8px}
+.q-shell-side a,.q-shell nav a{min-height:44px}
+/* A bare button in a form - sign out, cancel - is a control like any other. */
+button{min-height:44px;min-width:44px}
+/* A link inside a sentence is read as text and clicked as a target: it keeps its place in the
+   line and gains height from its own line box and padding, never from a box that would break the
+   sentence around it. */
+p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
+
 `;
 
 const ICONS = {

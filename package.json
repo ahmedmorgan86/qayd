@@ -3,13 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Qayd \u2014 Egyptian accounting and e-invoicing core (multi-tenant).",
+  "description": "Qayd — Egyptian accounting and e-invoicing core (multi-tenant).",
   "scripts": {
     "gate:ui": "node scripts/gate-ui.mjs",
     "test": "node --test \"test/*.test.js\"",
     "migrate": "node scripts/migrate.mjs",
     "seed": "node scripts/seed.mjs",
-    "serve": "node src/server.js"
+    "serve": "node src/server.js",
+    "test:safe": "npm test > /tmp/qayd-test.log 2>&1; code=$?; tail -14 /tmp/qayd-test.log; echo \"exit $code\"; exit $code",
+    "verify": "node scripts/verify.mjs"
   },
   "engines": {
     "node": ">=22.5"

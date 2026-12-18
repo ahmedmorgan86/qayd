@@ -60,10 +60,14 @@ test('line-height and letter-spacing are on their scales', () => {
   assert.deepEqual(off('letter-spacing', /^(var\(--ls-(num|title|label|0|wordmark)\)|inherit)$/), []);
 });
 
-test('depth is three steps and a ring, nothing in between', () => {
-  assert.deepEqual(off('box-shadow', /^(var\(--sh-[123]\)|var\(--sh-ring\)|var\(--sh-underline\)|var\(--card-shadow\)|var\(--kpi-shadow\)|none)$/), []);
-  const steps = css.match(/--sh-1:[^;]+;\n\s*--sh-2:[^;]+;\n\s*--sh-3:[^;]+;/);
-  assert.ok(steps, 'the three shadow steps must be defined together in :root');
+test('depth is one shadow and a ring, nothing in between', () => {
+  assert.deepEqual(off('box-shadow', /^(var\(--shadow\)|var\(--shadow,[^)]+\)|var\(--sh-[123]\)|var\(--sh-ring\)|var\(--sh-underline\)|var\(--card-shadow\)|var\(--kpi-shadow\)|none)$/), []);
+  // One value, and the three old names resolve to it: a menu, a dialog and a tooltip are the same
+  // distance from the page, so a second elevation is a promise the product does not keep.
+  const one = css.match(/--shadow:([^;]+);/);
+  assert.ok(one, '--shadow must be defined once in :root');
+  const steps = css.match(/--sh-1:var\(--shadow\); --sh-2:var\(--shadow\); --sh-3:var\(--shadow\);/);
+  assert.ok(steps, 'the three old shadow names must resolve to the one shadow');
 });
 
 // Motion, the six rules the owner set for every screen: ease-out rather than linear, a short

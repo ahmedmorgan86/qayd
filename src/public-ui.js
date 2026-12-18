@@ -45,15 +45,17 @@ export const PUBLIC_CSS = `
   --sp-7:28px; --sp-8:32px; --sp-10:40px; --sp-11:44px; --sp-12:48px; --sp-14:56px;
   --sp-16:64px; --sp-22:88px;
 
-  --r-xs:6px; --r-sm:8px; --r:9px; --r-md:12px; --r-lg:14px; --r-xl:16px; --r-2xl:20px; --r-pill:100px;
+  --r-xs:var(--r-in); --r-sm:var(--r-in); --r:var(--r-in); --r-md:var(--r-in); --r-lg:var(--r-out); --r-xl:var(--r-out); --r-2xl:var(--r-out); --r-pill:999px;
 
   --t-2xs:11px; --t-xs:12px; --t-sm:12px; --t-13:13px; --t-14:14px; --t-15:15px;
   --t-16:16px; --t-17:17px; --t-19:19px; --t-20:20px; --t-23:23px; --t-25:25px;
   --t-31:31px; --t-33:33px; --t-35:35px; --t-50:50px; --t-84:84px;
 
-  --sh-1:0 1px 2px rgba(20,60,37,.06);
-  --sh-2:0 8px 30px rgba(20,60,37,.10);
-  --sh-3:0 24px 70px rgba(20,60,37,.13);
+  /* One shadow, the same value the app uses: the marketing page and the product are one
+     product, and a card that floats higher on the landing page than in the app is a promise
+     the app does not keep. */
+  --shadow:0 4px 16px rgba(20,60,37,.10);
+  --sh-1:var(--shadow); --sh-2:var(--shadow); --sh-3:var(--shadow);
 
   --dur:200ms; --ease:cubic-bezier(.16,1,.3,1);
 
@@ -151,7 +153,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .workspace small{display:block;font-size:var(--t-2xs);color:#55645c;font-weight:400}
 .side-label{color:#55645c;font-size:var(--t-2xs);padding:0 var(--sp-2) var(--sp-1)}
 .side-item{display:flex;align-items:center;gap:9px;color:#4c5f57;padding:9px 10px;
-  border-radius:7px;font-size:var(--t-sm);margin:2px 0}
+  border-radius:var(--r-in);font-size:var(--t-sm);margin:2px 0}
 .side-item.active{background:#deefe2;color:#1a674b;font-weight:600}
 .dash{padding:var(--sp-6) var(--sp-6) var(--sp-5);background:var(--surface-2);min-width:0}
 .dash-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);
@@ -164,7 +166,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .dash-heading p{font-size:var(--t-xs);margin:var(--sp-1) 0 0;color:#55645c}
 .dash-heading .btn{font-size:var(--t-xs);padding:7px 12px;border-radius:var(--r-xs)}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
-.kpi,.panel{background:var(--surface);border:1px solid #e2eae3;border-radius:10px;padding:var(--sp-3);min-width:0}
+.kpi,.panel{background:var(--surface);border:1px solid #e2eae3;border-radius:var(--r-in);padding:var(--sp-3);min-width:0}
 .kpi .label{display:flex;justify-content:space-between;gap:var(--sp-1);color:#55645c;font-size:var(--t-xs)}
 .kpi strong{display:block;font:700 23px/1.3 var(--font);letter-spacing:-.6px;
   margin:var(--sp-3) 0 var(--sp-1);font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
@@ -287,7 +289,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
   transform:rotate(-45deg);margin-inline-end:var(--sp-2)}
 .price .tag{align-self:flex-start;display:inline-block;margin-bottom:var(--sp-2);color:var(--green);background:#e7f4e9;
   border-radius:999px;padding:3px 10px;font-size:var(--t-12);font-weight:600}
-.plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600}
+.plan-more{display:inline-block;margin-top:var(--sp-4);color:var(--green);font-size:var(--t-14);font-weight:600;padding-block:2px}
 .plan-more:hover{text-decoration:underline}
 
 /* ---------- closing band and footer ---------- */
@@ -301,6 +303,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 .footer .mark{width:30px;height:30px;border-radius:var(--r-sm)}
 .footer .mark svg{width:19px;height:19px}
 .footer nav{display:flex;gap:var(--sp-4);flex-wrap:wrap}
+.footer nav a{display:inline-block;padding-block:2px}
 .footer a:hover{color:var(--green)}
 
 @media(max-width:900px){
@@ -324,7 +327,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
   .actions{gap:var(--sp-2);margin-inline-start:auto}
   .actions .btn{padding:var(--sp-2) var(--sp-3);font-size:var(--t-sm)}
   .brand{font-size:var(--t-25)}
-  .mark{width:34px;height:34px;border-radius:10px}
+  .mark{width:34px;height:34px;border-radius:var(--r-in)}
   .lp-hero{padding:var(--sp-12) 0 var(--sp-6)}
   .lp-hero h1{font-size:clamp(34px,9vw,57px);letter-spacing:-1.6px}
   .lp-hero p{font-size:var(--t-16)}
@@ -382,6 +385,10 @@ html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity .45s ea
   html.motion [data-reveal],html.motion [data-reveal].in{opacity:1;transform:none;transition:none}
 }
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+/* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
+   button in the console theme is a button a thumb misses. */
+a.btn.btn{min-height:44px;min-width:44px}
+
 `;
 
 // The brand mark and the icon set, as one sprite. The mark is the geometric ledger: three

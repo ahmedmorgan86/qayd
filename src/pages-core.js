@@ -78,6 +78,11 @@ const DASH_CSS = `
 .q-quick a svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
 .q-delta{font-weight:600;color:var(--c-ok)}
 .q-delta.down{color:var(--c-error)}
+/* The dashboard's own stylesheet is injected after the shell's, so the target floor is repeated
+   here, last, for the two links this sheet draws itself: the period sentence and the company
+   menu. A floor written only where it loses the cascade is a promise in a comment. */
+.q-period a,.q-co-menu a{display:inline-block;vertical-align:middle;line-height:var(--lh-3,1.5);padding-block:8px}
+
 `;
 
 // The twelve-month chart. Every bar is a query result; the axis top is the data's own maximum.
@@ -442,7 +447,9 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
   const totD = lines.reduce((s, l) => s + cents(l.debit), 0);
   const totC = lines.reduce((s, l) => s + cents(l.credit), 0);
   const rowHtml = (l, i) => `<div class="entryline">
-    <div class="c-acc"><span class="fl">${esc(L(lang, 'الحساب', 'Account'))}</span><select name="account_code" aria-label="${esc(L(lang, 'الحساب', 'Account'))}" required>
+    <div class="c-acc"><span class="fl">${esc(L(lang, 'الحساب', 'Account'))}</span>
+      <input class="acc-filter" type="text" autocomplete="off" placeholder="${esc(L(lang, 'اكتب للتصفية ثم اختر', 'Type to narrow, then pick'))}" aria-label="${esc(L(lang, 'تصفية الحسابات', 'Filter the accounts'))}" aria-controls="acc-${i}">
+      <select id="acc-${i}" name="account_code" aria-label="${esc(L(lang, 'الحساب', 'Account'))}" required>
       ${postable.map((a) => `<option value="${esc(a.code)}" ${l.account_code === a.code ? 'selected' : ''}>${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}
     </select></div>
     <div class="c-deb"><span class="fl">${esc(L(lang, 'مدين', 'Debit'))}</span><input name="debit" inputmode="decimal" aria-label="${esc(L(lang, 'مدين', 'Debit'))}" value="${esc(l.debit || '')}" placeholder="0.00"></div>
@@ -495,6 +502,30 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
         else { msg.textContent = ''; msg.removeAttribute('data-bad'); }
       };
       box.addEventListener('input', upd);
+
+      // A chart of accounts is 158 rows: a plain select asks a person to scroll a list longer than
+      // the screen. The filter narrows the options as you type and the select stays the control
+      // that is submitted, so a typo can never become an account code.
+      var filters = box.querySelectorAll('.acc-filter');
+      Array.prototype.forEach.call(filters, function (input) {
+        var select = input.parentElement.querySelector('select');
+        var all = Array.prototype.slice.call(select.options).map(function (o) {
+          return { value: o.value, text: o.textContent, el: o };
+        });
+        input.addEventListener('input', function () {
+          var q = input.value.trim().toLowerCase();
+          var keep = select.value;
+          select.textContent = '';
+          var shown = 0;
+          all.forEach(function (o) {
+            if (!q || o.text.toLowerCase().indexOf(q) >= 0) { select.appendChild(o.el); shown += 1; }
+          });
+          if (!shown) { all.forEach(function (o) { select.appendChild(o.el); }); }
+          if (all.some(function (o) { return o.value === keep; })) select.value = keep;
+          else if (select.options.length === 1) select.selectedIndex = 0;
+          upd();
+        });
+      });
       upd();
     })();
     </script>`;
