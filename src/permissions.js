@@ -147,6 +147,9 @@ const ROUTE_RULES = [
   ['/payroll', 'payroll'],
   ['/pos', 'pos'],
   ['/shift', 'cash'],
+  // The subscription screen is a company-level setting: whoever may change the company's
+  // settings may record what it paid.
+  ['/billing', 'settings'],
   ['/invoices', 'invoices'],
   ['/purchases', 'invoices'],
   ['/items', 'stock'],

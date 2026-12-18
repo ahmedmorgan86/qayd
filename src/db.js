@@ -48,6 +48,8 @@ export const TENANT_TABLES = [
   'wa_messages', 'wa_optins',
   // The cash drawer: one open shift at a time, and its counted total at the close.
   'cash_shifts',
+  // A subscription paid by transfer: the claim a company files, and the owner's decision on it.
+  'payment_claims',
   // A membership is read before a company is chosen - the sign-in has to find which companies a
   // person belongs to - so on Postgres its policy allows the row by person as well as by company,
   // and writes stay inside the active company. Here the tenant triggers are the same as the rest:
@@ -534,6 +536,25 @@ CREATE TABLE IF NOT EXISTS cash_shifts (
   note             TEXT,
   status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed'))
 );
+
+-- A subscription paid by transfer. The company files the transaction number it paid with; the
+-- platform owner approves it by hand. Nothing here charges anyone: the money moved in the owner's
+-- own InstaPay app, and this is the record of what he confirmed.
+CREATE TABLE IF NOT EXISTS payment_claims (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id    INTEGER NOT NULL,
+  method        TEXT NOT NULL CHECK (method IN ('instapay', 'wallet')),
+  reference     TEXT NOT NULL,
+  amount_cents  INTEGER,
+  note          TEXT,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  submitted_by  INTEGER,
+  submitted_at  TEXT NOT NULL,
+  reviewed_by   INTEGER,
+  reviewed_at   TEXT,
+  review_note   TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_claims_open_ref ON payment_claims (company_id, reference) WHERE status = 'pending';
 
 CREATE TABLE IF NOT EXISTS notifications (
   id          INTEGER PRIMARY KEY,

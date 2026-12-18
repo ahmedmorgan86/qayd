@@ -403,6 +403,8 @@ import { shiftBody } from './pages-shift.js';
 import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice } from './security.js';
 import { sessionsBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
+import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
+import { billingBody } from './pages-billing.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -951,9 +953,44 @@ async function handle(req, res) {
           companies: await Promise.all(all.map(async (c) => ({
             ...c, members: byId.get(Number(c.id)) || 0, sub: await Sub.state(db, Number(c.id)),
           }))),
+          claims: await pendingClaims(db),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
         }));
+      return;
+    }
+    // A transfer claim is decided here, by the platform owner, and the decision is what writes
+    // paid_until. Approving without a date is refused: an activation with no end is a free plan.
+    if (url.pathname === '/platform/claim' && req.method === 'POST') {
+      const body = await readBody(req);
+      const approve = String(body.decision || '') === 'approve';
+      const until = String(body.paid_until || '').trim();
+      if (approve && !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          'للموافقة اكتب التاريخ بصيغة YYYY-MM-DD.', 'To approve, write the date as YYYY-MM-DD.')));
+        return;
+      }
+      try {
+        const decided = await decideClaim(db, Number(body.claim_id), {
+          approve, note: body.note, actor: session && session.user ? session.user.id : 0,
+        });
+        if (approve) {
+          await L.setSetting(db, decided.companyId, 'subscription_status', 'active');
+          await L.setSetting(db, decided.companyId, 'paid_until', until);
+          await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+            VALUES (?, 'subscription', ?, 'activate', ?, ?, ?)`)
+            .run(decided.companyId, String(decided.companyId), session && session.user ? session.user.id : 0,
+                 new Date().toISOString(), JSON.stringify({ paid_until: until, claim: decided.id, method: 'transfer' })));
+        }
+        redirect(res, '/platform?ok=' + encodeURIComponent(t(lang,
+          approve ? `تم تفعيل الاشتراك حتى ${until}` : 'تم رفض العملية',
+          approve ? `Subscription active until ${until}` : 'That payment was rejected')));
+      } catch (error) {
+        const msg = error instanceof BillingError
+          ? (lang === 'en' ? error.messageEn : error.messageAr)
+          : t(lang, 'تعذر تنفيذ القرار', 'That decision could not be saved');
+        redirect(res, '/platform?err=' + encodeURIComponent(msg));
+      }
       return;
     }
     // Manual activation: the operator decides when an account is paid up and until when. Nothing
@@ -1598,6 +1635,37 @@ document.getElementById('f').addEventListener('load', function () {
     const ended = await revokeOtherSessions(db, session.user.id, cookies.qayd_session || '');
     redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang,
       `تم إنهاء ${ended} جلسة أخرى`, `${ended} other sessions ended`)));
+    return;
+  }
+
+  // ---- paying for the subscription by transfer
+  // The company records the transaction it paid with; the platform owner decides. Nothing here
+  // charges anyone: the money moved in Ahmed's own InstaPay app or wallet.
+  if (url.pathname === '/billing' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'الاشتراك والدفع', 'Subscription and payment'),
+      t(lang, 'تحويل على انستاباي أو المحفظة، وتفعيل بعد المراجعة', 'Transfer by InstaPay or wallet, activated after review'),
+      billingBody({ lang, claims: await listClaims(db, companyId), sub: ctx.sub }), flash);
+    return;
+  }
+  if (url.pathname === '/billing/claim' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await createClaim(db, companyId, {
+        method: body.method,
+        reference: body.reference,
+        amountCents: body.amount ? Math.round(Number(String(body.amount).replace(/[^\d.]/g, '')) * 100) : null,
+        note: body.note,
+        actor: session && session.user ? session.user.id : 0,
+      });
+      redirect(res, '/billing?ok=' + encodeURIComponent(t(lang,
+        'تم تسجيل العملية. التفعيل بيحصل بعد المراجعة.',
+        'The payment is recorded. Activation happens after review.')));
+    } catch (error) {
+      const msg = error instanceof BillingError
+        ? (lang === 'en' ? error.messageEn : error.messageAr)
+        : t(lang, 'تعذر تسجيل العملية', 'That payment could not be recorded');
+      redirect(res, '/billing?err=' + encodeURIComponent(msg));
+    }
     return;
   }
 

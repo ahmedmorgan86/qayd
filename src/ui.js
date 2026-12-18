@@ -1792,8 +1792,36 @@ function subLine(sub, ar) {
   return ar ? `انتهى${sub.endsAt ? ` في ${sub.endsAt}` : ''} — للقراءة فقط` : `Ended${sub.endsAt ? ` on ${sub.endsAt}` : ''} — read only`;
 }
 
-export function platformBody({ lang, companies, ok, err }) {
+export function platformBody({ lang, companies, claims = [], ok, err }) {
   const ar = lang === 'ar';
+  const claimRows = claims.map((c) => `<tr>
+    <td class="mono" dir="ltr">${esc(c.reference)}</td>
+    <td>${esc(ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar))}</td>
+    <td>${esc(c.method === 'instapay' ? (ar ? 'انستاباي' : 'InstaPay') : (ar ? 'محفظة' : 'Wallet'))}</td>
+    <td class="num mono">${c.amount_cents ? esc(money(c.amount_cents)) : '—'}</td>
+    <td class="small muted">${esc(String(c.submitted_at || '').slice(0, 10))}</td>
+    <td>
+      <form method="post" action="/platform/claim" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="hidden" name="claim_id" value="${esc(String(c.id))}">
+        <input name="paid_until" placeholder="YYYY-MM-DD" dir="ltr" style="width:9rem" aria-label="${esc(ar ? 'تاريخ الانتهاء' : 'Paid until')}">
+        <button class="q-btn q-btn-primary" name="decision" value="approve" type="submit">${esc(ar ? 'تفعيل' : 'Approve')}</button>
+        <button class="q-btn" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
+      </form>
+    </td>
+  </tr>`).join('');
+  const claimsCard = `<div class="card" style="margin-bottom:16px">
+    <h3 class="q-h3" style="margin:0 0 8px">${esc(ar ? 'تحويلات بانتظار المراجعة' : 'Transfers waiting for review')}</h3>
+    ${claims.length ? `<div style="overflow-x:auto"><table class="q-table">
+      <thead><tr>
+        <th>${esc(ar ? 'رقم العملية' : 'Transaction')}</th>
+        <th>${esc(ar ? 'الشركة' : 'Company')}</th>
+        <th>${esc(ar ? 'الطريقة' : 'Method')}</th>
+        <th>${esc(ar ? 'المبلغ' : 'Amount')}</th>
+        <th>${esc(ar ? 'التاريخ' : 'Date')}</th>
+        <th>${esc(ar ? 'قرار' : 'Decision')}</th>
+      </tr></thead><tbody>${claimRows}</tbody></table></div>`
+      : `<p class="small muted" style="margin:0">${esc(ar ? 'مفيش تحويلات بانتظار المراجعة.' : 'No transfers waiting for review.')}</p>`}
+  </div>`;
   const rows = companies.map((c) => `<div class="card co-card">
       <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
         <span class="rin">RIN ${esc(c.rin)}</span></div>
@@ -1811,6 +1839,7 @@ export function platformBody({ lang, companies, ok, err }) {
   return `<p class="muted">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
 ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
 ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+${claimsCard}
 <div class="pf-grid">${rows}</div>
 <div class="card" style="margin-top:var(--s3)">
   <h2>${esc(ar ? 'شركة جديدة' : 'New company')}</h2>
