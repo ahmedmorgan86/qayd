@@ -804,11 +804,22 @@ async function openPostgres(url) {
     client: clientOf,
     prepare: (sql) => {
       const text = toPg(sql);
+      // A statement that fails is named in the log before it is rethrown. Postgres keeps the
+      // transaction aborted after the first failure, so the statement that broke it is the only
+      // one worth reading, and the caller that swallows the error never says which it was.
+      const fail = (error) => {
+        const why = String((error && (error.code || error.message)) || error).slice(0, 120);
+        console.error(`db: statement failed (${why}): ${text.replace(/\s+/g, ' ').slice(0, 140)}`);
+        throw error;
+      };
+      const q = async (p) => {
+        try { return await clientOf().query(text, p); } catch (error) { return fail(error); }
+      };
       return {
-        get: async (...p) => (await clientOf().query(text, p)).rows[0],
-        all: async (...p) => (await clientOf().query(text, p)).rows,
+        get: async (...p) => (await q(p)).rows[0],
+        all: async (...p) => (await q(p)).rows,
         run: async (...p) => {
-          const r = await clientOf().query(text, p);
+          const r = await q(p);
           return { changes: r.rowCount, lastInsertRowid: r.rows[0] && r.rows[0].id != null ? Number(r.rows[0].id) : undefined };
         },
       };
