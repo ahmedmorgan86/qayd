@@ -21,13 +21,13 @@ import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { L as t, fmtPeriod, fmtDateTime, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
-import { layout, esc, authPage, platformBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
+import { layout, esc, authPage, platformBody, platformNewBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
 import * as C from './pages-core.js';
 import { shellPage } from './shell.js';
 import * as D from './pages-docs.js';
@@ -897,6 +897,17 @@ async function handle(req, res) {
       await tx(db, async () => { await ensureAccountingDefaults(db, companyId); await mountHandsChart(db, companyId); });
     }
   }
+  // A date in an Arabic sentence is drawn reversed by the bidi algorithm ("2027-01-15" comes
+  // out as "15-01-2027"), and a flash message is plain text, so it carries the marks itself.
+  const ltrDate = (v) => `\u200E${fmtDayFirst(v)}\u200E`;
+  // A date is typed day first, in the app's own order. Empty is empty: it must not quietly
+  // become today, because "activate with no end date" is a free plan.
+  const readDate = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try { return parseDayFirst(raw); } catch { return ''; }
+  };
+
   // ---- the platform: one person above every company
   // One flag on the user, read in one place, checked at this one door. A company owner is
   // refused whether they type the address, follow a link, or post a form to it.
@@ -947,16 +958,39 @@ async function handle(req, res) {
         notif: lastCompany && session && session.user ? await N.unreadCount(db, Number(lastCompany.id), session.user.id) : 0,
       };
       page(res, pctx, t(lang, 'المنصّة', 'Platform'),
-        t(lang, 'كل الشركات على هذه النسخة', 'Every company on this installation'),
+        t(lang, 'تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها',
+          'Open any company and work inside it; the companies do not see each other'),
         platformBody({
           lang,
-          companies: await Promise.all(all.map(async (c) => ({
-            ...c, members: byId.get(Number(c.id)) || 0, sub: await Sub.state(db, Number(c.id)),
-          }))),
+          companies: await Promise.all(all.map(async (c) => {
+            // The plan is a setting the company chose when it signed up. The console showed a
+            // date and no plan, so the owner could not tell what he was activating.
+            const plan = planByCode(await L.getSetting(db, Number(c.id), 'plan', ''));
+            return {
+              ...c,
+              members: byId.get(Number(c.id)) || 0,
+              sub: await Sub.state(db, Number(c.id)),
+              planName: plan ? (lang === 'en' ? plan.nameEn : plan.nameAr) : '',
+            };
+          })),
           claims: await pendingClaims(db),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
         }));
+      return;
+    }
+    if (url.pathname === '/platform/new' && req.method === 'GET') {
+      const all = await withConnection(db, () => L.listCompanies(db));
+      const lastId = Number(cookies.qayd_company) || (all[0] && Number(all[0].id));
+      const lastCompany = all.find((c) => Number(c.id) === lastId) || all[0] || null;
+      page(res, {
+        lang, theme, company: null, headerCompany: lastCompany, companies: all, path: '/platform/new',
+        platform: platformOwner, me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null,
+        notif: 0,
+      }, t(lang, 'شركة جديدة', 'New company'),
+        t(lang, 'الشركة تُنشأ بدليل حسابات جاهز، وتُسلَّم لمالكها بحسابه',
+          'A company is created with its chart of accounts ready, and handed to its owner'),
+        platformNewBody({ lang }));
       return;
     }
     // A transfer claim is decided here, by the platform owner, and the decision is what writes
@@ -964,10 +998,11 @@ async function handle(req, res) {
     if (url.pathname === '/platform/claim' && req.method === 'POST') {
       const body = await readBody(req);
       const approve = String(body.decision || '') === 'approve';
-      const until = String(body.paid_until || '').trim();
-      if (approve && !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+      const until = readDate(body.paid_until);
+      if (approve && !until) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
-          'للموافقة اكتب التاريخ بصيغة YYYY-MM-DD.', 'To approve, write the date as YYYY-MM-DD.')));
+          'للموافقة اكتب التاريخ بصيغة يوم/شهر/سنة، مثال 15/01/2027.',
+          'To approve, write the date as DD/MM/YYYY, for example 15/01/2027.')));
         return;
       }
       try {
@@ -983,8 +1018,8 @@ async function handle(req, res) {
                  new Date().toISOString(), JSON.stringify({ paid_until: until, claim: decided.id, method: 'transfer' })));
         }
         redirect(res, '/platform?ok=' + encodeURIComponent(t(lang,
-          approve ? `تم تفعيل الاشتراك حتى ${until}` : 'تم رفض العملية',
-          approve ? `Subscription active until ${until}` : 'That payment was rejected')));
+          approve ? `تم تفعيل الاشتراك حتى ${ltrDate(until)}` : 'تم رفض العملية',
+          approve ? `Subscription active until ${ltrDate(until)}` : 'That payment was rejected')));
       } catch (error) {
         const msg = error instanceof BillingError
           ? (lang === 'en' ? error.messageEn : error.messageAr)
@@ -999,15 +1034,16 @@ async function handle(req, res) {
     if (url.pathname === '/platform/subscribe' && req.method === 'POST') {
       const body = await readBody(req);
       const id = Number(body.company_id);
-      const until = String(body.paid_until || '').trim();
+      const until = readDate(body.paid_until);
       const exists = await withConnection(db, () => L.getCompany(db, id));
       if (!exists) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
         return;
       }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+      if (!until) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
-          'اكتب التاريخ بصيغة YYYY-MM-DD.', 'Write the date as YYYY-MM-DD.')));
+          'اكتب التاريخ بصيغة يوم/شهر/سنة، مثال 15/01/2027.',
+          'Write the date as DD/MM/YYYY, for example 15/01/2027.')));
         return;
       }
       const before = await Sub.state(db, id);
@@ -1018,7 +1054,8 @@ async function handle(req, res) {
         .run(id, String(id), session && session.user ? session.user.id : 0, new Date().toISOString(),
              JSON.stringify({ paid_until: until, was: before.status, was_ends: before.endsAt || null })));
       redirect(res, '/platform?ok=' + encodeURIComponent(t(lang,
-        `تم تفعيل اشتراك ${exists.name_ar || exists.name_en} حتى ${until}`, `Subscription active until ${until}`)));
+        `تم تفعيل اشتراك ${exists.name_ar || exists.name_en} حتى ${ltrDate(until)}`,
+        `Subscription active until ${ltrDate(until)}`)));
       return;
     }
     if (url.pathname === '/platform/enter' && req.method === 'POST') {

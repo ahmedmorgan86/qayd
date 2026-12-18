@@ -6,7 +6,7 @@
 //   editorial  - hairline rules instead of cards, big numbers, strict grid
 // They differ in palette, surface treatment, type scale and density; the markup
 // and every number are the same in all three.
-import { L, dir, fmtDate, label, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { fmtMoney } from './money.js';
 // Escaping and money are shared with the shell and the component library; re-exported here so
 // the screens that still import them from this file do not change while they wait their turn.
@@ -345,6 +345,26 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .co-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
 .co-card form{margin-top:var(--s2)}
 .co-card .btn{width:100%}
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin:0 0 var(--s2)}
+.pf-head h2{margin:0;font-size:var(--fs-lg)}
+.co-card{display:flex;flex-direction:column;gap:var(--s1)}
+.co-top{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
+.co-nm{font-size:var(--fs-md);line-height:var(--lh-2)}
+.co-meta{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s1)}
+.co-actions{margin-top:auto;display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s1)}
+.co-act>summary{list-style:none;cursor:pointer}
+.co-act>summary::-webkit-details-marker{display:none}
+.co-act[open]>summary{margin-bottom:var(--s1)}
+.co-act-form{display:flex;flex-direction:column;gap:var(--s1);margin:0}
+.pf-decide{display:flex;align-items:center;gap:var(--s1);flex-wrap:nowrap;margin:0}
+.pf-decide input{width:10rem;min-width:0}
+.q-table td .small{display:block}
+@media(max-width:680px){
+  .q-table td.pf-decide-cell{display:block;text-align:start}
+  .q-table td.pf-decide-cell::before{display:block;margin-bottom:var(--s1)}
+  .pf-decide{flex-wrap:wrap}
+  .pf-decide input{width:100%}
+}
 
 /* ---------- tables ---------- */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -1766,8 +1786,6 @@ ${HEAD_ICONS}
 </main></body></html>`;
 }
 
-// A GET to /signout ends nothing. It shows the button, so an old link, a bookmark or a
-
 // The refusal as a body inside the app shell: a card that says what happened and where to go.
 export function refusalBody({ lang, title, body, href, cta }) {
   return `<div class="card" style="max-width:640px">
@@ -1777,88 +1795,159 @@ export function refusalBody({ lang, title, body, href, cta }) {
 </div>`;
 }
 
-// One line per company: where its subscription stands, in the words a person would use.
-function subLine(sub, ar) {
-  if (!sub) return ar ? 'لا اشتراك' : 'No subscription';
-  if (sub.status === 'active') {
-    return sub.endsAt
-      ? (ar ? `مدفوع حتى ${sub.endsAt} — باقي ${sub.daysLeft} يوم` : `Paid until ${sub.endsAt} — ${sub.daysLeft} days left`)
-      : (ar ? 'مفعّل بدون تاريخ انتهاء' : 'Active, no end date');
-  }
-  if (sub.status === 'trial') {
-    return ar ? `تجربة تنتهي ${sub.endsAt} — باقي ${sub.daysLeft} يوم` : `Trial ends ${sub.endsAt} — ${sub.daysLeft} days left`;
-  }
-  if (sub.status === 'untracked') return ar ? 'لا سجل اشتراك — مفتوح' : 'No subscription record — open';
-  return ar ? `انتهى${sub.endsAt ? ` في ${sub.endsAt}` : ''} — للقراءة فقط` : `Ended${sub.endsAt ? ` on ${sub.endsAt}` : ''} — read only`;
+// How many people a company has. The page said "4 مستخدم" for every number: wrong for one,
+// wrong for two, and wrong for eleven. A company with nobody in it says so in words.
+function peopleCount(n, lang) {
+  const k = Number(n) || 0;
+  if (k === 0) return lang === 'en' ? 'no users' : 'مفيش مستخدمين';
+  return count(lang, k, COUNT.member);
 }
 
+// Where a company stands with its subscription: one sentence and one tone a person reads at a
+// glance. "لا سجل اشتراك — مفتوح" said nothing. It did not say whether the company could work,
+// and it did not say what the owner was meant to do about it.
+function subState(sub, ar) {
+  if (!sub || sub.status === 'untracked') {
+    return { tone: '', text: esc(ar ? 'بلا اشتراك مسجّل' : 'No subscription record') };
+  }
+  if (sub.status === 'active') {
+    return sub.endsAt
+      ? { tone: 'ok', text: `${esc(ar ? 'مدفوع حتى' : 'Paid until')} ${dateOut(sub.endsAt)}` }
+      : { tone: 'ok', text: esc(ar ? 'مفعّل بلا تاريخ انتهاء' : 'Active, no end date') };
+  }
+  if (sub.status === 'trial') {
+    return { tone: 'warn', text: `${esc(ar ? 'تجربة تنتهي' : 'Trial ends')} ${dateOut(sub.endsAt)}` };
+  }
+  return {
+    tone: 'bad',
+    text: `${esc(ar ? 'انتهى' : 'Ended')}${sub.endsAt ? ' ' + dateOut(sub.endsAt) : ''}${esc(ar ? ' — قراءة فقط' : ' — read only')}`,
+  };
+}
+
+// A date written as 2027-01-15 inside an Arabic sentence comes out on screen as 15-01-2027:
+// the bidi algorithm reverses the numbers around the hyphens. The owner then reads a different
+// date from the one he typed, so every date is isolated and kept left to right.
+function dateOut(iso) {
+  return `<bdi dir="ltr">${esc(fmtDayFirst(iso))}</bdi>`;
+}
+
+// The days left are the number the owner is deciding on, so they get their own line instead of
+// being a clause inside the date.
+function daysLeft(sub, ar) {
+  if (!sub || sub.daysLeft === null || sub.daysLeft === undefined) return '';
+  const n = Number(sub.daysLeft);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (ar) return n === 0 ? 'آخر يوم' : `باقي ${n} ${n <= 10 ? 'يوم' : 'يومًا'}`;
+  return n === 0 ? 'Last day' : `${n} ${n === 1 ? 'day' : 'days'} left`;
+}
+
+// The platform console: one screen with three jobs on it, in the order they are done.
+//   1. a transfer waiting for a decision, when there is one;
+//   2. every company on this installation, and where its subscription stands;
+//   3. a way to make a new one, which is a page of its own (/platform/new): a form of eight
+//      fields sitting open at the bottom of a list is a form nobody reads.
 export function platformBody({ lang, companies, claims = [], ok, err }) {
   const ar = lang === 'ar';
   const claimRows = claims.map((c) => `<tr>
-    <td class="mono" dir="ltr">${esc(c.reference)}</td>
-    <td>${esc(ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar))}</td>
-    <td>${esc(c.method === 'instapay' ? (ar ? 'انستاباي' : 'InstaPay') : (ar ? 'محفظة' : 'Wallet'))}</td>
-    <td class="num mono">${c.amount_cents ? esc(money(c.amount_cents)) : '—'}</td>
-    <td class="small muted">${esc(String(c.submitted_at || '').slice(0, 10))}</td>
-    <td>
-      <form method="post" action="/platform/claim" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <td class="mono" dir="ltr" data-label="${esc(ar ? 'رقم العملية' : 'Transaction')}">${esc(c.reference)}
+      <span class="small muted">${esc(c.method === 'instapay' ? (ar ? 'انستاباي' : 'InstaPay') : (ar ? 'محفظة' : 'Wallet'))}</span></td>
+    <td data-label="${esc(ar ? 'الشركة' : 'Company')}">${esc(ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar))}</td>
+    <td class="num mono" data-label="${esc(ar ? 'المبلغ' : 'Amount')}">${c.amount_cents ? money(c.amount_cents) : '—'}</td>
+    <td class="small muted mono" dir="ltr" data-label="${esc(ar ? 'التاريخ' : 'Date')}">${esc(fmtDayFirst(String(c.submitted_at || '').slice(0, 10)))}</td>
+    <td class="pf-decide-cell" data-label="${esc(ar ? 'قرار' : 'Decision')}">
+      <form method="post" action="/platform/claim" class="pf-decide">
         <input type="hidden" name="claim_id" value="${esc(String(c.id))}">
-        <input name="paid_until" placeholder="YYYY-MM-DD" dir="ltr" style="width:9rem" aria-label="${esc(ar ? 'تاريخ الانتهاء' : 'Paid until')}">
-        <button class="q-btn q-btn-primary" name="decision" value="approve" type="submit">${esc(ar ? 'تفعيل' : 'Approve')}</button>
-        <button class="q-btn" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
+        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
+        <button class="btn" name="decision" value="approve" type="submit">${esc(ar ? 'موافقة' : 'Approve')}</button>
+        <button class="btn ghost" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
       </form>
     </td>
   </tr>`).join('');
-  const claimsCard = `<div class="card" style="margin-bottom:16px">
-    <h3 class="q-h3" style="margin:0 0 8px">${esc(ar ? 'تحويلات بانتظار المراجعة' : 'Transfers waiting for review')}</h3>
-    ${claims.length ? `<div style="overflow-x:auto"><table class="q-table">
+  // Waiting transfers are the only thing on this screen with a clock on it. With nothing
+  // waiting, the card that used to sit here empty becomes one line: the owner still gets the
+  // answer, and the company list starts on the first screen of a phone.
+  const claimsBlock = claims.length
+    ? `<section class="card" style="margin-bottom:var(--s2)">
+    <h2 class="q-h3" style="margin:0 0 var(--s2)">${esc(ar ? `تحويلات بانتظار المراجعة (${claims.length})` : `Transfers waiting for review (${claims.length})`)}</h2>
+    <div style="overflow-x:auto"><table class="q-table">
       <thead><tr>
         <th>${esc(ar ? 'رقم العملية' : 'Transaction')}</th>
         <th>${esc(ar ? 'الشركة' : 'Company')}</th>
-        <th>${esc(ar ? 'الطريقة' : 'Method')}</th>
         <th>${esc(ar ? 'المبلغ' : 'Amount')}</th>
         <th>${esc(ar ? 'التاريخ' : 'Date')}</th>
         <th>${esc(ar ? 'قرار' : 'Decision')}</th>
-      </tr></thead><tbody>${claimRows}</tbody></table></div>`
-      : `<p class="small muted" style="margin:0">${esc(ar ? 'مفيش تحويلات بانتظار المراجعة.' : 'No transfers waiting for review.')}</p>`}
-  </div>`;
-  const rows = companies.map((c) => `<div class="card co-card">
-      <div class="co-head"><b>${esc(ar ? c.name_ar : c.name_en)}</b>
-        <span class="rin">RIN ${esc(c.rin)}</span></div>
-      <div class="small muted">${esc(ar ? `${c.members} مستخدم` : `${c.members} ${c.members === 1 ? 'user' : 'users'}`)}</div>
-      <div class="small" data-sub-state="${esc(c.sub ? c.sub.status : '')}">${esc(subLine(c.sub, ar))}</div>
-      <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
-        <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
-      <form method="post" action="/platform/subscribe" class="inline-form">
-        <input type="hidden" name="company_id" value="${esc(c.id)}">
-        <label class="small muted" for="pu-${esc(c.id)}">${esc(ar ? 'مدفوع حتى' : 'Paid until')}</label>
-        <input id="pu-${esc(c.id)}" name="paid_until" placeholder="YYYY-MM-DD" inputmode="numeric" size="10">
-        <button class="btn ghost" type="submit">${esc(ar ? 'تفعيل' : 'Activate')}</button>
-      </form>
-    </div>`).join('');
-  return `<p class="muted">${esc(ar ? 'كل الشركات على هذه النسخة. تفتح أي شركة وتعمل داخلها، والشركات لا ترى بعضها.' : 'Every company on this installation. You can open any of them and work inside it; the companies do not see each other.')}</p>
-${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
+      </tr></thead><tbody>${claimRows}</tbody></table></div>
+  </section>`
+    : `<p class="small muted" style="margin:0 0 var(--s2)">${esc(ar ? 'مفيش تحويلات بانتظار المراجعة.' : 'No transfers waiting for review.')}</p>`;
+  const rows = companies.map((c) => {
+    const st = subState(c.sub, ar);
+    const left = daysLeft(c.sub, ar);
+    const meta = [
+      c.rin ? `<span class="mono" dir="ltr">RIN ${esc(c.rin)}</span>` : '',
+      `<span>${esc(peopleCount(c.members, lang))}</span>`,
+      c.planName ? `<span>${esc(ar ? `باقة ${c.planName}` : `${c.planName} plan`)}</span>` : '',
+    ].filter(Boolean).join('<span aria-hidden="true">·</span>');
+    return `<article class="card co-card">
+      <div class="co-top">
+        <b class="co-nm">${esc(ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar))}</b>
+        <span class="pill${st.tone ? ' ' + st.tone : ''}" data-sub-state="${esc(c.sub ? c.sub.status : '')}">${st.text}</span>
+      </div>
+      <div class="co-meta small muted">${meta}</div>
+      ${left ? `<div class="small muted">${esc(left)}</div>` : ''}
+      <div class="co-actions">
+        <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
+          <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
+        <details class="co-act">
+          <summary class="btn ghost">${esc(ar ? 'تفعيل الاشتراك' : 'Activate the subscription')}</summary>
+          <form method="post" action="/platform/subscribe" class="co-act-form">
+            <input type="hidden" name="company_id" value="${esc(c.id)}">
+            <label class="small muted" for="pu-${esc(c.id)}">${esc(ar ? 'مدفوع حتى' : 'Paid until')}</label>
+            <input id="pu-${esc(c.id)}" name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" required>
+            <button class="btn ghost" type="submit">${esc(ar ? 'تفعيل' : 'Activate')}</button>
+          </form>
+        </details>
+      </div>
+    </article>`;
+  }).join('');
+  return `${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
 ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
-${claimsCard}
-<div class="pf-grid">${rows}</div>
-<div class="card" style="margin-top:var(--s3)">
-  <h2>${esc(ar ? 'شركة جديدة' : 'New company')}</h2>
+${claimsBlock}
+<div class="pf-head">
+  <h2>${esc(ar ? `الشركات (${companies.length})` : `Companies (${companies.length})`)}</h2>
+  <a class="btn ghost" href="/platform/new">${esc(ar ? 'شركة جديدة' : 'New company')}</a>
+</div>
+${companies.length ? `<div class="pf-grid">${rows}</div>`
+    : `<p class="small muted">${esc(ar ? 'مفيش شركات على هذه النسخة بعد.' : 'No companies on this installation yet.')}</p>`}`;
+}
+
+// Making a company is a page of its own: eight fields, a person's first password, and a
+// decision about who owns the books. It is not a footnote under a list of other companies.
+export function platformNewBody({ lang }) {
+  const ar = lang === 'ar';
+  return `<div class="card">
+  <h2 style="margin:0 0 var(--s1)">${esc(ar ? 'بيانات الشركة' : 'The company')}</h2>
   <form method="post" action="/platform/new">
     <div class="row2">
-      <div class="field"><label>${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input name="name_ar" required placeholder="${esc(ar ? 'اكتب اسم الشركة بالعربية' : 'Company name in Arabic')}"></div>
-      <div class="field"><label>${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input name="name_en" placeholder="${esc(ar ? 'اكتب اسم الشركة بالإنجليزية' : 'Company name in English')}"></div>
+      <div class="field"><label for="n-ar">${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input id="n-ar" name="name_ar" required placeholder="${esc(ar ? 'اكتب اسم الشركة بالعربية' : 'Company name in Arabic')}"></div>
+      <div class="field"><label for="n-en">${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input id="n-en" name="name_en" placeholder="${esc(ar ? 'اكتب اسم الشركة بالإنجليزية' : 'Company name in English')}"></div>
     </div>
     <div class="row2">
-      <div class="field"><label>${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input name="rin" maxlength="9" required placeholder="${esc(ar ? 'تسعة أرقام' : 'Nine digits')}"></div>
-      <div class="field"><label>${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input name="activity_code" placeholder="6201"></div>
+      <div class="field"><label for="n-rin">${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input id="n-rin" name="rin" maxlength="9" required inputmode="numeric" dir="ltr" placeholder="${esc(ar ? 'تسعة أرقام' : 'Nine digits')}"></div>
+      <div class="field"><label for="n-act">${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input id="n-act" name="activity_code" inputmode="numeric" dir="ltr" placeholder="6201"></div>
     </div>
+    <h2 style="margin:var(--s2) 0 var(--s1)">${esc(ar ? 'مالكها' : 'Its owner')}</h2>
+    <p class="small muted" style="margin:0 0 var(--s1)">${esc(ar
+      ? 'لو البريد له حساب على قيد، الشركة تتسجّل باسمه ويدخل بكلمة مروره. لو مفيش حساب، يتعمل له حساب بكلمة المرور اللي تكتبها هنا، وسلّمها له.'
+      : 'If that email already has a Qayd account, the company is added to it and they keep their password. If not, an account is made with the password you type here; hand it to them.')}</p>
     <div class="row2">
-      <div class="field"><label>${esc(ar ? 'بريد مالك الشركة' : "The company owner's email")}</label><input name="owner_email" type="email" dir="ltr" placeholder="example@company.com"></div>
-      <div class="field"><label>${esc(ar ? 'اسمه' : 'Their name')}</label><input name="owner_name" placeholder="${esc(ar ? 'اسم المالك' : 'The owner name')}"></div>
+      <div class="field"><label for="n-em">${esc(ar ? 'بريد المالك' : "The owner's email")}</label><input id="n-em" name="owner_email" type="email" dir="ltr" placeholder="example@company.com"></div>
+      <div class="field"><label for="n-nm">${esc(ar ? 'اسمه' : 'Their name')}</label><input id="n-nm" name="owner_name" placeholder="${esc(ar ? 'اسم المالك' : 'The owner name')}"></div>
     </div>
-    <div class="field"><label>${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input name="owner_password" type="password" dir="ltr">
-      <span class="small muted">${esc(ar ? 'تُستخدم فقط إن لم يكن لهذا البريد حساب. إن كان له حساب، يبقى بكلمة مروره.' : 'Used only if that email has no account yet. If it has one, they keep their own password.')}</span></div>
-    <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
+    <div class="field"><label for="n-pw">${esc(ar ? 'كلمة مروره الأولى' : 'Their first password')}</label><input id="n-pw" name="owner_password" type="password" dir="ltr" autocomplete="new-password"></div>
+    <div class="row2" style="margin-top:var(--s2)">
+      <a class="btn ghost" href="/platform">${esc(ar ? 'رجوع للشركات' : 'Back to the companies')}</a>
+      <button class="btn">${esc(ar ? 'أنشئ الشركة وسلّمها له' : 'Create it and hand it over')}</button>
+    </div>
   </form>
 </div>`;
 }
