@@ -229,7 +229,17 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
       'التشفير غير مهيأ: عيّن QAYD_BACKUP_KEY أولًا، فلن تُكتب نسخة مكشوفة',
       'Encryption is not configured: set QAYD_BACKUP_KEY first; no unprotected backup is written');
   }
-  const id = await recordStart(db, { kind, now });
+  // The history row is written first. If that fails, the whole run fails, and the reason has to be
+  // the one Postgres gave: "25P02" on its own is a transaction that was already aborted, and the
+  // person reading it learns nothing.
+  let id;
+  try {
+    id = await recordStart(db, { kind, now });
+  } catch (error) {
+    const why = String((error && (error.code || error.message)) || error).slice(0, 160);
+    throw new BackupError('backup_history_unwritable',
+      `تعذر تسجيل النسخة في السجل (${why})`, `The backup could not be recorded (${why})`);
+  }
   try {
     const dump = await dumpDatabase(db, now);
     const plain = zlib.gzipSync(Buffer.from(JSON.stringify(dump), 'utf8'), { level: 9 });
