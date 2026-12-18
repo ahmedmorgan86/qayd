@@ -35,6 +35,22 @@ run, the hook did not deploy: work through the section above.
   this page says so, and the reason is written down.
 - Do not print, copy or paste the hook URL anywhere but the secret store.
 
+## A test command is never piped
+
+`npm test | tail` reports the exit code of `tail`. Twice in round three a failing suite was
+committed because the failure was hidden behind a pipe, and both times the commit looked
+verified. So:
+
+- run `npm run test:safe`. It writes the full log to /tmp/qayd-test.log, prints the last 14
+  lines itself, and exits with the test runner's own code.
+- never put `| tail`, `| grep`, `| head` or `| tee` on a test or gate command, and never read
+  the result from a pipe. Read `$?`, or read the `exit N` line test:safe prints.
+- `npm run verify` runs the unit tests and then the UI gate against a server it starts and
+  stops itself, and exits with the first failure. Use it as the pre-push check: one command,
+  no pipe, one exit code.
+- CI does the same: `.github/workflows/gate.yml` runs the two commands as separate steps, so a
+  failure stops the job and the deploy job never runs.
+
 ## A local gate failure is a stop
 
 If `npm test` or `npm run gate:ui` fails locally, the push does not happen, whatever CI might say
