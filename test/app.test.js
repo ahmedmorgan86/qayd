@@ -2,6 +2,7 @@
 // database directly, so a green run means the cycle works, not that a function
 // returned something.
 import { test, before, after } from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -443,7 +444,7 @@ test('cost centres belong to one company, and a line cannot name another company
   // database, not by a check the application could forget.
   await assert.rejects(async () => db.prepare(`INSERT INTO journal_lines
       (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, cost_center)
-      VALUES (2, ?, 99, '1100', 100, 0, ?)`).run(theirEntry.id, 'ONLY1'),
+      VALUES (2, ?, 99, ${ACCOUNTS.cash}, 100, 0, ?)`).run(theirEntry.id, 'ONLY1'),
     /foreign key|violates/i);
   // The positive case is covered by the real posting path: a posted line cannot be deleted,
   // so a test fixture here would leave an unbalanced line in the ledger for later tests.

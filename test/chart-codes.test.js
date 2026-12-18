@@ -2,6 +2,7 @@
 // accounts, and a company created at runtime used to wait for a restart to get the workbook's
 // chart at all. Both are checked here against a real database.
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,8 +32,8 @@ test('no company is left on Qayd\'s old codes', async () => {
 });
 
 test('52 is administrative and 53 is selling, the way the workbook has them', async () => {
-  const admin = await row('5200');
-  const selling = await row('5300');
+  const admin = await row(ACCOUNTS.admin);
+  const selling = await row(ACCOUNTS.selling);
   assert.match(admin.name_ar, /إدار/);
   assert.match(selling.name_ar, /بيع/);
 });
@@ -41,7 +42,7 @@ test('the sales returns account keeps the side the workbook gives it: debit, not
   // The workbook has no 4900. Its 4102 «مردودات وخصومات المبيعات» is a level-3 header whose
   // nature is «—», and its three children (410201..410203) are all debit. Qayd's 4900 is that
   // account, so debit is right and the earlier "the file says credit" was the mistake.
-  const r = await row('4900');
+  const r = await row(ACCOUNTS.salesReturns);
   assert.ok(r, '4900 exists');
   assert.equal(r.normal_side, 'debit');
 });

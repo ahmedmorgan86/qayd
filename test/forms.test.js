@@ -6,6 +6,7 @@
 // checks three things in the page that comes back: the control is marked invalid, the sentence sits
 // immediately after that control, and the same sentence is still in the summary at the top.
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -118,7 +119,7 @@ test('a party with a malformed registration number says so at the RIN field', as
 });
 
 test('a journal entry with an impossible date says so at the date field', async () => {
-  const { html } = await post('/entries', { date: 'not-a-date', memo: 'اختبار', account_code: '1100', debit: '10', credit: '' });
+  const { html } = await post('/entries', { date: 'not-a-date', memo: 'اختبار', account_code: ACCOUNTS.cash, debit: '10', credit: '' });
   assertMessageAtField(html, 'date', 'entry');
 });
 
@@ -172,7 +173,7 @@ test('a company with an activity code that is not a number says so there', async
 
 test('an unbalanced entry puts its message on the lines, not on a field that is fine', async () => {
   const { html } = await post('/entries', {
-    date: '17/12/2026', memo: 'قيد غير متوازن', account_code: ['1100', '4100'], debit: ['10', ''], credit: ['', '5'],
+    date: '17/12/2026', memo: 'قيد غير متوازن', account_code: [ACCOUNTS.cash, ACCOUNTS.sales], debit: ['10', ''], credit: ['', '5'],
   });
   const at = html.indexOf('data-field="lines"');
   assert.ok(at > -1, 'the lines block is marked');

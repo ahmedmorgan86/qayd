@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import { ensureAccountingDefaults, openDb, setTenant, tx } from '../src/db.js';
 import { computeLines } from '../src/ledger.js';
@@ -30,10 +31,10 @@ test('accounting defaults are safe to repeat and support the first invoice', {
       VALUES (?, ?, ?, ?, ?)`).run('اختبار', 'Test', '', '6201', '2026-12-17');
     const company = result.lastInsertRowid;
     await tx(db, () => ensureAccountingDefaults(db, company));
-    await db.prepare("UPDATE accounts SET name_en = 'Custom sales' WHERE company_id = ? AND code = '4100'").run(company);
+    await db.prepare("UPDATE accounts SET name_en = 'Custom sales' WHERE company_id = ? AND code = ?").run(company, ACCOUNTS.sales);
     await tx(db, () => ensureAccountingDefaults(db, company));
     await setTenant(db, company);
-    assert.equal((await db.prepare("SELECT name_en FROM v_accounts WHERE code = '4100'").get()).name_en, 'Custom sales');
+    assert.equal((await db.prepare("SELECT name_en FROM v_accounts WHERE code = ?").get(ACCOUNTS.sales)).name_en, 'Custom sales');
     assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM v_documents').get()).n, 0);
     const tax = await db.prepare("SELECT id FROM v_tax_codes WHERE code = 'VAT14'").get();
     const line = { description: 'Service', quantity_milli: parseQty('٢'), unit_price_cents: parseAmount('١٠٠'), tax_code_id: tax.id };
