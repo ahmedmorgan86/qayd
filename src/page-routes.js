@@ -30,7 +30,10 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move',
   // The second step of a sign-in is a POST that answers with a page; it is not a route a signed-in
   // crawl can open, because it needs a pending row from a password that was just accepted.
-  '/signin/code',
+  // The two-factor screen needs a session: a stranger at the door is sent to sign in, so there is no
+  // page for the signed-out walk to measure. Its visual check is the screenshot set sent to the owner.
+  '/account/two-factor',
+  '/signin/code', '/account/two-factor/start', '/account/two-factor/confirm', '/account/two-factor/codes', '/account/two-factor/off',
   '/people/invite', '/people/perm', '/settings/company', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/read', '/notifications/read-all',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect

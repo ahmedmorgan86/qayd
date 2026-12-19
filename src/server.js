@@ -418,8 +418,9 @@ import { statementPage, portalRefusalPage } from './pages-portal.js';
 import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftError } from './shift.js';
 import { shiftBody } from './pages-shift.js';
 import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice,
-  createPending2fa, resolvePending2fa, spendPending2fa, secondFactorOk, totpState, redeemRecoveryCode } from './security.js';
-import { sessionsBody } from './pages-security.js';
+  createPending2fa, resolvePending2fa, spendPending2fa, secondFactorOk, totpState, redeemRecoveryCode,
+  beginTotp, confirmTotp, disableTotp, issueRecoveryCodes, recoveryCodesLeft } from './security.js';
+import { sessionsBody, twoFactorBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
 import { billingBody } from './pages-billing.js';
@@ -1785,6 +1786,70 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الجلسات والأجهزة', 'Sessions and devices'),
       t(lang, 'من أين الحساب مفتوح الآن', 'Where this account is signed in'),
       sessionsBody({ lang, sessions: rows.map((s) => ({ ...s, device: describeDevice(s.userAgent) })) }), flash);
+    return;
+  }
+  if (url.pathname === '/account/two-factor' && req.method === 'GET') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const state = await totpState(db, session.user.id);
+    const left = state.enabled ? await recoveryCodesLeft(db, session.user.id) : 0;
+    page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+      t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+      twoFactorBody({ lang, state: { ...state, codesLeft: left } }), flash);
+    return;
+  }
+  if (url.pathname === '/account/two-factor/start' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const started = await beginTotp(db, session.user.id, session.user.email);
+    page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+      t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+      twoFactorBody({ lang, state: { enabled: false, pending: true }, secret: started.secret, otpauth: started.otpauth }), flash);
+    return;
+  }
+  if (url.pathname === '/account/two-factor/confirm' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const body = await readBody(req);
+    try {
+      await confirmTotp(db, session.user.id, String(body.code || ''));
+    } catch (error) {
+      const state = await totpState(db, session.user.id);
+      const row = await db.prepare('SELECT secret FROM user_totp WHERE user_id = ?').get(session.user.id);
+      page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+        t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+        twoFactorBody({ lang, state, secret: row ? row.secret : '',
+          otpauth: row ? `otpauth://totp/${encodeURIComponent(`Qayd:${session.user.email}`)}?secret=${row.secret}` : '',
+          error: t(lang, 'الكود مش صح. جرّب الكود اللي في التطبيق دلوقتي.', 'That code is not right. Try the code the app shows now.') }), flash);
+      return;
+    }
+    // The codes are shown once, in this answer, and never again: a redirect would lose them.
+    const codes = await issueRecoveryCodes(db, session.user.id);
+    page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+      t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+      twoFactorBody({ lang, state: { enabled: true }, recoveryCodes: codes }), flash);
+    return;
+  }
+  if (url.pathname === '/account/two-factor/codes' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const state = await totpState(db, session.user.id);
+    if (!state.enabled) { redirect(res, '/account/two-factor'); return; }
+    const codes = await issueRecoveryCodes(db, session.user.id);
+    page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+      t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+      twoFactorBody({ lang, state, recoveryCodes: codes }), flash);
+    return;
+  }
+  if (url.pathname === '/account/two-factor/off' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const body = await readBody(req);
+    const ok = await secondFactorOk(db, session.user.id, String(body.code || ''));
+    if (!ok) {
+      page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
+        t(lang, 'خطوة تانية عند الدخول', 'A second step at sign-in'),
+        twoFactorBody({ lang, state: { enabled: true },
+          error: t(lang, 'الكود مش صح، فالتحقق بخطوتين فضل شغّال.', 'That code is not right, so two-factor stays on.') }), flash);
+      return;
+    }
+    await disableTotp(db, session.user.id);
+    redirect(res, '/account/two-factor?ok=' + encodeURIComponent(t(lang, 'اتوقف التحقق بخطوتين.', 'Two-factor is off.')));
     return;
   }
   if (url.pathname === '/account/sessions/revoke' && req.method === 'POST') {
