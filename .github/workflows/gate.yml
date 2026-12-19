@@ -41,7 +41,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: qayd_app
+          POSTGRES_USER: postgres
           POSTGRES_PASSWORD: qayd
           POSTGRES_DB: qayd_test
         ports:
@@ -53,6 +53,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://qayd_app:qayd@127.0.0.1:5432/qayd_test
+      PG_ADMIN_URL: postgres://postgres:qayd@127.0.0.1:5432/postgres
+      PGPASSWORD: qayd
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -60,12 +62,13 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
+      # The service starts as the owner. The app role is created here as a plain login, with a
+      # password, so the tests connect as something row level security actually applies to.
       - name: Load the schema and the roles
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f src/db/schema.pg.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f src/db/roles.pg.sql
-        env:
-          PGPASSWORD: qayd
+          psql "$PG_ADMIN_URL" -v ON_ERROR_STOP=1 -q -f src/db/schema.pg.sql
+          psql "$PG_ADMIN_URL" -v ON_ERROR_STOP=1 -q -f src/db/roles.pg.sql
+          psql "$PG_ADMIN_URL" -q -c "ALTER ROLE qayd_app PASSWORD 'qayd'"
       # One file at a time, each in its own database: every test file assumes it is alone in the
       # database, and sixty files sharing one is sixty failures that say nothing about the product.
       - name: The whole suite, on Postgres

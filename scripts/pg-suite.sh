@@ -15,7 +15,11 @@ BASE=${PG_BASE_URL:?set PG_BASE_URL to postgres://user:pass@host:port}
 # BASE carries a database name of its own; a database per file is made by swapping that name,
 # not by appending to it (postgres://host/db/file is not a database, it is a 404).
 SERVER=${BASE%/*}
+# The tests connect as the application role, which must not be a superuser or the isolation
+# check refuses to boot. The databases themselves are made and loaded by the owner, so the
+# schema and the grants land before the app role ever connects.
 ADMIN=${PG_ADMIN_URL:-$SERVER/postgres}
+ADMIN_SERVER=${ADMIN%/*}
 FILES=${*:-test/*.test.js}
 FAILED=0
 RAN=0
@@ -24,10 +28,10 @@ for f in $FILES; do
   psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
   psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $db" >/dev/null
   psql "$ADMIN" -q -c "CREATE DATABASE $db" >/dev/null
-  psql "$SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
-  psql "$SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
+  psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
+  psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
   RAN=$((RAN + 1))
-  if DATABASE_URL="$SERVER/$db" NODE_NO_WARNINGS=1 node --test --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
+  if DATABASE_URL="$SERVER/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 node --test --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
     echo "ok   $f"
   else
     echo "FAIL $f"
