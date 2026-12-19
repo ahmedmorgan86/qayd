@@ -42,7 +42,7 @@ export const TENANT_TABLES = [
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
-  'currencies', 'fx_rates', 'projects',
+  'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -359,6 +359,34 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- Manufacturing. A bill of materials says what one finished item is made of; a production order
+-- says how many of it to make. Completing an order takes the components out of stock and puts the
+-- finished item in at what those components cost, so nothing appears from nowhere.
+CREATE TABLE IF NOT EXISTS bom_lines (
+  id                INTEGER PRIMARY KEY,
+  company_id        INTEGER NOT NULL,
+  item_id           INTEGER NOT NULL,
+  component_item_id INTEGER NOT NULL,
+  quantity_milli    INTEGER NOT NULL CHECK (quantity_milli > 0),
+  created_at        TEXT NOT NULL,
+  UNIQUE (company_id, item_id, component_item_id)
+);
+
+CREATE TABLE IF NOT EXISTS production_orders (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  code             TEXT NOT NULL,
+  item_id          INTEGER NOT NULL,
+  quantity_milli   INTEGER NOT NULL CHECK (quantity_milli > 0),
+  branch_id        INTEGER NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('open','done')) DEFAULT 'open',
+  produced_on      TEXT,
+  cost_cents       INTEGER,
+  created_at       TEXT NOT NULL,
+  completed_at     TEXT,
+  UNIQUE (company_id, code)
 );
 
 -- A project is a piece of work with a budget and a cost centre of its own. What it has actually

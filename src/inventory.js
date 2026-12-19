@@ -147,7 +147,7 @@ export async function recordMovement(db, companyId, input, actor) {
     }
   }
   const value = Math.round((qty * cost) / 1000);
-  const refType = ['opening', 'adjustment'].includes(input.ref_type) ? input.ref_type : 'adjustment';
+  const refType = ['opening', 'adjustment', 'production'].includes(input.ref_type) ? input.ref_type : 'adjustment';
 
   return await tx(db, async () => {
     let entryId = null;
