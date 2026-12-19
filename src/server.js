@@ -2096,6 +2096,11 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/reports/income' && req.method === 'GET') {
     const periods = await L.listPeriods(db, companyId);
     const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
+    // The month the figures are for has to be in the control above them. A period list that comes
+    // only from the periods table can leave it out, and then the report is computed for one month
+    // while the select shows another - which is how a December report opened on January and read
+    // zero. Adding the computed month to the list makes the label unable to disagree with the data.
+    if (!periods.some((p) => String(p.period) === String(period))) periods.unshift({ period });
     const range = L.periodRange(period);
     const stmt = await L.incomeStatement(db, companyId, range.from, range.to);
     // Comparison period: whatever was asked for, or the month before, so the statement can
