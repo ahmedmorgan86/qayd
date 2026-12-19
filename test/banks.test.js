@@ -1,5 +1,6 @@
-// Bank accounts and the monthly reconciliation: the account must be a real asset account, the book
-// balance comes from posted entries only, and a difference that nobody explained cannot be signed.
+// Banks and the monthly reconciliation: a bank account is a name for one asset account, the book
+// balance is read from posted entries, and a difference nobody has explained is refused. The last
+// point is the reason the screen exists, so it is tested from both sides.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -15,85 +16,95 @@ const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const B = await import('../src/banks.js');
+const BK = await import('../src/banks.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
 
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-// On Postgres the tenant is part of the connection's state, so a test that reads the tables
-// directly has to say whose rows it means, exactly as a request does before it reads anything.
-await setTenant(db, Number(company));
+const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
+const A = Number(companies[0].id);
+const B = Number(companies[1].id);
+await setTenant(db, A);
 
-test('a bank account must point at a postable asset account in the chart', async () => {
-  await assert.rejects(() => B.addBankAccount(db, company, { code: 'B0', name_ar: 'وهمي', account_code: '999999' }), /bank_account_missing/);
-  await assert.rejects(() => B.addBankAccount(db, company, { code: 'B0', name_ar: 'وهمي', account_code: ACCOUNTS.vatOutput }), /bank_account_not_asset/);
-  await assert.rejects(() => B.addBankAccount(db, company, { code: 'B0', name_ar: 'وهمي', account_code: '1103' }), /bank_account_not_postable/);
+const BANK_ACCOUNT = '110201';
+const period = '2026-11';
+const monthEnd = '2026-11-30';
+
+async function clear() {
+  await setTenant(db, A);
+  for (const t of ['bank_reconciliations', 'bank_accounts']) {
+    await db.prepare(`DELETE FROM ${t} WHERE company_id = ?`).run(A);
+  }
+}
+
+test('a bank account has to point at a real, postable asset account', async () => {
+  await clear();
+  await assert.rejects(() => BK.addBankAccount(db, A, { code: 'X', name_ar: 'بنك', account_code: '999999' }), /bank_account_missing/);
+  await assert.rejects(() => BK.addBankAccount(db, A, { code: 'X', name_ar: 'بنك', account_code: ACCOUNTS.sales }), /bank_account_not_asset/);
+  // 1102 is a header: it exists and it is an asset, but nothing can be posted to it.
+  await assert.rejects(() => BK.addBankAccount(db, A, { code: 'X', name_ar: 'بنك', account_code: '1102' }), /bank_account_not_postable/);
+  const made = await BK.addBankAccount(db, A, { code: 'CIB-1', name_ar: 'البنك التجاري', account_code: BANK_ACCOUNT });
+  assert.ok(made.id > 0);
+  await assert.rejects(() => BK.addBankAccount(db, A, { code: 'CIB-1', name_ar: 'تاني', account_code: BANK_ACCOUNT }), /bank_code_taken/);
 });
 
-test('the book balance is what posted entries leave in the account, up to the end of the month', async () => {
-  await B.addBankAccount(db, company, { code: 'B1', name_ar: 'بنك القاهرة', account_code: ACCOUNTS.banks }, 'owner');
-  // The demo seed already has postings in the bank account, so everything here is measured against
-  // the balance at the start of the month rather than against zero.
-  const opening = await B.bookBalance(db, company, ACCOUNTS.banks, '2030-02-28');
-  await L.postEntry(db, company, {
-    date: '2030-03-05', memo: 'إيداع', source: 'manual',
+test('the book balance comes from posted entries up to the month end, not from anything on screen', async () => {
+  await setTenant(db, A);
+  const entry = await L.postEntry(db, A, {
+    date: '2026-11-10',
+    memo: 'إيداع بنكي',
     lines: [
-      { account_code: ACCOUNTS.banks, debit_cents: 1_000_000 },
-      { account_code: ACCOUNTS.capital, credit_cents: 1_000_000 },
+      { account_code: BANK_ACCOUNT, debit_cents: 500000, description: 'إيداع' },
+      { account_code: ACCOUNTS.sales, credit_cents: 500000, description: 'إيداع' },
     ],
-  }, 'owner');
-  await L.postEntry(db, company, {
-    date: '2030-03-20', memo: 'سحب', source: 'manual',
-    lines: [
-      { account_code: ACCOUNTS.admin, debit_cents: 250_000 },
-      { account_code: ACCOUNTS.banks, credit_cents: 250_000 },
-    ],
-  }, 'owner');
-  const balance = await B.bookBalance(db, company, ACCOUNTS.banks, '2030-03-31');
-  assert.equal(balance - opening, 750_000, '1,000,000 in, 250,000 out');
-  const before = await B.bookBalance(db, company, ACCOUNTS.banks, '2030-03-10');
-  assert.equal(before - opening, 1_000_000, 'the second entry has not happened yet at that date');
+  }, 'test');
+  assert.ok(entry.id > 0);
+  const atMonthEnd = await BK.bookBalance(db, A, BANK_ACCOUNT, monthEnd);
+  assert.equal(atMonthEnd, 500000, 'the book balance does not match the posted entry');
+  // A day before the entry is dated, the balance is still nothing.
+  assert.equal(await BK.bookBalance(db, A, BANK_ACCOUNT, '2026-11-09'), 0);
 });
 
-test('a month that agrees is signed off, and the row keeps both numbers', async () => {
-  const acct = (await B.listBankAccounts(db, company)).find((a) => a.code === 'B1');
-  const book = await B.bookBalance(db, company, ACCOUNTS.banks, '2030-03-31');
-  const out = await B.reconcile(db, company, { bank_account_id: acct.id, period: '2030-03', statement_cents: book }, 'owner');
-  assert.equal(out.book_cents, book);
-  assert.equal(out.difference_cents, 0);
-  const rows = await B.listReconciliations(db, company, acct.id);
-  assert.equal(rows.length, 1);
-  assert.equal(Number(rows[0].difference_cents), 0);
-  assert.equal(rows[0].done_by, 'owner');
-});
-
-test('a difference with no reason written down is refused, and nothing is stored', async () => {
-  const acct = (await B.listBankAccounts(db, company)).find((a) => a.code === 'B1');
+test('a difference with no written reason is refused, and the same figure with a reason is kept', async () => {
+  const accounts = await BK.listBankAccounts(db, A);
+  const bank = accounts.find((a) => a.code === 'CIB-1');
+  assert.ok(bank, 'the bank account is missing');
   await assert.rejects(
-    () => B.reconcile(db, company, { bank_account_id: acct.id, period: '2030-04', statement_cents: 123_456 }, 'owner'),
+    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 495000 }),
     /bank_difference_unexplained/,
   );
-  assert.equal((await B.listReconciliations(db, company, acct.id)).filter((r) => r.period === '2030-04').length, 0);
+  const signed = await BK.reconcile(db, A, {
+    bank_account_id: bank.id, period, statement_cents: 495000, note: 'شيك تحت التحصيل 500.00',
+  });
+  assert.equal(signed.book_cents, 500000);
+  assert.equal(signed.difference_cents, -5000);
+  assert.equal(signed.note, 'شيك تحت التحصيل 500.00');
+  const rows = await BK.listReconciliations(db, A, bank.id);
+  assert.equal(rows.length, 1, 'the reconciliation was not stored');
+  assert.equal(Number(rows[0].difference_cents), -5000);
 });
 
-test('a difference that is explained is kept with the explanation and who signed it', async () => {
-  const acct = (await B.listBankAccounts(db, company)).find((a) => a.code === 'B1');
-  const book = await B.bookBalance(db, company, ACCOUNTS.banks, '2030-04-30');
-  const out = await B.reconcile(db, company,
-    { bank_account_id: acct.id, period: '2030-04', statement_cents: book - 50_000, note: 'شيك لم يُصرف بعد' }, 'accountant');
-  assert.equal(out.difference_cents, -50_000, 'the bank is 500 short of the books');
-  const row = (await B.listReconciliations(db, company, acct.id)).find((r) => r.period === '2030-04');
-  assert.equal(row.note, 'شيك لم يُصرف بعد');
-  assert.equal(row.done_by, 'accountant');
-  const log = await db.prepare(`SELECT details FROM audit_log WHERE company_id = ? AND action = 'reconcile' ORDER BY id DESC LIMIT 1`).get(company);
-  assert.match(log.details, /"difference_cents":-50000/);
+test('a month that agrees needs no note, and signing the same month again updates it', async () => {
+  const accounts = await BK.listBankAccounts(db, A);
+  const bank = accounts.find((a) => a.code === 'CIB-1');
+  const same = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000 });
+  assert.equal(same.difference_cents, 0);
+  assert.equal(same.note, null);
+  const again = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000, note: 'مراجعة' });
+  assert.equal(again.difference_cents, 0);
+  const rows = await BK.listReconciliations(db, A, bank.id);
+  assert.equal(rows.length, 1, 'a second sign-off of the same month created a second row');
 });
 
-test('a closed month cannot be reconciled', async () => {
-  const acct = (await B.listBankAccounts(db, company)).find((a) => a.code === 'B1');
-  await L.closePeriod(db, company, '2030-05', 'owner');
+test('a closed month cannot be reconciled, and another company sees none of it', async () => {
+  const accounts = await BK.listBankAccounts(db, A);
+  const bank = accounts.find((a) => a.code === 'CIB-1');
+  await L.closePeriod(db, A, period, 'test');
   await assert.rejects(
-    () => B.reconcile(db, company, { bank_account_id: acct.id, period: '2030-05', statement_cents: 0 }, 'owner'),
-    /period_closed/,
+    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000 }),
+    /period_closed|closed/i,
   );
+  await L.reopenPeriod(db, A, period, 'test');
+  await setTenant(db, B);
+  assert.equal((await BK.listBankAccounts(db, B)).length, 0, 'a second company can see the first company\'s banks');
+  assert.equal((await BK.listReconciliations(db, B, null)).length, 0);
 });

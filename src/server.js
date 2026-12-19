@@ -16,6 +16,8 @@ import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
+import * as BK from './banks.js';
+import { banksBody } from './pages-banks.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
 import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
@@ -2421,6 +2423,57 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  // ---- banks: the accounts, the book balance at a month end, and the monthly sign-off
+  if (url.pathname === '/banks' && req.method === 'GET') {
+    const month = String(url.searchParams.get('period') || '').match(/^\d{4}-\d{2}$/)
+      ? url.searchParams.get('period') : new Date().toISOString().slice(0, 7);
+    const today = new Date().toISOString().slice(0, 10);
+    const raw = await BK.listBankAccounts(db, companyId);
+    const accounts = [];
+    for (const a of raw) {
+      // The book balance is read per account at the moment the screen is drawn, from posted
+      // entries only, so the list and the reconciliation agree with the ledger and each other.
+      const book = await BK.bookBalance(db, companyId, a.account_code, today);
+      accounts.push({ ...a, book_cents: book });
+    }
+    const reconciliations = await BK.listReconciliations(db, companyId, null);
+    const chart = await L.listAccounts(db, companyId);
+    const postable = chart.filter((a) => a.postable && String(a.type) === 'asset');
+    page(res, ctx, t(lang, 'البنوك والتسويات', 'Banks and reconciliation'),
+      t(lang, 'كل حساب بنكي، اللي الدفاتر بتقوله، وكشف البنك جنبه', 'Each bank account, what the books say, and the statement beside it'),
+      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today }), flash);
+    return;
+  }
+  if (url.pathname === '/banks' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await BK.addBankAccount(db, companyId, body, 'owner');
+      redirect(res, '/banks?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الحساب البنكي', 'Bank account added')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الحساب البنكي', 'That bank account was not added');
+      redirect(res, '/banks?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  if (url.pathname === '/banks/reconcile' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await BK.reconcile(db, companyId, {
+        bank_account_id: Number(body.bank_account_id),
+        period: String(body.period || ''),
+        statement_cents: Math.round(Number(String(body.statement || '0').replace(/,/g, '')) * 100),
+        note: body.note,
+      }, 'owner');
+      redirect(res, '/banks?period=' + encodeURIComponent(r.period) + '&ok=' + encodeURIComponent(t(lang,
+        `تم اعتماد تسوية ${r.period}: كشف البنك ${(r.statement_cents / 100).toFixed(2)} والدفاتر ${(r.book_cents / 100).toFixed(2)} والفرق ${(r.difference_cents / 100).toFixed(2)}`,
+        `Reconciled ${r.period}: statement ${(r.statement_cents / 100).toFixed(2)}, books ${(r.book_cents / 100).toFixed(2)}, difference ${(r.difference_cents / 100).toFixed(2)}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر اعتماد التسوية', 'That reconciliation was not signed off');
+      redirect(res, '/banks?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+
   if (url.pathname === '/assets/depreciation' && req.method === 'POST') {
     const body = await readBody(req);
     try {
