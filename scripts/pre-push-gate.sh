@@ -29,6 +29,19 @@ npm run --silent gate:ui -- "http://127.0.0.1:$PORT"
 # push that passed this gate and failed the Gate: the walk above checks two themes, CI checks
 # twenty-four, and three contrast failures in the other twenty-two went out on a green local run.
 # A check that CI runs and this does not is not a check. It costs about two minutes.
+# The suite itself, on both databases, before the browser walks. The SQLite run is what the tests job
+# runs; the Postgres run is the only net that catches a statement that forgets its argument, a column
+# that is BOOLEAN there and INTEGER here, or a row the tenant policy hides. A push that skipped the
+# second one because the local server would not start is a push that was never checked, so this
+# aborts instead of skipping - and it says which of the two happened.
+npm test
+if [ ! -x "${PGBIN:-/usr/lib/postgresql/16/bin}/pg_ctl" ] && [ ! -x /tmp/pg16x/bin/pg_ctl ]; then
+  echo "pre-push: no PostgreSQL 16 binaries (set PGBIN); the Postgres half of the suite cannot run," >&2
+  echo "pre-push: and a check that cannot run is not a check that passed. Refusing the push." >&2
+  exit 1
+fi
+PGBIN=${PGBIN:-$([ -x /tmp/pg16x/bin/pg_ctl ] && echo /tmp/pg16x/bin || echo /usr/lib/postgresql/16/bin)} \
+  sh scripts/pg-sweep-local.sh
 npm run --silent gate:ui -- "http://127.0.0.1:$PORT" --themes=all
 # The same pages, asked as four roles: a page that answers 500 to an accountant while it answers
 # 200 to the owner is what the single-role walk cannot see.
