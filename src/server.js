@@ -20,6 +20,7 @@ import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
 import * as MF from './manufacturing.js';
+import * as PR from './projects.js';
 import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
 import * as FI from './fifo.js';
@@ -29,6 +30,7 @@ import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import { currenciesBody } from './pages-currencies.js';
 import { manufacturingBody } from './pages-manufacturing.js';
+import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
 import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
@@ -2801,6 +2803,44 @@ document.getElementById('f').addEventListener('load', function () {
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إتمام أمر التشغيل', 'That order was not completed');
       redirect(res, `/manufacturing?order=${orderId}&err=` + encodeURIComponent(msg));
+    }
+    return;
+  }
+
+  // Projects: a budget and a cost centre, with what the project actually cost read from the posted
+  // entries against that centre. Nothing on this screen types the spent figure in.
+  if (url.pathname === '/projects' && req.method === 'GET') {
+    const today = new Date().toISOString().slice(0, 10);
+    const projects = await PR.budgetVsActual(db, companyId);
+    const centres = await db.prepare('SELECT code, name_ar, name_en FROM v_cost_centers ORDER BY code').all();
+    page(res, ctx, t(lang, 'المشاريع', 'Projects'),
+      t(lang, 'ميزانية كل مشروع، واللي اتصرف فعلًا من القيود المرحّلة على مركز تكلفته', 'Each project budget, and what the posted entries against its cost centre say it cost'),
+      projectsBody({ lang, projects, centres, today }), flash);
+    return;
+  }
+  if (url.pathname === '/projects' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await PR.addProject(db, companyId, {
+        code: body.code, name_ar: body.name_ar, name_en: body.name_en, cost_center: body.cost_center,
+        budget_cents: Math.round(Number(String(body.budget || '0').replace(/,/g, '')) * 100),
+        starts_on: body.starts_on, ends_on: body.ends_on,
+      }, 'owner');
+      redirect(res, '/projects?ok=' + encodeURIComponent(t(lang, `تم إضافة المشروع ${r.code}`, `Project ${r.code} added`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة المشروع', 'That project was not added');
+      redirect(res, '/projects?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/projects/close' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await PR.closeProject(db, companyId, String(body.code || ''), 'owner');
+      redirect(res, '/projects?ok=' + encodeURIComponent(t(lang, `تم إقفال ${r.code}`, `${r.code} closed`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إقفال المشروع', 'That project was not closed');
+      redirect(res, '/projects?err=' + encodeURIComponent(msg));
     }
     return;
   }
