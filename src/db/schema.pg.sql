@@ -23,7 +23,10 @@ CREATE TABLE IF NOT EXISTS companies (
   postal_code   TEXT,
   phone         TEXT,
   currency      TEXT NOT NULL DEFAULT 'EGP',
-  created_at    TEXT NOT NULL
+  created_at    TEXT NOT NULL,
+  -- An archived company is out of every list and refuses every write, and nothing about it is
+  -- deleted: a book that has been posted stays a book.
+  archived_at   TEXT
 );
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id INTEGER NOT NULL,
@@ -830,6 +833,7 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   locked_until text
 );
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip text;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS archived_at TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent text;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_seen_at text;
 

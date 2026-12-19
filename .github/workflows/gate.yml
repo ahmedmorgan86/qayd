@@ -29,6 +29,48 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
 
+  # The same suite, on the database the product actually runs on. SQLite binds a missing
+  # placeholder as NULL and says nothing, so a statement that forgets its argument is green here
+  # and a 500 in production - which is how a role count shipped answering "nobody holds this role"
+  # for every rule. This job is the net, not the attention.
+  tests-postgres:
+    name: tests on Postgres
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qayd_app
+          POSTGRES_PASSWORD: qayd
+          POSTGRES_DB: qayd_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://qayd_app:qayd@127.0.0.1:5432/qayd_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Load the schema and the roles
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f src/db/schema.pg.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f src/db/roles.pg.sql
+        env:
+          PGPASSWORD: qayd
+      # One file at a time: every test opens its own handle, and on one shared database two files
+      # running side by side would write into each other's companies.
+      - name: The whole suite, on Postgres
+        run: node --test --test-concurrency=1 "test/*.test.js"
+
   ui:
     name: ui at 390 and 1280
     runs-on: ubuntu-24.04

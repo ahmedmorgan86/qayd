@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS companies (
   postal_code   TEXT,
   phone         TEXT,
   currency      TEXT NOT NULL DEFAULT 'EGP',
-  created_at    TEXT NOT NULL
+  created_at    TEXT NOT NULL,
+  archived_at   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -950,6 +951,7 @@ function addMissingColumns(raw) {
     ['partners', 'opening_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['accounts', 'notes', 'TEXT'],
     ['payroll_runs', 'employer_insurance_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['companies', 'archived_at', 'TEXT'],
   ];
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
