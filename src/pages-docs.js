@@ -2,6 +2,7 @@
 import { L, asRun, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import * as C from './components.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
+import { COLOURS, MODES, parseTheme, tokensFor } from './palette.js';
 import { fmtMoney, fmtQty, parseFixed, roundHalfUp } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
@@ -495,18 +496,35 @@ export function vatBody({ lang, report, periods }) {
   </div>`;
 }
 
+// The picker: twelve accents as swatches, and one switch for light or dark. Choosing a colour keeps
+// the mode you are in, and switching the mode keeps the colour, because a person picks one of each,
+// not one of twenty-four names.
 export function themeCard({ lang, theme }) {
-  const items = THEME_CHOICES.map((t) => `<a class="theme-opt ${t === theme ? 'on' : ''}" href="/switch?theme=${t}">
-      <span class="theme-dot" data-t="${t}"></span>
-      <b>${esc(L(lang, THEME_LABEL[t][0], THEME_LABEL[t][1]))}</b>
-      ${t === theme ? `<span class="small">${esc(L(lang, 'الحالي', 'Current'))}</span>` : ''}
-    </a>`).join('');
+  const parsed = parseTheme(theme);
+  const colourKey = parsed ? parsed.colour.key : 'green';
+  const mode = parsed ? parsed.mode : (theme === 'console' ? 'dark' : 'light');
+  const swatches = COLOURS.map((c) => {
+    const key = `${c.key}-${mode}`;
+    const on = c.key === colourKey;
+    return `<a class="theme-swatch ${on ? 'on' : ''}" href="/switch?theme=${key}"
+        title="${esc(L(lang, c.ar, c.en))}" aria-label="${esc(L(lang, c.ar, c.en))}">
+        <span class="theme-dot" style="background:${tokensFor(key)['--brand']}"></span>
+        <b>${esc(L(lang, c.ar, c.en))}</b>
+        ${on ? `<span class="small">${esc(L(lang, 'الحالي', 'Current'))}</span>` : ''}
+      </a>`;
+  }).join('');
+  const modes = MODES.map((m) => {
+    const key = `${colourKey}-${m}`;
+    return `<a class="theme-mode ${m === mode ? 'on' : ''}" href="/switch?theme=${key}">
+      ${esc(L(lang, m === 'light' ? 'فاتح' : 'غامق', m === 'light' ? 'Light' : 'Dark'))}</a>`;
+  }).join('');
   return `<div class="card">
     <h2>${esc(L(lang, 'المظهر', 'Appearance'))}</h2>
     <p class="small muted" style="margin-top:0">${esc(L(lang,
-      'يُحفظ اختيارك في هذا المتصفح، ويُطبَّق على كل الشاشات.',
-      'Your choice is remembered in this browser and applies to every screen.'))}</p>
-    <div class="theme-grid">${items}</div>
+      'يُحفظ اختيارك في هذا المتصفح، ويُطبَّق على كل الشاشات. اللون والوضع اختيارين منفصلين.',
+      'Your choice is remembered in this browser and applies to every screen. Colour and mode are two separate choices.'))}</p>
+    <div class="theme-modes">${modes}</div>
+    <div class="theme-grid">${swatches}</div>
   </div>`;
 }
 

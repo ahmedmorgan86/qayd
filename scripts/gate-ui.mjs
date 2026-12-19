@@ -18,7 +18,13 @@ import { PAGE_ROUTES, NOT_PAGES, showsSearch } from '../src/page-routes.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:3100';
 const themesArg = (process.argv.find((a) => a.startsWith('--themes=')) || '').split('=')[1];
-const THEMES = themesArg ? themesArg.split(',') : ['console', 'console-light'];
+// `--themes=all` walks the twelve accents in both modes, which is what CI does: twenty-four themes
+// times the sample pages, in both languages at both widths. The local pre-push keeps the two
+// shipping themes so a push stays quick, and CI is the one that measures every colour.
+const PALETTE_THEMES = (await import('../src/palette.js')).THEME_KEYS;
+const THEMES = !themesArg ? ['console', 'console-light']
+  : themesArg === 'all' ? ['console', 'console-light', ...PALETTE_THEMES]
+  : themesArg.split(',');
 const LANGS = ['ar', 'en'];
 const WIDTHS = (process.env.GATE_WIDTHS || '390,1280').split(',').map(Number);
 
