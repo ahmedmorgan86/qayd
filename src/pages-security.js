@@ -77,7 +77,7 @@ export function twoFactorBody({ lang, state, secret = '', otpauth = '', recovery
         <tr><th>${t('السر', 'Secret')}</th><td class="mono" dir="ltr">${esc(secret)}</td></tr>
       </tbody></table></div>
       <p class="small muted" style="margin-top:8px">${t('أو الصق الرابط ده في التطبيق لو بيدعم اللصق:', 'Or paste this link into the app if it accepts one:')}</p>
-      <div class="mono small" dir="ltr" style="word-break:break-all;overflow-wrap:anywhere;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--surface)">${esc(otpauth)}</div>
+      <div class="mono small" dir="ltr" style="word-break:break-all;overflow-wrap:anywhere;padding:12px;line-height:1.5;border:1px solid var(--line);border-radius:6px;background:var(--surface)">${esc(otpauth)}</div>
       ${err}
       <form method="post" action="/account/two-factor/confirm" style="margin-top:12px">
         <label class="small">${t('الكود من التطبيق', 'Code from the app')}
