@@ -813,8 +813,18 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
   const postable = accounts.filter((a) => a.postable);
   const accOpts = (placeholder) => `<option value="">${esc(placeholder)}</option>` + postable.map((a) =>
     `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('');
+  // The select is one line wide, so it carries the short name of the group and its rate; the full
+  // article-25 name is in the table beside it.
+  const SHORT = { buildings: ['مباني', 'Buildings'], intangible: ['معنوية', 'Intangible'],
+    computers: ['حاسبات', 'Computers'], other: ['أخرى', 'Other'] };
   const groupOpts = Object.entries(groups).map(([key, g]) =>
-    `<option value="${esc(key)}">${esc(lang === 'en' ? g.en : g.ar)} — ${esc(String(g.rate_bp / 100))}%</option>`).join('');
+    `<option value="${esc(key)}">${esc(L(lang, ...(SHORT[key] || [g.ar, g.en])))} — ${esc(String(g.rate_bp / 100))}%</option>`).join('');
+  // A date on this screen is written with its month named. 01/12/2026 reads as 12 January to half
+  // the people who see it, and a depreciation date that is misread is a wrong number in the books.
+  const longDate = (iso) => {
+    const [y, m, d] = String(iso || '').slice(0, 10).split('-');
+    return y && m && d ? `${d} ${fmtMonthShort(`${y}-${m}`, lang)} ${y}` : String(iso || '');
+  };
   const sum = assets.reduce((acc, a) => ({
     cost: acc.cost + Number(a.cost_cents),
     month: acc.month + Number(a.monthly_cents),
@@ -828,18 +838,18 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
         <th>${esc(L(lang, 'الأصل', 'Asset'))}</th>
         <th>${esc(L(lang, 'المجموعة', 'Group'))}</th>
         <th class="num">${esc(L(lang, 'التكلفة', 'Cost'))}</th>
-        <th class="num">${esc(L(lang, 'إهلاك الشهر', 'This month'))}</th>
+        <th class="num">${esc(L(lang, 'إهلاك الشهر (غير مرحّل)', 'This month (not posted)'))}</th>
         <th class="num">${esc(L(lang, 'مجمع الإهلاك', 'Accumulated'))}</th>
         <th class="num">${esc(L(lang, 'القيمة الدفترية', 'Book value'))}</th>
       </tr></thead><tbody>
       ${assets.map((a) => `<tr>
         <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(a.code)}</td>
         <td class="stack-title">${esc(lang === 'en' ? a.name_en : a.name_ar)}
-          <div class="small muted">${esc(L(lang, 'دخل الخدمة', 'In service'))} <span class="mono">${esc(fmtDate(a.acquired_on))}</span></div></td>
+          <div class="small muted">${esc(L(lang, 'دخل الخدمة', 'In service'))} <span>${esc(longDate(a.acquired_on))}</span></div></td>
         <td data-label="${esc(L(lang, 'المجموعة', 'Group'))}">${esc(lang === 'en' ? groups[a.grp].en : groups[a.grp].ar)}
           <div class="small muted mono">${esc(String(groups[a.grp].rate_bp / 100))}%${groups[a.grp].declining ? esc(L(lang, ' متناقص', ' declining')) : ''}</div></td>
         <td class="num" data-label="${esc(L(lang, 'التكلفة', 'Cost'))}">${money(a.cost_cents)}</td>
-        <td class="num" data-label="${esc(L(lang, 'إهلاك الشهر', 'This month'))}">${money(a.monthly_cents)}</td>
+        <td class="num" data-label="${esc(L(lang, 'إهلاك الشهر (غير مرحّل)', 'This month (not posted)'))}">${money(a.monthly_cents)}</td>
         <td class="num" data-label="${esc(L(lang, 'مجمع الإهلاك', 'Accumulated'))}">${money(a.accumulated_cents)}</td>
         <td class="num" data-label="${esc(L(lang, 'القيمة الدفترية', 'Book value'))}">${money(a.book_cents)}</td>
       </tr>`).join('')}
@@ -847,7 +857,7 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
       <div class="fa-sum" style="display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)">
         <div style="flex:1 1 110px"><div class="small muted">${esc(L(lang, 'الأصول', 'Assets'))}</div>
           <div class="mono" style="font-weight:var(--w-bold)">${esc(count(lang, assets.length, COUNT.asset))}</div></div>
-        ${[[L(lang, 'التكلفة', 'Cost'), sum.cost], [L(lang, 'إهلاك الشهر', 'This month'), sum.month],
+        ${[[L(lang, 'التكلفة', 'Cost'), sum.cost], [L(lang, 'إهلاك الشهر (غير مرحّل)', 'This month (not posted)'), sum.month],
            [L(lang, 'مجمع الإهلاك', 'Accumulated'), sum.accumulated], [L(lang, 'القيمة الدفترية', 'Book value'), sum.book]]
           .map(([label, value]) => `<div style="flex:1 1 110px"><div class="small muted">${esc(label)}</div>
           <div class="mono" style="font-weight:var(--w-bold)">${money(value)}</div></div>`).join('')}
@@ -883,6 +893,9 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
           'Depreciation runs from the date the asset entered service, at its group rate.'))}</span>
       </div>
       ${table}
+      <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'إهلاك الشهر (غير مرحّل) هو اللي هيترحّل لما ترحّل الشهر الجاي، ومجمع الإهلاك هو اللي اترحّل فعلًا. الفرق بينهم إن الشهر الجاري لسه ما اترحّلش.',
+        'This month (not posted) is what the next run will charge; accumulated is what has actually been posted. They differ because the current month has not been posted yet.'))}</p>
       <p class="small muted" style="margin-top:var(--s2)">${esc(L(lang, source.law_ar, source.law_en))}
         <a href="${esc(source.url)}" target="_blank" rel="noopener" class="mono">${esc(L(lang, 'المصدر', 'Source'))}</a>
         <span class="mono">${esc(source.consulted_at)}</span></p>
@@ -912,7 +925,9 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
           <div class="field"><label for="fa-name-en">${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input id="fa-name-en" name="name_en" dir="ltr"></div>
           <div class="row2">
             <div class="field"><label for="fa-cost">${esc(L(lang, 'التكلفة', 'Cost'))}</label><input id="fa-cost" name="cost" inputmode="decimal" dir="ltr" required></div>
-            <div class="field"><label for="fa-date">${esc(L(lang, 'تاريخ دخول الخدمة', 'In service from'))}</label><input id="fa-date" name="acquired_on" type="date" dir="ltr" required></div>
+            <div class="field"><label for="fa-date">${esc(L(lang, 'تاريخ دخول الخدمة', 'In service from'))}</label>
+              <input id="fa-date" name="acquired_on" dir="ltr" placeholder="01/12/2026" pattern="\d{1,2}/\d{1,2}/\d{4}" required>
+              <div class="small muted">${esc(L(lang, 'يوم/شهر/سنة', 'day/month/year'))}</div></div>
           </div>
           <div class="field"><label for="fa-acc">${esc(L(lang, 'حساب الأصل', 'Asset account'))}</label><select id="fa-acc" name="account_code" required>${accOpts(L(lang, 'اختر حسابًا', 'Pick an account'))}</select></div>
           <div class="field"><label for="fa-accum">${esc(L(lang, 'حساب مجمع الإهلاك', 'Accumulated depreciation account'))}</label><select id="fa-accum" name="accumulated_code" required>${accOpts(L(lang, 'اختر حسابًا', 'Pick an account'))}</select></div>
@@ -922,3 +937,4 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
       </div>
     </div>`;
 }
+

@@ -43,6 +43,9 @@ test('an asset needs a known group, a cost, a date and three real accounts', asy
   await assert.rejects(() => A.addAsset(db, company, { ...base, grp: 'land' }), /asset_group_invalid/);
   await assert.rejects(() => A.addAsset(db, company, { ...base, cost_cents: 0 }), /asset_cost_required/);
   await assert.rejects(() => A.addAsset(db, company, { ...base, acquired_on: '' }), /asset_date_required/);
+  // 2026-13-45 has the shape of a date and is not one: it must not reach the register, where the
+  // asset would sit in a month that never happens and never depreciate.
+  await assert.rejects(() => A.addAsset(db, company, { ...base, acquired_on: '2026-13-45' }), /asset_date_invalid/);
   await assert.rejects(() => A.addAsset(db, company, { ...base, account_code: '999999' }), /asset_account_missing/);
 });
 
@@ -124,7 +127,9 @@ test('the register screen shows the computed charge, the book value and the arti
   assert.match(html, /المادة 25/);
   assert.match(html, /investinegypt\.gov\.eg/);
   // A phone turns each row into a card, so every figure needs the column name beside it.
-  assert.match(html, /data-label="إهلاك الشهر"/);
+  assert.match(html, /data-label="إهلاك الشهر \(غير مرحّل\)"/, 'the charge that has not been posted says so');
+  // The date is written with its month named: 01/12/2026 reads as 12 January to half the people.
+  assert.match(html, /01 ديسمبر 2026/);
   assert.match(html, /class="stack-title"/);
   assert.match(html, /action="\/assets\/depreciation"/);
   assert.match(html, /name="period"/);

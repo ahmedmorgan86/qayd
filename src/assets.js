@@ -70,6 +70,12 @@ export async function addAsset(db, companyId, input, actor = 'owner') {
   if (!Number.isFinite(cost) || cost <= 0) throw fail('asset_cost_required', 'تكلفة الأصل مطلوبة', 'The asset cost is required');
   const acquired = String(input.acquired_on || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(acquired)) throw fail('asset_date_required', 'تاريخ التشغيل مطلوب', 'The date it entered service is required');
+  // A date that is not on the calendar is not a date: 2026-13-45 has the right shape and would put
+  // the asset in a month that never happened, where nothing would ever depreciate it.
+  const asDate = new Date(`${acquired}T00:00:00Z`);
+  if (Number.isNaN(asDate.getTime()) || asDate.toISOString().slice(0, 10) !== acquired) {
+    throw fail('asset_date_invalid', 'تاريخ التشغيل مش تاريخ حقيقي', 'That is not a real calendar date');
+  }
   for (const [field, label] of [['account_code', 'الأصل'], ['accumulated_code', 'مجمع الإهلاك'], ['expense_code', 'مصروف الإهلاك']]) {
     const acc = await db.prepare('SELECT code, postable FROM v_accounts WHERE code = ?').get(String(input[field] || ''));
     if (!acc) throw fail('asset_account_missing', `حساب ${label} مش موجود في الدليل`, `The ${label} account is not in the chart`);
