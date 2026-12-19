@@ -107,7 +107,7 @@ test('a posted entry cannot be changed or deleted, at the database level', async
 
 test('an invoice computes VAT per line and posts a balanced entry', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const res = await post('/invoices', {
     partner_id: String(partner.id),
@@ -148,7 +148,7 @@ test('an invoice computes VAT per line and posts a balanced entry', async () => 
 
 test('blank form rows are ignored, only filled lines become document lines', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const res = await post('/invoices', {
     partner_id: String(partner.id), issue_date: '2026-12-12',
@@ -173,7 +173,7 @@ test('blank form rows are ignored, only filled lines become document lines', asy
 // cannot be sent to the tax authority.
 test('one line: 2 x 100, discount 10, VAT 14% is 190 net, 26.60 tax, 216.60 total', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const res = await post('/invoices', {
     partner_id: String(partner.id),
@@ -197,7 +197,7 @@ test('one line: 2 x 100, discount 10, VAT 14% is 190 net, 26.60 tax, 216.60 tota
 // and a person can press it again, or the browser can resend it.
 test('a second issue of the same document posts nothing a second time', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const res = await post('/invoices', {
     partner_id: String(partner.id),
@@ -231,7 +231,7 @@ test('a second issue of the same document posts nothing a second time', async ()
 
 test('the document number comes from the server, never from the form', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const res = await post('/invoices', {
     partner_id: String(partner.id),
@@ -256,7 +256,7 @@ test('the document number comes from the server, never from the form', async () 
 
 test('parallel issuance yields unique, gapless numbers', async () => {
   await setTenant(db, COMPANY);
-  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer');
+  const partner = await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY);
   const item = await db.prepare('SELECT * FROM v_items WHERE code = ?').get('SKU-001');
   const ids = [];
   for (let i = 0; i < 12; i += 1) {
@@ -597,7 +597,7 @@ test('the invoice payload is checked against ETA\'s published structure, and a g
     quantity_milli: 10000, unit_price_cents: 25000, discount_cents: 0,
     total_cents: 285000, net_cents: 250000, tax_cents: 35000, tax_rate_bp: 1400, item_id: 1,
   }], await db.prepare('SELECT * FROM companies WHERE id = ?').get(COMPANY),
-  await db.prepare('SELECT * FROM v_partners WHERE kind = ?').get('customer'));
+  await db.prepare('SELECT * FROM v_partners WHERE kind = ? AND company_id = ?').get('customer', COMPANY));
 
   const check = validateInvoicePayload(payload);
   // The payload carries every required field except the issuer signature, which only a
