@@ -2318,12 +2318,11 @@ export function fieldError(err, errField, name, lang) {
   return `<div class="field-err">${esc(err)}</div>`;
 }
 
-export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop, sub = null }) {
-  const d = dir(lang);
-  const th = THEMES.includes(theme) ? theme : 'console';
-  // One navigation, grouped: a label above each set, an icon on every item. The groups
-  // hold the routes that exist; nothing here promises a screen that is not built.
-  const groups = [
+// The application's navigation, in one place. There used to be a second copy of this list in
+// shell.js, and five built screens were added to that one and not this one, so they answered on
+// their own address and appeared nowhere in the product.
+export function navGroups(lang, { people = false, platform = false } = {}) {
+  return [
     { label: null, items: [
       ['/', L(lang, 'لوحة التحكم', 'Dashboard')],
       ['/accounts', L(lang, 'دليل الحسابات', 'Chart of accounts')],
@@ -2362,6 +2361,14 @@ export function layout({ lang, company, headerCompany, companies, active, title,
       ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ] },
   ];
+}
+
+export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop, sub = null }) {
+  const d = dir(lang);
+  const th = THEMES.includes(theme) ? theme : 'console';
+  // One navigation, grouped: a label above each set, an icon on every item. The groups
+  // hold the routes that exist; nothing here promises a screen that is not built.
+  const groups = navGroups(lang, { people, platform });
   const on = (href) => (href === '/' ? active === '/' : active === href || active.startsWith(href + '/'));
   const navHtml = groups.map((g) => `<div class="nav-grp">${g.label ? `<div class="gl">${esc(g.label)}</div>` : ''}${g.items.map(([href, label]) =>
     `<a href="${href}" class="${on(href) ? 'on' : ''}"${on(href) ? ' aria-current="page"' : ''} title="${esc(label)}">${icon(href)}<span class="nl">${esc(label)}</span></a>`).join('')}</div>`).join('');

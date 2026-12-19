@@ -15,7 +15,7 @@ import { subBanner } from './components.js';
 // dashboard drawing its light surface with a green accent on top.
 import { themeCssFrom } from './palette.js';
 
-const GROUPS = (lang, people, platform) => [
+export const GROUPS = (lang, people, platform) => [
   { label: null, items: [
     ['/', ['لوحة التحكم', 'Dashboard'], 'dashboard'],
     ['/accounts', ['دليل الحسابات', 'Chart of accounts'], 'book'],
@@ -26,6 +26,8 @@ const GROUPS = (lang, people, platform) => [
     ['/stocktake', ['الجرد', 'Stock counts'], 'box'],
     ['/recurring', ['القيود المتكررة', 'Recurring entries'], 'book'],
     ['/fifo', ['تكلفة المخزون', 'Stock costing'], 'box'],
+    ['/manufacturing', ['التصنيع', 'Manufacturing'], 'box'],
+    ['/projects', ['المشاريع', 'Projects'], 'chart'],
     ['/assets', ['الأصول الثابتة', 'Fixed assets'], 'chart'],
     ['/approvals', ['الموافقات', 'Approvals'], 'chart'],
     ['/payroll', ['المرتبات', 'Payroll'], 'wallet'],

@@ -46,3 +46,16 @@ test('the link to a screen is marked current when that screen is open', () => {
   assert.ok(link, 'the currencies link is there');
   assert.match(link[0], /aria-current="page"/, 'and it is marked as the current page');
 });
+
+// Two shells draw the sidebar: the application layout in ui.js and the one in shell.js, which three
+// screens still use. They each carried their own list of links, and that is how five built pages went
+// missing - they were added to one list and not the other. Whatever the application navigation offers,
+// the other shell has to offer too.
+test('the two sidebars offer the same screens', async () => {
+  const { GROUPS } = await import('../src/shell.js');
+  const { navGroups } = await import('../src/ui.js');
+  const inApp = navGroups('ar', {}).flatMap((g) => g.items.map(([href]) => href));
+  const inShell = GROUPS('ar', false, false).flatMap((g) => g.items.map(([href]) => href));
+  const missing = inApp.filter((href) => !inShell.includes(href));
+  assert.deepEqual(missing, [], `the shell sidebar is missing: ${missing.join(', ')}`);
+});
