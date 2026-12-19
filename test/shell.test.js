@@ -39,3 +39,15 @@ test('the phone bar replaces the rail below 900px, and the labels truncate rathe
   assert.match(SHELL_CSS, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(SHELL_CSS, /text-overflow:ellipsis/);
 });
+
+test('the shell carries the twenty-four themes, built from its own stylesheet', async () => {
+  // The dashboard is where the tokens are painted, so a theme the shell does not carry is a theme
+  // the dashboard ignores: the first 24-theme run found the dashboard drawing its light surface with
+  // a green accent on top, because the generated blocks lived only in the application stylesheet.
+  const { shellPage } = await import('../src/shell.js');
+  const html = shellPage({ lang: 'ar', company: { name_ar: 'شركة' }, active: '/', title: 'لوحة التحكم', body: '', theme: 'green-dark' });
+  for (const key of ['green-dark', 'blue-light', 'slate-dark']) {
+    assert.ok(html.includes(`[data-theme="${key}"]`), `the shell is missing ${key}`);
+  }
+  assert.ok(html.includes('--scroll-thumb'), 'the shell is missing the scrollbar tokens');
+});

@@ -9,6 +9,11 @@ import { esc } from './html.js';
 import { COMPONENT_CSS } from './components.js';
 import { showsSearch } from './page-routes.js';
 import { subBanner } from './components.js';
+// The twenty-four themes, generated from the palette - not imported from the application stylesheet,
+// which the shell is not allowed to depend on. The shell paints with the tokens, so a theme missing
+// from this sheet is a theme the dashboard ignores: the first run of the 24-theme gate caught the
+// dashboard drawing its light surface with a green accent on top.
+import { themeCssFrom } from './palette.js';
 
 const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -320,6 +325,11 @@ a{color:var(--c-link)}
 `;
 
 // The whole document for a signed-in screen: fonts, the library's tokens, the shell.
+// Built once, from the shell's own stylesheet, so a token the shell paints with exists in every
+// generated theme. A failure here is loud: an empty string would ship a dashboard that ignores the
+// theme, which is exactly the defect this fixes.
+const SHELL_THEMES = themeCssFrom(BASE_CSS + COMPONENT_CSS + SHELL_CSS);
+
 export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '', ...rest }) {
   return `<!doctype html>
 <html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}" data-theme="${esc(theme)}">
@@ -330,7 +340,7 @@ export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '
 <link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${head}
 <title>${esc(title)} · ${esc(lang === 'ar' ? 'قيد' : 'Qayd')}</title>
-<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}</style>
+<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}${SHELL_THEMES}</style>
 </head>
 <body>${appShell({ lang, theme, title, ...rest })}<script>
 // Following a link inside the app shows the shape of the next screen until it paints. It is
