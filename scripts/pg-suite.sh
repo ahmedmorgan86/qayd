@@ -27,7 +27,7 @@ for f in $FILES; do
   psql "$SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
   psql "$SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
   RAN=$((RAN + 1))
-  if DATABASE_URL="$BASE/$db" NODE_NO_WARNINGS=1 node --test --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
+  if DATABASE_URL="$SERVER/$db" NODE_NO_WARNINGS=1 node --test --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
     echo "ok   $f"
   else
     echo "FAIL $f"
