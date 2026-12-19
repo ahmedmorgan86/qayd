@@ -65,6 +65,10 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   assert.equal(out.status, 302);
   assert.match(cookieOf(out), /^qayd_session=/);
   const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النور'").get();
+  // company_settings is tenant scoped: read outside a request, it answers nothing until the company
+  // is named on the connection, and then the plan looks missing rather than unset.
+  const { setTenant } = await import('../src/db.js');
+  await setTenant(mod.db, Number(company.id));
   const settings = Object.fromEntries((await mod.db.prepare('SELECT key, value FROM company_settings WHERE company_id = ?').all(company.id)).map((r) => [r.key, r.value]));
   assert.equal(settings.plan, 'growth', 'the chosen plan is recorded');
   const days = Math.round((new Date(settings.trial_ends_at).getTime() - Date.now()) / 86400000);
@@ -79,6 +83,8 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
   }));
   assert.equal(out.status, 302);
   const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة الفجر'").get();
+  const { setTenant } = await import('../src/db.js');
+  await setTenant(mod.db, Number(company.id));
   const plan = await mod.db.prepare("SELECT value FROM company_settings WHERE company_id = ? AND key = 'plan'").get(company.id);
   assert.equal(plan.value, PLANS[0].code);
 });
