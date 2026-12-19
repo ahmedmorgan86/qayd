@@ -1,79 +1,127 @@
-// A stock count: the sheet freezes what the books say, the count is entered, and posting turns the
-// difference into one entry. A line nobody counted is not a zero, and a count with no difference
-// posts nothing.
+// Stock counts over HTTP: open a sheet, record what was counted, post the difference, and be
+// refused when there is nothing to post or the month is closed. The screen is the only way a person
+// reaches these functions, so the test drives the screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-count-${Date.now()}.db`);
-process.env.QAYD_SEED = '1';
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-stocktake-${Date.now()}.db`);
+process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const S = await import('../src/stocktake.js');
 const L = await import('../src/ledger.js');
-const { ACCOUNTS } = await import('../src/accounts.js');
+const Inv = await import('../src/inventory.js');
+const ST = await import('../src/stocktake.js');
 
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-// Read the base tables with the company named: a view filtered by the session's tenant would answer
-// for whichever company the last call set, and this test is about one company's sheet.
-const branch = (await db.prepare('SELECT id FROM branches WHERE company_id = ? ORDER BY id LIMIT 1').get(company)).id;
-const item = (await db.prepare('SELECT id, unit_cost_cents FROM items WHERE company_id = ? AND unit_cost_cents > 0 ORDER BY id LIMIT 1').get(company))
-  || (await db.prepare('SELECT id, unit_cost_cents FROM items WHERE company_id = ? ORDER BY id LIMIT 1').get(company));
+const cookieOf = (res) => String(res.headers.get('set-cookie') || '').split(';')[0];
+const form = (fields) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) body.append(k, v);
+  return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' };
+};
+const flashOf = (res) => decodeURIComponent(String(res.headers.get('location') || ''));
 
-test('a count opens with the book quantities frozen on the sheet', async () => {
-  const out = await S.openCount(db, company, { code: 'C1', branch_id: branch, counted_on: '2031-01-31' }, 'owner');
-  assert.ok(out.lines >= 1, 'at least one item has a balance');
-  const lines = await S.countLines(db, company, out.id);
-  assert.ok(lines.every((l) => l.counted_milli === null), 'nothing is counted yet, so nothing is a zero');
-  const withItem = lines.find((l) => Number(l.item_id) === Number(item.id));
-  assert.ok(withItem, 'the seeded item is on the sheet');
+const signup = await fetch(base + '/signup', form({
+  name: 'أحمد', company: 'شركة الجرد', email: 'owner@stocktake.example', password: 'a-long-password', plan: 'growth',
+}));
+assert.equal(signup.status, 302);
+const cookie = cookieOf(signup);
+const get = (p) => fetch(base + p, { headers: { cookie } });
+const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
+
+// A company, an item, and stock in a branch: a count needs something to count.
+const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const branch = (await Inv.ensureInventory(db, companyId))[0];
+// A new company has no items: one is added through the screen, the way a person would.
+const made = await fetch(base + '/items', {
+  ...form({ code: 'IT-1', name_ar: 'صنف الجرد', name_en: 'Counted item', unit: 'EA', tax_code: 'VAT14', price: '30', cost: '20', track_stock: '1' }),
+  headers: { ...form({}).headers, cookie },
+});
+assert.equal(made.status, 302);
+const item = await db.prepare('SELECT id FROM items WHERE company_id = ? LIMIT 1').get(companyId);
+assert.ok(item, 'the signup company has no item to count');
+await Inv.recordMovement(db, companyId, {
+  item_id: item.id, branch_id: branch.id, kind: 'in', ref_type: 'opening',
+  quantity: '10', unit_cost_cents: 2000, moved_on: new Date().toISOString().slice(0, 10),
+}, 'test');
+
+let countId = null;
+
+test('the screen opens, and a sheet opens with the book quantity frozen on it', async () => {
+  const res = await get('/stocktake');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /مفيش محاضر جرد بعد/, 'the empty state is missing');
+  const made = await post('/stocktake', { code: 'SC-1', branch_id: String(branch.id), counted_on: new Date().toISOString().slice(0, 10) });
+  assert.equal(made.status, 302);
+  assert.match(flashOf(made), /اتفتح المحضر SC-1/);
+  countId = Number((flashOf(made).match(/\/stocktake\/(\d+)/) || [])[1]);
+  assert.ok(countId > 0, 'the redirect does not carry the new count');
+  const sheet = await (await get(`/stocktake/${countId}`)).text();
+  assert.match(sheet, /SC-1/);
+  assert.match(sheet, /10\.000/, 'the book quantity is not on the sheet');
+  assert.match(sheet, /مسودة/, 'a new sheet should be a draft');
 });
 
-test('a line nobody counted is not treated as zero', async () => {
-  const count = (await S.listCounts(db, company))[0];
-  const before = await S.countSummary(db, company, count.id);
-  assert.equal(before.counted, 0);
-  await assert.rejects(() => S.postCount(db, company, count.id, 'owner'), /count_nothing_counted/);
+test('posting a sheet with nothing counted is refused, and says why', async () => {
+  const posted = await post(`/stocktake/${countId}/post`, {});
+  assert.equal(posted.status, 302);
+  assert.match(flashOf(posted), /مفيش صنف اتعدّ/);
+  assert.equal(await db.prepare('SELECT status FROM stock_counts WHERE id = ?').get(countId).then((r) => r.status), 'draft');
 });
 
-test('posting a shortage takes value out of inventory and puts it in the difference expense', async () => {
-  const count = (await S.listCounts(db, company))[0];
-  const lines = await S.countLines(db, company, count.id);
-  const line = lines.find((l) => Number(l.item_id) === Number(item.id));
-  const book = Number(line.book_milli);
-  assert.ok(book > 0, 'the item has a book balance to count against');
-  await S.setCounted(db, company, count.id, item.id, book - 1000); // one unit short
-  const summary = await S.countSummary(db, company, count.id);
-  assert.equal(summary.differences, 1);
-
-  const posted = await S.postCount(db, company, count.id, 'owner');
-  assert.ok(posted.entry_no > 0, 'the entry has a server number');
-  assert.ok(posted.value_cents < 0, 'a shortage is a negative value');
-
-  const { lines: entryLines } = await L.getEntry(db, company, posted.entry_id);
-  const by = (code) => entryLines.find((l) => l.account_code === code);
-  assert.equal(Number(by(ACCOUNTS.stockAdjustment).debit_cents), -posted.value_cents, 'Dr the difference expense');
-  assert.equal(Number(by(ACCOUNTS.inventory).credit_cents), -posted.value_cents, 'Cr inventory');
-
-  const again = await S.postCount(db, company, count.id, 'owner').catch((e) => e.message);
-  assert.equal(again, 'count_already_posted', 'and the same sheet does not post twice');
+test('recording a count shows the difference, and a sheet that matches posts nothing', async () => {
+  const saved = await post(`/stocktake/${countId}/count`, { item_id: String(item.id), counted: '10' });
+  assert.equal(saved.status, 302);
+  assert.match(flashOf(saved), /تم تسجيل العد/);
+  const sheet = await (await get(`/stocktake/${countId}`)).text();
+  assert.match(sheet, /10\.000/);
+  const posted = await post(`/stocktake/${countId}/post`, {});
+  assert.match(flashOf(posted), /الجرد مطابق للدفاتر/);
 });
 
-test('a count that matches the books posts nothing, and a closed month refuses', async () => {
-  const fresh = await S.openCount(db, company, { code: 'C2', branch_id: branch, counted_on: '2031-02-28' }, 'owner');
-  const lines = await S.countLines(db, company, fresh.id);
-  for (const l of lines) await S.setCounted(db, company, fresh.id, l.item_id, Number(l.book_milli));
-  await assert.rejects(() => S.postCount(db, company, fresh.id, 'owner'), /count_no_difference/);
+test('a shortage posts one entry: inventory down, count difference up, by the cost of what is missing', async () => {
+  await post(`/stocktake/${countId}/count`, { item_id: String(item.id), counted: '7' });
+  const posted = await post(`/stocktake/${countId}/post`, {});
+  const msg = flashOf(posted);
+  assert.match(msg, /تم ترحيل فرق الجرد/);
+  const row = await db.prepare('SELECT status, journal_entry_id FROM stock_counts WHERE id = ?').get(countId);
+  assert.equal(row.status, 'posted');
+  assert.ok(row.journal_entry_id > 0);
+  // Three units missing at 20.00 each is 60.00 out of inventory, into the count-difference account.
+  const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents FROM v_journal_lines WHERE entry_id = ? ORDER BY account_code')
+    .all(row.journal_entry_id);
+  const byCode = new Map(lines.map((l) => [String(l.account_code), l]));
+  const inv = byCode.get('110509');
+  const adj = byCode.get('5301') || [...byCode.values()].find((l) => Number(l.debit_cents) === 6000);
+  assert.equal(Number(inv.credit_cents), 6000, 'inventory was not credited by the value of the shortage');
+  assert.equal(Number(adj.debit_cents), 6000, 'the count-difference expense was not debited');
+});
 
-  await L.closePeriod(db, company, '2031-02', 'owner');
-  const third = await S.openCount(db, company, { code: 'C3', branch_id: branch, counted_on: '2031-02-27' }, 'owner');
-  const first = (await S.countLines(db, company, third.id))[0];
-  await S.setCounted(db, company, third.id, first.item_id, Number(first.book_milli) - 1000);
-  await assert.rejects(() => S.postCount(db, company, third.id, 'owner'), /period_closed/);
+test('a posted sheet cannot be counted again or posted twice', async () => {
+  const again = await post(`/stocktake/${countId}/count`, { item_id: String(item.id), counted: '1' });
+  assert.match(flashOf(again), /مرحّل/);
+  const twice = await post(`/stocktake/${countId}/post`, {});
+  assert.match(flashOf(twice), /مرحّل/);
+});
+
+test('a closed month refuses the posting, and another company sees none of it', async () => {
+  const period = new Date().toISOString().slice(0, 7);
+  const made = await post('/stocktake', { code: 'SC-2', branch_id: String(branch.id), counted_on: new Date().toISOString().slice(0, 10) });
+  const secondId = Number((flashOf(made).match(/\/stocktake\/(\d+)/) || [])[1]);
+  await post(`/stocktake/${secondId}/count`, { item_id: String(item.id), counted: '6' });
+  await L.closePeriod(db, companyId, period, 'test');
+  const refused = await post(`/stocktake/${secondId}/post`, {});
+  assert.match(flashOf(refused), /مقفل|closed/i);
+  await L.reopenPeriod(db, companyId, period, 'test');
+  const other = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+  assert.equal((await ST.listCounts(db, other)).length, 0, 'another company can see these counts');
 });

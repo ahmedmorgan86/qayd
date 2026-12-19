@@ -17,6 +17,8 @@ import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
+import * as ST from './stocktake.js';
+import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
@@ -2423,6 +2425,68 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  // ---- stock counts: a sheet per branch and day, what was counted, and one entry for the difference
+  if (url.pathname === '/stocktake' && req.method === 'GET') {
+    const counts = await ST.listCounts(db, companyId);
+    const branches = await Inv.ensureInventory(db, companyId);
+    page(res, ctx, t(lang, 'الجرد', 'Stock counts'),
+      t(lang, 'اللي الدفاتر بتقوله، واللي اتعدّ، والقيد اللي بيخليهم يتفقوا', 'What the books say, what was counted, and the entry that makes them agree'),
+      stocktakeBody({ lang, counts, branches, today: todayIso() }), flash);
+    return;
+  }
+  if (url.pathname === '/stocktake' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await ST.openCount(db, companyId, {
+        code: body.code, branch_id: Number(body.branch_id), counted_on: dayOrThrow(body.counted_on),
+      }, 'owner');
+      redirect(res, `/stocktake/${made.id}?ok=` + encodeURIComponent(t(lang,
+        `اتفتح المحضر ${made.code} بـ${made.lines} صنف`, `Count ${made.code} opened with ${made.lines} items`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر فتح المحضر', 'That count was not opened');
+      redirect(res, '/stocktake?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  const countPath = url.pathname.match(/^\/stocktake\/(\d+)(\/count|\/post)?$/);
+  if (countPath) {
+    const countId = Number(countPath[1]);
+    const action = countPath[2] || '';
+    if (!action && req.method === 'GET') {
+      const count = (await ST.listCounts(db, companyId)).find((c) => Number(c.id) === countId);
+      if (!count) { redirect(res, '/stocktake?err=' + encodeURIComponent(t(lang, 'المحضر مش موجود', 'That count is not here'))); return; }
+      const lines = await ST.countLines(db, companyId, countId);
+      const summary = await ST.countSummary(db, companyId, countId);
+      page(res, ctx, t(lang, `محضر جرد ${count.code}`, `Stock count ${count.code}`),
+        t(lang, 'سجّل اللي اتعدّ، وبعدها ارحّل الفرق بقيد واحد', 'Record what was counted, then post the difference as one entry'),
+        countSheetBody({ lang, count, lines, summary, posted: count.status === 'posted' }), flash);
+      return;
+    }
+    if (action === '/count' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        await ST.setCounted(db, companyId, countId, Number(body.item_id),
+          String(body.counted || '').trim() === '' ? null : Math.round(Number(String(body.counted).replace(/,/g, '')) * 1000));
+        redirect(res, `/stocktake/${countId}?ok=` + encodeURIComponent(t(lang, 'تم تسجيل العد', 'The count was recorded')));
+      } catch (err) {
+        const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل العد', 'That count was not recorded');
+        redirect(res, `/stocktake/${countId}?err=` + encodeURIComponent(msg));
+      }
+      return;
+    }
+    if (action === '/post' && req.method === 'POST') {
+      try {
+        const r = await ST.postCount(db, companyId, countId, 'owner');
+        redirect(res, '/stocktake?ok=' + encodeURIComponent(t(lang,
+          `تم ترحيل فرق الجرد: ${r.differences} سطر بقيد #${r.entry_no}`, `Posted the count difference: ${r.differences} lines on entry #${r.entry_no}`)));
+      } catch (err) {
+        const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر ترحيل الجرد', 'That count was not posted');
+        redirect(res, `/stocktake/${countId}?err=` + encodeURIComponent(msg));
+      }
+      return;
+    }
+  }
+
   // ---- banks: the accounts, the book balance at a month end, and the monthly sign-off
   if (url.pathname === '/banks' && req.method === 'GET') {
     const month = String(url.searchParams.get('period') || '').match(/^\d{4}-\d{2}$/)
