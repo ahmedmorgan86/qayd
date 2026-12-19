@@ -13,7 +13,7 @@ export function sessionsBody({ lang, sessions }) {
     <td class="small">${esc(fmtDateTime(s.expiresAt, lang))}</td>
     <td>${s.current ? '' : `<form method="post" action="/account/sessions/revoke">
       <input type="hidden" name="id" value="${esc(s.id)}">
-      <button class="btn ghost small">${t('إنهاء', 'End')}</button></form>`}</td>
+      <button class="btn ghost small" style="white-space:nowrap">${t('إنهاء', 'End')}</button></form>`}</td>
   </tr>`).join('');
   return `
   <div class="card">

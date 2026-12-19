@@ -40,16 +40,28 @@ export const APP_TZ = 'Africa/Cairo';
 export function fmtDateTime(iso, lang, tz = APP_TZ) {
   if (!iso) return '';
   const raw = String(iso).trim();
-  if (!/T|\s\d\d:/.test(raw)) return fmtDate(raw, lang); // a plain date has no time to shift
-  const hasZone = /(Z|[+-]\d\d:?\d\d)$/.test(raw);
-  const asInstant = new Date(hasZone ? raw : raw.replace(' ', 'T') + 'Z');
-  if (Number.isNaN(asInstant.getTime())) return fmtDate(raw, lang);
+  // A plain date has no time to shift, and must not be pushed into the small hours by a zone.
+  if (!/\d\d:\d\d/.test(raw)) return fmtDate(raw, lang);
+  // A value can arrive as an ISO instant, as SQLite's naive UTC, or as whatever String(date)
+  // says. The last one is what a driver hands back when the column is a timestamp, and reading
+  // it with the wrong parser is how "Wed Dec 16 2026 21:41:06 GMT+0000" reached a screen.
+  // A bare "2026-12-16 09:00:00" carries no zone and the engine would read it as the server's
+  // own time; it is UTC, because that is what the database stores. Anything else is handed to
+  // the engine as it is, which is what makes a driver's own String(date) readable at last.
+  const naive = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(raw);
+  let when = naive ? new Date(raw.replace(' ', 'T') + 'Z') : new Date(raw);
+  if (Number.isNaN(when.getTime())) when = new Date(raw.replace(' ', 'T') + 'Z');
+  if (Number.isNaN(when.getTime())) return fmtDate(raw, lang);
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hour12: false,
-  }).formatToParts(asInstant).reduce((a, p) => (a[p.type] = p.value, a), {});
+  }).formatToParts(when).reduce((a, p) => (a[p.type] = p.value, a), {});
   const hour = parts.hour === '24' ? '00' : parts.hour;
-  return `${parts.day}/${parts.month}/${parts.year} ${hour}:${parts.minute}`;
+  // One shape everywhere: the day, the month by name, the year, then the clock in Cairo.
+  const month = lang === 'en'
+    ? MONTHS_SHORT.en[Number(parts.month) - 1]
+    : MONTHS.ar[Number(parts.month) - 1];
+  return `${Number(parts.day)} ${month} ${parts.year}${lang === 'en' ? ', ' : '، '}${hour}:${parts.minute}`;
 }
 
 export const MONTHS = {

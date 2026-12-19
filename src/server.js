@@ -2810,6 +2810,14 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/settings/company' && req.method === 'POST') {
     const body = await readBody(req);
     await L.updateCompany(db, companyId, body);
+    // A document that could not be issued because the company's own details were incomplete
+    // posts this form from the document itself, and expects to land back on that document
+    // rather than in the settings screen.
+    const back = Number(body.back);
+    if (Number.isInteger(back) && back > 0) {
+      redirect(res, `/invoices/${back}?ok=` + encodeURIComponent(t(lang, 'تم حفظ بيانات الشركة', 'The company details are saved')));
+      return;
+    }
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم الحفظ', 'Saved')));
     return;
   }

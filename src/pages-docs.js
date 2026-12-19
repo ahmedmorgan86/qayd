@@ -353,10 +353,34 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         const named = explainCheck(check, lang);
         const buyer = named.filter((n) => n.path.startsWith('receiver.'));
         const rest = named.filter((n) => !n.path.startsWith('receiver.'));
+        const issuer = named.filter((n) => n.path.startsWith('issuer.') || n.path === 'taxpayerActivityCode');
         return `<div class="msg err" style="margin-bottom:var(--s2)">
           <b>${esc(L(lang, 'لا تُرسل هذه الفاتورة قبل استكمال:', 'This invoice is not sent until these are filled:'))}</b>
           <ul class="small" style="margin:var(--s1) 0 0">${named.map((n) =>
-            `<li>${esc(n.label)}${n.where ? ` — ${esc(L(lang, 'من', 'from'))} ${esc(n.where)}` : ''}</li>`).join('')}</ul>
+            `<li>${esc(n.label)}${n.where ? ` — ${esc(L(lang, 'من', 'from'))} <a href="${n.path.startsWith('receiver.') && detail.doc.partner_id ? `/partners/${esc(detail.doc.partner_id)}` : '/settings'}">${esc(n.where)}</a>` : ''}</li>`).join('')}</ul>
+          ${issuer.length ? `<form method="post" action="/settings/company" style="margin-top:var(--s2)">
+            <input type="hidden" name="back" value="${esc(detail.doc.id)}">
+            <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang, 'بيانات شركتك الناقصة — تُحفظ هنا وتُرجعك لنفس الفاتورة:', "Your company's missing details — saved here, and you come back to this invoice:"))}</p>
+            <div class="row2">
+              <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label>
+                <input name="governate" required value="${esc(company && company.governate || '')}"></div>
+              <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label>
+                <input name="region_city" required value="${esc(company && company.region_city || '')}"></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label>${esc(L(lang, 'الشارع', 'Street'))}</label>
+                <input name="street" required value="${esc(company && company.street || '')}"></div>
+              <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building number'))}</label>
+                <input name="building_number" required value="${esc(company && company.building_number || '')}"></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label>
+                <input name="activity_code" dir="ltr" required value="${esc(company && company.activity_code || '')}"></div>
+              <div class="field"><label>${esc(L(lang, 'الرقم الضريبي للشركة (9 أرقام)', "The company's tax number (9 digits)"))}</label>
+                <input name="rin" dir="ltr" maxlength="9" required value="${esc(company && company.rin || '')}"></div>
+            </div>
+            <button class="btn">${esc(L(lang, 'احفظ بيانات الشركة وارجع للفاتورة', 'Save the company details and return to the invoice'))}</button>
+          </form>` : ''}
         </div>
         ${buyer.length && detail.doc.partner_id ? `<form method="post" action="/partners/${esc(detail.doc.partner_id)}/fix">
           <input type="hidden" name="back" value="${esc(detail.doc.id)}">
@@ -380,13 +404,14 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         : `<div class="small muted" style="margin-bottom:var(--s1)">${esc(L(lang,
             'هذه فحوص على بنية Invoice v1.0 كما تنشرها المصلحة. ليست المخطط الرسمي: القبول النهائي من بيئة الاختبار.',
             'These are checks against the Invoice v1.0 structure ETA publishes. They are not the official schema: only acceptance in the test environment settles it.'))}</div>
+          <details><summary class="small">${esc(L(lang, 'تفاصيل تقنية: مسار كل حقل', 'Technical detail: the path of each field'))}</summary>
           <div class="tscroll"><table class="stack"><thead><tr>
             <th>${esc(L(lang, 'الحقل', 'Field'))}</th><th>${esc(L(lang, 'المشكلة', 'Problem'))}</th><th>${esc(L(lang, 'النوع', 'Kind'))}</th>
           </tr></thead><tbody>
           ${[...(check ? check.missing : []).map((m) => ({ ...m, kind: L(lang, 'ناقص', 'Missing') })),
              ...(check ? check.rejected : []).map((r) => ({ ...r, kind: L(lang, 'مرفوض', 'Rejected') }))]
             .map((p) => `<tr><td class="mono">${esc(p.path)}</td><td>${esc(whyText(p.why, lang))}</td><td>${esc(p.kind)}</td></tr>`).join('')}
-          </tbody></table></div>`}
+          </tbody></table></div></details>`}
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'هذه بنية Invoice v1.0 كما تنشرها المصلحة. التوقيع (CAdES-BES) يضيفه وكيل التوقيع على جهاز العميل، لأن الشهادة مرتبطة برقم تسجيله.',
         'This is the Invoice v1.0 structure as ETA publishes it. The CAdES-BES signature is added by the signer on the customer side, because the certificate is bound to their registration number.'))}</p>
