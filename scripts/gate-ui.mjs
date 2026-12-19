@@ -35,7 +35,9 @@ const ROUTES = PAGE_ROUTES;
 // The pages that carry every kind of layout, repeated for each direction: a dashboard, a
 // table and a form. Running the whole matrix in every theme would take a quarter of an hour
 // and tell us the same thing.
-const THEME_SAMPLE = ['/', '/invoices', '/settings'];
+// The sample stands for every kind of screen: the dashboard, a table, a form, and the two public
+// pages a visitor or a customer sees before they have an account.
+const THEME_SAMPLE = ['/', '/invoices', '/settings', '/landing', '/pricing'];
 
 function checkRouteCoverage() {
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');

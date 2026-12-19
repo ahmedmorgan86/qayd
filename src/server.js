@@ -441,7 +441,7 @@ import { canAddMember, canAddCompany } from './plan-limits.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
-async function handleAuth(req, res, url, lang, cookies) {
+async function handleAuth(req, res, url, lang, cookies, theme) {
   // The sign-in page wears the same mode as the app, so a person who works in the dark mode
   // does not get a white flash on the way in, and the lockup is drawn for that surface.
   const themeParam = url.searchParams.get('theme');
@@ -476,13 +476,13 @@ async function handleAuth(req, res, url, lang, cookies) {
     const linkState = checkPartnerLink(companyId, partnerId, token, linkSecret);
     if (linkState !== 'ok') {
       send(res, linkState === 'expired' ? 410 : 403,
-        portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid' }));
+        portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid', theme }));
       return true;
     }
     const company = await withConnection(db, () => db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(companyId));
     const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
     if (!company || !statement) {
-      send(res, 404, portalRefusalPage({ lang, reason: 'invalid' }));
+      send(res, 404, portalRefusalPage({ lang, reason: 'invalid', theme }));
       return true;
     }
     const expiresAt = Number(String(token).split('.')[0]) * 1000;
@@ -499,6 +499,7 @@ async function handleAuth(req, res, url, lang, cookies) {
       totals: statement.totals,
       invoiceLinks,
       expiresAt,
+      theme,
     }));
     return true;
   }
@@ -753,6 +754,9 @@ async function handle(req, res) {
   const theme = ALL.includes(themeParam)
     ? themeParam
     : (ALL.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console-light');
+  // The theme is decided here, before any route runs: the customer portal and the public pages are
+  // answered before the line that used to compute it, and a page that reads it late reads a name
+  // that is not defined yet.
   // Fonts and static files are served without a session: the sign-in page is set in them,
   // and a font file is not data.
   if (serveFont(url, res)) return;
@@ -885,7 +889,7 @@ async function handle(req, res) {
     return;
   }
   // ---- accounts and sessions
-  if (await handleAuth(req, res, url, lang, cookies)) return;
+  if (await handleAuth(req, res, url, lang, cookies, theme)) return;
   const session = await readSession(cookies);
   const authRequired = (await authConfigured()) || process.env.QAYD_AUTH === '1';
   if (authRequired && !session) {

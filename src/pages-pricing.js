@@ -5,10 +5,10 @@
 // "coming" heading below the grid, with the plan it will land in, so nothing on this page
 // reads as part of what a plan buys.
 import { PLANS, subscriptionTerms, priceLabel } from './plans.js';
-import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
+import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
 import { esc, HEAD_ICONS } from './ui.js';
 
-export function pricingPage({ lang }) {
+export function pricingPage({ lang, theme = 'console-light' }) {
   const ar = lang === 'ar';
   const L = (a, e) => (ar ? a : e);
   const d = ar ? 'rtl' : 'ltr';
@@ -36,7 +36,7 @@ export function pricingPage({ lang }) {
     : '';
 
   return `<!doctype html>
-<html lang="${lang}" dir="${d}">
+<html lang="${lang}" dir="${d}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -45,7 +45,7 @@ ${HEAD_ICONS}
 <title>${L('الأسعار · قيد', 'Pricing · Qayd')}</title>
 <meta name="description" content="${L('ثلاث خطط شهرية بالجنيه المصري لنظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Three monthly plans in Egyptian pounds for accounting and e-invoicing in Egypt.')}">
 <link rel="canonical" href="/pricing">
-<style>${PUBLIC_CSS}
+<style>${PUBLIC_CSS}${PUBLIC_THEME_CSS}
 .pub-hero{padding:var(--sp-10) 0 var(--sp-6);text-align:center}
 .pub-hero h1{margin:0 0 var(--sp-2);font-size:var(--t-35);font-weight:700;letter-spacing:-.02em;color:var(--ink)}
 .pub-hero p{margin:0 auto;max-width:56ch;color:var(--muted);font-size:var(--t-15)}

@@ -9,7 +9,7 @@
 import { PLANS, priceLabel } from './plans.js';
 import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
-import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
+import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
 
 // What Qayd does today, in the owner's voice. No card carries a "coming" badge: the modules in
 // this section exist. Where something inside one is gated, the card says which part and why, in
@@ -96,7 +96,7 @@ const PREVIEW_NAV = [
   { icon: 'q-settings', ar: 'الإعدادات', en: 'Settings' },
 ];
 
-export function landingPage({ lang }) {
+export function landingPage({ lang, theme = 'console-light' }) {
   const ar = lang === 'ar';
   const d = dir(lang);
   const L10 = (a, b) => esc(ar ? a : b);
@@ -133,7 +133,7 @@ export function landingPage({ lang }) {
   const previewNav = PREVIEW_NAV.map((n) => `<span class="side-item${n.active ? ' active' : ''}"><svg class="ico" aria-hidden="true" focusable="false"><use href="#${n.icon}"/></svg>${L10(n.ar, n.en)}</span>`).join('\n            ');
 
   return `<!doctype html>
-<html lang="${lang}" dir="${d}">
+<html lang="${lang}" dir="${d}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -148,7 +148,7 @@ ${HEAD_ICONS}
 <meta property="og:title" content="${L10('قيد — أعمالك أوضح', 'Qayd — finance, made clear')}">
 <meta property="og:description" content="${L10('نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Accounting and e-invoicing for Egyptian businesses.')}">
 <link rel="canonical" href="/landing">
-<style>${PUBLIC_CSS}
+<style>${PUBLIC_CSS}${PUBLIC_THEME_CSS}
 /* The figure under the hero, drawn quietly: it is context, not a headline. */
 .figures{display:flex;justify-content:center;gap:var(--sp-5);flex-wrap:wrap;margin-top:var(--sp-6);
   color:var(--muted);font-size:var(--t-13)}

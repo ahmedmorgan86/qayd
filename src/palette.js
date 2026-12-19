@@ -174,7 +174,13 @@ export function buildTheme(base, accent, mode) {
     }
   }
   const put = (k, v) => { if (k in base) set(k, v); };
-  put('--brand', t['--brand']);
+  // The brand family is set whether or not the base defines it: a page that only knows --green
+  // still needs --brand to exist, or the mapping that points --green at it resolves to nothing.
+  set('--brand', t['--brand']);
+  set('--brand-strong', t['--brand-strong']);
+  set('--brand-deep', t['--brand-strong']);
+  set('--brand-ink', t['--brand-ink']);
+  set('--brand-soft', t['--brand-soft']);
   put('--green', t['--brand']);
   put('--c-brand', t['--brand']);
   put('--brand-deep', t['--brand-strong']);
@@ -262,6 +268,18 @@ export function themeCssFrom(css) {
   if (!light || !dark) throw new Error('palette: the base themes are not in the stylesheet');
   return COLOURS.flatMap((c) => MODES.map((m) => {
     const t = buildTheme(m === 'light' ? light : dark, c, m);
+    const decls = Object.entries(t).map(([k, v]) => `${k}:${v}`).join(';');
+    return `[data-theme="${c.key}-${m}"]{${decls}}`;
+  })).join('\n');
+}
+
+// Themes built from a single base block: a page whose stylesheet defines one palette (the public
+// site, the customer portal) still gets all twenty-four, with the surfaces and ink set outright by
+// themeTokens and the rest inherited from that palette.
+export function themeCssFromBase(base) {
+  if (!base) throw new Error('palette: the base block was not found');
+  return COLOURS.flatMap((c) => MODES.map((m) => {
+    const t = buildTheme(base, c, m);
     const decls = Object.entries(t).map(([k, v]) => `${k}:${v}`).join(';');
     return `[data-theme="${c.key}-${m}"]{${decls}}`;
   })).join('\n');
