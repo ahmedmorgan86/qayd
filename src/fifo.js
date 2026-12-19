@@ -53,29 +53,33 @@ export async function stockValue(db, companyId, { itemId = null, branchId = null
   return rows.reduce((sum, l) => sum + Math.round((Number(l.remaining_milli) * Number(l.unit_cost_cents)) / 1000), 0);
 }
 
-// Take units out of the oldest layers. The whole issue is checked before anything changes: an issue
-// the layers cannot cover throws and leaves every layer as it was.
-export async function consume(db, companyId, { itemId, branchId, quantity_milli }) {
+// Take units out of the oldest layers, inside a transaction the caller already opened. `allowShort`
+// lets a caller value the rest of an issue at its own unit cost instead of stopping: a company that
+// switches to FIFO has stock on hand that never had a layer, and refusing to sell it would be worse
+// than valuing it honestly and saying so.
+export async function takeFromLayers(db, companyId, { itemId, branchId, quantity_milli, allowShort = false }) {
   const qty = Math.round(Number(quantity_milli));
   if (!Number.isFinite(qty) || qty <= 0) throw fail('issue_qty', 'الكمية لازم تكون أكبر من صفر', 'The issue quantity must be above zero');
   const open = await layers(db, companyId, { itemId, branchId });
   const available = open.reduce((s, l) => s + Number(l.remaining_milli), 0);
-  if (available < qty) {
+  if (available < qty && !allowShort) {
     throw fail('layer_short', `الطبقات المتاحة ${available / 1000} أقل من المطلوب ${qty / 1000}`, `The layers hold ${available / 1000}, less than the ${qty / 1000} asked for`);
   }
-  return await tx(db, async () => {
-    let left = qty;
-    let cost = 0;
-    const used = [];
-    for (const layer of open) {
-      if (left <= 0) break;
-      const take = Math.min(left, Number(layer.remaining_milli));
-      const value = Math.round((take * Number(layer.unit_cost_cents)) / 1000);
-      cost += value;
-      left -= take;
-      used.push({ layer_id: layer.id, quantity_milli: take, unit_cost_cents: Number(layer.unit_cost_cents), value_cents: value });
-      await db.prepare('UPDATE stock_layers SET remaining_milli = remaining_milli - ? WHERE id = ?').run(take, layer.id);
-    }
-    return { quantity_milli: qty, cost_cents: cost, layers: used };
-  });
+  let left = qty;
+  let cost = 0;
+  const used = [];
+  for (const layer of open) {
+    if (left <= 0) break;
+    const take = Math.min(left, Number(layer.remaining_milli));
+    const value = Math.round((take * Number(layer.unit_cost_cents)) / 1000);
+    cost += value;
+    left -= take;
+    used.push({ layer_id: layer.id, quantity_milli: take, unit_cost_cents: Number(layer.unit_cost_cents), value_cents: value });
+    await db.prepare('UPDATE stock_layers SET remaining_milli = remaining_milli - ? WHERE id = ?').run(take, layer.id);
+  }
+  return { quantity_milli: qty, covered_milli: qty - left, short_milli: left, cost_cents: cost, layers: used };
+}
+
+export async function consume(db, companyId, { itemId, branchId, quantity_milli }) {
+  return await tx(db, async () => await takeFromLayers(db, companyId, { itemId, branchId, quantity_milli }));
 }

@@ -12,6 +12,7 @@
 // of the document rather than posting a second one.
 import { setTenant, tx, flag, isTrue } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
+import { addLayer, costMethod, takeFromLayers } from './fifo.js';
 
 import { ACCOUNTS } from './accounts.js';
 
@@ -136,7 +137,7 @@ export async function recordMovement(db, companyId, input, actor) {
   if (!Number.isFinite(qty) || qty <= 0) throw new StockError('bad_qty', 'الكمية لازم تكون أكبر من صفر', 'Quantity must be more than zero');
   const date = String(input.moved_on || today()).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new StockError('bad_date', 'التاريخ غير صحيح', 'Invalid date');
-  const cost = Math.max(0, Math.round(Number(input.unit_cost_cents ?? item.unit_cost_cents) || 0));
+  let cost = Math.max(0, Math.round(Number(input.unit_cost_cents ?? item.unit_cost_cents) || 0));
   if (kind === 'out') {
     const onHand = (await stockOnHand(db, companyId, { itemId, branchId }))
       .reduce((sum, r) => sum + Number(r.quantity_milli), 0);
@@ -146,10 +147,24 @@ export async function recordMovement(db, companyId, input, actor) {
         `Not enough stock in ${branch.name_en}: ${onHand / 1000} on hand`);
     }
   }
-  const value = Math.round((qty * cost) / 1000);
+  // Under FIFO an issue is costed by the layers it eats, not by the item's stored cost. A company that
+  // switched to FIFO has stock on hand that never had a layer; that part is valued at the item's own
+  // cost rather than refusing to move stock that really exists.
+  const method = await costMethod(db, companyId);
+  const fifo = kind === 'out' && method === 'fifo';
+
   const refType = ['opening', 'adjustment', 'production'].includes(input.ref_type) ? input.ref_type : 'adjustment';
 
   return await tx(db, async () => {
+    let taken = null;
+    let movementCost = cost;
+    let value = Math.round((qty * cost) / 1000);
+    if (fifo) {
+      taken = await takeFromLayers(db, companyId, { itemId, branchId, quantity_milli: qty, allowShort: true });
+      taken.cost_cents += Math.round((taken.short_milli * cost) / 1000);
+      value = taken.cost_cents;
+      movementCost = Math.round((value * 1000) / qty);
+    }
     let entryId = null;
     if (value > 0) {
       const lines = kind === 'in'
@@ -168,7 +183,13 @@ export async function recordMovement(db, companyId, input, actor) {
     const info = await db.prepare(`INSERT INTO stock_movements
       (company_id, item_id, branch_id, moved_on, kind, ref_type, ref_id, quantity_milli, unit_cost_cents, value_cents, journal_entry_id, note, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(companyId, itemId, branchId, date, kind, refType, null, qty, cost, value, entryId, String(input.note || '') || null, await nowIso());
-    return { id: Number(info.lastInsertRowid), journal_entry_id: entryId, value_cents: value, quantity_milli: qty };
+      .run(companyId, itemId, branchId, date, kind, refType, null, qty, movementCost, value, entryId, String(input.note || '') || null, await nowIso());
+    const movementId = Number(info.lastInsertRowid);
+    if (kind === 'in' && method === 'fifo') {
+      await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
+        moved_on: date, quantity_milli: qty, unit_cost_cents: movementCost });
+    }
+    return { id: movementId, journal_entry_id: entryId, value_cents: value, quantity_milli: qty,
+      fifo: fifo ? { covered_milli: taken.covered_milli, short_milli: taken.short_milli } : null };
   });
 }
