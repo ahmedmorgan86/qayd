@@ -32,7 +32,7 @@ import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
-  startWorker as waStartWorker, handleWebhook as waHandleWebhook } from './whatsapp.js';
+  startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
@@ -472,7 +472,8 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
   // session name is what maps a call back to one.
   if (url.pathname === '/api/whatsapp/webhook' && req.method === 'POST') {
     const hookSecret = process.env.QAYD_WA_HOOK_SECRET || '';
-    const given = String(req.headers['x-qayd-hook'] || '');
+    // The name the provider actually sends. It is the server's header, not ours to rename.
+    const given = String(req.headers['x-qayd-hook-secret'] || '');
     if (!hookSecret || given !== hookSecret) { send(res, 403, 'forbidden'); return true; }
     const payload = await readJsonBody(req);
     if (!payload) { send(res, 400, 'bad_json'); return true; }
@@ -2920,6 +2921,25 @@ document.getElementById('f').addEventListener('load', function () {
   }
 
   // ---- backups: the schedule, the runs, one button, and a restore that asks first
+  // What the server can see about the provider, for the person who has to know whether the deploy
+  // picked up the variables. It never prints the token or the hook secret: only whether they are
+  // there, which is the question a deploy raises and nothing more.
+  if (url.pathname === '/api/whatsapp/status' && req.method === 'GET') {
+    const cfg = waConfig();
+    const sessionRow = await waGetSession(db, companyId);
+    send(res, 200, JSON.stringify({
+      provider: waProviderReady(cfg) ? 'waha' : 'none',
+      configured: waProviderReady(cfg),
+      url_set: Boolean(cfg.url),
+      token_set: Boolean(cfg.token),
+      hook_set: Boolean(cfg.hookUrl && cfg.hookSecret),
+      session: sessionRow.session_name,
+      state: sessionRow.state,
+      phone: sessionRow.phone || null,
+    }));
+    return;
+  }
+
   if (url.pathname === '/settings/whatsapp' && req.method === 'GET') {
     const session = await waGetSession(db, companyId);
     const messages = await waListMessages(db, companyId, 10);

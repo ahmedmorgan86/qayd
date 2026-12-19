@@ -313,7 +313,7 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
       webhook: {
         url: one.hookUrl,
         events: ['message', 'message.any', 'session.status'],
-        customHeaders: one.hookSecret ? [{ name: 'X-Qayd-Hook', value: one.hookSecret }] : [],
+        customHeaders: one.hookSecret ? [{ name: 'X-Qayd-Hook-Secret', value: one.hookSecret }] : [],
       },
     };
   }

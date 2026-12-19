@@ -228,5 +228,5 @@ test('the session is created with the webhook that comes back to us, and only wh
   await W.startSession(db, COMPANY, { ...base, hookUrl: 'https://qayd.example/api/whatsapp/webhook', hookSecret: 'h-1' }, fake);
   assert.equal(bodies[0].config.webhook.url, 'https://qayd.example/api/whatsapp/webhook');
   assert.deepEqual(bodies[0].config.webhook.events, ['message', 'message.any', 'session.status']);
-  assert.deepEqual(bodies[0].config.webhook.customHeaders, [{ name: 'X-Qayd-Hook', value: 'h-1' }]);
+  assert.deepEqual(bodies[0].config.webhook.customHeaders, [{ name: 'X-Qayd-Hook-Secret', value: 'h-1' }]);
 });
