@@ -117,13 +117,18 @@ jobs:
       # real guard is the server itself, which refuses to boot on a missing object (that is what
       # caught the WhatsApp and cash-drawer tables before they shipped). This job is a second
       # line, so it skips loudly when it cannot see the database and still lets the deploy go.
+      # A check that could not run is not a check that passed. Without the secret this step fails
+      # visibly (red in the run, with an error annotation) while continue-on-error keeps the deploy
+      # moving: the real guard is the server, which refuses to start when an object is missing.
+      # Until the secret exists, every run shows this check as NOT PERFORMED, not as green.
       - name: The production database carries everything schema.pg.sql declares
+        continue-on-error: true
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::warning::No DATABASE_URL secret in this repository, so the production schema was NOT checked here. Add the owner connection string as the secret DATABASE_URL to turn this check on. The server still refuses to boot when an object is missing."
-            exit 0
+            echo "::error::NOT CHECKED: no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. The server refuses to boot when an object is missing, so that is the guard that is actually working."
+            exit 1
           fi
           npm run schema-drift || {
             echo "::error::The production database is missing objects that schema.pg.sql declares. Apply schema.pg.sql to production (Neon SQL editor, owner role) and re-run this workflow."
