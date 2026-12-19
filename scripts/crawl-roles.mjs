@@ -9,22 +9,35 @@ import { PAGE_ROUTES } from '../src/page-routes.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:4173';
 const dbPath = process.argv[3];
+// Against production the database is not a file this script can open, so the four members are made
+// outside it and named here: CRAWL_ROLES="owner:a@x,manager:b@x,..." CRAWL_PASSWORD=...
+const EXTERNAL = dbPath === 'external';
 const stamp = Date.now();
-const password = 'Crawl-Pass-1234';
+const password = process.env.CRAWL_PASSWORD || 'Crawl-Pass-1234';
 const owner = `crawl-owner-${stamp}@qayd.local`;
 const ROLES = ['owner', 'manager', 'accountant', 'cashier'];
 
 const form = (data) => ({ method: 'POST', redirect: 'manual',
   headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data) });
 
-const signup = await fetch(`${base}/signup`, form({ email: owner, password, name: 'Crawl Owner', company: `Crawl Co ${stamp}`, plan: 'starter' }));
-if (![302, 200].includes(signup.status)) { console.log(`FAIL signup answered ${signup.status}`); process.exit(1); }
+if (!EXTERNAL) {
+  const signup = await fetch(`${base}/signup`, form({ email: owner, password, name: 'Crawl Owner', company: `Crawl Co ${stamp}`, plan: 'starter' }));
+  if (![302, 200].includes(signup.status)) { console.log(`FAIL signup answered ${signup.status}`); process.exit(1); }
+}
 
 // The other three roles are rows, not a second signup: one company, four memberships, one password.
+const emails = {};
+if (EXTERNAL) {
+  for (const pair of String(process.env.CRAWL_ROLES || '').split(',').filter(Boolean)) {
+    const [role, email] = pair.split(':');
+    emails[role] = email;
+  }
+  for (const role of ROLES) if (!emails[role]) { console.log(`FAIL no account given for ${role}`); process.exit(1); }
+} else {
 const db = new DatabaseSync(dbPath);
 const ownerRow = db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(owner);
 const company = db.prepare('SELECT company_id FROM memberships WHERE user_id = ?').get(ownerRow.id).company_id;
-const emails = { owner };
+emails.owner = owner;
 for (const role of ROLES.filter((r) => r !== 'owner')) {
   const email = `crawl-${role}-${stamp}@qayd.local`;
   const info = db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)')
@@ -32,6 +45,7 @@ for (const role of ROLES.filter((r) => r !== 'owner')) {
   db.prepare('INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?,?,?,?)')
     .run(Number(info.lastInsertRowid), company, role, new Date().toISOString());
   emails[role] = email;
+}
 }
 
 const signIn = async (email) => {
@@ -45,12 +59,23 @@ let checked = 0;
 for (const role of ROLES) {
   const cookie = await signIn(emails[role]);
   if (!cookie) { console.log(`FAIL ${role}: could not sign in`); bad += 1; continue; }
+  console.log(`... ${role} signed in, walking ${PAGE_ROUTES.length - 3} pages`);
   for (const route of PAGE_ROUTES) {
     // The sign-in and sign-up pages are for people who are not signed in; asking them as a member
     // measures the redirect, not the page.
     if (route === '/signin' || route === '/signup' || route === '/landing') continue;
-    const r = await fetch(base + route, { headers: { cookie }, redirect: 'manual' });
+    // A page that never answers must not stall the crawl: it counts as a failure and the walk
+    // carries on, which is what the person waiting on the page experiences anyway.
+    const started = Date.now();
+    let r;
+    try {
+      r = await fetch(base + route, { headers: { cookie }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    } catch (err) {
+      console.log(`FAIL ${role} ${route} -> no answer in 20s (${String(err && err.name)})`);
+      bad += 1; checked += 1; continue;
+    }
     checked += 1;
+    if (process.env.CRAWL_VERBOSE) console.log(`  ${role} ${route} ${r.status} ${Date.now() - started}ms`);
     if (r.status >= 500) { console.log(`FAIL ${role} ${route} -> ${r.status}`); bad += 1; }
   }
 }
