@@ -204,9 +204,12 @@ test('the provider is called the way WAHA is called, and the key travels in the 
 
   calls.length = 0;
   await W.startSession(db, COMPANY, config, fake(422, { message: 'session already exists' }));
+  // The list comes first, so a session left under another name is closed before a new one starts.
   assert.equal(calls[0].url, 'https://wa.example/api/sessions');
-  assert.deepEqual(calls[0].body, { name: 'qayd-c1', start: true });
-  assert.equal(calls[1].url, 'https://wa.example/api/sessions/qayd-c1', 'a 422 is "already there", then the status is read');
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[1].url, 'https://wa.example/api/sessions');
+  assert.deepEqual(calls[1].body, { name: 'qayd-c1', start: true });
+  assert.equal(calls[2].url, 'https://wa.example/api/sessions/qayd-c1', 'a 422 is "already there", then the status is read');
 
   calls.length = 0;
   await W.refreshSession(db, COMPANY, config, fake(200, { name: 'qayd-c1', status: 'SCAN_QR_CODE' }));
@@ -222,11 +225,52 @@ test('the session is created with the webhook that comes back to us, and only wh
   };
   const base = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
   await W.startSession(db, COMPANY, base, fake);
-  assert.equal(bodies[0].config, undefined, 'no hook configured means nothing extra is sent');
+  const first = bodies.filter(Boolean);
+  assert.equal(first[0].config, undefined, 'no hook configured means nothing extra is sent');
 
   bodies.length = 0;
   await W.startSession(db, COMPANY, { ...base, hookUrl: 'https://qayd.example/api/whatsapp/webhook', hookSecret: 'h-1' }, fake);
-  assert.equal(bodies[0].config.webhook.url, 'https://qayd.example/api/whatsapp/webhook');
-  assert.deepEqual(bodies[0].config.webhook.events, ['message', 'message.any', 'session.status']);
-  assert.deepEqual(bodies[0].config.webhook.customHeaders, [{ name: 'X-Qayd-Hook-Secret', value: 'h-1' }]);
+  const second = bodies.filter(Boolean);
+  assert.equal(second[0].config.webhook.url, 'https://qayd.example/api/whatsapp/webhook');
+  assert.deepEqual(second[0].config.webhook.events, ['message', 'message.any', 'session.status']);
+  assert.deepEqual(second[0].config.webhook.customHeaders, [{ name: 'X-Qayd-Hook-Secret', value: 'h-1' }]);
+});
+
+test('the webhook finds the company from the session row, and says so when there is no row', async () => {
+  // The row is the record: written when the session was created, read here with the tenant set from
+  // the name. A name with no row behind it is a session we do not have, and that is answered and
+  // logged rather than swallowed.
+  await W.setSessionState(db, COMPANY, 'waiting_scan', {});
+  assert.equal(await W.companyForSessionName(db, W.sessionNameFor(COMPANY)), COMPANY);
+  assert.equal(await W.companyForSessionName(db, 'qayd-c999'), null, 'a name with no row is not a company');
+  assert.equal(await W.companyForSessionName(db, 'qayd'), null, 'the old shared default belongs to nobody');
+  assert.equal(await W.companyForSessionName(db, ''), null);
+
+  const warned = [];
+  const original = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  try {
+    const out = await W.handleWebhook(db, { event: 'message', session: 'qayd-c999', payload: { fromMe: false, from: '2012@c.us', body: 'x' } });
+    assert.equal(out.code, 'unknown_session');
+    assert.equal(out.session, 'qayd-c999', 'the answer names the session that arrived');
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /unknown session "qayd-c999"/);
+});
+
+test('a session left under another name is closed before a new one starts', async () => {
+  const closed = [];
+  const fake = async (url, init = {}) => {
+    if (url.endsWith('/api/sessions') && (!init.method || init.method === 'GET')) {
+      return { ok: true, text: async () => JSON.stringify([{ name: 'qayd' }, { name: 'qayd-c1' }, { name: 'qayd-c2' }]) };
+    }
+    if (url.includes('/logout')) { closed.push(url); return { ok: true, text: async () => '{}' }; }
+    return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'STARTING' }) };
+  };
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
+  await W.startSession(db, COMPANY, config, fake);
+  assert.deepEqual(closed, ['https://wa.example/api/sessions/qayd/logout'],
+    'the old shared session is closed, and another company session never is');
 });

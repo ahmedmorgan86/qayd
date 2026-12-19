@@ -308,6 +308,20 @@ export function qrDataUrlFrom(payload) {
   return null;
 }
 
+// One session per company, and the name is how that is kept: qayd-c<id>. A session left on the
+// provider under another name - the old shared default, or one a person started by hand - is closed
+// here, so the provider does not accumulate sessions nobody owns.
+async function closeStaleSessions(config, fetchImpl) {
+  const listed = await waFetch(config, fetchImpl, 'GET', '/api/sessions');
+  if (!listed.ok || !Array.isArray(listed.data)) return { closed: [] };
+  const mine = config.session;
+  const stale = listed.data
+    .map((s) => String((s && s.name) || ''))
+    .filter((n) => n && n !== mine && !/^qayd-c\d+$/.test(n));
+  for (const n of stale) await waFetch(config, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(n)}/logout`);
+  return { closed: stale };
+}
+
 export async function startSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
   const one = { ...config, session: sessionNameFor(companyId) };
   if (!providerReady(one)) {
@@ -326,6 +340,7 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
       },
     };
   }
+  await closeStaleSessions(one, fetchImpl);
   const created = await waFetch(one, fetchImpl, 'POST', '/api/sessions', body);
   if (!created.ok && created.code !== 'provider_422' && created.code !== 'provider_409') {
     await setSessionState(db, companyId, 'failed', { error: created.code });
@@ -480,8 +495,19 @@ export function startWorker(db, { intervalMs = 60 * 1000, config = waConfig() } 
 // and that a message arrived. Both are written down as facts on the company's own rows, and the
 // session name is what maps a call back to a company - never a company id in the body, which would
 // let a caller write into somebody else's books.
+// The provider sends a session name and nothing else, so the name has to lead somewhere. It leads
+// to the tenant it was written for - and then the row is required to exist with that exact name. The
+// row is the record, written when the session was created; the name only says which tenant to ask.
+// Reading it without a tenant returns nothing at all under row level security, which is what made
+// every call answer unknown_session on production while the tests were green.
 export async function companyForSessionName(db, sessionName) {
-  const row = await db.prepare('SELECT company_id FROM wa_sessions WHERE session_name = ?').get(String(sessionName || ''));
+  const name = String(sessionName || '');
+  const m = name.match(/^qayd-c(\d+)$/);
+  if (!m) return null;
+  const candidate = Number(m[1]);
+  await setTenant(db, candidate);
+  const row = await db.prepare('SELECT company_id FROM wa_sessions WHERE company_id = ? AND session_name = ?')
+    .get(candidate, name);
   return row?.company_id || null;
 }
 
@@ -500,7 +526,12 @@ export async function handleWebhook(db, payload, config = waConfig()) {
   const event = String(payload?.event || payload?.type || '').toLowerCase();
   const session = payload?.session || payload?.payload?.session || '';
   const companyId = await companyForSessionName(db, session);
-  if (!companyId) return { ok: false, code: 'unknown_session' };
+  if (!companyId) {
+    // Said out loud, once per call, with the name that arrived: a silent 202 is a bug nobody can
+    // find, and this is the one place where a provider call can be about a session we do not have.
+    console.warn(`whatsapp webhook: unknown session "${String(session || '')}" for event "${event || ''}"`);
+    return { ok: false, code: 'unknown_session', session: String(session || '') };
+  }
   const data = payload?.payload || {};
   if (event.includes('session') || event === 'status') {
     const state = mapProviderStatus(data.status || data.state || '');
