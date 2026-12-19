@@ -234,7 +234,7 @@ export function backLink(lang, docType) {
   return `<a class="backlink" href="${href}"><span aria-hidden="true">→</span> ${esc(label)}</a>`;
 }
 
-export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false }) {
+export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false, today = null }) {
   const { doc, lines, submissions, journal, credited } = detail;
   const isCredit = doc.doc_type === 'credit_note';
   const statePill = doc.status === 'draft'
@@ -250,6 +250,52 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   // own FAQ for the receipt solution requires. Before acceptance there is no UUID, so the
   // page says that instead of printing a code that points at nothing.
   const qr = documentQr(doc, { size: 112 });
+  // The money side of an issued invoice. Until this card existed a payment could only be taken at
+  // the till, in full, at the moment of sale: an invoice issued on credit had no way to record that
+  // the customer paid it, so every statement, portal and aging figure stayed at the full total.
+  const paidCents = Number(detail.paidCents || 0);
+  const creditedCents = Number(credited || 0);
+  const remainingCents = Math.max(0, Number(doc.total_cents) - creditedCents - paidCents);
+  const PAY_LABEL = { cash: L(lang, 'نقدي', 'Cash'), card: L(lang, 'بطاقة', 'Card'), bank: L(lang, 'تحويل بنكي', 'Bank transfer'), wallet: L(lang, 'محفظة', 'Wallet') };
+  const moneyBlock = doc.doc_type === 'invoice' && doc.status === 'issued'
+    ? `<div class="card">
+      <h2>${esc(L(lang, 'التحصيل', 'Payment'))}</h2>
+      <div class="grid">
+        <div class="kpi"><div class="k">${esc(L(lang, 'الإجمالي', 'Total'))}</div><div class="v">${esc(fmtMoney(doc.total_cents))}</div></div>
+        <div class="kpi"><div class="k">${esc(L(lang, 'مدفوع', 'Paid'))}</div><div class="v">${esc(fmtMoney(paidCents))}</div></div>
+        <div class="kpi"><div class="k">${esc(L(lang, 'المتبقي', 'Remaining'))}</div><div class="v">${esc(fmtMoney(remainingCents))}</div></div>
+      </div>
+      ${creditedCents > 0 ? `<p class="small muted">${esc(L(lang, 'منها إشعارات دائن بقيمة', 'Credit notes against it:'))} <bdi class="mono">${esc(fmtMoney(creditedCents))}</bdi></p>` : ''}
+      ${remainingCents > 0 ? `<form method="post" action="/documents/${doc.id}/pay" style="margin-top:var(--s2)">
+        <div class="row2">
+          <div class="field"><label for="pay-amount">${esc(L(lang, 'المبلغ', 'Amount'))}</label>
+            <input id="pay-amount" name="amount" inputmode="decimal" dir="ltr" required value="${esc((remainingCents / 100).toFixed(2))}"></div>
+          <div class="field"><label for="pay-method">${esc(L(lang, 'طريقة الدفع', 'Paid by'))}</label>
+            <select id="pay-method" name="method">${['cash', 'card', 'bank', 'wallet'].map((m) => `<option value="${m}">${esc(PAY_LABEL[m])}</option>`).join('')}</select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="pay-date">${esc(L(lang, 'تاريخ التحصيل', 'Date collected'))}</label>
+            <input id="pay-date" name="paid_on" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today || String(doc.issue_datetime).slice(0, 10)))}"></div>
+          <div class="field"><label for="pay-note">${esc(L(lang, 'ملاحظة', 'Note'))}</label>
+            <input id="pay-note" name="note"></div>
+        </div>
+        <div class="actions"><button class="btn">${esc(L(lang, 'سجّل التحصيل', 'Record the payment'))}</button></div>
+      </form>` : `<p style="margin-top:var(--s2)">${pill(L(lang, 'مدفوع بالكامل', 'Paid in full'), 'ok')}</p>`}
+      ${detail.payments && detail.payments.length ? `<div class="hr"></div>
+      <div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الطريقة', 'Method'))}</th>
+        <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th><th>${esc(L(lang, 'ملاحظة', 'Note'))}</th>
+      </tr></thead><tbody>
+      ${detail.payments.map((p) => `<tr>
+        <td data-label="${esc(L(lang, 'التاريخ', 'Date'))}"><span class="mono">${esc(fmtDate(p.paid_on, lang))}</span></td>
+        <td data-label="${esc(L(lang, 'الطريقة', 'Method'))}">${esc(PAY_LABEL[p.method] || p.method)}</td>
+        <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}"><bdi class="mono">${esc(fmtMoney(p.amount_cents))}</bdi></td>
+        <td data-label="${esc(L(lang, 'القيد', 'Entry'))}">${p.journal_entry_id ? `<a class="mono" href="/entries/${esc(p.journal_entry_id)}">#${esc(p.journal_entry_id)}</a>` : '—'}</td>
+        <td data-label="${esc(L(lang, 'ملاحظة', 'Note'))}">${esc(p.note || '')}</td>
+      </tr>`).join('')}
+      </tbody></table></div>` : ''}
+    </div>`
+    : '';
   return `<div class="two">
   ${backLink(lang, doc.doc_type)}
   <div class="card">
@@ -316,6 +362,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   </div>
 
   <div>
+    ${moneyBlock}
     <div class="card">
       <h2>${esc(L(lang, 'منظومة الفاتورة الإلكترونية', 'ETA e-invoicing'))}</h2>
       <dl class="dl">

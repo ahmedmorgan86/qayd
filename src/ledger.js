@@ -808,7 +808,14 @@ export async function getDocument(db, companyId, id) {
     ? (await db.prepare(`SELECT COALESCE(SUM(total_cents),0) AS n FROM v_documents
                   WHERE reference_document_id = ? AND status = 'issued' AND doc_type = 'credit_note'`).get(id)).n
     : 0;
-  return { doc, lines, submissions, journal, credited };
+  // What has been collected against this document, newest last: the detail page shows the money
+  // that came in, and the figure it offers to collect is the total less both credits and payments.
+  const payments = doc.doc_type === 'invoice'
+    ? await db.prepare(`SELECT id, paid_on, method, account_code, amount_cents, journal_entry_id, note
+                          FROM v_payments WHERE document_id = ? ORDER BY paid_on, id`).all(id)
+    : [];
+  const paidCents = payments.reduce((sum, p) => sum + Number(p.amount_cents), 0);
+  return { doc, lines, submissions, journal, credited, payments, paidCents };
 }
 
 function docFilter(opts) {
@@ -1450,10 +1457,16 @@ export async function recordPayment(db, companyId, input, actor) {
   const amount = Math.round(Number(input.amount_cents) || 0);
   if (amount <= 0) throw new DomainError('bad_amount', 'المبلغ لازم يكون أكبر من صفر', 'The amount must be more than zero');
   const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
-  if (paid + amount > doc.total_cents) {
+  // A credit note against the invoice reduces what is owed, so it also reduces what can be
+  // collected: without this a returned sale could still be paid in full, and the customer would
+  // be chased for money the books already gave back.
+  const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
+      WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
+  const remaining = doc.total_cents - paid - credited;
+  if (amount > remaining) {
     throw new DomainError('overpaid',
-      `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${((doc.total_cents - paid) / 100).toFixed(2)}`,
-      `That is more than is left on the invoice: ${((doc.total_cents - paid) / 100).toFixed(2)} remaining`, 422);
+      `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${(Math.max(0, remaining) / 100).toFixed(2)}`,
+      `That is more than is left on the invoice: ${(Math.max(0, remaining) / 100).toFixed(2)} remaining`, 422);
   }
   const date = String(input.paid_on || doc.issue_datetime).slice(0, 10);
   const account = input.account_code || PAY_METHODS[method];

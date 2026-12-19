@@ -152,6 +152,9 @@ const ROUTE_RULES = [
   ['/billing', 'settings'],
   ['/invoices', 'invoices'],
   ['/purchases', 'invoices'],
+  // A write on a document is an invoice-area write. These paths used to match no rule, so a
+  // viewer with read-only access could issue a document or record a payment on it.
+  ['/documents', 'invoices'],
   ['/items', 'stock'],
   ['/inventory', 'stock'],
   ['/partners', 'partners'],

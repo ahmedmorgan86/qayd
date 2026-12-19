@@ -1774,8 +1774,30 @@ document.getElementById('f').addEventListener('load', function () {
           empty: t(lang, 'لا توجد مستندات', 'No documents yet'), emptyBody: '', emptyHref: '/invoices/new',
           emptyCta: t(lang, 'فاتورة بيع', 'Sales invoice') })}</div></div>
         <div class="split-detail">${D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner,
+          today: todayIso(),
           etaOn: await etaEnabled(db, companyId), showPayload: url.searchParams.get('payload') === '1' })}</div>
       </div>`, flash);
+    return;
+  }
+  // Collecting against an invoice. The engine could already record a payment - the till used it -
+  // but no route reached it, so an invoice issued on credit could never be marked paid.
+  m = url.pathname.match(/^\/documents\/(\d+)\/pay$/);
+  if (m && req.method === 'POST') {
+    const body = await readBody(req);
+    const cents = parseAmount(body.amount);
+    if (!Number.isFinite(cents) || cents <= 0) {
+      throw new DomainError('bad_amount', 'اكتب مبلغًا صحيحًا أكبر من صفر', 'Enter an amount above zero');
+    }
+    const paid = await L.recordPayment(db, companyId, {
+      document_id: Number(m[1]),
+      amount_cents: cents,
+      method: body.method,
+      paid_on: body.paid_on ? dayOrThrow(body.paid_on) : undefined,
+      note: body.note,
+    }, ctx.me ? ctx.me.id : 'owner');
+    redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang,
+      `سُجّل تحصيل ${(paid.amount_cents / 100).toFixed(2)} وترحيل قيده`,
+      `Collected ${(paid.amount_cents / 100).toFixed(2)} and posted the entry`)));
     return;
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
