@@ -19,6 +19,8 @@ import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
+import * as FI from './fifo.js';
+import { fifoBody } from './pages-fifo.js';
 import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
@@ -2427,6 +2429,32 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  // ---- stock costing: the method and the FIFO layers it is holding
+  if (url.pathname === '/fifo' && req.method === 'GET') {
+    const method = await FI.costMethod(db, companyId);
+    const rows = await db.prepare(`SELECT l.*, i.code AS item_code, i.name_ar, i.name_en, b.code AS branch_code
+        FROM v_stock_layers l JOIN v_items i ON i.id = l.item_id LEFT JOIN v_branches b ON b.id = l.branch_id
+       WHERE l.remaining_milli > 0 ORDER BY l.moved_on, l.id`).all();
+    const totalValue = rows.reduce((sum, l) => sum + Math.round((Number(l.remaining_milli) * Number(l.unit_cost_cents)) / 1000), 0);
+    page(res, ctx, t(lang, 'تكلفة المخزون', 'Stock costing'),
+      t(lang, 'الطريقة اللي بتحسب بيها تكلفة الصرف، والطبقات اللي ماسكة القيمة', 'The method that costs an issue, and the layers holding the value'),
+      fifoBody({ lang, method, rows, totalValue }), flash);
+    return;
+  }
+  if (url.pathname === '/fifo/method' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await FI.setCostMethod(db, companyId, body.method, 'owner');
+      redirect(res, '/fifo?ok=' + encodeURIComponent(t(lang,
+        `طريقة التكلفة بقت ${r.method === 'fifo' ? 'الوارد أولًا يصرف أولًا' : 'المتوسط المرجّح'}`,
+        `Costing method is now ${r.method === 'fifo' ? 'first in, first out' : 'weighted average'}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تغيير الطريقة', 'That method was not saved');
+      redirect(res, '/fifo?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+
   // ---- recurring entries: a template, and one posting per template per month
   if (url.pathname === '/recurring' && req.method === 'GET') {
     const templates = await RC.listTemplates(db, companyId);

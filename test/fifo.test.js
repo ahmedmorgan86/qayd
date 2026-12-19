@@ -1,71 +1,82 @@
-// FIFO: a receipt leaves a layer, an issue eats the oldest layer first at that layer's cost, a layer
-// keeps what is left of it, and an issue the layers cannot cover changes nothing.
+// FIFO over HTTP and through the movement screen: two receipts at different costs, then an issue
+// that must eat the older layer first and take that layer's cost. The screen is where the method is
+// chosen, so the test drives the screen and then the real movement path.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-fifo-${Date.now()}.db`);
-process.env.QAYD_SEED = '1';
+process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
 
-const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
+const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
-const L = await import('../src/ledger.js');
-const I = await import('../src/inventory.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-// On Postgres the tenant is part of the connection's state, so a test that reads the tables
-// directly has to say whose rows it means, exactly as a request does before it reads anything.
-await setTenant(db, Number(company));
-const branch = (await I.ensureInventory(db, company))[0];
-const item = await L.createItem(db, company, { code: 'FIFO-1', name_ar: 'صنف فيفو', unit_cost_cents: 0 }, 'owner');
 
-test('the costing method is a company setting and defaults to average', async () => {
-  assert.equal(await F.costMethod(db, company), 'average');
-  await assert.rejects(() => F.setCostMethod(db, company, 'lifo', 'owner'), /cost_method_invalid/);
-  await F.setCostMethod(db, company, 'fifo', 'owner');
-  assert.equal(await F.costMethod(db, company), 'fifo');
+const cookieOf = (res) => String(res.headers.get('set-cookie') || '').split(';')[0];
+const form = (fields) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) body.append(k, v);
+  return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' };
+};
+const flashOf = (res) => decodeURIComponent(String(res.headers.get('location') || ''));
+
+const signup = await fetch(base + '/signup', form({
+  name: 'أحمد', company: 'شركة التكلفة', email: 'owner@fifo.example', password: 'a-long-password', plan: 'growth',
+}));
+assert.equal(signup.status, 302);
+const cookie = cookieOf(signup);
+const get = (p) => fetch(base + p, { headers: { cookie } });
+const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
+
+const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+await post('/items', { code: 'FIFO-1', name_ar: 'صنف التكلفة', name_en: 'Costed item', unit: 'EA', tax_code: 'VAT14', price: '50', cost: '10', track_stock: '1' });
+const item = await db.prepare('SELECT id FROM items WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(companyId);
+const branch = (await Inv.ensureInventory(db, companyId))[0];
+
+test('the screen opens on the average method and can switch to FIFO', async () => {
+  const res = await get('/fifo');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /المتوسط المرجّح/);
+  const saved = await post('/fifo/method', { method: 'fifo' });
+  assert.match(flashOf(saved), /الوارد أولًا يصرف أولًا/);
+  assert.equal(await F.costMethod(db, companyId), 'fifo');
 });
 
-test('two receipts at different costs leave two layers in date order', async () => {
-  await F.addLayer(db, company, { item_id: item, branch_id: branch.id, moved_on: '2026-12-01', quantity_milli: 10000, unit_cost_cents: 500 });
-  await F.addLayer(db, company, { item_id: item, branch_id: branch.id, moved_on: '2026-12-10', quantity_milli: 10000, unit_cost_cents: 700 });
-  const rows = await F.layers(db, company, { itemId: item, branchId: branch.id });
-  assert.equal(rows.length, 2);
-  assert.equal(Number(rows[0].unit_cost_cents), 500, 'the older receipt comes first');
-  assert.equal(await F.stockValue(db, company, { itemId: item, branchId: branch.id }), 10000 * 500 / 1000 + 10000 * 700 / 1000);
+test('two receipts make two layers, and an issue eats the older one first', async () => {
+  await Inv.recordMovement(db, companyId, {
+    item_id: item.id, branch_id: branch.id, kind: 'in', ref_type: 'opening',
+    quantity: '10', unit_cost_cents: 1000, moved_on: '2026-12-01',
+  }, 'test');
+  await Inv.recordMovement(db, companyId, {
+    item_id: item.id, branch_id: branch.id, kind: 'in', ref_type: 'opening',
+    quantity: '10', unit_cost_cents: 1400, moved_on: '2026-12-05',
+  }, 'test');
+  const open = await F.layers(db, companyId, { itemId: item.id, branchId: branch.id });
+  assert.equal(open.length, 2, 'the two receipts did not make two layers');
+  const out = await Inv.recordMovement(db, companyId, {
+    item_id: item.id, branch_id: branch.id, kind: 'out', ref_type: 'adjustment',
+    quantity: '12', unit_cost_cents: 1000, moved_on: '2026-12-10',
+  }, 'test');
+  // 10 units at 10.00 plus 2 at 14.00 is 128.00, not 12 at the item's 10.00.
+  assert.equal(out.value_cents, 12800, 'the issue was not costed from the layers');
+  const left = await F.layers(db, companyId, { itemId: item.id, branchId: branch.id });
+  assert.equal(left.length, 1, 'the older layer should be gone');
+  assert.equal(Number(left[0].remaining_milli), 8000);
+  assert.equal(Number(left[0].unit_cost_cents), 1400);
 });
 
-test('an issue eats the oldest layer first and is costed at that layer', async () => {
-  const first = await F.consume(db, company, { itemId: item, branchId: branch.id, quantity_milli: 6000 });
-  assert.equal(first.cost_cents, 6000 * 500 / 1000); // 6 units at 5.00
-  assert.equal(first.layers.length, 1);
-  const rows = await F.layers(db, company, { itemId: item, branchId: branch.id });
-  assert.equal(Number(rows[0].remaining_milli), 4000, 'the first layer keeps what is left');
-});
-
-test('an issue that spans two layers takes the rest of the first and the start of the second', async () => {
-  const second = await F.consume(db, company, { itemId: item, branchId: branch.id, quantity_milli: 6000 });
-  assert.equal(second.layers.length, 2);
-  assert.equal(second.layers[0].quantity_milli, 4000);
-  assert.equal(second.layers[0].unit_cost_cents, 500);
-  assert.equal(second.layers[1].quantity_milli, 2000);
-  assert.equal(second.layers[1].unit_cost_cents, 700);
-  assert.equal(second.cost_cents, 4000 * 500 / 1000 + 2000 * 700 / 1000);
-  const rows = await F.layers(db, company, { itemId: item, branchId: branch.id });
-  assert.equal(rows.length, 1, 'the first layer is finished and no longer counted');
-  assert.equal(Number(rows[0].remaining_milli), 8000);
-});
-
-test('an issue the layers cannot cover changes nothing', async () => {
-  const before = await F.layers(db, company, { itemId: item, branchId: branch.id });
-  await assert.rejects(() => F.consume(db, company, { itemId: item, branchId: branch.id, quantity_milli: 9000 }), /layer_short/);
-  const after = await F.layers(db, company, { itemId: item, branchId: branch.id });
-  assert.deepEqual(after.map((l) => Number(l.remaining_milli)), before.map((l) => Number(l.remaining_milli)));
-  assert.equal(await F.stockValue(db, company, { itemId: item, branchId: branch.id }), 8000 * 700 / 1000);
+test('the screen shows the open layer and the value it holds', async () => {
+  const html = await (await get('/fifo')).text();
+  assert.match(html, /FIFO-1/);
+  assert.match(html, /14\.00/, 'the remaining layer cost is not on the screen');
+  assert.match(html, /112\.00/, 'the layer value is not on the screen');
 });

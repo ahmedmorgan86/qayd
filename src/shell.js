@@ -19,6 +19,7 @@ const GROUPS = (lang, people, platform) => [
     ['/banks', ['البنوك والتسويات', 'Banks'], 'wallet'],
     ['/stocktake', ['الجرد', 'Stock counts'], 'box'],
     ['/recurring', ['القيود المتكررة', 'Recurring entries'], 'book'],
+    ['/fifo', ['تكلفة المخزون', 'Stock costing'], 'box'],
     ['/assets', ['الأصول الثابتة', 'Fixed assets'], 'chart'],
     ['/approvals', ['الموافقات', 'Approvals'], 'chart'],
     ['/payroll', ['المرتبات', 'Payroll'], 'wallet'],
