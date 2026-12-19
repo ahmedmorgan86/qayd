@@ -26,7 +26,14 @@ export function importPanel({ lang, entity, title, kind }) {
         <span class="q-import-step" aria-hidden="true">2</span>
         <div class="q-import-cell">
           <label class="q-import-title" for="q-import-file-${esc(entity)}">${esc(L(lang, 'ارفع الملف', 'Upload the file'))}</label>
-          <input id="q-import-file-${esc(entity)}" class="q-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          <!-- The browser's own file control is a grey English "Choose File" box with a second English
+               "No file chosen" beside it, dropped in the middle of an Arabic screen. The input stays,
+               hidden but focusable, and a real button of ours opens it and names the file. -->
+          <div class="q-import-pick">
+            <input id="q-import-file-${esc(entity)}" class="q-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+            <label class="q-btn q-btn-sm q-btn-ghost q-import-pickbtn" for="q-import-file-${esc(entity)}">${esc(L(lang, 'اختار ملف', 'Choose a file'))}</label>
+            <span class="q-import-fname" data-empty="1">${esc(L(lang, 'مفيش ملف مختار', 'No file chosen'))}</span>
+          </div>
           <p class="q-hint">${esc(L(lang, 'ملف xlsx، وأقصى حجم 4 ميجا.', 'An .xlsx file, up to 4 MB.'))}</p>
           ${entity === 'partners' ? `<div class="q-field" style="margin-block:var(--s2)">
             <label for="q-import-kind-${esc(entity)}">${esc(L(lang, 'الملف ده بيتكلم عن', 'This file is about'))}</label>
@@ -56,7 +63,14 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-title{font-weight:600;display:block;margin-block-end:var(--s1)}
     .q-import-links{display:flex;gap:var(--s2);flex-wrap:wrap}
     .q-import-link{font-size:.9rem}
-    .q-import-file{margin-block:var(--s1);max-width:100%}
+    .q-import-pick{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-block:var(--s1)}
+    .q-import-pickbtn{cursor:pointer}
+    /* Hidden from sight, still in the tab order: a person who tabs lands on it and the label's
+       focus ring shows where they are. */
+    .q-import-file{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+      clip:rect(0 0 0 0);white-space:nowrap;border:0}
+    .q-import-fname{font-size:.9rem;color:var(--muted);max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .q-import-fname[data-empty]{font-style:italic}
     .q-import-mode{border:0;padding:0;margin:var(--s2) 0;display:flex;gap:var(--s3);flex-wrap:wrap}
     .q-import-mode legend{font-size:.85rem;color:var(--muted);padding:0;margin-block-end:var(--s1)}
     .q-import-mode label{display:flex;gap:var(--s1);align-items:center;font-size:.9rem}
@@ -81,6 +95,17 @@ export function importPanel({ lang, entity, title, kind }) {
     var entity = root.dataset.entity;
     var out = root.querySelector('.q-import-out');
     var input = root.querySelector('.q-import-file');
+    var fname = root.querySelector('.q-import-fname');
+    // The button only opens the picker; the file's name has to appear next to it, or the person
+    // cannot tell whether the file they chose is the one that will be read.
+    function showName() {
+      if (!fname) return;
+      var f = input.files && input.files[0];
+      fname.textContent = f ? f.name : fname.getAttribute('data-empty-text') || '';
+      if (f) fname.removeAttribute('data-empty'); else fname.setAttribute('data-empty', '1');
+    }
+    if (fname && !fname.getAttribute('data-empty-text')) fname.setAttribute('data-empty-text', fname.textContent);
+    if (input) input.addEventListener('change', showName);
     var btn = root.querySelector('[data-act="preview"]');
     var kindEl = root.querySelector('.q-import-kind');
     var AR = ${JSON.stringify(lang !== 'en')};
