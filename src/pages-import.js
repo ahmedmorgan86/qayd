@@ -63,14 +63,15 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-title{font-weight:600;display:block;margin-block-end:var(--s1)}
     .q-import-links{display:flex;gap:var(--s2);flex-wrap:wrap}
     .q-import-link{font-size:.9rem}
-    .q-import-pick{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-block:var(--s1)}
-    .q-import-pickbtn{cursor:pointer}
-    /* Hidden from sight, still in the tab order: a person who tabs lands on it and the label's
-       focus ring shows where they are. */
-    .q-import-file{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
-      clip:rect(0 0 0 0);white-space:nowrap;border:0}
-    .q-import-fname{font-size:.9rem;color:var(--muted);max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .q-import-fname[data-empty]{font-style:italic}
+    /* The file input fills the strip and is transparent: the visible control is our button, but the
+       thing a click or a tap actually lands on is the real input, so it keeps its full tap area and
+       its place in the tab order. */
+    .q-import-pick{position:relative;display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;
+      margin-block:var(--s1);min-height:48px;padding-block:var(--s1)}
+    .q-import-pickbtn{cursor:pointer;pointer-events:none}
+    .q-import-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+    .q-import-fname{font-size:.9rem;line-height:1.9;color:var(--muted);max-width:22rem;overflow:hidden;
+      text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
     .q-import-mode{border:0;padding:0;margin:var(--s2) 0;display:flex;gap:var(--s3);flex-wrap:wrap}
     .q-import-mode legend{font-size:.85rem;color:var(--muted);padding:0;margin-block-end:var(--s1)}
     .q-import-mode label{display:flex;gap:var(--s1);align-items:center;font-size:.9rem}
