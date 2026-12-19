@@ -354,6 +354,18 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     const restarted = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/start`);
     if (restarted.ok || restarted.code === 'provider_422') state = await refreshSession(db, companyId, config, fetchImpl);
   }
+  // A session the provider keeps answering FAILED for is not revived by starting it again: its own
+  // state is broken on that box. The only thing left that a person pressing "link" can mean is a
+  // clean start, so the session is deleted and made again - for this company's session only.
+  if (state.state === 'failed') {
+    const removed = await waFetch(one, fetchImpl, 'DELETE', `/api/sessions/${encodeURIComponent(one.session)}`);
+    if (removed.ok || removed.code === 'provider_404') {
+      const again = await waFetch(one, fetchImpl, 'POST', '/api/sessions', body);
+      if (again.ok || again.code === 'provider_422' || again.code === 'provider_409') {
+        state = await refreshSession(db, companyId, config, fetchImpl);
+      }
+    }
+  }
   return state;
 }
 

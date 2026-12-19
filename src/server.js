@@ -2937,6 +2937,8 @@ document.getElementById('f').addEventListener('load', function () {
       session: sessionRow.session_name,
       state: sessionRow.state,
       phone: sessionRow.phone || null,
+      // Why it is in that state. Without this the answer says "failed" and leaves the reader to guess.
+      last_error: sessionRow.last_error || null,
     }));
     return;
   }

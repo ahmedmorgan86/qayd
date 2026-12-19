@@ -292,3 +292,23 @@ test('a session the provider left in FAILED is restarted by pressing link again'
   assert.ok(seen.some((c) => c.includes('/api/sessions/qayd-c1/start')), 'the failed session is restarted');
   assert.equal(out.state, 'waiting_scan', 'and the screen gets a code to show instead of a dead end');
 });
+
+test('a session the provider will not revive is deleted and made again, once', async () => {
+  const seen = [];
+  const fake = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    seen.push(`${method} ${url}`);
+    if (url.endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => JSON.stringify([]) };
+    if (url.endsWith('/api/sessions') && method === 'POST') return { ok: false, status: 422, text: async () => '{"message":"exists"}' };
+    if (url.endsWith('/start')) return { ok: true, text: async () => '{}' };
+    if (method === 'DELETE') return { ok: true, text: async () => '{}' };
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status: 'FAILED' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
+  await W.startSession(db, COMPANY, config, fake);
+  assert.ok(seen.includes('DELETE https://wa.example/api/sessions/qayd-c1'), 'the broken session is deleted');
+  const creates = seen.filter((c) => c === 'POST https://wa.example/api/sessions').length;
+  assert.equal(creates, 2, 'and made once more, not in a loop');
+  assert.ok(!seen.some((c) => c.includes('qayd-c2')), 'no other company session is touched');
+});
