@@ -2,7 +2,7 @@
 // ordinary journal entry. The two things that matter are that it never posts twice for the same
 // month and that it can never post into a closed period: both are checked here, in one place,
 // before anything reaches the ledger.
-import { setTenant, tx } from './db.js';
+import { setTenant, tx, boolFlag } from './db.js';
 import { postEntry, periodOf, ensurePeriodOpen, DomainError, nowIso } from './ledger.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
@@ -49,9 +49,11 @@ export async function addTemplate(db, companyId, input, actor = 'owner') {
 
   const ts = await nowIso();
   const id = await tx(db, async () => {
+    // `active` is a real BOOLEAN on Postgres and an integer on SQLite: a literal 1 is a type error
+    // there, which is how this template failed the first time it ran on production.
     const info = await db.prepare(`INSERT INTO recurring_entries (company_id, code, name_ar, name_en, memo, day_of_month, active, created_at)
-                                   VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
-      .run(companyId, code, nameAr, String(input.name_en || nameAr), input.memo ? String(input.memo) : null, day, ts);
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(companyId, code, nameAr, String(input.name_en || nameAr), input.memo ? String(input.memo) : null, day, boolFlag(db, true), ts);
     const tid = Number(info.lastInsertRowid);
     for (const l of lines) {
       await db.prepare(`INSERT INTO recurring_lines (company_id, template_id, account_code, side, amount_cents, description)
