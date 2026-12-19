@@ -36,7 +36,10 @@ jobs:
   tests-postgres:
     name: tests on Postgres
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # One database per test file: created, loaded with the schema, run, dropped. Eighty-five files
+    # at that pace do not fit in twenty minutes, and a job that is killed mid-suite reports nothing
+    # about the files it never reached.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
