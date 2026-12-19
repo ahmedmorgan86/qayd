@@ -18,6 +18,8 @@ import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as ST from './stocktake.js';
+import * as RC from './recurring.js';
+import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import * as AP from './approvals.js';
@@ -2425,6 +2427,60 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  // ---- recurring entries: a template, and one posting per template per month
+  if (url.pathname === '/recurring' && req.method === 'GET') {
+    const templates = await RC.listTemplates(db, companyId);
+    const chart = await L.listAccounts(db, companyId);
+    page(res, ctx, t(lang, 'القيود المتكررة', 'Recurring entries'),
+      t(lang, 'قيد بيتكرر كل شهر في يوم محدد، مرة واحدة في الشهر', 'An entry that repeats every month on a set day, once a month'),
+      recurringBody({ lang, templates, accounts: chart.filter((a) => a.postable), today: todayIso() }), flash);
+    return;
+  }
+  if (url.pathname === '/recurring' && req.method === 'POST') {
+    const body = await readBody(req);
+    const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+    const codes = arr(body.account_code);
+    const sides = arr(body.side);
+    const amounts = arr(body.amount);
+    try {
+      const made = await RC.addTemplate(db, companyId, {
+        code: body.code, name_ar: body.name_ar, name_en: body.name_en, memo: body.memo,
+        day_of_month: Number(body.day_of_month),
+        lines: codes.map((c, i) => ({
+          account_code: c, side: sides[i] || 'debit',
+          amount_cents: Math.round(Number(String(amounts[i] || '0').replace(/,/g, '')) * 100),
+        })).filter((l) => l.account_code),
+      }, 'owner');
+      redirect(res, '/recurring?ok=' + encodeURIComponent(t(lang, `تم إنشاء القالب ${made.code}`, `Template ${made.code} created`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إنشاء القالب', 'That template was not created');
+      redirect(res, '/recurring?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  if (url.pathname === '/recurring/post' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const posted = await RC.postDue(db, companyId, dayOrThrow(body.on_date), 'owner');
+      redirect(res, '/recurring?ok=' + encodeURIComponent(posted.length
+        ? t(lang, `تم ترحيل ${posted.length} قالب: ${posted.map((p) => `${p.code} #${p.entry_no}`).join(' · ')}`,
+          `Posted ${posted.length} template(s): ${posted.map((p) => `${p.code} #${p.entry_no}`).join(' · ')}`)
+        : t(lang, 'مفيش قوالب مستحقة على التاريخ ده', 'No template is due on that date')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر ترحيل القيود المتكررة', 'Nothing was posted');
+      redirect(res, '/recurring?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  const recToggle = url.pathname.match(/^\/recurring\/(\d+)\/toggle$/);
+  if (recToggle && req.method === 'POST') {
+    const all = await RC.listTemplates(db, companyId);
+    const row = all.find((t) => Number(t.id) === Number(recToggle[1]));
+    if (row) await RC.setTemplateActive(db, companyId, Number(recToggle[1]), !row.active);
+    redirect(res, '/recurring?ok=' + encodeURIComponent(t(lang, 'تم تحديث القالب', 'Template updated')));
+    return;
+  }
+
   // ---- stock counts: a sheet per branch and day, what was counted, and one entry for the difference
   if (url.pathname === '/stocktake' && req.method === 'GET') {
     const counts = await ST.listCounts(db, companyId);

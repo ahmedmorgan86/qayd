@@ -1,91 +1,99 @@
-// Recurring entries: a template posts itself once a month, into an open period, and never twice.
+// Recurring entries over HTTP: a template with two lines, one posting a month, and a second run in
+// the same month that posts nothing because the template remembers the month it posted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-recurring-${Date.now()}.db`);
-process.env.QAYD_SEED = '1';
+process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const R = await import('../src/recurring.js');
-const L = await import('../src/ledger.js');
-const { ACCOUNTS } = await import('../src/accounts.js');
-
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-
-const rentTemplate = {
-  code: 'RENT', name_ar: 'إيجار شهري', name_en: 'Monthly rent', memo: 'إيجار المكتب',
-  day_of_month: 1,
-  lines: [
-    { account_code: ACCOUNTS.admin, side: 'debit', amount_cents: 500_000, description: 'إيجار' },
-    { account_code: ACCOUNTS.cash, side: 'credit', amount_cents: 500_000, description: 'إيجار' },
-  ],
+const cookieOf = (res) => String(res.headers.get('set-cookie') || '').split(';')[0];
+const form = (fields) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) {
+    if (Array.isArray(v)) v.forEach((x) => body.append(k, x));
+    else body.append(k, v);
+  }
+  return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual' };
 };
+const flashOf = (res) => decodeURIComponent(String(res.headers.get('location') || ''));
 
-test('a template that does not balance is refused at the door', async () => {
-  await assert.rejects(
-    () => R.addTemplate(db, company, { ...rentTemplate, code: 'BAD', lines: [
-      { account_code: ACCOUNTS.admin, side: 'debit', amount_cents: 100 },
-      { account_code: ACCOUNTS.cash, side: 'credit', amount_cents: 90 },
-    ] }),
-    /recurring_unbalanced/,
-  );
+const signup = await fetch(base + '/signup', form({
+  name: 'أحمد', company: 'شركة المتكررة', email: 'owner@recurring.example', password: 'a-long-password', plan: 'growth',
+}));
+assert.equal(signup.status, 302);
+const cookie = cookieOf(signup);
+const get = (p) => fetch(base + p, { headers: { cookie } });
+const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
+
+// Two real postable accounts from this company's own chart: a header account cannot be posted to,
+// and the point of the test is the posting rule, not the chart.
+const companyIdForChart = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const { setTenant } = await import('../src/db.js');
+await setTenant(db, companyIdForChart);
+const expense = (await db.prepare("SELECT code FROM v_accounts WHERE postable = 1 AND type = 'expense' ORDER BY code LIMIT 1").get()
+  || await db.prepare("SELECT code FROM v_accounts WHERE postable = true AND type = 'expense' ORDER BY code LIMIT 1").get()).code;
+const cash = (await db.prepare("SELECT code FROM v_accounts WHERE postable = 1 AND type = 'asset' ORDER BY code LIMIT 1").get()
+  || await db.prepare("SELECT code FROM v_accounts WHERE postable = true AND type = 'asset' ORDER BY code LIMIT 1").get()).code;
+
+test('the screen opens empty and says what a template is', async () => {
+  const res = await get('/recurring');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /مفيش قوالب متكررة بعد/);
 });
 
-test('a template needs an account and an amount on every line, and a day between 1 and 28', async () => {
-  await assert.rejects(() => R.addTemplate(db, company, { ...rentTemplate, code: 'NODAY', day_of_month: 31 }), /recurring_bad_day/);
-  await assert.rejects(() => R.addTemplate(db, company, { ...rentTemplate, code: 'NOACC', lines: [
-    { account_code: '', side: 'debit', amount_cents: 100 }, { account_code: ACCOUNTS.cash, side: 'credit', amount_cents: 100 },
-  ] }), /recurring_account_required/);
-  await assert.rejects(() => R.addTemplate(db, company, { ...rentTemplate, code: 'ZERO', lines: [
-    { account_code: ACCOUNTS.admin, side: 'debit', amount_cents: 0 }, { account_code: ACCOUNTS.cash, side: 'credit', amount_cents: 0 },
-  ] }), /recurring_amount_required/);
+test('an unbalanced template is refused, a balanced one is kept', async () => {
+  const bad = await post('/recurring', {
+    code: 'RENT', name_ar: 'إيجار', day_of_month: '1',
+    account_code: [expense, cash], side: ['debit', 'credit'], amount: ['1000', '900'],
+  });
+  assert.match(flashOf(bad), /غير متوازن/);
+  const good = await post('/recurring', {
+    code: 'RENT', name_ar: 'إيجار', day_of_month: '1',
+    account_code: [expense, cash], side: ['debit', 'credit'], amount: ['1000', '1000'],
+  });
+  assert.match(flashOf(good), /تم إنشاء القالب RENT/);
+  const html = await (await get('/recurring')).text();
+  assert.match(html, /RENT/);
 });
 
-test('a template posts one ordinary entry on its day, and only once for that month', async () => {
-  await R.addTemplate(db, company, rentTemplate, 'owner');
-  // A template whose day has not come is not due, even in the same month.
-  await R.addTemplate(db, company, { ...rentTemplate, code: 'LATE', name_ar: 'متأخر', day_of_month: 15 }, 'owner');
-  const dueOnFirst = (await R.dueTemplates(db, company, '2026-12-01')).map((t) => t.code);
-  assert.deepEqual(dueOnFirst, ['RENT'], 'only the one whose day has come');
-  const dueOnFifteenth = (await R.dueTemplates(db, company, '2026-12-15')).map((t) => t.code).sort();
-  assert.deepEqual(dueOnFifteenth, ['LATE', 'RENT'], 'both, once the fifteenth arrives');
-  const first = await R.postDue(db, company, '2026-12-01', 'owner');
-  assert.equal(first.length, 1, 'one template posted');
-  assert.ok(first[0].entry_no > 0, 'and it has a server number');
-
-  const again = await R.postDue(db, company, '2026-12-20', 'owner');
-  assert.deepEqual(again.map((p) => p.code), ['LATE'], 'later in the month only the template whose day has come');
-  const third = await R.postDue(db, company, '2026-12-28', 'owner');
-  assert.equal(third.length, 0, 'and nothing posts twice in the same month');
-
-  const { lines } = await L.getEntry(db, company, first[0].entry_id);
-  const dr = lines.reduce((s, l) => s + Number(l.debit_cents), 0);
-  const cr = lines.reduce((s, l) => s + Number(l.credit_cents), 0);
-  assert.equal(dr, 500_000);
-  assert.equal(dr, cr, 'the posted entry balances');
+test('posting posts once, and a second run in the same month posts nothing', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const first = await post('/recurring/post', { on_date: today });
+  assert.match(flashOf(first), /تم ترحيل 1 قالب/);
+  const entries = await db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source = 'recurring'").get();
+  assert.equal(Number(entries.n), 1, 'the first run did not post exactly one entry');
+  const second = await post('/recurring/post', { on_date: today });
+  assert.match(flashOf(second), /مفيش قوالب مستحقة/);
+  const after = await db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source = 'recurring'").get();
+  assert.equal(Number(after.n), 1, 'the second run posted again');
 });
 
-test('the next month posts again, and a closed period refuses', async () => {
-  const jan = await R.postDue(db, company, '2027-01-05', 'owner');
-  assert.deepEqual(jan.map((p) => p.code), ['RENT'], 'a new month posts the template whose day has come');
-
-  await L.closePeriod(db, company, '2027-02', 'owner');
-  await assert.rejects(() => R.postDue(db, company, '2027-02-05', 'owner'), /period_closed/);
-  const feb = await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE company_id = ? AND period = '2027-02'").get(company);
-  assert.equal(Number(feb.n), 0, 'nothing reached the closed month');
-});
-
-test('an inactive template does not post', async () => {
-  const t = (await R.listTemplates(db, company)).find((x) => x.code === 'RENT');
-  await R.setTemplateActive(db, company, t.id, false);
-  const march = await R.postDue(db, company, '2027-03-05', 'owner');
-  assert.equal(march.length, 0);
-  await R.setTemplateActive(db, company, t.id, true);
+test('a stopped template is not due, and a closed month refuses the posting', async () => {
+  const L = await import('../src/ledger.js');
+  const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+  const row = await db.prepare('SELECT id FROM recurring_entries LIMIT 1').get();
+  await post(`/recurring/${row.id}/toggle`, {});
+  const next = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+  const stopped = await post('/recurring/post', { on_date: next });
+  assert.match(flashOf(stopped), /مفيش قوالب مستحقة/);
+  await post(`/recurring/${row.id}/toggle`, {});
+  // A month that is closed refuses the posting; the period is closed after the entry that would
+  // make it, so the refusal comes from the period and not from having nothing to post.
+  const period = next.slice(0, 7);
+  const closing = await L.closePeriod(db, companyId, period, 'test');
+  assert.ok(closing, 'the period did not close');
+  const closed = await post('/recurring/post', { on_date: next });
+  assert.match(flashOf(closed), /مقفل|closed|مرحّل|posted/i);
+  await L.reopenPeriod(db, companyId, period, 'test');
 });

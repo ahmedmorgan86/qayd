@@ -515,6 +515,17 @@ export async function reopenPeriod(db, companyId, period, actor) {
           `Period ${period} is already reopened: closing entry ${lastClose.entry_no} was reversed by entry ${done.entry_no}`, 409);
       }
     }
+    // A period with nothing earned or spent closes by its row alone, with no closing entry to
+    // reverse. That period is still closed, and reopening it is just the row going back to open.
+    const row = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(companyId, period);
+    if (row && String(row.status) === 'closed') {
+      await tx(db, async () => {
+        await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
+          .run(companyId, period);
+        await audit(db, companyId, 'period', period, 'reopen', actor, { reversal_entry: null });
+      });
+      return { reversal: null };
+    }
     throw new DomainError('not_closed',
       `الفترة ${period} مفتوحة بالفعل، مفيش إقفال يتعكس`,
       `Period ${period} is already open; there is no close to reverse`, 409);
