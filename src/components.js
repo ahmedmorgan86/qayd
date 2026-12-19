@@ -274,7 +274,7 @@ export const COMPONENT_CSS = `
   background:var(--c-surface-2);color:var(--c-muted)}
 .q-pill.q-pill-ok{background:var(--c-ok-bg);color:var(--c-ok)}
 .q-pill.q-pill-warn{background:var(--c-warn-bg);color:var(--c-warn)}
-.q-pill.q-pill-bad{background:#fdeaea;color:var(--c-error)}
+.q-pill.q-pill-bad{background:var(--c-error-bg);color:var(--c-error)}
 
 .q-card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-out,24px);padding:var(--sp-5, var(--s3, 20px));min-width:0}
 .q-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));margin-bottom:var(--sp-3, var(--s2, 12px))}
