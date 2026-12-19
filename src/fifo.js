@@ -83,3 +83,28 @@ export async function takeFromLayers(db, companyId, { itemId, branchId, quantity
 export async function consume(db, companyId, { itemId, branchId, quantity_milli }) {
   return await tx(db, async () => await takeFromLayers(db, companyId, { itemId, branchId, quantity_milli }));
 }
+
+// One place that answers "what did these units cost" for a movement, whichever method the company
+// uses. The ledger and the manual stock screen both go through here, so a company on fifo cannot end
+// up with one path taking the layer cost and another taking the item's average.
+export async function costForMovement(db, companyId, { kind, itemId, branchId, quantity_milli, unitCostCents }) {
+  const method = await costMethod(db, companyId);
+  const qty = Math.round(Number(quantity_milli));
+  const unit = Math.round(Number(unitCostCents) || 0);
+  if (kind === 'out' && method === 'fifo') {
+    const taken = await takeFromLayers(db, companyId, { itemId, branchId, quantity_milli: qty, allowShort: true });
+    // Units that no layer covers are costed at the caller's fallback (the item's cost). Counting
+    // them is honest: the alternative is a sale with no cost at all.
+    const value = taken.cost_cents + Math.round((taken.short_milli * unit) / 1000);
+    return { method, value_cents: value, unit_cost_cents: qty > 0 ? Math.round((value * 1000) / qty) : unit, layers: taken };
+  }
+  return { method, value_cents: Math.round((qty * unit) / 1000), unit_cost_cents: unit, layers: null };
+}
+
+// A receipt leaves a layer when the company costs by fifo. Called after the movement row exists, so
+// the layer points at the movement that created it.
+export async function layerForReceipt(db, companyId, { method, kind, itemId, branchId, movementId, date, quantity_milli, unitCostCents }) {
+  if (method !== 'fifo' || kind !== 'in') return null;
+  return await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
+    moved_on: date, quantity_milli, unit_cost_cents: unitCostCents });
+}

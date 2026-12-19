@@ -941,6 +941,10 @@ export async function issueDocument(db, companyId, id, actor) {
     // already debits inventory through the line account. The movements are written with the
     // document's entry, so the stock report and the ledger point at the same entry.
     const stockRows = [];
+    // Which cost function this company uses is read once for the whole document, from the same
+    // module the stock screen uses. The path below is the same for both methods; only the number
+    // that comes back differs.
+    const { costForMovement, layerForReceipt } = await import('./fifo.js');
     if (doc.doc_type === 'invoice' || doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_invoice') {
       const branchId = await branchForDocument(db, companyId, doc.branch_id);
       let cogsCents = 0;
@@ -950,11 +954,24 @@ export async function issueDocument(db, companyId, id, actor) {
         if (!item) continue;
         if (!isTrue(item.track_stock)) continue; // a service is not stocked
         const isPurchase = doc.doc_type === 'purchase_invoice';
+        // A return puts goods back at the cost they left with, not at today's average: the credit
+        // note names the sale it reverses, and that sale's movement carries the layer cost it took.
+        let returnedCost = null;
+        if (doc.doc_type === 'credit_note' && doc.reference_document_id) {
+          const was = await db.prepare(`SELECT unit_cost_cents FROM stock_movements
+                                         WHERE company_id = ? AND ref_id = ? AND item_id = ? AND kind = 'out'
+                                         ORDER BY id DESC LIMIT 1`)
+            .get(companyId, doc.reference_document_id, item.id);
+          if (was && Number(was.unit_cost_cents) > 0) returnedCost = Number(was.unit_cost_cents);
+        }
         const cost = isPurchase
           ? Math.round(((l.net_cents || 0) * 1000) / Math.max(1, l.quantity_milli))
-          : (item.unit_cost_cents || 0);
-        const value = Math.round((l.quantity_milli * cost) / 1000);
+          : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
         const kind = doc.doc_type === 'credit_note' ? 'in' : (isPurchase ? 'in' : 'out');
+        const priced = await costForMovement(db, companyId, {
+          kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
+        });
+        const value = priced.value_cents;
         if (kind === 'out') {
           // Selling more than the branch holds means a purchase invoice is missing. Saying so
           // is better than posting a sale against stock that is not there.
@@ -980,7 +997,8 @@ export async function issueDocument(db, companyId, id, actor) {
           }
         }
         if (!isPurchase && value) cogsCents += doc.doc_type === 'credit_note' ? -value : value;
-        stockRows.push({ itemId: item.id, branchId, kind, qty: l.quantity_milli, cost, value });
+        stockRows.push({ itemId: item.id, branchId, kind, qty: l.quantity_milli,
+          cost: priced.unit_cost_cents, value, method: priced.method });
       }
       if (cogsCents > 0) {
         jlines.push({ account_code: ACCOUNTS.cogs, debit_cents: cogsCents, credit_cents: 0, description: docNo });
@@ -1010,10 +1028,14 @@ export async function issueDocument(db, companyId, id, actor) {
     }
     await db.prepare('UPDATE documents SET journal_entry_id = ? WHERE id = ?').run(entryId, id);
     for (const r of stockRows) {
-      await db.prepare(`INSERT INTO stock_movements
+      const info = await db.prepare(`INSERT INTO stock_movements
         (company_id, item_id, branch_id, moved_on, kind, ref_type, ref_id, quantity_milli, unit_cost_cents, value_cents, journal_entry_id, note, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(companyId, r.itemId, r.branchId, date, r.kind, doc.doc_type, id, r.qty, r.cost, r.value, entryId, docNo, ts);
+      // The layer points at the movement that created it, and only a fifo company keeps layers.
+      await layerForReceipt(db, companyId, { method: r.method, kind: r.kind, itemId: r.itemId,
+        branchId: r.branchId, movementId: Number(info.lastInsertRowid), date,
+        quantity_milli: r.qty, unitCostCents: r.cost });
     }
     await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
     return { doc_no: docNo, journal_entry_id: entryId };
