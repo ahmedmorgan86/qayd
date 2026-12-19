@@ -1,0 +1,83 @@
+// Approvals: a rule says which documents need one and from what amount, and the decision is a row of
+// its own. Two rules make this a control rather than a formality: the person who raised the request
+// cannot decide it, and a decided request cannot be decided again. Nothing here approves a document
+// by itself; a document asks needsApproval and refuses to post while the answer is pending.
+import { setTenant } from './db.js';
+import { DomainError, nowIso } from './ledger.js';
+
+const fail = (code, ar, en) => new DomainError(code, ar, en);
+
+export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role }, actor = 'owner') {
+  await setTenant(db, companyId);
+  const type = String(doc_type || '').trim();
+  if (!type) throw fail('rule_doc_type_required', 'نوع المستند مطلوب', 'A document type is required');
+  const min = Math.round(Number(min_amount_cents));
+  if (!Number.isFinite(min) || min < 0) throw fail('rule_amount_invalid', 'الحد الأدنى للمبلغ غير صحيح', 'The amount is invalid');
+  const role = String(approver_role || '').trim();
+  if (!role) throw fail('rule_role_required', 'الصلاحية المطلوبة للاعتماد مطلوبة', 'The approving role is required');
+  const ts = await nowIso();
+  const existing = await db.prepare('SELECT id FROM v_approval_rules WHERE doc_type = ?').get(type);
+  if (existing) {
+    await db.prepare('UPDATE approval_rules SET min_amount_cents = ?, approver_role = ? WHERE id = ?').run(min, role, existing.id);
+    return { id: existing.id, updated: true };
+  }
+  const info = await db.prepare(`INSERT INTO approval_rules (company_id, doc_type, min_amount_cents, approver_role, created_at)
+                                 VALUES (?, ?, ?, ?, ?)`).run(companyId, type, min, role, ts);
+  return { id: Number(info.lastInsertRowid), updated: false };
+}
+
+export async function listRules(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_approval_rules ORDER BY doc_type').all();
+}
+
+// Does this document need an approval? A rule with no amount covers every document of its type.
+export async function needsApproval(db, companyId, docType, amountCents) {
+  await setTenant(db, companyId);
+  const rule = await db.prepare('SELECT * FROM v_approval_rules WHERE doc_type = ?').get(String(docType));
+  if (!rule) return { needed: false };
+  const needed = Number(amountCents) >= Number(rule.min_amount_cents);
+  return { needed, rule };
+}
+
+export async function requestApproval(db, companyId, { doc_type, doc_id, amount_cents }, actor = 'owner') {
+  await setTenant(db, companyId);
+  const type = String(doc_type || '');
+  const docId = Number(doc_id);
+  if (!type || !Number.isInteger(docId) || docId <= 0) throw fail('request_doc_required', 'المستند مطلوب', 'A document is required');
+  const check = await needsApproval(db, companyId, type, amount_cents);
+  if (!check.needed) throw fail('approval_not_required', 'المستند ده مش محتاج اعتماد', 'This document does not need an approval');
+  const dup = await db.prepare('SELECT id FROM v_approval_requests WHERE doc_type = ? AND doc_id = ?').get(type, docId);
+  if (dup) throw fail('approval_already_requested', 'فيه طلب اعتماد للمستند ده بالفعل', 'An approval was already requested for this document');
+  const ts = await nowIso();
+  const info = await db.prepare(`INSERT INTO approval_requests
+    (company_id, doc_type, doc_id, amount_cents, status, requested_by, requested_at)
+    VALUES (?, ?, ?, ?, 'pending', ?, ?)`).run(companyId, type, docId, Math.round(Number(amount_cents) || 0), actor, ts);
+  return { id: Number(info.lastInsertRowid), status: 'pending' };
+}
+
+// The decision. The requester may not decide their own request, and a decided request stays decided.
+export async function decide(db, companyId, requestId, { approve, note } = {}, actor = 'owner') {
+  await setTenant(db, companyId);
+  const req = await db.prepare('SELECT * FROM v_approval_requests WHERE id = ?').get(Number(requestId));
+  if (!req) throw fail('approval_not_found', 'طلب الاعتماد مش موجود', 'That approval request does not exist');
+  if (req.status !== 'pending') throw fail('approval_already_decided', 'الطلب ده اتقرر خلاص', 'This request has already been decided');
+  if (String(req.requested_by) === String(actor)) {
+    throw fail('approval_self', 'اللي طلب الاعتماد ما يعتمدش لنفسه', 'The person who raised a request cannot decide it');
+  }
+  const status = approve ? 'approved' : 'rejected';
+  const ts = await nowIso();
+  await db.prepare('UPDATE approval_requests SET status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ?')
+    .run(status, actor, ts, note ? String(note) : null, req.id);
+  return { id: req.id, status, decided_by: actor, decided_at: ts };
+}
+
+export async function pending(db, companyId) {
+  await setTenant(db, companyId);
+  return await db.prepare("SELECT * FROM v_approval_requests WHERE status = 'pending' ORDER BY requested_at").all();
+}
+
+export async function history(db, companyId, docType, docId) {
+  await setTenant(db, companyId);
+  return await db.prepare('SELECT * FROM v_approval_requests WHERE doc_type = ? AND doc_id = ? ORDER BY id DESC').all(String(docType), Number(docId));
+}

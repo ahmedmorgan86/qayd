@@ -41,7 +41,7 @@ export const TENANT_TABLES = [
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
-  'fixed_assets', 'depreciation_runs',
+  'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -358,6 +358,34 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- Who has to approve what. A rule names a document type and the amount from which an approval is
+-- needed; no rule means no approval. The decision is a row, never a flag on the document, so the
+-- person, the day and the note survive even when the document changes afterwards.
+CREATE TABLE IF NOT EXISTS approval_rules (
+  id                INTEGER PRIMARY KEY,
+  company_id        INTEGER NOT NULL,
+  doc_type          TEXT NOT NULL,
+  min_amount_cents  INTEGER NOT NULL,
+  approver_role     TEXT NOT NULL,
+  created_at        TEXT NOT NULL,
+  UNIQUE (company_id, doc_type)
+);
+
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id            INTEGER PRIMARY KEY,
+  company_id    INTEGER NOT NULL,
+  doc_type      TEXT NOT NULL,
+  doc_id        INTEGER NOT NULL,
+  amount_cents  INTEGER NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
+  requested_by  TEXT NOT NULL,
+  requested_at  TEXT NOT NULL,
+  decided_by    TEXT,
+  decided_at    TEXT,
+  note          TEXT,
+  UNIQUE (company_id, doc_type, doc_id)
 );
 
 -- A fixed asset is a cost, the day it entered service, and the group the tax law puts it in. The

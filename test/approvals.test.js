@@ -1,0 +1,75 @@
+// Approvals: a rule decides when one is needed, the requester cannot decide their own request, and a
+// decided request cannot be decided a second time. The decision is stored with who, when and why.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-approvals-${Date.now()}.db`);
+process.env.QAYD_SEED = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+
+const mod = await import('../src/server.js');
+const db = mod.db;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+
+const P = await import('../src/approvals.js');
+const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+
+test('no rule means no approval', async () => {
+  const r = await P.needsApproval(db, company, 'journal_entry', 999999);
+  assert.equal(r.needed, false);
+});
+
+test('a rule sets the amount from which an approval is needed, and updates in place', async () => {
+  const first = await P.setRule(db, company, { doc_type: 'journal_entry', min_amount_cents: 500000, approver_role: 'manager' });
+  assert.ok(first.id > 0);
+  const low = await P.needsApproval(db, company, 'journal_entry', 499999);
+  const high = await P.needsApproval(db, company, 'journal_entry', 500000);
+  assert.equal(low.needed, false);
+  assert.equal(high.needed, true);
+  const again = await P.setRule(db, company, { doc_type: 'journal_entry', min_amount_cents: 100000, approver_role: 'owner' });
+  assert.equal(again.updated, true);
+  assert.equal(again.id, first.id);
+  const rules = await P.listRules(db, company);
+  assert.equal(rules.filter((r) => r.doc_type === 'journal_entry').length, 1);
+});
+
+test('a request below the rule amount is refused, and a document cannot be requested twice', async () => {
+  await assert.rejects(() => P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 1, amount_cents: 50000 }, 'accountant'), /approval_not_required/);
+  const req = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 7, amount_cents: 250000 }, 'accountant');
+  assert.equal(req.status, 'pending');
+  await assert.rejects(() => P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 7, amount_cents: 250000 }, 'accountant'), /approval_already_requested/);
+});
+
+test('the person who raised a request cannot approve it', async () => {
+  const req = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 8, amount_cents: 300000 }, 'accountant');
+  await assert.rejects(() => P.decide(db, company, req.id, { approve: true }, 'accountant'), /approval_self/);
+  const still = await db.prepare('SELECT status FROM v_approval_requests WHERE id = ?').get(req.id);
+  assert.equal(still.status, 'pending');
+});
+
+test('someone else approves it, and the decision carries who, when and the note', async () => {
+  const req = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 9, amount_cents: 300000 }, 'accountant');
+  const decided = await P.decide(db, company, req.id, { approve: true, note: 'تمت المراجعة' }, 'owner');
+  assert.equal(decided.status, 'approved');
+  assert.equal(decided.decided_by, 'owner');
+  assert.match(decided.decided_at, /^\d{4}-\d{2}-\d{2}T/);
+  const row = await db.prepare('SELECT * FROM v_approval_requests WHERE id = ?').get(req.id);
+  assert.equal(row.status, 'approved');
+  assert.equal(row.note, 'تمت المراجعة');
+  await assert.rejects(() => P.decide(db, company, req.id, { approve: false }, 'owner'), /approval_already_decided/);
+});
+
+test('a rejection is a decision too, and pending lists only what waits', async () => {
+  const a = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 10, amount_cents: 300000 }, 'accountant');
+  const b = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 11, amount_cents: 300000 }, 'accountant');
+  await P.decide(db, company, a.id, { approve: false, note: 'المرفقات ناقصة' }, 'owner');
+  const waiting = await P.pending(db, company);
+  assert.ok(waiting.some((r) => r.id === b.id));
+  assert.ok(!waiting.some((r) => r.id === a.id));
+  const hist = await P.history(db, company, 'journal_entry', 10);
+  assert.equal(hist[0].status, 'rejected');
+  assert.equal(hist[0].decided_by, 'owner');
+});
