@@ -304,7 +304,7 @@ const MEASURE = `(() => {
       }
     }
   }
-  return { tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  return { surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
     tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
 })()`;
@@ -451,6 +451,19 @@ async function check(route, lang, theme, width) {
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
+  // The surface has to belong to the mode the theme names. A page that keeps its light background
+  // and only takes the accent looks themed and is not: the dashboard did exactly that, and every
+  // contrast check passed because the text was dark on a light surface.
+  const mode = theme.endsWith('-dark') ? 'dark' : theme.endsWith('-light') ? 'light' : null;
+  if (mode) {
+    const bg = v.surface;
+    if (bg) {
+      const [r, g, b] = bg;
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      if (mode === 'dark' && lum > 0.35) failures.push(`${where}: a dark theme with a light surface -> rgb(${bg.join(',')})`);
+      if (mode === 'light' && lum < 0.45) failures.push(`${where}: a light theme with a dark surface -> rgb(${bg.join(',')})`);
+    }
+  }
   // The bottom bar, measured where it can actually cover something: at the end of the scroll on
   // a phone. This is the one check that needs the page scrolled, so it runs on its own.
   if (width < 600) {
