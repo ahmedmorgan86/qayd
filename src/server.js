@@ -3275,7 +3275,14 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     await client.connect();
     try {
       const q = async (sql) => (await client.query(sql)).rows;
-      const present = await q(`SELECT table_name AS name, column_name AS col FROM information_schema.columns WHERE table_schema = 'public'`);
+      // Base tables only: information_schema.columns also lists every view's columns, and a view
+      // is not something a new row's id comes back from. The first boot of this check named 40
+      // v_* views as broken because of exactly that.
+      const present = await q(`SELECT c.relname AS name, a.attname AS col
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         WHERE n.nspname = 'public' AND c.relkind IN ('r','p')`);
       const columns = {};
       for (const r of present) { (columns[r.name] ||= new Set()).add(String(r.col)); }
       const gaps = idTableGaps(columns, ID_TABLES);
