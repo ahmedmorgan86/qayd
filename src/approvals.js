@@ -81,3 +81,11 @@ export async function history(db, companyId, docType, docId) {
   await setTenant(db, companyId);
   return await db.prepare('SELECT * FROM v_approval_requests WHERE doc_type = ? AND doc_id = ? ORDER BY id DESC').all(String(docType), Number(docId));
 }
+
+// The decisions already taken, newest first: a control that only shows what is waiting hides the
+// answer to "who let this through?".
+export async function decided(db, companyId, limit = 20) {
+  await setTenant(db, companyId);
+  return await db.prepare("SELECT * FROM v_approval_requests WHERE status <> 'pending' ORDER BY decided_at DESC LIMIT ?")
+    .all(Number(limit) || 20);
+}

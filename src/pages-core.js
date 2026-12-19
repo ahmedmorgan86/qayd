@@ -938,3 +938,118 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
     </div>`;
 }
 
+// ---------- approvals ----------
+// A rule says which documents need a second pair of eyes above an amount, and the decision is a row
+// of its own. The screen shows the three things that make the control real: what is waiting, who
+// asked, and the rule that made it wait. The person who raised a request cannot decide it, so the
+// buttons here are for everyone else in the company.
+export function approvalsBody({ lang, pending, rules, decided }) {
+  // A role is a key in the database, not a word in either language. The screen says the word.
+  const ROLE = {
+    owner: ['المالك', 'Owner'], manager: ['مدير', 'Manager'], accountant: ['محاسب', 'Accountant'],
+    cashier: ['كاشير', 'Cashier'], storekeeper: ['أمين مخزن', 'Storekeeper'], viewer: ['مشاهدة فقط', 'Viewer'],
+  };
+  const roleName = (key) => (ROLE[key] ? L(lang, ROLE[key][0], ROLE[key][1]) : String(key || ''));
+  const docName = (type) => {
+    const row = DOC_TYPE_LABEL[type];
+    return row ? L(lang, row.ar, row.en) : String(type);
+  };
+  const when = (ts) => (ts ? fmtDateTime(ts) : '');
+  const pendingTable = pending.length
+    ? `<div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'المستند', 'Document'))}</th>
+        <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
+        <th>${esc(L(lang, 'طلبه', 'Raised by'))}</th>
+        <th>${esc(L(lang, 'القرار', 'Decision'))}</th>
+      </tr></thead><tbody>
+      ${pending.map((r) => `<tr>
+        <td class="stack-title"><a href="/invoices/${esc(r.doc_id)}">${esc(docName(r.doc_type))} #${esc(r.doc_id)}</a>
+          <div class="small muted">${esc(when(r.requested_at))}</div></td>
+        <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.amount_cents)}</td>
+        <td data-label="${esc(L(lang, 'طلبه', 'Raised by'))}">${esc(r.requested_by || '')}</td>
+        <td data-label="${esc(L(lang, 'القرار', 'Decision'))}">
+          <form method="post" action="/approvals/decide" style="margin:0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center;justify-content:flex-end">
+            <input type="hidden" name="id" value="${esc(r.id)}">
+            <input name="note" maxlength="120" placeholder="${esc(L(lang, 'ملاحظة (اختياري)', 'Note (optional)'))}" style="width:140px;min-width:0">
+            <span style="display:flex;gap:var(--s1);flex-wrap:nowrap">
+              <button class="btn sm" name="decision" value="approve" style="white-space:nowrap">${esc(L(lang, 'اعتماد', 'Approve'))}</button>
+              <button class="btn ghost sm" name="decision" value="reject" style="white-space:nowrap">${esc(L(lang, 'رفض', 'Reject'))}</button>
+            </span>
+          </form></td>
+      </tr>`).join('')}
+      </tbody></table></div>`
+    : emptyState({
+        icon: 'chart',
+        title: L(lang, 'مفيش طلبات مستنية', 'Nothing is waiting'),
+        body: L(lang, 'المستند اللي بيتعدّى حد القاعدة بيوقف هنا لحد ما حد تاني يعتمده أو يرفضه.',
+          'A document over a rule’s limit stops here until someone else approves or rejects it.'),
+      });
+
+  const ruleRows = rules.length
+    ? `<div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'نوع المستند', 'Document type'))}</th>
+        <th class="num">${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}</th>
+        <th>${esc(L(lang, 'الصلاحية', 'Approving role'))}</th>
+      </tr></thead><tbody>
+      ${rules.map((r) => `<tr>
+        <td class="stack-title">${esc(docName(r.doc_type))}</td>
+        <td class="num" data-label="${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}">${money(r.min_amount_cents)}</td>
+        <td data-label="${esc(L(lang, 'الصلاحية', 'Approving role'))}">${esc(roleName(r.approver_role))}</td>
+      </tr>`).join('')}
+      </tbody></table></div>`
+    : `<p class="small muted">${esc(L(lang, 'مفيش قواعد بعد: كل مستند بيترحّل من غير اعتماد. أول قاعدة بتوقف المستندات اللي بتعدّي حدها.',
+        'No rules yet: every document posts without an approval. The first rule stops the documents that cross its amount.'))}</p>`;
+
+  const decidedRows = decided.length
+    ? `<div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'المستند', 'Document'))}</th>
+        <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
+        <th>${esc(L(lang, 'القرار', 'Decision'))}</th>
+        <th>${esc(L(lang, 'قرره', 'Decided by'))}</th>
+      </tr></thead><tbody>
+      ${decided.map((r) => `<tr>
+        <td class="stack-title"><a href="/invoices/${esc(r.doc_id)}">${esc(docName(r.doc_type))} #${esc(r.doc_id)}</a></td>
+        <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.amount_cents)}</td>
+        <td data-label="${esc(L(lang, 'القرار', 'Decision'))}">${r.status === 'approved' ? pill(L(lang, 'معتمد', 'Approved'), 'ok') : pill(L(lang, 'مرفوض', 'Rejected'), 'info')}
+          ${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ''}</td>
+        <td data-label="${esc(L(lang, 'قرره', 'Decided by'))}" style="overflow-wrap:anywhere">${esc(r.decided_by || '')}<div class="small muted" style="white-space:nowrap">${esc(when(r.decided_at))}</div></td>
+      </tr>`).join('')}
+      </tbody></table></div>`
+    : `<p class="small muted">${esc(L(lang, 'مفيش قرارات بعد.', 'No decisions yet.'))}</p>`;
+
+  return `<div class="card">
+      <div class="actions">
+        <h2>${esc(L(lang, 'طلبات الاعتماد', 'Approval requests'))}</h2>
+        <span class="muted small">${esc(count(lang, pending.length, COUNT.request))}</span>
+      </div>
+      ${pendingTable}
+    </div>
+    <div class="two" style="margin-top:var(--gap)">
+      <div class="card" style="grid-column:1 / -1">
+        <h2>${esc(L(lang, 'قواعد الاعتماد', 'Approval rules'))}</h2>
+        ${ruleRows}
+        <form method="post" action="/approvals/rules" style="margin-top:var(--s2)">
+          <div class="row2">
+            <div class="field"><label for="ap-type">${esc(L(lang, 'نوع المستند', 'Document type'))}</label>
+              <select id="ap-type" name="doc_type" required>
+                ${Object.entries(DOC_TYPE_LABEL).map(([k, v]) => `<option value="${esc(k)}">${esc(L(lang, v.ar, v.en))}</option>`).join('')}
+              </select></div>
+            <div class="field"><label for="ap-min">${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}</label>
+              <input id="ap-min" name="min_amount" inputmode="decimal" dir="ltr" placeholder="5000.00" required></div>
+          </div>
+          <div class="field"><label for="ap-role">${esc(L(lang, 'الصلاحية اللي تعتمد', 'Role that approves'))}</label>
+            <select id="ap-role" name="approver_role" required>
+              ${Object.entries(ROLE).map(([key, label]) => `<option value="${esc(key)}">${esc(L(lang, label[0], label[1]))}</option>`).join('')}
+            </select></div>
+          <button class="btn">${esc(L(lang, 'احفظ القاعدة', 'Save the rule'))}</button>
+        </form>
+        <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+          'القاعدة بتنطبق على المستندات الجديدة. الحد صفر معناه كل مستندات النوع ده.',
+          'A rule applies to new documents. A limit of zero means every document of that type.'))}</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:var(--gap)">
+      <h2>${esc(L(lang, 'آخر القرارات', 'Recent decisions'))}</h2>
+      ${decidedRows}
+    </div>`;
+}
