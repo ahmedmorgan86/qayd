@@ -42,7 +42,7 @@ export const TENANT_TABLES = [
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
-  'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders',
+  'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -359,6 +359,22 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- FIFO layers. Every receipt that arrives while the company costs stock first-in-first-out leaves a
+-- layer with what is left of it; an issue eats the oldest layers first. The remaining quantity is a
+-- column because a layer is partly consumed, and a layer is never edited backwards.
+CREATE TABLE IF NOT EXISTS stock_layers (
+  id              INTEGER PRIMARY KEY,
+  company_id      INTEGER NOT NULL,
+  item_id         INTEGER NOT NULL,
+  branch_id       INTEGER NOT NULL,
+  movement_id     INTEGER,
+  moved_on        TEXT NOT NULL,
+  quantity_milli  INTEGER NOT NULL CHECK (quantity_milli > 0),
+  remaining_milli INTEGER NOT NULL CHECK (remaining_milli >= 0),
+  unit_cost_cents INTEGER NOT NULL,
+  created_at      TEXT NOT NULL
 );
 
 -- Manufacturing. A bill of materials says what one finished item is made of; a production order
