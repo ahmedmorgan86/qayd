@@ -2352,12 +2352,58 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/assets' && req.method === 'POST') {
     const body = await readBody(req);
+    // The date arrives day-first, the way it is written here: 01/12/2026 is 1 December, never 12
+    // January. A date that cannot be read stops the form instead of being guessed at.
+    let acquired;
     try {
-      await A.addAsset(db, companyId, { ...body, cost_cents: parseAmount(body.cost) }, 'owner');
+      acquired = parseDayFirst(body.acquired_on);
+    } catch {
+      redirect(res, '/assets?err=' + encodeURIComponent(t(lang,
+        'التاريخ لازم يكون يوم/شهر/سنة، زي 01/12/2026', 'The date must be day/month/year, like 01/12/2026')));
+      return;
+    }
+    try {
+      await A.addAsset(db, companyId, { ...body, acquired_on: acquired, cost_cents: parseAmount(body.cost) },
+        session && session.user ? session.user.email : 'owner');
       redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الأصل', 'Asset added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الأصل', 'That asset did not go through');
       redirect(res, '/assets?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  // ---- approvals: what is waiting, the rules that made it wait, and the decisions taken
+  if (url.pathname === '/approvals' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'الموافقات', 'Approvals'),
+      t(lang, 'مين بيعتمد المستندات اللي بتعدّي حد القاعدة', 'Who signs off the documents that cross a rule'),
+      C.approvalsBody({ lang, pending: await AP.pending(db, companyId), rules: await AP.listRules(db, companyId),
+        decided: await AP.decided(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/approvals/rules' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await AP.setRule(db, companyId, { doc_type: body.doc_type, min_amount_cents: parseAmount(body.min_amount),
+        approver_role: body.approver_role }, session && session.user ? session.user.email : 'owner');
+      redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang, r.updated ? 'تم تحديث القاعدة' : 'تمت إضافة القاعدة',
+        r.updated ? 'Rule updated' : 'Rule added')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر حفظ القاعدة', 'That rule was not saved');
+      redirect(res, '/approvals?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  if (url.pathname === '/approvals/decide' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await AP.decide(db, companyId, body.id, { approve: String(body.decision) === 'approve', note: body.note },
+        session && session.user ? session.user.email : 'owner');
+      redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang,
+        r.status === 'approved' ? 'تم اعتماد الطلب' : 'تم رفض الطلب',
+        r.status === 'approved' ? 'Request approved' : 'Request rejected')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل القرار', 'That decision was not recorded');
+      redirect(res, '/approvals?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
     }
     return;
   }
