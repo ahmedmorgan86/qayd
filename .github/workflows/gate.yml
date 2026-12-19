@@ -69,7 +69,7 @@ jobs:
       # One file at a time, each in its own database: every test file assumes it is alone in the
       # database, and sixty files sharing one is sixty failures that say nothing about the product.
       - name: The whole suite, on Postgres
-        run: PG_BASE_URL="$DATABASE_URL" scripts/pg-suite.sh
+        run: PG_BASE_URL="$DATABASE_URL" sh scripts/pg-suite.sh
         env:
           PGPASSWORD: qayd
 
