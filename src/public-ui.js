@@ -46,6 +46,10 @@ export const PUBLIC_CSS = `
   --mint:#baf4d3; --mint-ink:#103c2b;
   --line:#dce6e0; --line-2:#e4ebe5; --line-3:#e7eee8;
   --dark:#102823; --dark-2:#0d1f1b; --dark-line:#4b6555; --dark-muted:#b4c9bc; --dark-overline:#a9d3ba;
+  /* A dark panel that stays dark on every theme. --dark is remapped onto the theme's brand for the
+     landing page's band, so a panel that must be a dark ground - the sign-in page's illustration -
+     reads these instead and keeps its ink readable in all twenty-six. */
+  --panel-dark:#102823; --panel-dark-ink:#f2fbf5;
   --ok:#23724f; --ok-bg:#e8f5e8; --warn:#8d6517; --warn-bg:#fbf0d8; --soon:#8d681a; --soon-bg:#fff2d9;
   --ring:#3f9f83;
 

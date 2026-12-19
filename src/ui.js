@@ -1567,7 +1567,7 @@ ${HEAD_ICONS}
 /* The illustration: a dark panel, the promise in one line, and one card of worked figures.
    It is marked as illustrative twice - the label on the card, and the sentence under it - so
    nobody reads those numbers as their own books. */
-.auth-art{background:var(--green-deep,#0b503d);color:#f2fbf5;display:flex;align-items:center;
+.auth-art{background:var(--panel-dark,#102823);color:#f2fbf5;display:flex;align-items:center;
   justify-content:center;padding:var(--sp-6);min-width:0}
 .auth-art-in{width:100%;max-width:420px}
 .auth-art h2{margin:0 0 var(--sp-3);font-size:var(--t-31);line-height:var(--lh-1);font-weight:var(--w-7)}
