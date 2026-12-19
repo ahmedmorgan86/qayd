@@ -39,3 +39,26 @@ test('a drift check that cannot run is a failure, not a green light', async () =
   assert.match(server, /SCHEMA_DRIFT\.push\(`the drift check could not run: \$\{why\}`\)/,
     'the boot code must record a check that could not run');
 });
+
+test('a view the schema builds in a loop is expected, not invisible', () => {
+  // Production had the six tables and none of their views: the check only read literal
+  // CREATE VIEW text, so it said "no drift" while the pages that read those views answered 500.
+  const fixture = `
+    CREATE TABLE IF NOT EXISTS bank_accounts (id integer);
+    DO $$ DECLARE t text;
+    BEGIN
+      FOREACH t IN ARRAY ARRAY['bank_accounts','stock_counts']
+      LOOP
+        EXECUTE format('CREATE OR REPLACE VIEW v_%I WITH (security_invoker = true) AS SELECT * FROM %I', t, t);
+      END LOOP;
+    END $$;
+  `;
+  const expected = expectedObjects(fixture);
+  assert.ok(expected.views.includes('v_bank_accounts'), 'a loop-made view is missing from the expected list');
+  assert.ok(expected.views.includes('v_stock_counts'));
+  // And the real schema file carries all six of the views that were missing in production.
+  const real = expectedObjects(schema);
+  for (const v of ['v_bank_accounts', 'v_bank_reconciliations', 'v_recurring_entries', 'v_recurring_lines', 'v_stock_counts', 'v_stock_count_lines']) {
+    assert.ok(real.views.includes(v), `${v} is not in the expected schema`);
+  }
+});

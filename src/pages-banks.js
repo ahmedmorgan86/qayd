@@ -72,7 +72,9 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
   </div>
 
   <div class="two" style="margin-top:var(--gap)">
-    <div class="card">
+  </div>
+
+  <div class="card" style="margin-top:var(--gap)">
       <h2>${esc(L(lang, 'تسوية شهر', 'Reconcile a month'))}</h2>
       ${accounts.length ? `<form method="post" action="/banks/reconcile">
         <div class="row2">
@@ -91,9 +93,11 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
           'The book balance is read from posted entries at the moment of signing off. A difference without a written reason is refused.'))}</p>
       </form>` : `<p class="muted">${esc(L(lang, 'أضف حسابًا بنكيًا الأول.', 'Add a bank account first.'))}</p>`}
     </div>
-    <div class="card">
+  </div>
+
+  <div class="card" style="margin-top:var(--gap)">
       <h2>${esc(L(lang, 'التسويات', 'Reconciliations'))}</h2>
-      ${reconciliations.length ? `<div class="tscroll"><table class="stack"><thead><tr>
+      ${reconciliations.length ? `<div class="tscroll"><table class="stack" style="min-width:44rem"><thead><tr>
         <th>${esc(L(lang, 'الشهر', 'Month'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
         <th class="num">${esc(L(lang, 'كشف البنك', 'Statement'))}</th><th class="num">${esc(L(lang, 'الدفاتر', 'Books'))}</th>
         <th>${esc(L(lang, 'الفرق', 'Difference'))}</th><th>${esc(L(lang, 'السبب', 'Reason'))}</th>
@@ -114,6 +118,5 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
         title: L(lang, 'مفيش تسويات بعد', 'No reconciliations yet'),
         body: L(lang, 'كل شهر بيتسوّى مرة واحدة، والقيمة بتتحدّث لو أعدت الاعتماد بسبب مكتوب.', 'A month is reconciled once; signing off again with a written reason updates the figures.'),
       })}
-    </div>
   </div>`;
 }

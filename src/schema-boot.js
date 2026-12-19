@@ -26,6 +26,13 @@ export function expectedObjects(schemaText = fs.readFileSync(SCHEMA_FILE, 'utf8'
   for (const m of schemaText.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+(?:WITH|AS|\()/gi)) {
     views.add(m[1].toLowerCase());
   }
+  // Some views are made by a loop over a list of tables: format('CREATE OR REPLACE VIEW v_%I …').
+  // A name built that way never appears as literal CREATE VIEW text, so reading only the literals
+  // reported "no drift" while six views were missing on production and the pages that read them
+  // answered 500. The list is read too, so a loop-made view is expected like any other.
+  for (const m of schemaText.matchAll(/ARRAY\s*\[([^\]]*)\][\s\S]{0,400}?CREATE\s+OR\s+REPLACE\s+VIEW\s+v_%I/gi)) {
+    for (const q of m[1].matchAll(/'([a-z_][a-z0-9_]*)'/gi)) views.add(`v_${q[1].toLowerCase()}`);
+  }
   for (const m of schemaText.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)\s*\(/gi)) {
     functions.add(m[1].toLowerCase());
   }
