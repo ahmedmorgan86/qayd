@@ -66,10 +66,12 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f src/db/roles.pg.sql
         env:
           PGPASSWORD: qayd
-      # One file at a time: every test opens its own handle, and on one shared database two files
-      # running side by side would write into each other's companies.
+      # One file at a time, each in its own database: every test file assumes it is alone in the
+      # database, and sixty files sharing one is sixty failures that say nothing about the product.
       - name: The whole suite, on Postgres
-        run: node --test --test-concurrency=1 "test/*.test.js"
+        run: PG_BASE_URL="$DATABASE_URL" scripts/pg-suite.sh
+        env:
+          PGPASSWORD: qayd
 
   ui:
     name: ui at 390 and 1280
