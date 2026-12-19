@@ -274,3 +274,21 @@ test('a session left under another name is closed before a new one starts', asyn
   assert.deepEqual(closed, ['https://wa.example/api/sessions/qayd/logout'],
     'the old shared session is closed, and another company session never is');
 });
+
+test('a session the provider left in FAILED is restarted by pressing link again', async () => {
+  const seen = [];
+  let status = 'FAILED';
+  const fake = async (url, init = {}) => {
+    seen.push(`${init.method || 'GET'} ${url}`);
+    if (url.endsWith('/api/sessions') && (!init.method || init.method === 'GET')) return { ok: true, text: async () => JSON.stringify([]) };
+    if (url.endsWith('/api/sessions') && init.method === 'POST') return { ok: false, status: 422, text: async () => '{"message":"exists"}' };
+    if (url.endsWith('/start')) { status = 'SCAN_QR_CODE'; return { ok: true, text: async () => '{}' }; }
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status }) };
+    if (url.endsWith('/auth/qr?format=image')) return { ok: true, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ value: 'x' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
+  const out = await W.startSession(db, COMPANY, config, fake);
+  assert.ok(seen.some((c) => c.includes('/api/sessions/qayd-c1/start')), 'the failed session is restarted');
+  assert.equal(out.state, 'waiting_scan', 'and the screen gets a code to show instead of a dead end');
+});

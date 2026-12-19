@@ -346,7 +346,15 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     await setSessionState(db, companyId, 'failed', { error: created.code });
     return { state: 'failed', code: created.code, detail: created.detail };
   }
-  return refreshSession(db, companyId, config, fetchImpl);
+  // A session that exists but sits in FAILED is not revived by creating it again: the create answers
+  // 422 and the status stays FAILED forever. Pressing "link" again has to restart it, or the button
+  // is a dead end the person cannot see.
+  let state = await refreshSession(db, companyId, config, fetchImpl);
+  if (state.state === 'failed') {
+    const restarted = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/start`);
+    if (restarted.ok || restarted.code === 'provider_422') state = await refreshSession(db, companyId, config, fetchImpl);
+  }
+  return state;
 }
 
 // One read of the truth: ask the provider what the session is doing, and write that down. The QR
