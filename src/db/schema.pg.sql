@@ -558,7 +558,7 @@ BEGIN
                            'journal_entries','journal_lines','documents','document_lines',
                            'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications',
                            'eta_callbacks','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims',
-                           'recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','stock_counts','stock_count_lines','fixed_assets','depreciation_runs','approval_rules','approval_requests']
+                           'recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','stock_counts','stock_count_lines','fixed_assets','depreciation_runs','approval_rules','approval_requests','currencies','fx_rates']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -679,7 +679,7 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','tax_codes','partners','items','number_sequences','periods',
                            'journal_entries','journal_lines','documents','document_lines',
-                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims','recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','stock_counts','stock_count_lines']
+                           'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims','recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','stock_counts','stock_count_lines','fixed_assets','depreciation_runs','approval_rules','approval_requests','currencies','fx_rates']
   LOOP
     EXECUTE format('CREATE OR REPLACE VIEW v_%I WITH (security_invoker = true) AS SELECT * FROM %I', t, t);
   END LOOP;

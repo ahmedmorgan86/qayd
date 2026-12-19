@@ -42,6 +42,7 @@ export const TENANT_TABLES = [
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
+  'currencies', 'fx_rates',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -358,6 +359,32 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- Money in another currency: the rate and the day it was entered, never a rate computed from memory.
+-- A rate is EGP per one unit of the currency, and a document is converted with the latest rate on or
+-- before its own date. No rate means no conversion, not a rate of one.
+CREATE TABLE IF NOT EXISTS currencies (
+  id         INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  code       TEXT NOT NULL,
+  name_ar    TEXT NOT NULL,
+  name_en    TEXT NOT NULL,
+  decimals   INTEGER NOT NULL,
+  is_base    INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS fx_rates (
+  id             INTEGER PRIMARY KEY,
+  company_id     INTEGER NOT NULL,
+  currency_code  TEXT NOT NULL,
+  rate_date      TEXT NOT NULL,
+  rate_to_egp    TEXT NOT NULL,
+  source         TEXT,
+  entered_by     TEXT,
+  entered_at     TEXT NOT NULL,
+  UNIQUE (company_id, currency_code, rate_date)
 );
 
 -- Who has to approve what. A rule names a document type and the amount from which an approval is
