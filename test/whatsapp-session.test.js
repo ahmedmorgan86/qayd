@@ -75,7 +75,7 @@ test('a QR comes back as a data URL and a connected session keeps none', async (
     calls.push(url);
     if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify(qrPayload) };
     // WAHA answers the code as { mimetype, data } with data in base64.
-    if (url.endsWith('/auth/qr?format=raw')) return { ok: true, text: async () => JSON.stringify({ mimetype: 'image/png', data: 'iVBORw0KGgo' + 'A'.repeat(240) }) };
+    if (url.endsWith('/auth/qr?format=image')) return { ok: true, text: async () => JSON.stringify({ mimetype: 'image/png', data: 'iVBORw0KGgo' + 'A'.repeat(240) }) };
     return { ok: true, text: async () => '{}' };
   };
   const waiting = await W.refreshSession(db, 1, config, fetchQr);
@@ -176,3 +176,4 @@ test('a QR that comes back as a PNG is turned into the same data URL', async () 
   const row = await W.getSession(db, 1);
   assert.match(row.qr_data_url, /^data:image\/png;base64,iVBOR/, 'a PNG answer becomes the same <img src>');
 });
+

@@ -298,7 +298,9 @@ async function waFetch(config, fetchImpl, method, pathName, body = null) {
 // The code a person scans. WAHA answers with { mimetype, data } where data is base64, or with a
 // ready data URL; wppconnect answers with qrcode or base64. All three end up as one <img src>.
 export function qrDataUrlFrom(payload) {
-  const raw = payload && (payload.qrcode || payload.qr || payload.base64 || payload.data || '');
+  // WAHA's raw answer is { value }, wppconnect's is { qrcode } or { base64 }, and an image answer is
+  // already a data URL. All of them end up as one <img src>.
+  const raw = payload && (payload.value || payload.qrcode || payload.qr || payload.base64 || payload.data || '');
   const text = String(raw || '');
   if (!text) return null;
   if (text.startsWith('data:image')) return text;
@@ -352,8 +354,10 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
   const phone = String(payload.me?.id || payload.phone || payload.me || payload.wid || '') || null;
   let qr = null;
   if (state === 'waiting_scan') {
-    // WAHA answers the code as JSON: { mimetype, data } where data is base64, or a data URL already.
-    const code = await waFetch(one, fetchImpl, 'GET', `/api/${encodeURIComponent(one.session)}/auth/qr?format=raw`);
+    // WAHA draws the code as a PNG when it is asked for an image (format=image, 292x292) and answers
+    // { value } when it is asked for the raw code - and the raw value is the QR's content, not a
+    // picture. The page needs a picture, so it asks for the image.
+    const code = await waFetch(one, fetchImpl, 'GET', `/api/${encodeURIComponent(one.session)}/auth/qr?format=image`);
     if (code.ok) qr = qrDataUrlFrom(code.data);
     // A code the provider sent and we could not read is a fact worth keeping: without it the screen
     // says "the code has not arrived", which blames the wrong side of the wire.

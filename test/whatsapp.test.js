@@ -211,7 +211,7 @@ test('the provider is called the way WAHA is called, and the key travels in the 
   calls.length = 0;
   await W.refreshSession(db, COMPANY, config, fake(200, { name: 'qayd-c1', status: 'SCAN_QR_CODE' }));
   assert.equal(calls[0].url, 'https://wa.example/api/sessions/qayd-c1');
-  assert.equal(calls[1].url, 'https://wa.example/api/qayd-c1/auth/qr?format=raw', 'the code is asked for only while waiting to be scanned');
+  assert.equal(calls[1].url, 'https://wa.example/api/qayd-c1/auth/qr?format=image', 'the code is asked for only while waiting to be scanned');
 });
 
 test('the session is created with the webhook that comes back to us, and only when there is one', async () => {
