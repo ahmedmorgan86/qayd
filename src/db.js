@@ -42,7 +42,7 @@ export const TENANT_TABLES = [
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
-  'currencies', 'fx_rates',
+  'currencies', 'fx_rates', 'projects',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -359,6 +359,24 @@ CREATE TABLE IF NOT EXISTS periods (
   closed_at  TEXT,
   closed_by  TEXT,
   PRIMARY KEY (company_id, period)
+);
+
+-- A project is a piece of work with a budget and a cost centre of its own. What it has actually
+-- cost is not a column here: it is the sum of the posted journal lines that carry its cost centre,
+-- so the figure can always be traced back to the entries behind it.
+CREATE TABLE IF NOT EXISTS projects (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  code         TEXT NOT NULL,
+  name_ar      TEXT NOT NULL,
+  name_en      TEXT NOT NULL,
+  cost_center  TEXT NOT NULL,
+  budget_cents INTEGER NOT NULL,
+  starts_on    TEXT,
+  ends_on      TEXT,
+  status       TEXT NOT NULL CHECK (status IN ('active','closed')) DEFAULT 'active',
+  created_at   TEXT NOT NULL,
+  UNIQUE (company_id, code)
 );
 
 -- Money in another currency: the rate and the day it was entered, never a rate computed from memory.
