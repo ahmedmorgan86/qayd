@@ -1201,21 +1201,40 @@ export async function latestEntryPeriod(db, companyId) {
   return row && row.d ? String(row.d).slice(0, 7) : null;
 }
 
-// One rule for which period a screen opens on. Before this there were two: the dashboard took
-// the calendar month, and the reports took the newest row in the periods table, which can be a
-// month later than anything posted. On a company with a January row and December's books the
-// dashboard showed December and the VAT return opened on January and read zero.
+// The month it is right now, in Cairo. A screen that opens on "this month" has to use the month the
+// person in front of it is living in, not UTC's idea of it.
+export function currentPeriod(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' })
+    .format(now);
+}
+
+// One rule for which period a screen opens on, and it is the current month.
 //
-// The rule, in order: a period named in the URL wins; then the month of the latest posted entry,
-// which is the month a person means when they say "the books"; then the newest period row; then
-// today's month.
-export async function defaultPeriod(db, companyId) {
+// Before this the default was the month of the latest posted entry, which sounds right and is not:
+// one entry dated in the future moved every screen into a month with nothing in it, so a report
+// opened on January and read zero while the books were in December. A person opening their books
+// expects this month. If nothing has happened in it, the screen says so; that is information, not a
+// reason to jump somewhere else without being asked.
+//
+// The rule, in order:
+//   1. the month named in the URL, which the caller reads before ever getting here;
+//   2. this month, whether or not anything is in it, and whether it is open or closed - a closed
+//      month is shown as closed rather than skipped;
+//   3. this month is not in any open year at all (the whole year is closed): the last month with
+//      posted entries, never a month in the future;
+//   4. this month.
+export async function defaultPeriod(db, companyId, now = new Date()) {
   await setTenant(db, companyId);
-  const latest = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries').get();
-  if (latest && latest.d) return String(latest.d).slice(0, 7);
-  const row = await db.prepare('SELECT period FROM v_periods ORDER BY period DESC LIMIT 1').get();
-  if (row && row.period) return row.period;
-  return new Date().toISOString().slice(0, 7);
+  const current = currentPeriod(now);
+  const rows = await db.prepare('SELECT period, status FROM v_periods').all();
+  const mine = rows.find((r) => String(r.period) === current);
+  if (mine) return current;
+  const year = current.slice(0, 4);
+  const inYear = rows.filter((r) => String(r.period).slice(0, 4) === year);
+  if (!inYear.length || inYear.some((r) => String(r.status) !== 'closed')) return current;
+  const latest = await db.prepare('SELECT MAX(entry_date) AS d FROM v_journal_entries WHERE substr(entry_date, 1, 7) <= ?')
+    .get(current);
+  return latest && latest.d ? String(latest.d).slice(0, 7) : current;
 }
 
 export async function vatReport(db, companyId, period) {
