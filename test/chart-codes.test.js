@@ -20,7 +20,11 @@ const { HANDS_CHART, HANDS_RENAME, CHART_VERSION } = await import('../src/chart-
 const { mountHandsChart } = await import('../src/chart-mount.js');
 const { ensureAccountingDefaults } = await import('../src/db.js');
 
+const { setTenant } = await import('../src/db.js');
 const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+// The same thing a request does before it reads anything: on Postgres the tenant is part of the
+// connection's state, so a test that reads the tables directly has to say whose rows it means.
+await setTenant(db, A);
 const row = async (code) => db.prepare('SELECT code, name_ar, postable, normal_side, type, parent_code FROM accounts WHERE company_id = ? AND code = ?').get(A, code);
 
 test('no company is left on Qayd\'s old codes', async () => {
