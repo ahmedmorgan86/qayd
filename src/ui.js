@@ -21,12 +21,20 @@ import { PLANS, TRIAL_DAYS, planByCode, subscriptionTerms, priceLabel } from './
 
 // The product ships one design in two modes. The older names stay in the stylesheet so a
 // stored value never renders unstyled, but nothing offers them any more.
-export const THEMES = ['console', 'console-light'];
+export const THEMES = ['console', 'console-light', ...THEME_KEYS];
 // The two variants the product actually offers. The earlier three (neutral, dark,
 // editorial) stay in THEME_LABEL only so an old stored value still resolves to a name.
-export const THEME_CHOICES = ['console', 'console-light'];
+// What the picker offers: the twelve accents, each in a light and a dark version.
+export const THEME_CHOICES = [...THEME_KEYS];
+
+// Every theme the picker offers needs a name in both languages, or the picker draws a blank row.
+const PALETTE_LABEL = Object.fromEntries(COLOURS.flatMap((c) => [
+  [`${c.key}-light`, [`${c.ar} فاتح`, `${c.en} light`]],
+  [`${c.key}-dark`, [`${c.ar} غامق`, `${c.en} dark`]],
+]));
 
 export const THEME_LABEL = {
+  ...PALETTE_LABEL,
   clean: ['فاتح', 'Light'],
   glassy: ['داكن', 'Night'],
   neutral: ['فاتح', 'Light'],
@@ -61,6 +69,8 @@ const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="
 import { COMPONENT_CSS, subBanner } from './components.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
+
+import { themeCss, THEME_KEYS, COLOURS } from './palette.js';
 
 export const CSS = `
 @font-face{
@@ -1418,6 +1428,25 @@ tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:cent
 p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
 .side a,.nav a{min-height:44px}
 
+
+/* ---------- the twenty-four themes ----------
+   Twelve accents, each in a light and a dark version. Every block defines the whole token set, so a
+   page reads tokens and never a colour of its own; the only thing a theme changes is the primary. */
+${themeCss()}
+
+/* ---------- scrollbars ----------
+   The bar is part of the page, so it takes the theme's colours: no page may leave the browser's grey
+   default on a dark surface. Both syntaxes are set, because Firefox reads scrollbar-color and
+   WebKit reads the pseudo-elements, and a theme that sets only one is a theme with two looks. */
+*{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) var(--scroll-track)}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:var(--scroll-track)}
+*::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px;border:2px solid var(--scroll-track)}
+*::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
+*::-webkit-scrollbar-corner{background:var(--scroll-track)}
+/* A phone has no room for a bar: it stays out of the way until the finger moves, and the colours are
+   still the theme's so a bar that does appear is not a grey stripe on a dark page. */
+@media (max-width:640px){*{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}}
 `;
 
 

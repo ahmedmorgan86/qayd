@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
+import { THEME_KEYS } from './palette.js';
 import { trialEndFor } from './subscription.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
@@ -747,7 +748,7 @@ async function handle(req, res) {
   // gets the light theme, which is the one every design review has been done against. This used
   // to fall back to console, so a visitor with no cookie saw the night palette while the person
   // reviewing saw light: the same page looked like two different generations.
-  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light'];
+  const ALL = ['clean', 'glassy', 'neutral', 'dark', 'editorial', 'words', 'ledger', 'console', 'console-light', ...THEME_KEYS];
   const themeParam = url.searchParams.get('theme');
   const theme = ALL.includes(themeParam)
     ? themeParam
