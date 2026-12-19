@@ -16,6 +16,11 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const { writeXlsx, readXlsx } = await import('../src/xlsx.js');
 const { ENTITIES, template, previewImport, commitImport } = await import('../src/import.js');
+// The count runs as the application role, which is subject to row level security: without the
+// tenant set on the connection Postgres answers 0 for a company that has rows, and SQLite answers
+// the real number because it has no policies. That difference made a passing preview look like a
+// write.
+const { setTenant } = await import('../src/db.js');
 
 const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
 const A = companies[0].id;
@@ -26,7 +31,10 @@ function fileFor(entity, rows) {
   const header = ENTITIES[entity].columns.map((c) => c.ar);
   return writeXlsx([header, ...rows.map((r) => ENTITIES[entity].columns.map((c) => (r[c.key] == null ? '' : r[c.key])))]);
 }
-const countAccounts = async (companyId) => (await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(companyId)).n;
+const countAccounts = async (companyId) => {
+  await setTenant(db, companyId);
+  return (await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(companyId)).n;
+};
 
 test('a sheet written here reads back with its Arabic text and numbers intact', () => {
   const buf = writeXlsx([['الكود', 'Code'], ['1100', 'Cash'], ['200', 42]]);

@@ -15,9 +15,12 @@ test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 const db = mod.db;
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+// Row level security: these statements run outside a request, so the tenant is set by hand.
+const { setTenant } = await import('../src/db.js');
 
 const company = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
 const CID = Number(company.id);
+await setTenant(db, CID);
 const branch = await db.prepare('SELECT id FROM branches WHERE company_id = ? ORDER BY id LIMIT 1').get(CID);
 const partner = await db.prepare('SELECT id FROM partners WHERE company_id = ? AND kind = ? LIMIT 1').get(CID, 'customer');
 

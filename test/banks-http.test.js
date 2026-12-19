@@ -32,6 +32,11 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
+// The statements below run outside a request, where nothing has set the tenant on the connection
+// yet: row level security would answer nothing for a bank account that exists.
+const { setTenant } = await import('../src/db.js');
+await setTenant(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
+
 test('the screen opens, empty, and says what a bank account is', async () => {
   const res = await get('/banks');
   assert.equal(res.status, 200);

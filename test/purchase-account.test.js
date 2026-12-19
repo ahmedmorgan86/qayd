@@ -17,15 +17,16 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 
 const L = await import('../src/ledger.js');
-const { setTenant } = await import('../src/db.js');
+const { setTenant, flag } = await import('../src/db.js');
 const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+await setTenant(db, A);
 const supplier = await db.prepare("SELECT id FROM partners WHERE company_id = ? AND kind = 'supplier' LIMIT 1").get(A);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? LIMIT 1').get(A);
 
 async function buy(qtyMilli, priceCents) {
   await setTenant(db, A);
   const item = await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
-      VALUES (?, ?, ?, ?, 'EA', ?, ?, 0, 0, 1)`).run(A, `IT-${Math.random().toString(36).slice(2, 8)}`, 'صنف شراء', 'Purchase item', tax.id, ACCOUNTS.sales);
+      VALUES (?, ?, ?, ?, 'EA', ?, ?, 0, 0, ?)`).run(A, `IT-${Math.random().toString(36).slice(2, 8)}`, 'صنف شراء', 'Purchase item', tax.id, ACCOUNTS.sales, flag(db, 1));
   const itemId = Number(item.lastInsertRowid);
   const doc = await L.createDocument(db, A, {
     doc_type: 'purchase_invoice', partner_id: supplier.id, issue_datetime: '2026-12-10T09:00:00.000Z',
@@ -72,7 +73,7 @@ test('a line cannot name a header account', async () => {
 test('a credit note cannot return more units than the invoice had', async () => {
   const customer = await db.prepare("SELECT id FROM partners WHERE company_id = ? AND kind = 'customer' LIMIT 1").get(A);
   const item = await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
-      VALUES (?, 'CN-1', 'صنف إشعار', 'Credit item', 'EA', ?, ?, 1000, 500, 0)`).run(A, tax.id, ACCOUNTS.sales);
+      VALUES (?, 'CN-1', 'صنف إشعار', 'Credit item', 'EA', ?, ?, 1000, 500, ?)`).run(A, tax.id, ACCOUNTS.sales, flag(db, 0));
   const itemId = Number(item.lastInsertRowid);
   const sale = await L.createDocument(db, A, {
     doc_type: 'invoice', partner_id: customer.id, issue_datetime: '2026-12-12T09:00:00.000Z',

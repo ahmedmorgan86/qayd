@@ -29,8 +29,16 @@ export async function setActor(db, userId) {
   const id = userId == null || userId === '' ? null : Number(userId);
   if (db.driver !== 'postgres' || !Number.isSafeInteger(id) || id <= 0) return;
   const store = als.getStore();
-  if (!store || !store.client) throw new Error('setActor outside withConnection(): the setting would not apply');
-  await store.client.query('SELECT set_config($1, $2, true)', ['qayd.user_id', String(id)]);
+  const local = !!(store && store.client);
+  // Same rule as the tenant: inside a request the actor is set for that transaction only. A test
+  // or a script that drives the code directly has no transaction to scope it to, and runs on the
+  // one dedicated connection (QAYD_SINGLE_CLIENT), so there it is session level on that connection.
+  // Without the dedicated connection this still refuses: a setting that would not apply is worse
+  // than an error, because the next statement would run as the previous actor.
+  if (!local && !process.env.QAYD_SINGLE_CLIENT) {
+    throw new Error('setActor outside withConnection(): the setting would not apply');
+  }
+  await db.client().query('SELECT set_config($1, $2, $3)', ['qayd.user_id', String(id), local]);
 }
 
 

@@ -20,7 +20,7 @@ const { HANDS_CHART, HANDS_RENAME, CHART_VERSION } = await import('../src/chart-
 const { mountHandsChart } = await import('../src/chart-mount.js');
 const { ensureAccountingDefaults } = await import('../src/db.js');
 
-const { setTenant } = await import('../src/db.js');
+const { setTenant, flag } = await import('../src/db.js');
 const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
 // The same thing a request does before it reads anything: on Postgres the tenant is part of the
 // connection's state, so a test that reads the tables directly has to say whose rows it means.
@@ -106,9 +106,10 @@ test('a leftover alias never takes a new posting', async () => {
   const cookie = (signed.headers.get('set-cookie') || '').split(';')[0];
   assert.match(cookie, /^qayd_session=/, 'signed in');
   const auth = { 'Content-Type': 'application/x-www-form-urlencoded', cookie };
-  const mine = await db.prepare(`SELECT m.company_id FROM memberships m JOIN users u ON u.id = m.user_id
-    WHERE u.email = ? ORDER BY m.company_id DESC LIMIT 1`).get('alias@example.com');
-  const C = Number(mine.company_id);
+  // The company comes from the companies table, not from memberships: outside a request there is no
+  // tenant on the connection, and row level security hides every membership row until there is one.
+  const C = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  await setTenant(db, C);
 
   // The alias: the old root and the old receivables code, beside the workbook's own accounts.
   await db.prepare(`INSERT INTO accounts (company_id, code, name_ar, name_en, type, parent_code, postable, normal_side)
@@ -122,7 +123,7 @@ test('a leftover alias never takes a new posting', async () => {
   const partner = await db.prepare('SELECT id FROM partners WHERE company_id = ? ORDER BY id LIMIT 1').get(C);
   const tax = await db.prepare("SELECT id FROM tax_codes WHERE company_id = ? AND code = 'VAT14' LIMIT 1").get(C);
   await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, tax_code_id, account_code, unit_price_cents, unit_cost_cents, track_stock)
-    VALUES (?, 'T-1', 'صنف تجربة', 'Test item', 'EA', ?, ?, 10000, 5000, 0)`).run(C, tax.id, ACCOUNTS.sales);
+    VALUES (?, 'T-1', 'صنف تجربة', 'Test item', 'EA', ?, ?, 10000, 5000, ?)`).run(C, tax.id, ACCOUNTS.sales, flag(db, 0));
   const item = await db.prepare('SELECT id, tax_code_id FROM items WHERE company_id = ? AND code = ?').get(C, 'T-1');
   const made = await fetch(base + '/invoices', {
     ...form({

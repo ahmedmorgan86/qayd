@@ -18,11 +18,13 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const Inv = await import('../src/inventory.js');
 
+// Postgres keeps the tenant on the connection, so the test names it before reading tables. The
+// company comes from companies, which carries no policies: an item read before the tenant is set
+// comes back as nothing at all.
+const { setTenant, flag } = await import('../src/db.js');
+const COMPANY = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+await setTenant(db, COMPANY);
 const seeded = await db.prepare('SELECT * FROM items ORDER BY id LIMIT 1').get();
-const COMPANY = seeded.company_id;
-// Postgres keeps the tenant on the connection, so the test names it before reading tables.
-const { setTenant } = await import('../src/db.js');
-await setTenant(db, Number(COMPANY));
 
 const stockOf = async (itemId, branchId = null) => {
   const rows = await Inv.stockOnHand(db, COMPANY, { itemId, branchId });
@@ -225,7 +227,7 @@ test('a payment cannot exceed what is left on the invoice', async () => {
 });
 
 test('a service can be sold at the counter without any stock', async () => {
-  const service = await db.prepare("SELECT * FROM v_items WHERE track_stock = 0 LIMIT 1").get();
+  const service = await db.prepare('SELECT * FROM v_items WHERE track_stock = ? LIMIT 1').get(flag(db, 0));
   assert.ok(service, 'the seed has a service');
   const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
   const before = await stockOf(service.id);

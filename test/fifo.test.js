@@ -17,6 +17,9 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
+// Row level security: the statements below run outside a request, so the tenant has to be set on
+// the connection by hand. SQLite has no policies and hides this; Postgres answers nothing.
+const { setTenant } = await import('../src/db.js');
 const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
 
@@ -37,6 +40,7 @@ const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
 const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+await setTenant(db, companyId);
 await post('/items', { code: 'FIFO-1', name_ar: 'صنف التكلفة', name_en: 'Costed item', unit: 'EA', tax_code: 'VAT14', price: '50', cost: '10', track_stock: '1' });
 const item = await db.prepare('SELECT id FROM items WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(companyId);
 const branch = (await Inv.ensureInventory(db, companyId))[0];
