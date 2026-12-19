@@ -1459,7 +1459,11 @@ p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:in
 // it, so a generated theme cannot be missing a token the sheet paints with.
 // The twenty-four generated themes, built from the sheet above: the parser reads the two shipping
 // themes out of this same text, so they cannot be built while the text is still being built.
-export const THEME_CSS = themeCssFrom(CSS);
+// Built from the sheet the page actually ships: the app's own rules and the component library's,
+// which names its tokens --c-*. A theme generated from the app sheet alone left every --c-* token
+// at the library's light value, so a link inside the import panel kept the light green on a dark
+// page at 2.44:1. One sheet, one token map, twenty-four themes.
+export const THEME_CSS = themeCssFrom(`${CSS}${COMPONENT_CSS}`);
 
 
 // Who can get into this company. Owner-only: the route refuses everybody else before it
@@ -2422,7 +2426,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
-<style>${CSS}${THEME_CSS}${COMPONENT_CSS}</style>
+<style>${CSS}${COMPONENT_CSS}${THEME_CSS}</style>
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">
