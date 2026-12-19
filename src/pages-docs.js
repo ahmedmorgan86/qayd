@@ -640,9 +640,32 @@ export function accountBody({ lang, mv, periods }) {
     }));
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light' }) {
+// The security card: where the account's own locks live. Both screens existed but only by typing the
+// address, which is not a place a person can find.
+function securityCard({ lang, twoFactor }) {
+  const L2 = (ar, en) => esc(L(lang, ar, en));
+  return `<div class="card">
+    <h2>${L2('الأمان', 'Security')}</h2>
+    <p class="small muted" style="margin-top:0">${L2(
+      'من هنا تقفل حسابك: كلمة المرور، والتحقق بخطوتين، والأجهزة اللي الحساب مفتوح عليها.',
+      'The account\'s own locks: the second factor at sign-in, and the devices this account is signed in on.')}</p>
+    <p class="small" style="margin:0 0 var(--s1)">
+      <b>${L2('التحقق بخطوتين', 'Two-factor')}</b> ·
+      ${twoFactor.enabled
+        ? L2('مفعّل: الدخول بيطلب كود من تليفونك.', 'On: signing in asks for a code from your phone.')
+        : L2('غير مفعّل. تقدر تشغّله في أي وقت، وهو اختياري.', 'Off. You can switch it on at any time; it is optional.')}
+    </p>
+    <div class="actions">
+      <a class="btn" href="/account/two-factor">${twoFactor.enabled ? L2('إدارة التحقق بخطوتين', 'Manage two-factor') : L2('تشغيل التحقق بخطوتين', 'Switch two-factor on')}</a>
+      <a class="btn ghost" href="/account/sessions">${L2('الأجهزة والجلسات', 'Devices and sessions')}</a>
+    </div>
+  </div>`;
+}
+
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false } }) {
   const on = !!etaCfg.enabled;
   return `${themeCard({ lang, theme })}
+  ${securityCard({ lang, twoFactor })}
   <div class="card">
     <h2>${esc(L(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
