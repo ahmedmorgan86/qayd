@@ -417,7 +417,8 @@ import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink,
 import { statementPage, portalRefusalPage } from './pages-portal.js';
 import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftError } from './shift.js';
 import { shiftBody } from './pages-shift.js';
-import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice } from './security.js';
+import { lockState, recordFailure, clearFailures, listSessions, revokeSession, revokeOtherSessions, describeDevice,
+  createPending2fa, resolvePending2fa, spendPending2fa, secondFactorOk, totpState, redeemRecoveryCode } from './security.js';
 import { sessionsBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
@@ -598,7 +599,40 @@ async function handleAuth(req, res, url, lang, cookies) {
       return true;
     }
     await clearFailures(db, email);
+    // A person with a second factor does not get a session from a password alone: the password
+    // opens the door to the code screen, and the code opens the session.
+    const tf = await withConnection(db, () => totpState(db, user.id));
+    if (tf.enabled) {
+      const pending = await withConnection(db, () => createPending2fa(db, user.id, { ip, userAgent }));
+      send(res, 200, authPage({ lang, mode: 'code', theme: authTheme, token: pending.token, next: signInDestination(body.next) }));
+      return true;
+    }
     const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id, { ip, userAgent }));
+    const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    redirect(res, signInDestination(body.next) || '/', [sessionCookie(token, maxAge)]);
+    return true;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/signin/code') {
+    const body = await readBody(req);
+    const pending = await withConnection(db, () => resolvePending2fa(db, String(body.pending || '')));
+    if (!pending) {
+      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'code_expired' }));
+      return true;
+    }
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || '');
+    const userAgent = String(req.headers['user-agent'] || '');
+    const code = String(body.code || '').trim();
+    // A six-digit code, or one of the recovery codes. Both are single use in effect: the code moves
+    // with the clock, and a recovery code is marked used the moment it works.
+    const okCode = await withConnection(db, () => secondFactorOk(db, pending.user_id, code));
+    const okRecovery = okCode ? false : await withConnection(db, () => redeemRecoveryCode(db, pending.user_id, code));
+    if (!okCode && !okRecovery) {
+      send(res, 401, authPage({ lang, mode: 'code', theme: authTheme, token: String(body.pending || ''), err: 'code_wrong', next: signInDestination(body.next) }));
+      return true;
+    }
+    await withConnection(db, () => spendPending2fa(db, String(body.pending || '')));
+    const { token, expiresAt } = await withConnection(db, () => Auth.createSession(db, pending.user_id, { ip, userAgent }));
     const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
     redirect(res, signInDestination(body.next) || '/', [sessionCookie(token, maxAge)]);
     return true;

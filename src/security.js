@@ -160,3 +160,70 @@ export async function secondFactorOk(db, userId, code, atMs = Date.now()) {
   if (!row || !row.confirmed_at) return true;
   return verifyCode(row.secret, code, { atMs });
 }
+
+// ---------------------------------------------------------------------------------------------
+// The minutes between a correct password and a correct code, and the codes that stand in for a lost
+// phone. A pending row can be spent once and expires in ten minutes; a recovery code is single-use.
+export const PENDING_2FA_MINUTES = 10;
+export const RECOVERY_CODE_COUNT = 8;
+
+export async function createPending2fa(db, userId, { ip = '', userAgent = '' } = {}, now = new Date()) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const expires = new Date(now.getTime() + PENDING_2FA_MINUTES * 60 * 1000).toISOString();
+  await db.prepare(`INSERT INTO pending_2fa (token_hash, user_id, ip, user_agent, created_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(tokenHash(token), Number(userId), String(ip || '').slice(0, 60), String(userAgent || '').slice(0, 300),
+      now.toISOString(), expires);
+  return { token, expiresAt: expires };
+}
+
+// Returns the person the pending row belongs to, or null. An expired row is removed on the way out.
+export async function resolvePending2fa(db, token, now = new Date()) {
+  if (!token) return null;
+  const row = await db.prepare('SELECT * FROM pending_2fa WHERE token_hash = ?').get(tokenHash(token));
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() <= now.getTime()) {
+    await db.prepare('DELETE FROM pending_2fa WHERE token_hash = ?').run(row.token_hash);
+    return null;
+  }
+  return row;
+}
+
+export async function spendPending2fa(db, token) {
+  if (!token) return 0;
+  const info = await db.prepare('DELETE FROM pending_2fa WHERE token_hash = ?').run(tokenHash(token));
+  return Number(info.changes || 0);
+}
+
+// Eight codes, shown once. Only their hashes are kept, so losing the list means making a new one,
+// which is the same rule as a password.
+export async function issueRecoveryCodes(db, userId, count = RECOVERY_CODE_COUNT, now = new Date()) {
+  await db.prepare('DELETE FROM user_recovery_codes WHERE user_id = ?').run(Number(userId));
+  const codes = [];
+  for (let i = 0; i < count; i += 1) {
+    const raw = crypto.randomBytes(5).toString('hex').toUpperCase();
+    const pretty = `${raw.slice(0, 5)}-${raw.slice(5)}`;
+    codes.push(pretty);
+    await db.prepare('INSERT INTO user_recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)')
+      .run(Number(userId), crypto.createHash('sha256').update(pretty.replace(/-/g, '')).digest('hex'), now.toISOString());
+  }
+  return codes;
+}
+
+// A recovery code stands in for the six digits, once. A used or unknown code is simply false.
+export async function redeemRecoveryCode(db, userId, code, now = new Date()) {
+  const clean = String(code || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (clean.length !== 10) return false;
+  const hash = crypto.createHash('sha256').update(clean).digest('hex');
+  const row = await db.prepare('SELECT * FROM user_recovery_codes WHERE user_id = ? AND code_hash = ?')
+    .get(Number(userId), hash);
+  if (!row || row.used_at) return false;
+  await db.prepare('UPDATE user_recovery_codes SET used_at = ? WHERE code_hash = ?').run(now.toISOString(), hash);
+  return true;
+}
+
+export async function recoveryCodesLeft(db, userId) {
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL')
+    .get(Number(userId));
+  return Number(row.n);
+}

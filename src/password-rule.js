@@ -17,6 +17,14 @@ export const REASONS = {
     ar: `كلمة المرور لازم تكون ${MIN_PASSWORD} أحرف على الأقل.`,
     en: `The password has to be at least ${MIN_PASSWORD} characters.`,
   },
+  code_wrong: {
+    ar: 'الكود غير صحيح. جرّب الكود الحالي من التطبيق، أو كود استرجاع لم تستخدمه.',
+    en: 'That code is not right. Try the current code from the app, or a recovery code you have not used.',
+  },
+  code_expired: {
+    ar: 'انتهت مهلة الكود. ابدأ الدخول من الأول.',
+    en: 'That step timed out. Start the sign-in again.',
+  },
   bad_credentials: {
     ar: 'البريد أو كلمة المرور غير صحيحة.',
     en: 'Wrong email or password.',

@@ -783,6 +783,23 @@ CREATE TABLE IF NOT EXISTS memberships (
   PRIMARY KEY (user_id, company_id)
 );
 
+-- The short life between a correct password and a correct code.
+CREATE TABLE IF NOT EXISTS pending_2fa (
+  token_hash text PRIMARY KEY,
+  user_id    integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ip         text,
+  user_agent text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_recovery_codes (
+  user_id    integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  text PRIMARY KEY,
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- A second factor per person, outside the company boundary.
 CREATE TABLE IF NOT EXISTS user_totp (
   user_id      integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -800,7 +817,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, memberships, sessions, user_totp TO qayd_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON users, memberships, sessions, user_totp, pending_2fa, user_recovery_codes TO qayd_app;
 GRANT USAGE, SELECT ON SEQUENCE users_id_seq TO qayd_app;
 
 -- A small key/value row for facts about this installation. auth_required is set the first

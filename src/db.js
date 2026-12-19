@@ -112,6 +112,26 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- Failed sign-ins, per email. A record and not a counter in memory: a restart must not hand
 -- an attacker a fresh five tries. Global, like users: it is about the door, not a company.
 -- A second factor per person, kept outside the company boundary: it protects the door, not the books.
+-- The short life between a correct password and a correct code. A row here is not a session: it can
+-- only be spent once, it expires in minutes, and until the code is right it opens nothing.
+CREATE TABLE IF NOT EXISTS pending_2fa (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  ip         TEXT,
+  user_agent TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+-- Recovery codes: eight one-time strings, stored as hashes, each usable once. A lost phone must not
+-- mean a locked owner, and a code that has been used must not work again.
+CREATE TABLE IF NOT EXISTS user_recovery_codes (
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  code_hash  TEXT PRIMARY KEY,
+  used_at    TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS user_totp (
   user_id      INTEGER PRIMARY KEY REFERENCES users(id),
   secret       TEXT NOT NULL,

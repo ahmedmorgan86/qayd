@@ -31,6 +31,8 @@ const GLOBAL = {
   tenant_ctx: 'the connection\'s own tenant setting',
   login_attempts: 'a lock is about an email address at the door, before any company is known',
   user_totp: 'a second factor belongs to the person at the door, not to a company',
+  pending_2fa: 'the minutes between a password and a code, before any company is chosen',
+  user_recovery_codes: 'one-time codes for a lost phone, which belong to the person, not a company',
   backup_runs: 'one run of a whole-database copy, which is the operator\'s business',
 };
 

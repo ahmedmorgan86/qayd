@@ -1472,20 +1472,27 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   const ar = lang === 'ar';
   const signup = mode === 'signup';
   const invite = mode === 'invite';
+  // The second step of a sign-in: the password was right, and the person now proves the phone.
+  const codeMode = mode === 'code';
   // The person clicked one plan; the page says which one, at what price, with what trial,
   // before they type anything. The same code travels in the hidden field to the server.
   const chosen = signup ? planByCode(plan) : null;
-  const title = invite
+  const title = codeMode
+    ? (ar ? 'كود التحقق' : 'Verification code')
+    : invite
     ? (ar ? `الانضمام إلى ${company}` : `Join ${company}`)
     : signup
       ? (ar ? 'إنشاء حساب' : 'Create an account')
       : (ar ? 'تسجيل الدخول' : 'Sign in');
-  const submit = invite
+  const submit = codeMode
+    ? (ar ? 'تأكيد الدخول' : 'Confirm and sign in')
+    : invite
     ? (ar ? 'الدخول إلى الشركة' : 'Enter the company')
     : signup
       ? (ar ? 'إنشاء الحساب' : 'Create account')
       : (ar ? 'دخول' : 'Sign in');
-  const other = invite ? '' : signup
+  const other = codeMode ? `<p class="muted">${esc(ar ? 'مفيش كود؟ استخدم أحد أكواد الاسترجاع اللي حفظتها وقت التفعيل، أو ارجع للدخول من الأول.' : 'No code? Use one of the recovery codes you saved when you switched the second factor on, or start the sign-in again.')}</p>`
+    : invite ? '' : signup
     ? `<p class="muted">${esc(ar ? 'لديك حساب؟' : 'Already have an account?')} <a href="/signin">${esc(ar ? 'تسجيل الدخول' : 'Sign in')}</a></p>`
     : `<p class="muted">${esc(ar ? 'ليس لديك حساب؟' : 'No account yet?')} <a href="/signup">${esc(ar ? 'إنشاء حساب' : 'Create one')}</a></p>`;
   // The sentences come from one place, so the page cannot promise a rule the server does
@@ -1628,10 +1635,12 @@ ${HEAD_ICONS}
   <a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'Qayd')}<small>QAYD</small></span></a>
   <a class="auth-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
 </div>
-<form class="card auth" id="auth-form" method="post" action="${invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
+<form class="card auth" id="auth-form" method="post" action="${codeMode ? '/signin/code' : invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
   ${!invite && !signup && next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
 <h1 class="h1">${esc(title)}</h1>
-<p class="muted" style="margin-bottom:var(--s2)">${esc(invite
+<p class="muted" style="margin-bottom:var(--s2)">${esc(codeMode
+  ? (ar ? 'أدخل الكود اللي بيظهر في تطبيق المصادقة على تليفونك (٦ أرقام)، أو كود استرجاع من اللي حفظتهم.' : 'Type the six-digit code from the authenticator app on your phone, or one of the recovery codes you saved.')
+  : invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
         : `An invitation from ${company} as ${role}. Choose a password and you go straight in with the permissions the owner set.`)
   : signup
@@ -1657,9 +1666,13 @@ ${signup ? `<div class="row2"><label class="field">${esc(ar ? 'الاسم' : 'Na
 <input type="text" name="name" value="${esc(name)}" autocomplete="name"></label>
 <label class="field">${esc(ar ? 'اسم الشركة' : 'Company name')}
 <input type="text" name="company" value="${esc(company)}" required autocomplete="organization"></label></div>` : ''}
-${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
+${codeMode ? `<input type="hidden" name="pending" value="${esc(token)}">
+<label class="field">${esc(ar ? 'الكود' : 'Code')}
+<input type="text" name="code" id="auth-code" required autocomplete="one-time-code" inputmode="numeric"
+  dir="ltr" maxlength="11" placeholder="123456" autofocus></label>` : ''}
+${codeMode ? '' : invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكتروني' : 'Email')}
 <input type="email" name="email" value="${esc(email)}" required autocomplete="email" dir="ltr"></label>`}
-<div class="field"><label for="auth-password">${esc(ar ? 'كلمة المرور' : 'Password')}</label>
+${codeMode ? '' : `<div class="field"><label for="auth-password">${esc(ar ? 'كلمة المرور' : 'Password')}</label>
 <div class="auth-password">
 <input type="password" name="password" id="auth-password" required autocomplete="${signup || invite ? 'new-password' : 'current-password'}" dir="ltr" ${signup ? 'aria-describedby="pw-rule"' : ''}>
 <button type="button" class="auth-password-toggle" aria-controls="auth-password" aria-pressed="false" hidden
@@ -1668,7 +1681,7 @@ ${invite ? '' : `<label class="field">${esc(ar ? 'البريد الإلكترو�
   ><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.9 9.9 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.3 7.9A16.6 16.6 0 0 0 2 12s3.6 6 10 6a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a2.9 2.9 0 0 0 4.1 4.1"/></svg
   ></button>
 </div>${signup
-  ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</div>
+  ? `<span class="small muted" id="pw-rule" style="display:block;margin-top:var(--s1)">${esc(rule(ar ? 'ar' : 'en'))}</span>` : ''}</div>`}
 <button class="btn" type="submit">${esc(submit)}</button>
 ${other}
 <p class="auth-home">
