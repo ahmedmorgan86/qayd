@@ -62,3 +62,15 @@ test('a view the schema builds in a loop is expected, not invisible', () => {
     assert.ok(real.views.includes(v), `${v} is not in the expected schema`);
   }
 });
+
+test('every table the new modules read their id back from is in ID_TABLES', async () => {
+  // On Postgres an INSERT only hands back an id when it carries RETURNING, and the adapter adds
+  // that for the tables in this set. A module missing from it works in SQLite and fails on
+  // production the first time it runs — the stock count did exactly that.
+  const { ID_TABLES } = await import('../src/db.js');
+  for (const t of ['stock_counts', 'stock_count_lines', 'bank_accounts', 'bank_reconciliations',
+    'fixed_assets', 'recurring_entries', 'recurring_lines', 'approval_rules', 'approval_requests',
+    'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers']) {
+    assert.ok(ID_TABLES.has(t), `${t} is missing from ID_TABLES, so its INSERT returns no id on Postgres`);
+  }
+});
