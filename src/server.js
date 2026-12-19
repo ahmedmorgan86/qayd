@@ -426,7 +426,7 @@ function signInDestination(value) {
   return destination.pathname + destination.search;
 }
 
-import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink, signInvoiceLink, verifyInvoiceLink } from './portal.js';
+import { partnerStatement, signPartnerLink, verifyPartnerLink, checkPartnerLink, partnerLinkTheme, signInvoiceLink, verifyInvoiceLink } from './portal.js';
 import { statementPage, portalRefusalPage } from './pages-portal.js';
 import { currentShift, openShift, closeShift, shiftTotals, listShifts, ShiftError } from './shift.js';
 import { shiftBody } from './pages-shift.js';
@@ -474,15 +474,21 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     const partnerId = Number(portalMatch[2]);
     const token = portalMatch[3];
     const linkState = checkPartnerLink(companyId, partnerId, token, linkSecret);
+    // The link's own theme, unless the viewer has chosen one: their choice wins over the sender's.
+    // A customer who set a theme on this browser keeps it; one who has never chosen opens the page
+    // the way the company sent it.
+    const linked = partnerLinkTheme(companyId, partnerId, token, linkSecret);
+    const portalTheme = THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme
+      : (THEMES.includes(linked) ? linked : theme);
     if (linkState !== 'ok') {
       send(res, linkState === 'expired' ? 410 : 403,
-        portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid', theme }));
+        portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid', theme: portalTheme }));
       return true;
     }
     const company = await withConnection(db, () => db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(companyId));
     const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
     if (!company || !statement) {
-      send(res, 404, portalRefusalPage({ lang, reason: 'invalid', theme }));
+      send(res, 404, portalRefusalPage({ lang, reason: 'invalid', theme: portalTheme }));
       return true;
     }
     const expiresAt = Number(String(token).split('.')[0]) * 1000;
@@ -499,7 +505,7 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
       totals: statement.totals,
       invoiceLinks,
       expiresAt,
-      theme,
+      theme: portalTheme,
     }));
     return true;
   }
@@ -3147,7 +3153,9 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     const days = Math.min(365, Math.max(1, Number(process.env.QAYD_LINK_DAYS || 30)));
-    const token = signPartnerLink(companyId, Number(portalLink[1]), Date.now() + days * 86400000, secret);
+    // The sender's theme rides in the link, so the customer opens the page in the colours the
+    // company works in rather than a white page out of a dark session.
+    const token = signPartnerLink(companyId, Number(portalLink[1]), Date.now() + days * 86400000, secret, theme);
     redirect(res, `/p/${companyId}/${portalLink[1]}/${token}`);
     return;
   }

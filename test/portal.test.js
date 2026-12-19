@@ -130,8 +130,30 @@ test('the parties screen offers the portal link only when a secret is configured
   const redirect = await get(`/partners/${partner}/portal`);
   assert.equal(redirect.status, 302);
   const location = redirect.headers.get('location');
-  assert.match(location, new RegExp(`^/p/${COMPANY}/${partner}/\\d+\\.[A-Za-z0-9_-]+$`));
+  // <seconds>.<mac>, or <seconds>.<theme>.<mac> when the sender's theme rides in the link.
+  assert.match(location, new RegExp(`^/p/${COMPANY}/${partner}/\\d+(\\.[a-z-]+)?\\.[A-Za-z0-9_-]+$`));
   const followed = await get(location);
   assert.equal(followed.status, 200);
   assert.match(await followed.text(), /عميل الرابط/);
+});
+
+test('the link carries the sender theme, and a theme edited into the link does not open', async () => {
+  const { signPartnerLink, checkPartnerLink, partnerLinkTheme } = await import('../src/portal.js');
+  const secret = 'test-link-secret';
+  const expires = Date.now() + 86400000;
+  const token = signPartnerLink(7, 3, expires, secret, 'green-dark');
+  assert.equal(checkPartnerLink(7, 3, token, secret), 'ok');
+  assert.equal(partnerLinkTheme(7, 3, token, secret), 'green-dark', 'the theme comes back out of the link');
+  // Repainting the link by hand breaks the signature: the theme is inside it, not beside it.
+  const [stamp, , mac] = token.split('.');
+  assert.equal(checkPartnerLink(7, 3, `${stamp}.blue-light.${mac}`, secret), 'invalid');
+  assert.equal(partnerLinkTheme(7, 3, `${stamp}.blue-light.${mac}`, secret), null);
+  // A link minted before the theme travelled still opens, with no theme of its own.
+  const plain = signPartnerLink(7, 3, expires, secret);
+  assert.equal(checkPartnerLink(7, 3, plain, secret), 'ok');
+  assert.equal(partnerLinkTheme(7, 3, plain, secret), null);
+  // And the theme never outlives the link.
+  const stale = signPartnerLink(7, 3, Date.now() - 1000, secret, 'green-dark');
+  assert.equal(checkPartnerLink(7, 3, stale, secret), 'expired');
+  assert.equal(partnerLinkTheme(7, 3, stale, secret), null);
 });

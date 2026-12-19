@@ -8,7 +8,11 @@
 import crypto from 'node:crypto';
 import { setTenant } from './db.js';
 
-const payloadOf = (companyId, partnerId, seconds) => `${companyId}:p:${partnerId}:${seconds}`;
+// The theme travels with the link: a customer who is sent a statement from a dark session should
+// not open a white page. It is inside the signature, so the link cannot be repainted by editing it,
+// and it is optional so every link minted before today keeps working.
+const payloadOf = (companyId, partnerId, seconds, theme) =>
+  `${companyId}:p:${partnerId}:${seconds}${theme ? ':' + theme : ''}`;
 // An invoice link is a different thing from a portal link: it opens one document, not a
 // statement, and its own payload says so. Keeping the two apart means a link for a customer
 // can never be turned into a link for a document or the other way round.
@@ -31,25 +35,40 @@ export function verifyInvoiceLink(companyId, docId, token, secret, now = Date.no
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export function signPartnerLink(companyId, partnerId, expiresAt, secret) {
+export function signPartnerLink(companyId, partnerId, expiresAt, secret, theme = '') {
   if (!secret) throw new Error('portal_link_secret_missing');
   const seconds = Math.floor(expiresAt / 1000);
-  const mac = crypto.createHmac('sha256', secret).update(payloadOf(companyId, partnerId, seconds)).digest('base64url');
-  return `${seconds}.${mac}`;
+  const mac = crypto.createHmac('sha256', secret).update(payloadOf(companyId, partnerId, seconds, theme)).digest('base64url');
+  return theme ? `${seconds}.${theme}.${mac}` : `${seconds}.${mac}`;
+}
+
+// A token is <seconds>.<mac>, or <seconds>.<theme>.<mac> when the link carries a theme.
+function partsOf(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length === 2) return { seconds: Number(parts[0]), theme: '', mac: parts[1] };
+  if (parts.length === 3) return { seconds: Number(parts[0]), theme: parts[1], mac: parts[2] };
+  return null;
 }
 
 // Three answers, not two: a forged link and a link that simply got old are different things
 // to the person holding it, and only the second one is worth telling them to ask for a new one.
 export function checkPartnerLink(companyId, partnerId, token, secret, now = Date.now()) {
   if (!secret) return 'invalid';
-  const [stamp, mac] = String(token || '').split('.');
-  const seconds = Number(stamp);
-  if (!Number.isFinite(seconds) || !mac) return 'invalid';
-  const expected = crypto.createHmac('sha256', secret).update(payloadOf(companyId, partnerId, seconds)).digest('base64url');
-  const a = Buffer.from(mac);
+  const parts = partsOf(token);
+  if (!parts || !Number.isFinite(parts.seconds) || !parts.mac) return 'invalid';
+  const expected = crypto.createHmac('sha256', secret)
+    .update(payloadOf(companyId, partnerId, parts.seconds, parts.theme)).digest('base64url');
+  const a = Buffer.from(parts.mac);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return 'invalid';
-  return seconds * 1000 < now ? 'expired' : 'ok';
+  return parts.seconds * 1000 < now ? 'expired' : 'ok';
+}
+
+// The theme a verified link names, or null. Read only after the signature checked out: an unsigned
+// token says nothing, and a token whose theme was edited fails the check above.
+export function partnerLinkTheme(companyId, partnerId, token, secret, now = Date.now()) {
+  if (checkPartnerLink(companyId, partnerId, token, secret, now) !== 'ok') return null;
+  return partsOf(token)?.theme || null;
 }
 
 export function verifyPartnerLink(companyId, partnerId, token, secret, now = Date.now()) {
