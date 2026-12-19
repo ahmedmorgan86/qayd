@@ -279,6 +279,10 @@ export const COMPONENT_CSS = `
 .q-card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-out,24px);padding:var(--sp-5, var(--s3, 20px));min-width:0}
 .q-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3, var(--s2, 12px));margin-bottom:var(--sp-3, var(--s2, 12px))}
 .q-card-head h2{margin:0;font-size:var(--t-16,16px);font-weight:600}
+/* The card's own action - "View all" - is read beside that heading, so it carries the heading's
+   weight. It measured 6.70:1 on the card already; what made it look faint was a 400 next to a 600,
+   and a link nobody notices is a link that is not there. The colour stays the theme's own. */
+.q-card-head a{font-weight:600}
 
 .q-grid-2,.q-grid-3,.q-grid-4{display:grid;gap:var(--sp-3, 12px);min-width:0}
 .q-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}

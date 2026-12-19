@@ -215,6 +215,14 @@ const MEASURE = `(() => {
     return parse(getComputedStyle(document.body).backgroundColor)?.rgb || [255, 255, 255];
   };
   const low = [];
+  // A link inside a card or a table is a link a person has to find, and it is the one the eye
+  // misses: it sits beside a heading at the same weight as the body text. The walk below measures
+  // every leaf, links included, but "every leaf" is a claim that needs a number behind it, so the
+  // card links are counted here and compared with the ones measured. A page with card links and no
+  // measured card link fails.
+  const cardLinks = [...document.querySelectorAll('.q-card a[href], .q-table a[href], table a[href], .q-card-head a[href]')];
+  let cardLinksMeasured = 0;
+  const measured = new Set();
   for (const el of document.querySelectorAll('body *')) {
     if (el.children.length) continue;
     const text = el.textContent.trim();
@@ -231,6 +239,7 @@ const MEASURE = `(() => {
     const bold = Number(s.fontWeight) >= 700;
     const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
     // The two colours go into the message: a ratio alone says a pair is wrong, not which pair.
+    measured.add(el);
     if (r < need) low.push(text.slice(0, 24) + ' ' + r.toFixed(2) + ':1 <' + need + ':1 [' + s.color + ' on rgb(' + bg.join(',') + ')]');
   }
   // The month axis: a label is drawn nowrap over its own bar, so when the axis runs out of
@@ -308,7 +317,11 @@ const MEASURE = `(() => {
   }
   return { surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
-    tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6) };
+    tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6),
+    cardLinks: cardLinks.length,
+    // A link whose text sits in child elements is not itself a leaf, so the walk measures the child
+    // that carries the words. Either the link or something inside it has to be in the measured set.
+    cardLinksMeasured: cardLinks.filter((a) => measured.has(a) || [...measured].some((m) => a.contains(m))).length };
 })()`;
 
 // The bottom bar sits above the page, so the page owes it room. When it does not, the last
@@ -453,6 +466,9 @@ async function check(route, lang, theme, width) {
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
+  if (v.cardLinks > 0 && v.cardLinksMeasured === 0) {
+    failures.push(`${where}: ${v.cardLinks} links inside cards or tables, none of them measured`);
+  }
   // The surface has to belong to the mode the theme names. A page that keeps its light background
   // and only takes the accent looks themed and is not: the dashboard did exactly that, and every
   // contrast check passed because the text was dark on a light surface.
