@@ -2,13 +2,24 @@
 # about a minute for it to wake. A request every ten minutes keeps it awake without a paid plan and
 # without touching the deploy path: this workflow only reads /api/health.
 #
+# WHY THE WINDOW IS NOT 24/7 - do not widen it without reading this.
+# The free plan gives 750 instance-hours a month and a month is 730. Keeping one instance awake
+# around the clock would spend 720-744 of those hours and leave almost nothing for the overlap while
+# a deploy runs (Render briefly runs the old and the new instance together). Going over the limit
+# does not throttle the service: Render suspends it until the next cycle, which is far worse than a
+# restart. So the ping covers the hours people actually use the product - 08:00 to 02:00 Cairo,
+# which is 06:00 to 23:59 UTC - about 540 hours a month, with a wide margin. Outside that window the
+# instance sleeps, and the first visitor after it wakes waits about a minute; that is the accepted
+# cost of staying inside the free plan. When Qayd starts selling, the paid plan is the real answer.
+#
 # It never fails the build. A missed ping is not a code problem, and a red run every ten minutes
 # would bury the runs that matter.
 name: keep warm
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # 06:00-23:59 UTC = 08:00-02:00 Cairo. See the note above before changing this.
+    - cron: '*/10 6-23 * * *'
   workflow_dispatch:
 
 jobs:
