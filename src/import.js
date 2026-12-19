@@ -194,7 +194,7 @@ export const ENTITIES = {
     ],
     record: (r) => ({ code: blank(r.code), name_ar: blank(r.name_ar), name_en: blank(r.name_en) }),
     insert: async (db, companyId, rec) => {
-      await db.prepare('INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
+      await db.prepare('INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at) VALUES (?, ?, ?, ?, TRUE, ?)')
         .run(companyId, rec.code, rec.name_ar, rec.name_en || rec.name_ar, new Date().toISOString());
     },
     update: async (db, companyId, rec) => {

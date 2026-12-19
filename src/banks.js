@@ -28,7 +28,7 @@ export async function addBankAccount(db, companyId, input, actor = 'owner') {
   const dup = await db.prepare('SELECT 1 AS x FROM v_bank_accounts WHERE code = ?').get(code);
   if (dup) throw fail('bank_code_taken', 'الكود مستخدم لحساب بنكي تاني', 'That code is already used');
   const info = await db.prepare(`INSERT INTO bank_accounts (company_id, code, name_ar, name_en, account_code, currency, active, created_at)
-                                 VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
+                                 VALUES (?, ?, ?, ?, ?, ?, TRUE, ?)`)
     .run(companyId, code, nameAr, String(input.name_en || nameAr), accountCode,
       String(input.currency || 'EGP').toUpperCase().slice(0, 3), await nowIso());
   return { id: Number(info.lastInsertRowid), code };

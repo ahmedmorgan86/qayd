@@ -11,7 +11,7 @@
 // written here from memory: they live in one table below, marked unverified, and a run
 // refuses to post while that flag is false. Payroll tax is law, not a preference, so the
 // numbers wait for a clean read of the official table.
-import { setTenant, tx, flag, isTrue } from './db.js';
+import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
 import { postEntry, nowIso, createAccount } from './ledger.js';
 
 // Salaries post to the general administrative expense account: the workbook keeps salaries in a
@@ -222,7 +222,7 @@ export async function addEmployee(db, companyId, input, actor) {
   const info = await db.prepare(`INSERT INTO employees (company_id, code, name_ar, name_en, hired_on, gross_cents, insured, active, created_at)
                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(companyId, code, nameAr, nameEn, input.hired_on || null, gross,
-         flag(db, input.insured !== false && input.insured !== '0'), flag(db, true), await nowIso());
+         boolFlag(db, input.insured !== false && input.insured !== '0'), boolFlag(db, true), await nowIso());
   return { id: Number(info.lastInsertRowid), code };
 }
 

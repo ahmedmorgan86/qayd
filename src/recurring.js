@@ -65,7 +65,9 @@ export async function addTemplate(db, companyId, input, actor = 'owner') {
 
 export async function setTemplateActive(db, companyId, templateId, active) {
   await setTenant(db, companyId);
-  await db.prepare('UPDATE recurring_entries SET active = ? WHERE id = ?').run(active ? 1 : 0, templateId);
+  // TRUE/FALSE as literals, not bound numbers: on Postgres this column is a boolean and an
+  // integer parameter is refused, while on SQLite both spellings store the same value.
+  await db.prepare(`UPDATE recurring_entries SET active = ${active ? 'TRUE' : 'FALSE'} WHERE id = ?`).run(templateId);
 }
 
 // What is due on a date: active, its day has come, and it has not posted for this month yet.

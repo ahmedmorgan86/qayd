@@ -10,7 +10,7 @@
 // A purchase invoice already debits inventory through its line account, and a sales invoice
 // adds its cost of goods sold lines when it is issued, so those movements carry the entry id
 // of the document rather than posting a second one.
-import { setTenant, tx, flag, isTrue } from './db.js';
+import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
 import { addLayer, costMethod, takeFromLayers } from './fifo.js';
 
@@ -48,7 +48,7 @@ export async function ensureInventory(db, companyId) {
   if (!branch) {
     await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
                       VALUES (?, 'MAIN', 'الفرع الرئيسي', 'Main branch', ?, ?)`)
-      .run(companyId, flag(db, true), await nowIso());
+      .run(companyId, boolFlag(db, true), await nowIso());
   }
   const units = await db.prepare('SELECT count(*) AS n FROM v_units').get();
   if (!Number(units.n)) {
@@ -79,7 +79,7 @@ export async function addBranch(db, companyId, { code, name_ar, name_en }) {
   if (exists) throw new StockError('branch_exists', 'كود الفرع مستخدم', 'That branch code is already used', 409);
   const info = await db.prepare(`INSERT INTO branches (company_id, code, name_ar, name_en, is_default, created_at)
                                  VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(companyId, clean, String(name_ar).trim(), String(name_en || name_ar).trim(), flag(db, false), await nowIso());
+    .run(companyId, clean, String(name_ar).trim(), String(name_en || name_ar).trim(), boolFlag(db, false), await nowIso());
   return Number(info.lastInsertRowid);
 }
 

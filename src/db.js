@@ -1200,8 +1200,16 @@ export function isTrue(value) {
   return s === '1' || s === 'true' || s === 't' || s === 'yes' || s === 'on';
 }
 
+// A column that is an integer on both engines takes 1 or 0; a column that is a real boolean on
+// Postgres takes true or false, because Postgres refuses an integer for a boolean and refuses the
+// string 'true' for an integer. One helper cannot serve both, so there are two, and each call site
+// names the column type it is writing.
 export function flag(db, value) {
-  return db.driver === 'postgres' ? !!value : (value ? 1 : 0);
+  return value ? 1 : 0;
+}
+
+export function boolFlag(db, value) {
+  return db.driver === 'postgres' ? Boolean(value) : (value ? 1 : 0);
 }
 
 export async function setTenant(db, companyId) {
@@ -1340,7 +1348,7 @@ export async function seedCompany(db, cfg) {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, it.code, it.egs_code, it.item_type || 'EGS', it.name_ar, it.name_en, it.unit || 'EA',
            await taxId(it.tax_code), it.account_code || ACCOUNTS.sales, it.price_cents,
-           it.cost_cents || 0, flag(db, it.track_stock !== false));
+           it.cost_cents || 0, boolFlag(db, it.track_stock !== false));
   }
   for (const p of cfg.partners || []) {
     await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)
