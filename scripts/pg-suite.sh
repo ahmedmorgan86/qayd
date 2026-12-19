@@ -34,7 +34,12 @@ for f in $FILES; do
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
   RAN=$((RAN + 1))
-  if DATABASE_URL="$SERVER/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 node --test --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
+  # --test-force-exit: nothing closes the pool, so on Postgres a file whose assertions all passed
+  # still sits there on the pool's idle sockets until the twenty second timeout, and the job reports
+  # a failure that is only the process waiting to die. It reported forty-four of those. The flag
+  # ends the process once the tests are done, so a red run now means a test failed, not that the
+  # event loop was still busy.
+  if DATABASE_URL="$SERVER/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 node --test --test-force-exit --test-timeout=20000 "$f" >/tmp/qayd-pg-one.log 2>&1; then
     echo "ok   $f"
   else
     echo "FAIL $f"
