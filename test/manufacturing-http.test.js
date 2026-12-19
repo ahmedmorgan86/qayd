@@ -90,3 +90,17 @@ test('with the stock behind it the order completes at what the components cost',
   assert.equal(done.status, 'done');
   assert.equal(Number(done.cost_cents), 2000);
 });
+
+test('an order links to what it needs, so that view is reachable without knowing the address', async () => {
+  // A fresh order, because the one above is complete and a complete order has nothing to prepare.
+  await post('/manufacturing', {
+    code: 'PO-2', item_id: String(frameId), quantity: '1', branch_id: String(branch.id), produced_on: '2026-12-20',
+  });
+  const html = await (await get('/manufacturing')).text();
+  const order = await db.prepare("SELECT id FROM production_orders WHERE code = 'PO-2'").get();
+  assert.match(html, new RegExp(`href="/manufacturing\\?order=${order.id}"`), 'the order row links to its requirements');
+  const needs = await get(`/manufacturing?order=${order.id}`);
+  assert.equal(needs.status, 200);
+  const body = await needs.text();
+  assert.match(body, /احتياج الأمر PO-2/, 'and the page shows what the order needs');
+});

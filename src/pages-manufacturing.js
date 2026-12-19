@@ -30,9 +30,11 @@ export function manufacturingBody({ lang, orders, items, branches, bom, chosen, 
         <td>${esc(fmtDate(o.produced_on, lang))}</td>
         <td class="num mono">${o.cost_cents == null ? '—' : esc(money(Number(o.cost_cents)))}</td>
         <td>${o.status === 'done' ? pill(L(lang, 'مكتمل', 'Complete'), 'ok') : pill(L(lang, 'مفتوح', 'Open'), 'warn')}</td>
-        <td>${o.status === 'done' ? '' : `<form method="post" action="/manufacturing/complete">
+        <td>${o.status === 'done' ? '' : `<div class="actions">
+          <a class="btn ghost sm" href="/manufacturing?order=${esc(String(o.id))}">${esc(L(lang, 'الاحتياج', 'What it needs'))}</a>
+          <form method="post" action="/manufacturing/complete">
           <input type="hidden" name="order_id" value="${esc(String(o.id))}">
-          <button type="submit" class="btn ghost sm">${esc(L(lang, 'أكمل الأمر', 'Complete'))}</button></form>`}</td>
+          <button type="submit" class="btn ghost sm">${esc(L(lang, 'أكمل الأمر', 'Complete'))}</button></form></div>`}</td>
       </tr>`).join('')}</tbody></table></div>`
     : emptyState({ icon: 'box', title: L(lang, 'مفيش أوامر تشغيل بعد', 'No production orders yet'),
         body: L(lang, 'أمر التشغيل بيقول كام قطعة تتعمل، ومن أنهي مكونات، وفي أي فرع.', 'An order says how many to make, from which components, in which branch.') })}
