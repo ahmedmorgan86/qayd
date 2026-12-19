@@ -1856,10 +1856,13 @@ ${signup ? `<script>
 // The platform: every company on this installation, in one place. Only the platform
 // owner sees it; a company owner is refused at the door, before this page is built.
 // The honest refusal: says what happened, and where the person can go instead.
-export function refusalPage({ lang, title, body, href, cta }) {
+export function refusalPage({ lang, title, body, href, cta, theme = 'console-light' }) {
   const d = dir(lang);
   const ar = lang === 'ar';
-  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="console-light"><head><meta charset="utf-8">
+  // The not-found and refusal pages are pages too: someone on a dark theme who mistypes an address
+  // was answered with a white page. They take the theme like every other screen.
+  const th = THEMES.includes(theme) ? theme : 'console-light';
+  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="${th}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}

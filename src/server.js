@@ -1529,7 +1529,7 @@ document.getElementById('f').addEventListener('load', function () {
   // A page that is not there answers in the product's own clothes: the brand, one sentence
   // saying what is missing, and the way back. A bare "not found" is a dead end on a phone.
   const notFoundPage = (title, body, href, cta) =>
-    send(res, 404, refusalPage({ lang, title, body, href, cta }));
+    send(res, 404, refusalPage({ lang, title, body, href, cta, theme }));
 
   let m = url.pathname.match(/^\/entries\/(\d+)$/);
   if (m && req.method === 'GET') {
@@ -3213,6 +3213,7 @@ document.getElementById('f').addEventListener('load', function () {
     body: t(lang, 'الرابط الذي فتحته لا يطابق أي شاشة في قيد. يمكن أن يكون قديمًا أو مكتوبًا بخطأ.', 'The link you opened matches no screen in Qayd. It may be old or mistyped.'),
     href: '/',
     cta: t(lang, 'إلى لوحة التحكم', 'To the dashboard'),
+    theme,
   }));
 }
 

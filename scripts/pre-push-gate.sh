@@ -25,6 +25,11 @@ if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
   exit 1
 fi
 npm run --silent gate:ui -- "http://127.0.0.1:$PORT"
+# And every one of the twenty-four themes, which is what CI walks. This line is here because of a
+# push that passed this gate and failed the Gate: the walk above checks two themes, CI checks
+# twenty-four, and three contrast failures in the other twenty-two went out on a green local run.
+# A check that CI runs and this does not is not a check. It costs about two minutes.
+npm run --silent gate:ui -- "http://127.0.0.1:$PORT" --themes=all
 # The same pages, asked as four roles: a page that answers 500 to an accountant while it answers
 # 200 to the owner is what the single-role walk cannot see.
 node scripts/crawl-roles.mjs "http://127.0.0.1:$PORT" "$DB"
