@@ -240,6 +240,9 @@ export function buildTheme(base, accent, mode) {
 // the generated themes, and the pages that paint on them came out on whatever the fallback was.
 export function parseBlock(css, selector) {
   const out = {};
+  // Comments go first: a block that explains itself in a comment used to glue the comment's own
+  // text onto the next declaration's name, so the token the comment mentioned was never found.
+  css = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
   const re = new RegExp(`(?:^|\\})[^{}]*?${selector.startsWith(':') ? selector : `\\[data-theme="${selector}"\\]`}\\{([^}]*)\\}`, 'g');
   let m;
   let found = false;

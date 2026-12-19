@@ -10,7 +10,7 @@
 // already uses. It is served from this server (public/fonts), never from a font CDN: a page that
 // needs a third-party host to draw its words is a page that is blank when that host is slow or
 // blocked.
-import { themeCssFromBase, parseBlock } from './palette.js';
+import { themeCssFromBase, parseBlock, buildTheme } from './palette.js';
 
 export const PUBLIC_CSS = `
 /* ---------- type ----------
@@ -32,9 +32,10 @@ export const PUBLIC_CSS = `
    One palette, one spacing scale, one radius scale, one type scale. Every colour below is
    measured against the surface it is drawn on (see test/public-contrast.test.js): body text
    and labels are all at 4.5:1 or better, so the palette cannot drift into a pretty grey that
-   nobody can read. */
+   nobody can read. --bg is the name every theme defines and --paper is what this sheet paints
+   with; it points at --bg so the two can never disagree. */
 :root{
-  --paper:#e2e7f2; --surface:#fff; --surface-2:#e8ecf6; --surface-3:#f7f9f7;
+  --bg:#e2e7f2; --paper:var(--bg); --surface:#fff; --surface-2:#e8ecf6; --surface-3:#f7f9f7;
   --ink:#101728; --muted:#55617b; --nav-ink:#435953;
   --green:#19634d; --green-deep:#124b3a; --green-tint:#e8f3ed; --green-line:#d9e9dc;
   --mint:#baf4d3; --mint-ink:#103c2b;
@@ -417,7 +418,21 @@ export const BRAND_MARK_SVG = `<svg viewBox="0 0 32 32" width="26" height="26" a
 // The public pages take the same twenty-four themes as the product, and the tokens they were written
 // with are mapped onto the theme's: the marketing site is the first thing a visitor sees, and a
 // company on a dark theme should not meet a light landing page on the way in.
-export const PUBLIC_THEME_CSS = `${themeCssFromBase(parseBlock(PUBLIC_CSS, ':root'))}
+// The product's own two themes are not generated from an accent, so they get blocks of their own:
+// the light one is this sheet's palette unchanged, and the dark one is built on the dashboard's
+// night surface like every other dark theme. Without them a page carrying data-theme="console"
+// or "console-light" - which is what every page carries by default - matched no block at all, its
+// --paper resolved through a --bg that was never defined, and the body painted nothing.
+const CONSOLE_BLOCKS = (() => {
+  const base = parseBlock(PUBLIC_CSS, ':root');
+  if (!base || !base['--bg']) throw new Error('public-ui: the base palette has no --bg');
+  const decls = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(';');
+  const dark = buildTheme(base, { key: 'green', accent: '#19634d' }, 'dark');
+  return `[data-theme="console-light"]{${decls(base)}}\n[data-theme="console"]{${decls(dark)}}`;
+})();
+
+export const PUBLIC_THEME_CSS = `${CONSOLE_BLOCKS}
+${themeCssFromBase(parseBlock(PUBLIC_CSS, ':root'))}
 :root{--paper:var(--bg);--surface-3:var(--surface-2);
   --green:var(--brand);--green-deep:var(--brand-strong);--green-tint:var(--brand-soft);
   --green-line:var(--border);--line-2:var(--border);--line-3:var(--border);

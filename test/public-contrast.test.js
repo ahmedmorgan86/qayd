@@ -19,13 +19,19 @@ const hex = (v) => {
 };
 const tokens = {};
 for (const m of css.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\s*;/g)) tokens[m[1]] = hex(m[2]);
+// A token that points at another token instead of naming a colour - --paper is --bg - is followed
+// one hop, but only when the token has no colour of its own. Without this the pair that says "body
+// copy on the paper" would resolve to nothing and the test would fail on its own indirection
+// rather than on a colour.
+const alias = {};
+for (const m of css.matchAll(/(--[a-z0-9-]+)\s*:\s*var\((--[a-z0-9-]+)\)\s*;/g)) alias[m[1]] = m[2];
 const resolve = (value) => {
   const v = String(value).trim();
   // A bare token name, a var() indirection, or a literal colour: all three resolve here, so a
   // pair can be written the way the stylesheet writes it.
-  if (v.startsWith('--')) return tokens[v] || null;
+  if (v.startsWith('--')) return tokens[v] || (alias[v] ? tokens[alias[v]] || null : null);
   const ref = v.match(/^var\((--[a-z0-9-]+)\)$/);
-  if (ref) return tokens[ref[1]] || null;
+  if (ref) return tokens[ref[1]] || (alias[ref[1]] ? tokens[alias[ref[1]]] || null : null);
   return hex(v);
 };
 const lum = (c) => {
