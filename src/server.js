@@ -26,7 +26,7 @@ import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
   startWorker as waStartWorker } from './whatsapp.js';
-import { COMPONENT_CSS } from './components.js';
+import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
@@ -1368,8 +1368,8 @@ document.getElementById('f').addEventListener('load', function () {
     </section>` : '';
     // The dashboard is the first screen drawn inside the application shell: the same frame,
     // the same navigation, the same company and person, on the component library.
-    const flashHtml = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
-      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    const flashHtml = flash.ok ? alertBox({ tone: 'ok', title: flash.ok })
+      : flash.err ? alertBox({ tone: 'error', title: flash.err }) : '';
     send(res, 200, shellPage({
       lang, theme, head: HEAD_ICONS, active: '/',
       title: t(lang, 'لوحة التحكم', 'Dashboard'),
@@ -1573,8 +1573,8 @@ document.getElementById('f').addEventListener('load', function () {
     const prevHref = first && pageNo > 1 ? listHref({ page: String(pageNo - 1), before: L.encodeDocCursor(first) }) : null;
     const nextHref = last && docs.length === perPage && pageNo < pages ? listHref({ page: String(pageNo + 1), after: L.encodeDocCursor(last) }) : null;
     // The list is the second screen on the application shell, after the dashboard.
-    const listFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
-      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    const listFlash = flash.ok ? alertBox({ tone: 'ok', title: flash.ok })
+      : flash.err ? alertBox({ tone: 'error', title: flash.err }) : '';
     send(res, 200, shellPage({
       lang, theme, head: HEAD_ICONS, active: url.pathname, skel: 'list',
       title: t(lang, isPurchase ? 'فواتير الشراء' : 'فواتير البيع', isPurchase ? 'Purchase invoices' : 'Sales invoices'),
@@ -2017,10 +2017,10 @@ document.getElementById('f').addEventListener('load', function () {
     const report = await L.vatReport(db, companyId, period);
     const { n: drafts } = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft' AND substr(issue_datetime, 1, 7) = ?").get(period);
     const closeReview = Number(drafts) > 0
-      ? C.alert({ tone: 'error', title: t(lang, 'مسودات تمنع إقفال الفترة', 'Drafts prevent closing this period'), body: t(lang, `المسودات في الفترة: ${drafts}`, `Drafts in this period: ${drafts}`) })
+      ? alertBox({ tone: 'error', title: t(lang, 'مسودات تمنع إقفال الفترة', 'Drafts prevent closing this period'), body: t(lang, `المسودات في الفترة: ${drafts}`, `Drafts in this period: ${drafts}`) })
       : '';
-    const vatFlash = flash.ok ? C.alert({ tone: 'ok', title: flash.ok })
-      : flash.err ? C.alert({ tone: 'error', title: flash.err }) : '';
+    const vatFlash = flash.ok ? alertBox({ tone: 'ok', title: flash.ok })
+      : flash.err ? alertBox({ tone: 'error', title: flash.err }) : '';
     send(res, 200, shellPage({
       lang, theme, head: HEAD_ICONS, active: '/reports/vat', skel: 'dashboard',
       title: t(lang, 'الإقرار الضريبي', 'VAT summary'),

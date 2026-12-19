@@ -1345,7 +1345,16 @@ test('the dashboard and the VAT return open on the same period, and the dashboar
   const other = '2026-11';
   const asked = await (await get(`/?period=${other}`)).text();
   assert.match(asked, new RegExp(`<option value="${other}" selected`), 'the picker did not follow the requested month');
-  // Known open defect, not asserted green here: /reports/vat?period=2026-11 answers 500 on a month
-  // that has no documents in the fixture. It is reported to main as the next fix; the assertion
-  // goes in when the page answers an empty month with an empty return instead of a 500.
+  // A month with no documents is an empty return with zeros, not an error: the picker above can
+  // reach such a month in the first minute of use. Both screens answer for it.
+  const emptyDash = await get(`/?period=${other}`);
+  assert.equal(emptyDash.status, 200, 'the dashboard did not answer for an empty month');
+  const emptyVat = await get(`/reports/vat?period=${other}`);
+  assert.equal(emptyVat.status, 200, 'the VAT return did not answer for an empty month');
+  // A page with a flash message is the state every action leaves behind, and it was the one state
+  // that answered 500: the pages called a helper that did not exist on the module they called it on.
+  for (const path of ['/reports/vat?period=2026-12&ok=%D8%AA%D9%85', '/?ok=%D8%AA%D9%85', '/invoices?ok=%D8%AA%D9%85']) {
+    const res = await get(path);
+    assert.equal(res.status, 200, `${path} answers 500 when it carries a message`);
+  }
 });
