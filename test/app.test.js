@@ -694,9 +694,10 @@ test('the ETA callbacks answer the ping and store a notification once', async ()
 
 test('the icon set is served without a session, at the sizes the sheet names', async () => {
   const want = {
-    'favicon.ico': null, 'favicon-32.png': 32, 'favicon-16.png': 16, 'qayd-ios-180.png': 180,
-    'qayd-pwa-192.png': 192, 'qayd-pwa-512.png': 512, 'qayd-maskable-512.png': 512,
-    'qayd-app-icon-1024.png': 1024, 'qayd-lockup-ar-horizontal.png': null,
+    'favicon.ico': null, 'favicon.svg': null, 'favicon-16.png': 16, 'favicon-32.png': 32, 'favicon-48.png': 48,
+    'icon-96.png': 96, 'icon-128.png': 128, 'icon-384.png': 384, 'apple-touch-icon-180.png': 180,
+    'qayd-ios-180.png': 180, 'qayd-pwa-192.png': 192, 'qayd-pwa-512.png': 512,
+    'qayd-maskable-512.png': 512, 'qayd-app-icon-1024.png': 1024, 'qayd-lockup-ar-horizontal.png': null,
   };
   for (const [name, size] of Object.entries(want)) {
     const r = await get(`/static/${name}`);
@@ -712,7 +713,7 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   const m = await get('/manifest.webmanifest');
   assert.equal(m.status, 200);
   const j = await m.json();
-  assert.equal(j.icons.length, 4, 'the manifest points at the 192, the 512, the maskable 512 and the 1024 master');
+  assert.equal(j.icons.length, 5, 'the manifest points at the 192, the 512, the maskable 512, the 1024 master and the svg');
   assert.ok(j.icons.some((i) => i.purpose === 'maskable'), 'the manifest has no maskable icon');
   for (const i of j.icons) assert.equal((await get(i.src)).status, 200, `${i.src} from the manifest is missing`);
 
@@ -749,7 +750,7 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   for (const [name, html] of [['the app shell', shell], ['the sign-in page', signin]]) {
     assert.ok(!html.includes('qayd-glyph-transparent-1024.png'), `${name} still masks a raster`);
   }
-  assert.ok(signin.includes('qayd-mark-tile.svg'), 'the sign-in page has no tab icon');
+  assert.ok(signin.includes('favicon.svg'), 'the sign-in page has no tab icon');
 });
 
 test('the demo company says it is demo data on the screen you land on', async () => {

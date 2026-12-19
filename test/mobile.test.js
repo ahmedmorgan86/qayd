@@ -159,11 +159,14 @@ test('a field error renders under its own field, and the summary keeps it too', 
 // maskable entry and the 1024 master, and both colours read from the app's tokens.
 test('the icon set is wired with the sizes the artwork needs', async () => {
   const head = await (await fetch(url('/signin'))).text();
-  for (const tag of ['/static/favicon.ico', '/static/favicon-32.png', '/static/favicon-16.png',
-    '/static/qayd-ios-180.png', '/manifest.webmanifest', 'sizes="180x180"', 'sizes="32x32"', 'sizes="16x16"']) {
+  for (const tag of ['/static/favicon.svg', '/static/favicon.ico', '/static/favicon-16.png',
+    '/static/favicon-32.png', '/static/favicon-48.png', '/static/icon-96.png', '/static/icon-128.png',
+    '/static/icon-384.png', '/static/apple-touch-icon-180.png', '/manifest.webmanifest',
+    'sizes="180x180"', 'sizes="16x16"', 'sizes="48x48"']) {
     assert.ok(head.includes(tag), `the head carries ${tag}`);
   }
-  assert.match(head, /<meta name="theme-color" content="#3730a3">/, 'theme colour comes from the token');
+  // The theme colour is the brand green, read from the same token the app uses, not a second copy.
+  assert.match(head, /<meta name="theme-color" content="#19634d">/, 'theme colour comes from the token');
   // The lockup decision: the mark is the owner's, drawn from the traced vector and coloured by the
   // new palette. The raster lockup was retired with that decision, not weakened out of this test.
   assert.match(head, /qayd-mark\.svg/, 'the sign-in screen draws the real mark');
@@ -174,7 +177,7 @@ test('the icon set is wired with the sizes the artwork needs', async () => {
   assert.ok(purposes.includes('192x192:any') && purposes.includes('512x512:any'), 'the two any icons');
   assert.ok(purposes.includes('512x512:maskable'), 'the maskable icon');
   assert.ok(purposes.includes('1024x1024:any'), 'the 1024 master');
-  assert.equal(manifest.theme_color, '#3730a3');
+  assert.equal(manifest.theme_color, '#19634d');
   assert.equal(manifest.background_color, '#f6f5f2');
 });
 

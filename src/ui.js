@@ -152,7 +152,7 @@ export const CSS = `
   --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed;
   /* The two colours of the approved Qayd mark: the indigo tile and the paper it sits on. They are
      tokens so the head tags and the web manifest read them from here instead of repeating a hex. */
-  --icon-tile:#3730a3; --icon-paper:#f6f5f2;
+  --icon-tile:#19634d; --icon-paper:#f6f5f2;
   --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#b54708; --warn-soft:#fffaeb; --bad:#b42318; --bad-soft:#fef3f2; --info:#175cd3; --info-soft:#eff8ff;
   --side-bg:#fdfcfa; --side-ink:#475467; --side-strong:#101828; --side-active-bg:#eef3ff; --side-active-ink:#1d4ed8; --side-line:#e7eaf0;
   --card-border:0; --card-shadow:var(--shadow);
@@ -2118,13 +2118,19 @@ ${HEAD_ICONS}
 
 // The icon set, in the order the integration sheet lists it. One constant so the app shell,
 // the app shell and the sign-in page cannot drift apart.
-export const ICON_TILE = (CSS.match(/--icon-tile:(#[0-9a-f]{6})/i) || [])[1] || '#3730a3';
+export const ICON_TILE = (CSS.match(/--icon-tile:(#[0-9a-f]{6})/i) || [])[1] || '#19634d';
 
-export const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/qayd-mark-tile.svg">
+// One mark, on the brand green: the SVG for browsers that take it, the .ico for the ones that ask by
+// themselves, and a png per size so no browser has to scale a 1024 down to 16 and blur it.
+export const HEAD_ICONS = `<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="icon" href="/static/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/static/qayd-ios-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/static/favicon-48.png">
+<link rel="icon" type="image/png" sizes="96x96" href="/static/icon-96.png">
+<link rel="icon" type="image/png" sizes="128x128" href="/static/icon-128.png">
+<link rel="icon" type="image/png" sizes="384x384" href="/static/icon-384.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="${ICON_TILE}">
 <link rel="apple-touch-startup-image" href="/static/qayd-app-icon-1024.png">`;
