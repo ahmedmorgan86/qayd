@@ -662,10 +662,38 @@ function securityCard({ lang, twoFactor }) {
   </div>`;
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false } }) {
+// Archiving, on the company's own screen. A company that has posted a journal entry is never
+// deleted, so this is the way out of it: the books stay, the writes stop, and the same card puts
+// it back. The date is shown day first, the way it is written here.
+function archiveCard({ lang, archivedAt }) {
+  const ar = lang === 'ar';
+  const L = (a, e) => (ar ? a : e);
+  if (archivedAt) {
+    // The date is written the way each language writes it: day first in Arabic, and in English
+    // the day then the month by name, so 19/12 can never be read as a month.
+    const raw = String(archivedAt).slice(0, 10).split('-');
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const shown = raw.length === 3
+      ? (ar ? `${raw[2]}/${raw[1]}/${raw[0]}` : `${Number(raw[2])} ${MONTHS[Number(raw[1]) - 1] || raw[1]} ${raw[0]}`)
+      : String(archivedAt).slice(0, 10);
+    return `<div class="card" id="archive">
+    <h2>${esc(L('الشركة مؤرشفة', 'This company is archived'))}</h2>
+    <p class="small">${esc(L(`اتأرشفت في ${shown}. الكتب للقراءة والتصدير بس، وأي تعديل مرفوض لحد ما ترجعها.`, `Archived on ${shown}. The books stay readable and exportable, and every change is refused until it is restored.`))}</p>
+    <form method="post" action="/settings/company/unarchive"><button class="btn" type="submit">${esc(L('إرجاع الشركة', 'Restore the company'))}</button></form>
+  </div>`;
+  }
+  return `<div class="card" id="archive">
+    <h2>${esc(L('أرشفة الشركة', 'Archive the company'))}</h2>
+    <p class="small">${esc(L('الأرشفة تشيل الشركة من القوايم ومن التبديل، وتخلّي الكتب للقراءة والتصدير. مفيش حذف لأي قيد مرحّل.', 'Archiving takes the company out of the lists and the switcher and leaves its books readable and exportable. No posted entry is deleted.'))}</p>
+    <form method="post" action="/settings/company/archive"><button class="btn ghost" type="submit">${esc(L('أرشف الشركة', 'Archive the company'))}</button></form>
+  </div>`;
+}
+
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null }) {
   const on = !!etaCfg.enabled;
   return `${themeCard({ lang, theme })}
   ${securityCard({ lang, twoFactor })}
+  ${archiveCard({ lang, archivedAt })}
   <div class="card">
     <h2>${esc(L(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,

@@ -18,6 +18,7 @@ import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
+import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
 import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
@@ -902,6 +903,15 @@ async function handle(req, res) {
     companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
     if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
   }
+  // A company that has been archived stays reachable: its books are readable and exportable, and
+  // the way back to it is the switcher. So it is marked there instead of being removed, and every
+  // write to it is refused further down.
+  if (session && companies.length) {
+    const archivedIds = new Set((await withConnection(db, () => db.prepare('SELECT id FROM companies WHERE archived_at IS NOT NULL').all()))
+      .map((r) => Number(r.id)));
+    companies = companies.map((c) => ({ ...c, archived: archivedIds.has(Number(c.id)) }));
+  }
+
   if (!companies.length) {
     send(res, 500, 'no company seeded');
     return;
@@ -1246,7 +1256,7 @@ async function handle(req, res) {
   const company = await L.getCompany(db, companyId);
   const canManagePeople = !!session && role === 'owner';
   // The bar names who is signed in, so it needs the person as well as the company.
-  const ctx = { lang, theme, company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
+  const ctx = { lang, theme, company: company ? { ...company, archived: companies.some((c) => Number(c.id) === Number(company.id) && c.archived) } : company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
     me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null };
   // One count for the bell, on every page, so the number is the same everywhere it shows.
   // It is the unread notification records of this person, not a figure worked out again here.
@@ -2767,6 +2777,16 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // An archived company is read-only. The refusal is here, before any route runs, so it holds
+  // whether the form was clicked in the browser or posted straight at the server. Restoring it is
+  // the one write that is allowed, and that route decides who may do it.
+  if (session && req.method !== 'GET' && url.pathname !== '/settings/company/unarchive' && await isArchived(db, companyId)) {
+    redirect(res, '/settings?err=' + encodeURIComponent(t(lang,
+      'الشركة مؤرشفة — الكتب للقراءة بس. ارجعها من الإعدادات قبل أي تعديل.',
+      'This company is archived and read-only. Restore it from settings before changing anything.')));
+    return;
+  }
+
   if (url.pathname === '/settings' && req.method === 'GET') {
     {
         const etaCfg = await etaConfig(db, companyId);
@@ -2783,7 +2803,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null }), flash);
     }
     return;
   }
@@ -2791,6 +2811,29 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     await L.updateCompany(db, companyId, body);
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم الحفظ', 'Saved')));
+    return;
+  }
+  if (url.pathname === '/settings/company/archive' && req.method === 'POST') {
+    if (role !== 'owner') {
+      redirect(res, '/settings?err=' + encodeURIComponent(t(lang, 'أرشفة الشركة قرار المالك', 'Archiving a company is the owner\'s decision')));
+      return;
+    }
+    const changed = await archiveCompany(db, companyId);
+    if (changed) {
+      await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+        VALUES (?, 'company', ?, 'archive', ?, ?, ?)`)
+        .run(companyId, String(companyId), session && session.user ? session.user.id : 0, new Date().toISOString(), '{}'));
+    }
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم أرشفة الشركة', 'The company is archived')));
+    return;
+  }
+  if (url.pathname === '/settings/company/unarchive' && req.method === 'POST') {
+    if (role !== 'owner') {
+      redirect(res, '/settings?err=' + encodeURIComponent(t(lang, 'إرجاع الشركة قرار المالك', 'Restoring a company is the owner\'s decision')));
+      return;
+    }
+    await unarchiveCompany(db, companyId);
+    redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'رجعت الشركة', 'The company is back')));
     return;
   }
   if (url.pathname === '/settings/eta-switch' && req.method === 'POST') {

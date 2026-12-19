@@ -241,8 +241,8 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
       <summary><span class="dot" aria-hidden="true"></span><b>${esc(coName)}</b><span class="rin">RIN ${esc(company.rin || '')}</span></summary>
       <div class="q-co-menu">
         <div class="q-menu-lbl">${esc(L('أنت داخل', 'You are in'))}</div>
-        <div class="q-menu-cur"><b>${esc(coName)}</b><span class="rin">RIN ${esc(company.rin || '')}</span></div>
-        ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}">${esc(ar ? c.name_ar : c.name_en)}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
+        <div class="q-menu-cur"><b>${esc(coName)}</b>${company.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(company.rin || '')}</span></div>
+        ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}">${esc(ar ? c.name_ar : c.name_en)}${c.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
       </div>
     </details>` : '';
   const user = (me || meEmail) ? `<details class="q-user">

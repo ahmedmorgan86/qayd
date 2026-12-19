@@ -3,6 +3,10 @@
 // members and history behind - invisible until someone counts them. This removes everything a
 // company owns with the tenant set, in one transaction, and returns what it removed so the
 // caller can see it.
+//
+// A company that has posted a journal entry is never deleted: posted books are the record, and
+// the archive is the only way out of a company that has used them. The refusal is a named error
+// so the screen can say it in the owner's words instead of showing the driver's sentence.
 import { tx, setTenant, TENANT_TABLES } from './db.js';
 
 export async function deleteCompany(db, companyId) {
@@ -10,6 +14,8 @@ export async function deleteCompany(db, companyId) {
   if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');
   return tx(db, async () => {
     await setTenant(db, id);
+    const posted = await db.prepare(`SELECT count(*) AS n FROM journal_entries WHERE company_id = ? AND status = 'posted'`).get(id);
+    if (Number(posted.n) > 0) throw new Error('company_has_posted_entries');
     const removed = {};
     for (const table of TENANT_TABLES) {
       const r = await db.prepare(`DELETE FROM ${table} WHERE company_id = ?`).run(id);
@@ -21,4 +27,27 @@ export async function deleteCompany(db, companyId) {
     removed.companies = company.changes;
     return removed;
   });
+}
+
+// Archiving is what happens instead: the company stops being offered anywhere it is chosen, and
+// every write to it is refused, but the books stay readable and exportable for as long as the
+// law asks for them. It is reversible by clearing the date, and it never touches a journal row.
+export async function archiveCompany(db, companyId, now = new Date()) {
+  const id = Number(companyId);
+  if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');
+  const r = await db.prepare('UPDATE companies SET archived_at = ? WHERE id = ? AND archived_at IS NULL')
+    .run(now.toISOString(), id);
+  return Number(r.changes || 0);
+}
+
+export async function unarchiveCompany(db, companyId) {
+  const id = Number(companyId);
+  if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');
+  const r = await db.prepare('UPDATE companies SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL').run(id);
+  return Number(r.changes || 0);
+}
+
+export async function isArchived(db, companyId) {
+  const row = await db.prepare('SELECT archived_at FROM companies WHERE id = ?').get(Number(companyId));
+  return Boolean(row && row.archived_at);
 }
