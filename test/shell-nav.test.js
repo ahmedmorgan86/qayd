@@ -26,3 +26,23 @@ test('a navigation link is a flex row with a real gap', () => {
   assert.match(bottom[0], /display:flex/);
   assert.match(bottom[0], /gap:8px/);
 });
+
+// A screen nobody can reach is not shipped. The application draws its navigation from the list in
+// ui.js (the public shell has a second one), and five built pages - banks, currencies, stock counts,
+// recurring entries and stock costing - were in the second list only, so they answered on their own
+// address and appeared nowhere in the product.
+import { layout } from '../src/ui.js';
+
+test('every built screen the sidebar should carry has a link in the application navigation', () => {
+  const html = layout({ lang: 'ar', active: '/', title: 'x', body: '' });
+  for (const href of ['/banks', '/currencies', '/stocktake', '/recurring', '/fifo']) {
+    assert.match(html, new RegExp(`href="${href}"`), `${href} has no link in the sidebar`);
+  }
+});
+
+test('the link to a screen is marked current when that screen is open', () => {
+  const html = layout({ lang: 'ar', active: '/currencies', title: 'x', body: '' });
+  const link = html.match(/<a href="\/currencies"[^>]*>/);
+  assert.ok(link, 'the currencies link is there');
+  assert.match(link[0], /aria-current="page"/, 'and it is marked as the current page');
+});
