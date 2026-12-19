@@ -1,0 +1,31 @@
+# The free instance sleeps when nothing asks it for a while, and the first visitor after that waits
+# about a minute for it to wake. A request every ten minutes keeps it awake without a paid plan and
+# without touching the deploy path: this workflow only reads /api/health.
+#
+# It never fails the build. A missed ping is not a code problem, and a red run every ten minutes
+# would bury the runs that matter.
+name: keep warm
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Ask the site for its health
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 70 \
+              "https://qayd-w27m.onrender.com/api/health?warm=$RANDOM$attempt" || echo 000)
+            echo "attempt $attempt: HTTP $code"
+            cat /tmp/health.json 2>/dev/null || true
+            echo
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::warning::keep-warm could not reach a healthy site in three attempts; the site may be restarting."
+          exit 0

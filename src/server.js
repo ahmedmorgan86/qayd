@@ -721,6 +721,10 @@ async function handle(req, res) {
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
       checked_at: BOOTED_AT,
       missing_schema_objects: SCHEMA_DRIFT,
+      // The free instance has a hard memory ceiling and no metrics page, so the process reports its
+      // own footprint here: a monitor can watch it without a paid dashboard.
+      memory_mb: Math.round(process.memoryUsage().rss / 1048576),
+      uptime_s: Math.round(process.uptime()),
     });
     res.writeHead(SCHEMA_DRIFT.length ? 500 : 200, { 'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
