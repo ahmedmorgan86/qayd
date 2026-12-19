@@ -324,7 +324,13 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '', 
     .acc-fold-gap{display:inline-block;width:20px;margin-inline-end:var(--s1)}
     @media(max-width:600px){.acc-fold{width:16px}.acc-fold-gap{width:16px}}
     .account-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-    .account-table-scroll{overflow-x:auto}
+    /* A chart is a couple of hundred rows: inside a card that grows with it, the page became
+       fifteen thousand pixels tall and the rest of the screen was a scroll away. The list scrolls
+       inside its own frame, with the header staying put so the columns keep their names. */
+    .fa-period-pick{display:flex;gap:var(--s2)}
+    .fa-period-pick select{flex:1 1 8rem}
+    .account-table-scroll{overflow-x:auto;max-height:min(60vh, 34rem);overflow-y:auto;overscroll-behavior:contain}
+    .account-table thead th{position:sticky;inset-block-start:0;background:var(--c-surface,var(--surface,#fff));z-index:1}
     .account-table{width:100%;min-width:32rem;display:table;border-collapse:collapse}
     .account-table th,.account-table td{padding-block:var(--s2);padding-inline:var(--s2);text-align:start}
     .account-table th[scope=col]{white-space:nowrap}
@@ -825,6 +831,24 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
     const [y, m, d] = String(iso || '').slice(0, 10).split('-');
     return y && m && d ? `${d} ${fmtMonthShort(`${y}-${m}`, lang)} ${y}` : String(iso || '');
   };
+  // The month lists carry the Arabic names the rest of the app uses, and the year list runs from
+  // the oldest asset's service year to next year so a month ahead can be posted.
+  const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const names = lang === 'en' ? MONTHS_EN : MONTHS_AR;
+  const [pYear, pMonth] = String(period || '').split('-');
+  const firstYear = assets.reduce((min, a) => {
+    const y = Number(String(a.acquired_on || '').slice(0, 4));
+    return y && (!min || y < min) ? y : min;
+  }, 0) || Number(pYear);
+  const thisYear = Number(pYear);
+  const years = [];
+  for (let y = Math.min(firstYear, thisYear); y <= Math.max(thisYear, thisYear) + 1; y += 1) years.push(y);
+  const monthOptions = names.map((n, i) => {
+    const v = String(i + 1).padStart(2, '0');
+    return `<option value="${v}"${v === pMonth ? ' selected' : ''}>${esc(n)}</option>`;
+  }).join('');
+  const yearOptions = years.map((y) => `<option value="${y}"${String(y) === pYear ? ' selected' : ''}>${y}</option>`).join('');
   const sum = assets.reduce((acc, a) => ({
     cost: acc.cost + Number(a.cost_cents),
     month: acc.month + Number(a.monthly_cents),
@@ -904,8 +928,25 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
       <div class="card">
         <h2>${esc(L(lang, 'ترحيل إهلاك شهر', 'Post a month'))}</h2>
         <form method="post" action="/assets/depreciation">
-          <div class="field"><label for="fa-period">${esc(L(lang, 'الشهر', 'Month'))}</label>
-            <input id="fa-period" name="period" type="month" dir="ltr" value="${esc(period)}" required></div>
+          <!-- The browser's own month control prints "December 2026" in its own language, on an
+               Arabic screen. Two lists of our own say the month in Arabic and still send one period. -->
+          <div class="field"><label for="fa-month">${esc(L(lang, 'الشهر', 'Month'))}</label>
+            <div class="fa-period-pick">
+              <select id="fa-month" name="month">${monthOptions}</select>
+              <select id="fa-year" name="year">${yearOptions}</select>
+            </div>
+            <input type="hidden" id="fa-period" name="period" value="${esc(period)}">
+          </div>
+          <script>
+          (function () {
+            var m = document.getElementById('fa-month'), y = document.getElementById('fa-year'), p = document.getElementById('fa-period');
+            if (!m || !y || !p) return;
+            function sync() { p.value = y.value + '-' + m.value; }
+            m.addEventListener('change', sync);
+            y.addEventListener('change', sync);
+            sync();
+          })();
+          </script>
           <button class="btn">${esc(L(lang, 'احسب وارحّل', 'Compute and post'))}</button>
         </form>
         <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,

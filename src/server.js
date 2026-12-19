@@ -2424,7 +2424,11 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/assets/depreciation' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const r = await A.postDepreciation(db, companyId, body.period, 'owner');
+      // The month comes from two lists of our own, so a post may carry year and month instead of
+      // one period string; both shapes end up as the same period.
+      const period = body.period || (body.year && body.month
+        ? `${body.year}-${String(body.month).padStart(2, '0')}` : '');
+      const r = await A.postDepreciation(db, companyId, period, 'owner');
       redirect(res, '/assets?period=' + encodeURIComponent(r.period) + '&ok=' + encodeURIComponent(
         t(lang, `تم ترحيل إهلاك ${r.period}: ${r.assets} أصل بقيد #${r.entry_no}`,
           `Posted ${r.period} depreciation: ${r.assets} assets on entry #${r.entry_no}`)));
