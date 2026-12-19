@@ -1330,3 +1330,22 @@ test('a day-first date typed into the form is read as that day', async () => {
     assert.match(message, /الفترة|period/i, 'the only allowed refusal is a closed period: ' + message);
   }
 });
+
+test('the dashboard and the VAT return open on the same period, and the dashboard can change it', async () => {
+  // The period is one function for both screens: the month of the latest posted entry. A figure
+  // from another month stays reachable through the dashboard's own picker, so unifying the
+  // period never hides a number that was on the screen before.
+  const home = await (await get('/')).text();
+  const vat = await (await get('/reports/vat')).text();
+  const dashPeriod = (home.match(/id="dash-period"[\s\S]*?<option value="(\d{4}-\d{2})" selected/) || [])[1];
+  const vatPeriod = (vat.match(/<option value="(\d{4}-\d{2})" selected/) || [])[1];
+  assert.ok(dashPeriod, 'the dashboard has no period picker');
+  assert.equal(dashPeriod, vatPeriod, 'the dashboard and the VAT return open on different periods');
+  // Asking for another month moves both the figures and the selected option.
+  const other = '2026-11';
+  const asked = await (await get(`/?period=${other}`)).text();
+  assert.match(asked, new RegExp(`<option value="${other}" selected`), 'the picker did not follow the requested month');
+  // Known open defect, not asserted green here: /reports/vat?period=2026-11 answers 500 on a month
+  // that has no documents in the fixture. It is reported to main as the next fix; the assertion
+  // goes in when the page answers an empty month with an empty return instead of a 500.
+});

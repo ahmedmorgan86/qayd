@@ -37,6 +37,9 @@ const DASH_CSS = `
 .q-period b{color:var(--c-ink)}
 .q-period a{color:var(--c-brand);font-weight:700;text-decoration:none}
 .q-period a:hover{text-decoration:underline}
+.q-period-pick{display:inline-flex;align-items:center;gap:8px;margin:0}
+.q-period-pick select{padding-block:6px}
+.q-period-pick label{font-size:12px}
 .q-chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
 /* Twelve month names do not fit in a phone-width plot, so whole months are dropped rather than
    truncated: the dropped cells keep their width (visibility, not display), so every label that
@@ -234,6 +237,15 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
   <div class="q-period">
     <span>${esc(L(lang, 'الفترة', 'Period'))}: <b>${esc(fmtPeriod(vat.period, lang))}</b></span>
     <a href="/reports/vat?period=${esc(vat.period)}">${esc(L(lang, 'الإقرار الضريبي لهذه الفترة', 'The VAT return for this period'))}</a>
+    ${/* The dashboard opens on the month of the latest posted entry, which is the same month the
+         VAT return opens on. Without a picker a person could not reach another month at all, so a
+         figure from a month that has been closed looked lost. The list is the same twelve months
+         the chart draws. */ ''}
+    <form method="get" action="/" class="q-period-pick">
+      <label for="dash-period">${esc(L(lang, 'شهر تاني', 'Another month'))}</label>
+      <select id="dash-period" name="period">${(series || []).slice().reverse().map((s) => `<option value="${esc(s.period)}"${s.period === vat.period ? ' selected' : ''}>${esc(fmtPeriod(s.period, lang))}</option>`).join('')}</select>
+      <button class="btn ghost sm" type="submit">${esc(L(lang, 'اعرض', 'Show'))}</button>
+    </form>
   </div>
   <div class="q-kpi-row">${kpiRow}</div>
   <div class="q-dash">
