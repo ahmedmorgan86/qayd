@@ -93,7 +93,6 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
           'The book balance is read from posted entries at the moment of signing off. A difference without a written reason is refused.'))}</p>
       </form>` : `<p class="muted">${esc(L(lang, 'أضف حسابًا بنكيًا الأول.', 'Add a bank account first.'))}</p>`}
     </div>
-  </div>
 
   <div class="card" style="margin-top:var(--gap)">
       <h2>${esc(L(lang, 'التسويات', 'Reconciliations'))}</h2>
