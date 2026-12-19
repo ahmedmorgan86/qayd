@@ -20,11 +20,16 @@ const MSG_STATUS = {
 };
 
 export function whatsappBody({ lang, session, messages, configured }) {
-  const stateLabel = WA_STATE_LABEL[session.state] || WA_STATE_LABEL.disconnected;
+  // With no provider on the server, "disconnected" reads like something a person can fix by pressing
+  // connect. Nothing can be connected: sending is off until the server is given a provider, and the
+  // badge has to say that instead of inviting a click.
+  const stateLabel = configured
+    ? (WA_STATE_LABEL[session.state] || WA_STATE_LABEL.disconnected)
+    : { ar: 'الإرسال متوقف — مفيش مزوّد', en: 'Sending is off - no provider' };
   const state = `<div class="q-card" style="margin:0">
     <div class="q-card-head">
       <h2>${esc(L(lang, 'جلسة واتساب الشركة', "The company's WhatsApp session"))}</h2>
-      ${badge({ label: L(lang, stateLabel.ar, stateLabel.en), tone: STATE_TONE[session.state] || 'info' })}
+      ${badge({ label: L(lang, stateLabel.ar, stateLabel.en), tone: configured ? (STATE_TONE[session.state] || 'info') : 'bad' })}
     </div>
     <p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
       `الجلسة اسمها ${session.session_name}. كل شركة ليها جلسة لوحدها، والرسايل بتخرج من تليفون الشركة بس.`,
@@ -32,8 +37,8 @@ export function whatsappBody({ lang, session, messages, configured }) {
     ${session.phone ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `الرقم المتصل: ${session.phone}`, `Connected number: ${session.phone}`))}</p>` : ''}
     ${session.last_error ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `آخر حالة: ${session.last_error}`, `Last state: ${session.last_error}`))}</p>` : ''}
     ${configured ? '' : `<div class="q-note" style="margin-bottom:var(--s2)">${esc(L(lang,
-      'مفيش مزوّد واتساب متظبط على السيرفر ده، فمفيش ربط ممكن دلوقتي. الرسايل بتتحفظ في الانتظار لحد ما يتظبط.',
-      'No WhatsApp provider is set up on this server yet, so nothing can be linked here. Messages are kept waiting until it is.'))}
+      'الإرسال مش شغال، ومش محتاج تدوس «ربط»: مفيش مزوّد واتساب على السيرفر أصلًا. الرسايل بتتحفظ في الانتظار لحد ما المزوّد يتظبط، ومش هتخرج ولا واحدة قبل كده.',
+      'Sending is off, and pressing connect will not change that: this server has no WhatsApp provider at all. Messages wait in the queue and none of them leave until it does.'))}
       <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
         'اللي محتاجينه: خدمة wppconnect شغالة على سيرفر الشركة، ومتغيّرين على السيرفر: QAYD_WA_URL (رابط الخدمة) وQAYD_WA_TOKEN (التوكن بتاعها). بعدها الزرار بيظهر هنا.',
         'What it needs: a wppconnect service running on the company server, and two variables on this server: QAYD_WA_URL (its address) and QAYD_WA_TOKEN (its token). The button appears here once they are set.'))}</p></div>`}

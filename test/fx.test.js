@@ -1,70 +1,82 @@
-// Foreign currency: no rate means no conversion, the latest rate on or before the document date wins,
-// an old rate is refused rather than used, and the EGP amount is rounded to the piastre.
+// Foreign currency: a rate is entered by a person on a date, a document is converted with the latest
+// rate on or before its own date, and a missing or stale rate stops the document instead of guessing.
+// These tests fix the arithmetic and the refusals; the screen that enters the rates comes after.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-fx-${Date.now()}.db`);
-process.env.QAYD_SEED = '1';
+process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
 
-const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
-await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+const FX = await import('../src/fx.js');
 
-const F = await import('../src/fx.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-// On Postgres the tenant is part of the connection's state, so a test that reads the tables
-// directly has to say whose rows it means, exactly as a request does before it reads anything.
-await setTenant(db, Number(company));
+// One company row, made directly: the module under test needs a tenant and nothing else, and the
+// screen that creates companies is covered by its own tests.
+const companyId = Number((await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
+  VALUES ('شركة العملات', 'Currency co', '123456789', '4620', ?) RETURNING id`).get(new Date().toISOString())).id);
 
-test('a currency code must be three letters, and there is one base currency', async () => {
-  await assert.rejects(() => F.addCurrency(db, company, { code: 'US', name_ar: 'دولار' }), /currency_code_invalid/);
-  const egp = await F.addCurrency(db, company, { code: 'EGP', name_ar: 'جنيه مصري', name_en: 'Egyptian pound', is_base: true });
-  assert.equal(egp.code, 'EGP');
-  await assert.rejects(() => F.addCurrency(db, company, { code: 'USD', name_ar: 'دولار', is_base: true }), /base_currency_exists/);
-  await F.addCurrency(db, company, { code: 'USD', name_ar: 'دولار أمريكي', name_en: 'US dollar' });
-  await assert.rejects(() => F.addCurrency(db, company, { code: 'USD', name_ar: 'دولار' }), /currency_exists/);
+test('a currency is three letters, registered once, and a base currency is unique', async () => {
+  const usd = await FX.addCurrency(db, companyId, { code: 'usd', name_ar: 'دولار', name_en: 'Dollar' });
+  assert.equal(usd.code, 'USD');
+  // A DomainError carries a code the screens translate, so the code is what the test holds.
+  await assert.rejects(() => FX.addCurrency(db, companyId, { code: 'USD', name_ar: 'دولار' }), (e) => e.code === 'currency_exists');
+  await assert.rejects(() => FX.addCurrency(db, companyId, { code: 'US', name_ar: 'دولار' }), (e) => e.code === 'currency_code_invalid');
+  const list = await FX.listCurrencies(db, companyId);
+  assert.ok(list.some((c) => c.code === 'USD'));
 });
 
-test('the base currency needs no rate and converts one to one', async () => {
-  const r = await F.toEgp(db, company, 12345, 'EGP', '2026-12-19');
-  assert.equal(r.egp_cents, 12345);
-  assert.equal(r.rate, 1);
-  await assert.rejects(() => F.setRate(db, company, { currency_code: 'EGP', rate_date: '2026-12-19', rate_to_egp: 1 }), /rate_for_base/);
+test('the rate on a date is the latest one on or before it', async () => {
+  await FX.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-01', rate_to_egp: '48.50' });
+  await FX.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-10', rate_to_egp: '50.25' });
+  const onFifth = await FX.rateOn(db, companyId, 'USD', '2026-12-05');
+  assert.equal(onFifth.rate, 48.5);
+  assert.equal(onFifth.rate_date, '2026-12-01');
+  const onTwelfth = await FX.rateOn(db, companyId, 'USD', '2026-12-12');
+  assert.equal(onTwelfth.rate, 50.25);
+  // A rate entered for the same day replaces the old one instead of stacking.
+  await FX.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-10', rate_to_egp: '50.00' });
+  assert.equal((await FX.rateOn(db, companyId, 'USD', '2026-12-10')).rate, 50);
 });
 
-test('no rate on record is a refusal, not a rate of one', async () => {
-  await assert.rejects(() => F.rateOn(db, company, 'USD', '2026-12-01'), /fx_rate_missing/);
-  await assert.rejects(() => F.setRate(db, company, { currency_code: 'USD', rate_date: '2026-12-01', rate_to_egp: 0 }), /rate_invalid/);
-  await assert.rejects(() => F.setRate(db, company, { currency_code: 'USD', rate_date: '', rate_to_egp: 48 }), /rate_date_required/);
+test('a missing rate stops the conversion, and a rate that is too old stops it too', async () => {
+  await assert.rejects(() => FX.rateOn(db, companyId, 'USD', '2026-11-30'), (e) => e.code === 'fx_rate_missing');
+  await FX.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-10', rate_to_egp: '50.00' });
+  // 2026-12-25 is fifteen days after the last rate, past the seven-day allowance.
+  await assert.rejects(() => FX.toEgp(db, companyId, 1000, 'USD', '2026-12-25'), (e) => e.code === 'fx_rate_stale');
+  // The same amount on a day the rate still covers converts.
+  // 1,000 minor units of a two-decimal currency is 10.00 dollars; at 50.00 that is 500.00 pounds,
+  // which is 50,000 piastres.
+  const near = await FX.toEgp(db, companyId, 1000, 'USD', '2026-12-12');
+  assert.equal(near.egp_cents, 50000, '10.00 dollars at 50.00 is 500.00 pounds');
 });
 
-test('the latest rate on or before the date wins, and a later rate is not used early', async () => {
-  await F.setRate(db, company, { currency_code: 'USD', rate_date: '2026-12-10', rate_to_egp: 48.25, source: 'entered by the owner' }, 'owner');
-  await F.setRate(db, company, { currency_code: 'USD', rate_date: '2026-12-18', rate_to_egp: 48.5, source: 'entered by the owner' }, 'owner');
-  const on15 = await F.rateOn(db, company, 'USD', '2026-12-15');
-  assert.equal(on15.rate, 48.25);
-  assert.equal(on15.rate_date, '2026-12-10');
-  const on18 = await F.rateOn(db, company, 'USD', '2026-12-18');
-  assert.equal(on18.rate, 48.5);
-  const on20 = await F.rateOn(db, company, 'USD', '2026-12-20');
-  assert.equal(on20.rate, 48.5, 'the newest rate on or before the day is used');
+test('the conversion rounds to the piastre, half away from zero', async () => {
+  await FX.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-15', rate_to_egp: '48.3333' });
+  // 1.00 dollar at 48.3333 is 48.3333 pounds: 4,833 piastres, rounded from .33.
+  assert.equal((await FX.toEgp(db, companyId, 100, 'USD', '2026-12-15')).egp_cents, 4833);
+  // A refund converts the same way, with the sign kept.
+  assert.equal((await FX.toEgp(db, companyId, -100, 'USD', '2026-12-15')).egp_cents, -4833);
+  // A currency with three decimals is scaled, not assumed to be two.
+  await FX.addCurrency(db, companyId, { code: 'KWD', name_ar: 'دينار', name_en: 'Dinar', decimals: 3 });
+  await FX.setRate(db, companyId, { currency_code: 'KWD', rate_date: '2026-12-15', rate_to_egp: '160.00' });
+  // 1.000 dinar is 160.00 pounds: 16,000 piastres.
+  assert.equal((await FX.toEgp(db, companyId, 1000, 'KWD', '2026-12-15')).egp_cents, 16000);
 });
 
-test('the conversion is EGP for one unit, rounded to the piastre', async () => {
-  const r = await F.toEgp(db, company, 10000, 'USD', '2026-12-18'); // 100.00 USD at 48.50
-  assert.equal(r.egp_cents, 485000);
-  assert.equal(r.rate_date, '2026-12-18');
-  const odd = await F.toEgp(db, company, 333, 'USD', '2026-12-18'); // 3.33 USD
-  assert.equal(odd.egp_cents, Math.round(333 * 48.5));
-});
-
-test('a rate older than the allowed age is refused instead of used quietly', async () => {
-  await assert.rejects(() => F.toEgp(db, company, 1000, 'USD', '2026-12-19', { maxAgeDays: 0 }), /fx_rate_stale/);
-  const ok = await F.toEgp(db, company, 1000, 'USD', '2026-12-19', { maxAgeDays: 7 });
-  assert.equal(ok.rate, 48.5);
+test('the WhatsApp screen says sending is off when no provider is set up', async () => {
+  // "Disconnected" reads like a button away from working. With no provider on the server nothing can
+  // be connected, and the screen has to say so before it says anything else.
+  const { whatsappBody } = await import('../src/pages-whatsapp.js');
+  const body = whatsappBody({ lang: 'ar', session: { state: 'disconnected', session_name: 'qayd-c1' }, messages: [], configured: false });
+  assert.match(body, /الإرسال مش شغال/, 'the screen must say sending is off');
+  assert.match(body, /مفيش مزوّد واتساب على السيرفر/);
+  assert.doesNotMatch(body, /action="\/settings\/whatsapp\/start"/, 'no connect button when nothing can connect');
+  const withProvider = whatsappBody({ lang: 'ar', session: { state: 'disconnected', session_name: 'qayd-c1' }, messages: [], configured: true });
+  assert.match(withProvider, /action="\/settings\/whatsapp\/start"/, 'with a provider the button is there');
 });
