@@ -1,0 +1,23 @@
+#!/bin/sh
+# The gate that runs before a push, not after it. Twice in one day a route existed in the server and
+# was missing from src/page-routes.js: the tests were green, the local check with --themes=console
+# was green, and the Gate caught it only after the push had already left the machine. This runs the
+# same command CI runs, against a fresh demo database, and refuses the push if anything fails.
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PORT=${QAYD_PREPUSH_PORT:-4391}
+DB=$(mktemp -u /tmp/qayd-prepush-XXXXXX.db)
+cd "$ROOT"
+QAYD_SEED=1 QAYD_DB="$DB" PORT="$PORT" node src/server.js >/tmp/qayd-prepush.log 2>&1 &
+SRV=$!
+trap 'kill $SRV 2>/dev/null; rm -f "$DB" "$DB-wal" "$DB-shm"' EXIT
+i=0
+while [ $i -lt 60 ]; do
+  if curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then break; fi
+  i=$((i+1)); sleep 1
+done
+if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
+  echo "pre-push: the demo server did not come up; see /tmp/qayd-prepush.log" >&2
+  exit 1
+fi
+npm run --silent gate:ui -- "http://127.0.0.1:$PORT"
