@@ -45,7 +45,7 @@ import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { todayIsoCairo, L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD } from './password-rule.js';
@@ -177,7 +177,7 @@ function readJsonBody(req) {
   });
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayIsoCairo();
 const currentPeriod = () => todayIso().slice(0, 7);
 
 // A small JSON answer for the callback routes, which never render a page.
@@ -2252,7 +2252,7 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
       payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance: await Pay.insuranceSettings(db, companyId),
-        period: month, today: new Date().toISOString().slice(0, 10) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
+        period: month, today: todayIso() }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
     return;
   }
   if (url.pathname === '/payroll/employee' && req.method === 'POST') {
@@ -2331,7 +2331,7 @@ document.getElementById('f').addEventListener('load', function () {
     const movements = await Inv.listMovements(db, companyId, { limit: 40 });
     page(res, ctx, t(lang, 'المخزون', 'Stock'),
       t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
-      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: new Date().toISOString().slice(0, 10) }), flash);
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso() }), flash);
     return;
   }
   if (url.pathname === '/items' && req.method === 'GET') {
@@ -2654,7 +2654,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/banks' && req.method === 'GET') {
     const month = String(url.searchParams.get('period') || '').match(/^\d{4}-\d{2}$/)
       ? url.searchParams.get('period') : new Date().toISOString().slice(0, 7);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const raw = await BK.listBankAccounts(db, companyId);
     const accounts = [];
     for (const a of raw) {
@@ -2704,7 +2704,7 @@ document.getElementById('f').addEventListener('load', function () {
   // Currencies. The screen exists to make the strict rule visible: no default rate, no rate of one,
   // and a rate older than a week stops the conversion instead of costing a document at a stale price.
   if (url.pathname === '/currencies' && req.method === 'GET') {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const currencies = await FX.listCurrencies(db, companyId);
     const rates = await db.prepare(`SELECT currency_code, rate_date, rate_to_egp, source FROM v_fx_rates
                                     ORDER BY rate_date DESC, currency_code LIMIT 60`).all();
@@ -2768,7 +2768,7 @@ document.getElementById('f').addEventListener('load', function () {
   // Manufacturing: a bill of materials says what one finished item is made of, and an order says how
   // many to make. The screen shows both, and completing an order is the one action that moves stock.
   if (url.pathname === '/manufacturing' && req.method === 'GET') {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const orders = await MF.listOrders(db, companyId);
     const items = await db.prepare('SELECT * FROM v_items ORDER BY code').all();
     const branches = await Inv.listBranches(db, companyId);
@@ -2832,7 +2832,7 @@ document.getElementById('f').addEventListener('load', function () {
   // Projects: a budget and a cost centre, with what the project actually cost read from the posted
   // entries against that centre. Nothing on this screen types the spent figure in.
   if (url.pathname === '/projects' && req.method === 'GET') {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const projects = await PR.budgetVsActual(db, companyId);
     const centres = await db.prepare('SELECT code, name_ar, name_en FROM v_cost_centers ORDER BY code').all();
     page(res, ctx, t(lang, 'المشاريع', 'Projects'),

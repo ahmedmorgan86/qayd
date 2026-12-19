@@ -8,6 +8,7 @@
 //    answer says how many rows there are and what to narrow.
 //  · The workbook and the print page carry the company, the period and the moment they were
 //    made, because a report that cannot be dated cannot be filed.
+import { todayIsoCairo } from './i18n.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
@@ -31,7 +32,7 @@ export const REPORTS = {
   'trial-balance': {
     title: ['ميزان المراجعة', 'Trial balance'],
     build: async (db, companyId, query) => {
-      const asOf = query['as-of'] || new Date().toISOString().slice(0, 10);
+      const asOf = query['as-of'] || todayIsoCairo();
       const tb = await L.trialBalance(db, companyId, asOf);
       return {
         subtitle: [`حتى ${asOf}`, `As of ${asOf}`],
@@ -81,7 +82,7 @@ export const REPORTS = {
   'balance-sheet': {
     title: ['الميزانية العمومية', 'Balance sheet'],
     build: async (db, companyId, query) => {
-      const asOf = query['as-of'] || new Date().toISOString().slice(0, 10);
+      const asOf = query['as-of'] || todayIsoCairo();
       const bs = await L.balanceSheet(db, companyId, asOf);
       return {
         subtitle: [`حتى ${asOf}`, `As of ${asOf}`],

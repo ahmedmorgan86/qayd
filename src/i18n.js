@@ -122,6 +122,15 @@ export function label(map, key, lang) {
 // locale, so an Egyptian reader was shown 12/17/2026 - a day of 12 and a month of 17. Every date
 // field is a text field in the app's own order instead, and the server reads that order. The ISO
 // form is still accepted so a stored value or an old link keeps working.
+// The day a person means. The server keeps time in UTC; the books are kept in Cairo time, so at
+// 01:00 in Cairo a UTC date is still yesterday. Every default date - an invoice's issue date, a
+// payment's date, a report's "as of" - is the Cairo day, or a document written after midnight is
+// dated a day early and, on the first of a month, lands in the previous period.
+export const APP_TIME_ZONE = 'Africa/Cairo';
+export function todayIsoCairo(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
 export function fmtDayFirst(iso) {
   if (!iso) return '';
   const s = String(iso).trim();
@@ -132,7 +141,7 @@ export function fmtDayFirst(iso) {
 
 export function parseDayFirst(value, todayIsoValue) {
   const raw = String(value == null ? '' : value).trim();
-  if (!raw) return todayIsoValue || new Date().toISOString().slice(0, 10);
+  if (!raw) return todayIsoValue || todayIsoCairo();
   let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);

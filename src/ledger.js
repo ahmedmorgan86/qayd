@@ -2,6 +2,7 @@
 // Every function takes companyId explicitly; the tenant is set on the connection
 // before each call, and the database enforces the rest.
 
+import { todayIsoCairo } from './i18n.js';
 import { randomUUID } from 'node:crypto';
 import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
 import { mulDiv, roundHalfUp } from './money.js';
@@ -484,7 +485,7 @@ export async function reopenPeriod(db, companyId, period, actor) {
     // an entry can only live in an open period.
     const [y, m] = String(period).split('-').map(Number);
     const lastDay = `${period}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoCairo();
     const firstOfNext = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
     const date = today > lastDay ? today : firstOfNext;
     reversal = await postEntry(db, companyId, {

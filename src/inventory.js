@@ -10,6 +10,7 @@
 // A purchase invoice already debits inventory through its line account, and a sales invoice
 // adds its cost of goods sold lines when it is issued, so those movements carry the entry id
 // of the document rather than posting a second one.
+import { todayIsoCairo } from './i18n.js';
 import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
 import { postEntry, nowIso } from './ledger.js';
 import { addLayer, costMethod, takeFromLayers } from './fifo.js';
@@ -114,7 +115,7 @@ export async function listMovements(db, companyId, { itemId = null, branchId = n
                             ORDER BY m.moved_on DESC, m.id DESC LIMIT ?`).all(...args, Number(limit));
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayIsoCairo();
 
 // Record one movement and post what it does to the books. The value is the quantity at the
 // cost given, rounded to the piastre, so the entry always balances.

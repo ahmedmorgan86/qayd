@@ -5,6 +5,7 @@
 //
 // The stock check happens before the first movement, so an order that cannot be filled leaves nothing
 // half-posted.
+import { todayIsoCairo } from './i18n.js';
 import { setTenant } from './db.js';
 import { nowIso } from './ledger.js';
 import { StockError, recordMovement, stockOnHand } from './inventory.js';
@@ -67,7 +68,7 @@ export async function createOrder(db, companyId, { code, item_id, quantity, bran
   if (!orderCode) throw fail('order_code', 'كود أمر التشغيل مطلوب', 'A production order code is required');
   const dup = await db.prepare('SELECT id FROM v_production_orders WHERE code = ?').get(orderCode);
   if (dup) throw fail('order_exists', 'كود أمر التشغيل مستخدم', 'That order code is already used');
-  const date = String(produced_on || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const date = String(produced_on || todayIsoCairo()).slice(0, 10);
   const info = await db.prepare(`INSERT INTO production_orders
     (company_id, code, item_id, quantity_milli, branch_id, status, produced_on, created_at)
     VALUES (?, ?, ?, ?, ?, 'open', ?, ?)`)

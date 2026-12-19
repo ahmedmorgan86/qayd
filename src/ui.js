@@ -1249,7 +1249,12 @@ body:has(main form[method="post"][action="/invoices"], main form[method="post"][
 .console .dash2>.quick{grid-column:2;grid-row:1}
 .console .dash2>.docs{grid-column:1;grid-row:2}
 .console .dash2>.integ{grid-column:2;grid-row:2}
-.console .stack{display:flex;flex-direction:column;gap:var(--gap)}
+/* A stack of cards, not a table. This rule used to match every element with the class, including
+   the .stack tables, so inside the console every table became a flex column: the header row sat on
+   its own line with its cells bunched at one edge while the data row spread across the width. The
+   trial balance, the parties list and the new payments table all read that way. A table keeps its
+   own layout; only a div stacks. */
+.console div.stack{display:flex;flex-direction:column;gap:var(--gap)}
 /* two theme chips are chips, not half-page buttons */
 .console .theme-grid{grid-template-columns:repeat(auto-fit,minmax(150px,220px))}
 .console .chip{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:var(--r-in);
