@@ -32,7 +32,8 @@ import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
-  startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig } from './whatsapp.js';
+  startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig,
+  WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
@@ -2966,7 +2967,9 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/settings/whatsapp/refresh' && req.method === 'POST') {
     try {
       const out = await waRefreshSession(db, companyId);
-      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, `الحالة: ${out.state}`, `State: ${out.state}`)));
+      // The four states have Arabic and English words; the internal name is not one of them.
+      const label = waStateLabel[out.state] || waStateLabel.disconnected;
+      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, label.ar, label.en)));
     } catch (error) {
       redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(error.messageAr || error.message || String(error)));
     }
