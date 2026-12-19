@@ -3265,6 +3265,33 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
       console.error(`schema: applying schema.pg.sql reported: ${why}`);
     }
   }
+  // Numbered migrations, after the schema file and before anything reads a column. A file that has
+  // already run is never run again; a file that changed after it ran stops the boot, because two
+  // databases would otherwise disagree about what "the same migration" means.
+  try {
+    const { runMigrations } = await import('./migrations.js');
+    const { default: pg } = await import('pg');
+    const client = new pg.Client({ connectionString: url, application_name: 'qayd-migrations' });
+    await client.connect();
+    try {
+      const out = await runMigrations(client, { log: (m) => console.log(m) });
+      if (!out.applied.length) console.log('migrations: nothing to apply');
+    } finally {
+      await client.end();
+    }
+  } catch (err) {
+    const why = String(err && err.message ? err.message : err);
+    // The app connects as its own role, which on a managed database may not own the tables. That is
+    // the normal case, and it is drift to report, not a reason to take the site down; a migration
+    // that genuinely failed is a reason to stop.
+    if (/permission denied|must be owner/i.test(why)) {
+      SCHEMA_DRIFT.push(`migrations could not run as this role: ${why.slice(0, 160)}`);
+      console.error(`migrations: this role cannot change the schema (${why}); the drift check is the gate`);
+    } else {
+      console.error(`migrations: ${why}`);
+      process.exit(1);
+    }
+  }
   // The columns, not just the names: the two lists that decide how a write is spoken to
   // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
   // both fail as a plain 500 on one page and nowhere else.
