@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx } from './db.js';
+import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { trialEndFor } from './subscription.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
@@ -3264,6 +3264,41 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
       migrated = false;
       console.error(`schema: applying schema.pg.sql reported: ${why}`);
     }
+  }
+  // The columns, not just the names: the two lists that decide how a write is spoken to
+  // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
+  // both fail as a plain 500 on one page and nowhere else.
+  try {
+    const { idTableGaps, writeGrants, grantGaps } = await import('./schema-boot.js');
+    const { default: pg } = await import('pg');
+    const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift' });
+    await client.connect();
+    try {
+      const q = async (sql) => (await client.query(sql)).rows;
+      const present = await q(`SELECT table_name AS name, column_name AS col FROM information_schema.columns WHERE table_schema = 'public'`);
+      const columns = {};
+      for (const r of present) { (columns[r.name] ||= new Set()).add(String(r.col)); }
+      const gaps = idTableGaps(columns, ID_TABLES);
+      if (gaps.length) {
+        SCHEMA_DRIFT.push(...gaps);
+        console.error(`schema: ${gaps.length} id-column mismatch(es): ${gaps.join('; ')}`);
+      } else {
+        console.log('schema: ID_TABLES agrees with the columns');
+      }
+      const grants = grantGaps(await writeGrants(q));
+      if (grants.length) {
+        SCHEMA_DRIFT.push(...grants);
+        console.error(`schema: ${grants.length} table(s) the connected role cannot write: ${grants.join('; ')}`);
+      } else {
+        console.log('schema: the connected role can write every table');
+      }
+    } finally {
+      await client.end();
+    }
+  } catch (err) {
+    const why = String(err && err.message ? err.message : err).slice(0, 200);
+    SCHEMA_DRIFT.push(`the column/grant check could not run: ${why}`);
+    console.error(`schema: the column/grant check itself failed: ${why}`);
   }
   try {
     const { missing } = await checkDrift(url);

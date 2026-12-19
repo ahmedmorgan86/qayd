@@ -103,3 +103,81 @@ export async function checkDrift(databaseUrl, { query } = {}) {
   const present = await presentObjects(query);
   return { expected, present, missing: drift(expected, present) };
 }
+
+// ---- the second class of drift: the code's idea of a table's columns ----
+//
+// ID_TABLES is the list of tables whose new row id the code reads back, and on Postgres that
+// read-back is an appended `RETURNING id`. A table on that list with no id column turns every
+// write to it into `column "id" does not exist`, which production answered as a 500 while the
+// SQLite suite stayed green: SQLite has no RETURNING in the path, so nothing noticed. The
+// reverse mistake is quieter and just as wrong: a table with an id column that is not on the
+// list hands back `undefined` and the row it just wrote cannot be referenced.
+//
+// Both are decided from the schema file, so the check needs no database to be meaningful.
+export function tableColumns(schemaText = fs.readFileSync(SCHEMA_FILE, 'utf8')) {
+  const out = {};
+  for (const m of schemaText.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)\s*\(([\s\S]*?)\n\);/gi)) {
+    const name = m[1].toLowerCase();
+    const cols = new Set();
+    for (const raw of m[2].split('\n')) {
+      const line = raw.replace(/--.*$/, '').trim();
+      if (!line) continue;
+      if (/^(PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|CHECK)\b/i.test(line)) continue;
+      const first = line.split(/\s+/)[0];
+      if (/^[a-z_][a-z0-9_]*$/i.test(first)) cols.add(first.toLowerCase());
+    }
+    out[name] = cols;
+  }
+  return out;
+}
+
+// The mismatch, as strings a log line can carry. `columns` maps table -> Set of column names.
+export function idTableGaps(columns, idTables) {
+  const gaps = [];
+  for (const t of [...idTables].sort()) {
+    const cols = columns[t];
+    if (!cols) gaps.push(`table ${t} is in ID_TABLES but the schema does not define it`);
+    else if (!cols.has('id')) gaps.push(`table ${t} is in ID_TABLES but has no id column (every INSERT would ask for RETURNING id)`);
+  }
+  for (const [t, cols] of Object.entries(columns)) {
+    if (cols.has('id') && !idTables.has(t)) {
+      gaps.push(`table ${t} has an id column but is not in ID_TABLES (a new row's id would come back undefined)`);
+    }
+  }
+  return gaps;
+}
+
+// What the app's own role may write, per table. A table the product writes with no INSERT or
+// UPDATE grant answers 500 on every save, and the only trace is in the log. This reads the
+// privileges of the role the process is actually connected as, so it cannot disagree with the
+// failures it is meant to predict.
+export const WRITE_PRIVS = ['INSERT', 'UPDATE', 'DELETE'];
+
+export async function writeGrants(query) {
+  const rows = await query(`SELECT c.relname AS name,
+      has_table_privilege(current_user, c.oid, 'INSERT') AS can_insert,
+      has_table_privilege(current_user, c.oid, 'UPDATE') AS can_update,
+      has_table_privilege(current_user, c.oid, 'DELETE') AS can_delete,
+      pg_get_userbyid(c.relowner) AS owner,
+      current_user AS connected_as
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public' AND c.relkind IN ('r','p')`);
+  return rows;
+}
+
+// Tables whose row the product creates, updates or deletes, missing a privilege. A table that is
+// only ever read (a log the app appends to is still written, so this is rare) is listed by the
+// caller as read-only instead of being silently forgiven here.
+export function grantGaps(rows, { readOnly = new Set() } = {}) {
+  const gaps = [];
+  for (const r of rows) {
+    const name = String(r.name);
+    if (readOnly.has(name)) continue;
+    const missing = [];
+    if (!r.can_insert) missing.push('INSERT');
+    if (!r.can_update) missing.push('UPDATE');
+    if (!r.can_delete) missing.push('DELETE');
+    if (missing.length) gaps.push(`table ${name}: the connected role has no ${missing.join(', ')}`);
+  }
+  return gaps.sort();
+}

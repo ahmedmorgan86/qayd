@@ -1014,7 +1014,14 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   'stock_counts', 'stock_count_lines', 'bank_accounts', 'bank_reconciliations', 'fixed_assets',
   'depreciation_runs', 'recurring_entries', 'recurring_lines', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
-  'notifications', 'company_settings', 'cash_shifts', 'payment_claims', 'wa_sessions', 'wa_messages']);
+  'notifications', 'cash_shifts', 'payment_claims', 'wa_messages',
+  // company_settings and wa_sessions were on this list and have no id column: their primary key
+  // is (company_id, key) and (company_id, session_name). Every write to either one asked Postgres
+  // for `RETURNING id` and got `column "id" does not exist`, which is what a settings save
+  // answered 500 with in production while the SQLite suite was green. A test now holds this list
+  // and the schema file to the same rule in both directions.
+  'cost_centers', 'employees', 'payroll_runs', 'payroll_lines', 'eta_notifications',
+  'invitations', 'backup_runs']);
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.
