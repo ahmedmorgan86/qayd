@@ -207,7 +207,8 @@ test('the provider is called the way WAHA is called, and the key travels in the 
   // The list comes first, so a session left under another name is closed before a new one starts.
   assert.equal(calls[0].url, 'https://wa.example/api/sessions');
   assert.equal(calls[0].method, 'GET');
-  assert.equal(calls[1].url, 'https://wa.example/api/sessions');
+  assert.equal(calls[1].url, 'https://wa.example/api/sessions/qayd-c1');
+  assert.equal(calls[1].method, 'PUT', 'PUT creates or updates; POST answers 422 for an existing session');
   assert.deepEqual(calls[1].body, { name: 'qayd-c1', start: true });
   assert.equal(calls[2].url, 'https://wa.example/api/sessions/qayd-c1', 'a 422 is "already there", then the status is read');
 
@@ -279,36 +280,17 @@ test('a session the provider left in FAILED is restarted by pressing link again'
   const seen = [];
   let status = 'FAILED';
   const fake = async (url, init = {}) => {
-    seen.push(`${init.method || 'GET'} ${url}`);
-    if (url.endsWith('/api/sessions') && (!init.method || init.method === 'GET')) return { ok: true, text: async () => JSON.stringify([]) };
-    if (url.endsWith('/api/sessions') && init.method === 'POST') return { ok: false, status: 422, text: async () => '{"message":"exists"}' };
-    if (url.endsWith('/start')) { status = 'SCAN_QR_CODE'; return { ok: true, text: async () => '{}' }; }
-    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status }) };
-    if (url.endsWith('/auth/qr?format=image')) return { ok: true, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ value: 'x' }) };
-    return { ok: true, text: async () => '{}' };
-  };
-  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
-  const out = await W.startSession(db, COMPANY, config, fake);
-  assert.ok(seen.some((c) => c.includes('/api/sessions/qayd-c1/start')), 'the failed session is restarted');
-  assert.equal(out.state, 'waiting_scan', 'and the screen gets a code to show instead of a dead end');
-});
-
-test('a session the provider will not revive is deleted and made again, once', async () => {
-  const seen = [];
-  const fake = async (url, init = {}) => {
     const method = init.method || 'GET';
     seen.push(`${method} ${url}`);
     if (url.endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => JSON.stringify([]) };
-    if (url.endsWith('/api/sessions') && method === 'POST') return { ok: false, status: 422, text: async () => '{"message":"exists"}' };
-    if (url.endsWith('/start')) return { ok: true, text: async () => '{}' };
-    if (method === 'DELETE') return { ok: true, text: async () => '{}' };
-    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status: 'FAILED' }) };
-    return { ok: true, text: async () => '{}' };
+    if (method === 'PUT') return { ok: true, text: async () => '{}' };
+    if (url.endsWith('/restart')) { status = 'SCAN_QR_CODE'; return { ok: true, text: async () => '{}' }; }
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status }) };
+    return { ok: true, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ value: 'x' }) };
   };
   const config = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
-  await W.startSession(db, COMPANY, config, fake);
-  assert.ok(seen.includes('DELETE https://wa.example/api/sessions/qayd-c1'), 'the broken session is deleted');
-  const creates = seen.filter((c) => c === 'POST https://wa.example/api/sessions').length;
-  assert.equal(creates, 2, 'and made once more, not in a loop');
-  assert.ok(!seen.some((c) => c.includes('qayd-c2')), 'no other company session is touched');
+  const out = await W.startSession(db, COMPANY, config, fake);
+  assert.ok(seen.includes('POST https://wa.example/api/sessions/qayd-c1/restart'), 'a failed session is restarted, not deleted');
+  assert.equal(out.state, 'waiting_scan', 'and the screen gets a code to show instead of a dead end');
 });
+

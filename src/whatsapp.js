@@ -328,8 +328,7 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     await setSessionState(db, companyId, 'disconnected', { error: 'provider_not_configured' });
     return { state: 'disconnected', code: 'provider_not_configured' };
   }
-  // Creating a session that already exists answers 422; that is "already there", not a failure, and
-  // the status read below decides the state either way.
+  await closeStaleSessions(one, fetchImpl);
   const body = { name: one.session, start: true };
   if (one.hookUrl) {
     body.config = {
@@ -340,31 +339,19 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
       },
     };
   }
-  await closeStaleSessions(one, fetchImpl);
-  const created = await waFetch(one, fetchImpl, 'POST', '/api/sessions', body);
-  if (!created.ok && created.code !== 'provider_422' && created.code !== 'provider_409') {
-    await setSessionState(db, companyId, 'failed', { error: created.code });
-    return { state: 'failed', code: created.code, detail: created.detail };
+  // PUT, not POST: the provider answers 422 "already exists. Use PUT to update it" for a session
+  // that is already there, and a company pressing link for the second time is the normal case.
+  const saved = await waFetch(one, fetchImpl, 'PUT', `/api/sessions/${encodeURIComponent(one.session)}`, body);
+  if (!saved.ok && saved.code !== 'provider_422') {
+    await setSessionState(db, companyId, 'failed', { error: saved.code });
+    return { state: 'failed', code: saved.code, detail: saved.detail };
   }
-  // A session that exists but sits in FAILED is not revived by creating it again: the create answers
-  // 422 and the status stays FAILED forever. Pressing "link" again has to restart it, or the button
-  // is a dead end the person cannot see.
   let state = await refreshSession(db, companyId, config, fetchImpl);
+  // A session the provider holds in FAILED does not come back from start ("session is already
+  // running"); restart is the call that means it, and it is the one a person pressing "link" means.
   if (state.state === 'failed') {
-    const restarted = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/start`);
+    const restarted = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/restart`);
     if (restarted.ok || restarted.code === 'provider_422') state = await refreshSession(db, companyId, config, fetchImpl);
-  }
-  // A session the provider keeps answering FAILED for is not revived by starting it again: its own
-  // state is broken on that box. The only thing left that a person pressing "link" can mean is a
-  // clean start, so the session is deleted and made again - for this company's session only.
-  if (state.state === 'failed') {
-    const removed = await waFetch(one, fetchImpl, 'DELETE', `/api/sessions/${encodeURIComponent(one.session)}`);
-    if (removed.ok || removed.code === 'provider_404') {
-      const again = await waFetch(one, fetchImpl, 'POST', '/api/sessions', body);
-      if (again.ok || again.code === 'provider_422' || again.code === 'provider_409') {
-        state = await refreshSession(db, companyId, config, fetchImpl);
-      }
-    }
   }
   return state;
 }
