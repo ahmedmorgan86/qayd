@@ -2378,7 +2378,7 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الموافقات', 'Approvals'),
       t(lang, 'مين بيعتمد المستندات اللي بتعدّي حد القاعدة', 'Who signs off the documents that cross a rule'),
       C.approvalsBody({ lang, pending: await AP.pending(db, companyId), rules: await AP.listRules(db, companyId),
-        decided: await AP.decided(db, companyId) }), flash);
+        decided: await AP.decided(db, companyId), roleCounts: await AP.roleCounts(db, companyId) }), flash);
     return;
   }
   if (url.pathname === '/approvals/rules' && req.method === 'POST') {
@@ -2397,8 +2397,11 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/approvals/decide' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const r = await AP.decide(db, companyId, body.id, { approve: String(body.decision) === 'approve', note: body.note },
-        session && session.user ? session.user.email : 'owner');
+      const me = session && session.user ? session.user : null;
+      const r = await AP.decide(db, companyId, body.id,
+        { approve: String(body.decision) === 'approve', note: body.note,
+          role: me ? await Auth.memberRole(db, me.id, companyId) : 'owner' },
+        me ? me.email : 'owner');
       redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang,
         r.status === 'approved' ? 'تم اعتماد الطلب' : 'تم رفض الطلب',
         r.status === 'approved' ? 'Request approved' : 'Request rejected')));

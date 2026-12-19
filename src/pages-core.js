@@ -943,7 +943,7 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
 // of its own. The screen shows the three things that make the control real: what is waiting, who
 // asked, and the rule that made it wait. The person who raised a request cannot decide it, so the
 // buttons here are for everyone else in the company.
-export function approvalsBody({ lang, pending, rules, decided }) {
+export function approvalsBody({ lang, pending, rules, decided, roleCounts = {} }) {
   // A role is a key in the database, not a word in either language. The screen says the word.
   const ROLE = {
     owner: ['المالك', 'Owner'], manager: ['مدير', 'Manager'], accountant: ['محاسب', 'Accountant'],
@@ -994,7 +994,9 @@ export function approvalsBody({ lang, pending, rules, decided }) {
       ${rules.map((r) => `<tr>
         <td class="stack-title">${esc(docName(r.doc_type))}</td>
         <td class="num" data-label="${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}">${money(r.min_amount_cents)}</td>
-        <td data-label="${esc(L(lang, 'الصلاحية', 'Approving role'))}">${esc(roleName(r.approver_role))}</td>
+        <td data-label="${esc(L(lang, 'الصلاحية', 'Approving role'))}">${esc(roleName(r.approver_role))}
+          ${r.approver_role !== 'owner' && Number(roleCounts[r.approver_role] || 0) === 0 ? `<div class="small" style="color:var(--c-error)">${esc(L(lang,
+            'مفيش حد بالدور ده — المالك بس يقدر يعتمد', 'Nobody holds this role — only the owner can approve'))}</div>` : ''}</td>
       </tr>`).join('')}
       </tbody></table></div>`
     : `<p class="small muted">${esc(L(lang, 'مفيش قواعد بعد: كل مستند بيترحّل من غير اعتماد. أول قاعدة بتوقف المستندات اللي بتعدّي حدها.',

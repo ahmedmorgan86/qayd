@@ -7,6 +7,12 @@ import { DomainError, nowIso } from './ledger.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
 
+// The rule names a role. A rule that cannot refuse anyone is decoration, so the role is enforced
+// here and not only printed on the screen - with one exception that keeps a company moving: the
+// owner may always decide, even when the rule names another role.
+const ROLE_AR = { owner: 'المالك', manager: 'مدير', accountant: 'محاسب', cashier: 'كاشير', storekeeper: 'أمين مخزن', viewer: 'مشاهدة فقط' };
+const ROLE_EN = { owner: 'the owner', manager: 'a manager', accountant: 'an accountant', cashier: 'a cashier', storekeeper: 'a storekeeper', viewer: 'a viewer' };
+
 export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role }, actor = 'owner') {
   await setTenant(db, companyId);
   const type = String(doc_type || '').trim();
@@ -57,13 +63,22 @@ export async function requestApproval(db, companyId, { doc_type, doc_id, amount_
 }
 
 // The decision. The requester may not decide their own request, and a decided request stays decided.
-export async function decide(db, companyId, requestId, { approve, note } = {}, actor = 'owner') {
+export async function decide(db, companyId, requestId, { approve, note, role } = {}, actor = 'owner') {
   await setTenant(db, companyId);
   const req = await db.prepare('SELECT * FROM v_approval_requests WHERE id = ?').get(Number(requestId));
   if (!req) throw fail('approval_not_found', 'طلب الاعتماد مش موجود', 'That approval request does not exist');
   if (req.status !== 'pending') throw fail('approval_already_decided', 'الطلب ده اتقرر خلاص', 'This request has already been decided');
   if (String(req.requested_by) === String(actor)) {
     throw fail('approval_self', 'اللي طلب الاعتماد ما يعتمدش لنفسه', 'The person who raised a request cannot decide it');
+  }
+  // Which role signs off this kind of document, and is the person deciding one of them?
+  const rule = await db.prepare('SELECT * FROM v_approval_rules WHERE doc_type = ?').get(String(req.doc_type));
+  const needed = rule ? String(rule.approver_role) : '';
+  const mine = String(role || '');
+  if (needed && mine !== 'owner' && mine !== needed) {
+    throw fail('approval_role',
+      `القاعدة دي بتطلب اعتماد ${ROLE_AR[needed] || needed}`,
+      `This rule asks for ${ROLE_EN[needed] || needed} to approve it`);
   }
   const status = approve ? 'approved' : 'rejected';
   const ts = await nowIso();
@@ -80,6 +95,14 @@ export async function pending(db, companyId) {
 export async function history(db, companyId, docType, docId) {
   await setTenant(db, companyId);
   return await db.prepare('SELECT * FROM v_approval_requests WHERE doc_type = ? AND doc_id = ? ORDER BY id DESC').all(String(docType), Number(docId));
+}
+
+// How many people hold each role, so a rule that asks for a role nobody has can say so on the
+// screen instead of quietly refusing everyone but the owner.
+export async function roleCounts(db, companyId) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare('SELECT role, count(*) AS n FROM memberships WHERE company_id = ? GROUP BY role').all();
+  return Object.fromEntries(rows.map((r) => [r.role, Number(r.n)]));
 }
 
 // The decisions already taken, newest first: a control that only shows what is waiting hides the

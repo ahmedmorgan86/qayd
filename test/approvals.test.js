@@ -45,31 +45,66 @@ test('a request below the rule amount is refused, and a document cannot be reque
 
 test('the person who raised a request cannot approve it', async () => {
   const req = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 8, amount_cents: 300000 }, 'accountant');
-  await assert.rejects(() => P.decide(db, company, req.id, { approve: true }, 'accountant'), /approval_self/);
+  await assert.rejects(() => P.decide(db, company, req.id, { approve: true, role: 'accountant' }, 'accountant'), /approval_self/);
   const still = await db.prepare('SELECT status FROM v_approval_requests WHERE id = ?').get(req.id);
   assert.equal(still.status, 'pending');
 });
 
 test('someone else approves it, and the decision carries who, when and the note', async () => {
   const req = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 9, amount_cents: 300000 }, 'accountant');
-  const decided = await P.decide(db, company, req.id, { approve: true, note: 'تمت المراجعة' }, 'owner');
+  const decided = await P.decide(db, company, req.id, { approve: true, note: 'تمت المراجعة', role: 'owner' }, 'owner');
   assert.equal(decided.status, 'approved');
   assert.equal(decided.decided_by, 'owner');
   assert.match(decided.decided_at, /^\d{4}-\d{2}-\d{2}T/);
   const row = await db.prepare('SELECT * FROM v_approval_requests WHERE id = ?').get(req.id);
   assert.equal(row.status, 'approved');
   assert.equal(row.note, 'تمت المراجعة');
-  await assert.rejects(() => P.decide(db, company, req.id, { approve: false }, 'owner'), /approval_already_decided/);
+  await assert.rejects(() => P.decide(db, company, req.id, { approve: false, role: 'owner' }, 'owner'), /approval_already_decided/);
 });
 
 test('a rejection is a decision too, and pending lists only what waits', async () => {
   const a = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 10, amount_cents: 300000 }, 'accountant');
   const b = await P.requestApproval(db, company, { doc_type: 'journal_entry', doc_id: 11, amount_cents: 300000 }, 'accountant');
-  await P.decide(db, company, a.id, { approve: false, note: 'المرفقات ناقصة' }, 'owner');
+  await P.decide(db, company, a.id, { approve: false, note: 'المرفقات ناقصة', role: 'owner' }, 'owner');
   const waiting = await P.pending(db, company);
   assert.ok(waiting.some((r) => r.id === b.id));
   assert.ok(!waiting.some((r) => r.id === a.id));
   const hist = await P.history(db, company, 'journal_entry', 10);
   assert.equal(hist[0].status, 'rejected');
   assert.equal(hist[0].decided_by, 'owner');
+});
+
+// A rule that names a role is a gate, not a caption: someone outside that role is refused, the
+// owner may always decide so a company never stalls, and a rule naming a role nobody holds says so.
+test('the role in the rule is enforced, and the owner may always decide', async () => {
+  await P.setRule(db, company, { doc_type: 'credit_note', min_amount_cents: 100000, approver_role: 'manager' });
+  const raised = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 7, amount_cents: 150000 }, 'requester@example.com');
+  await assert.rejects(
+    () => P.decide(db, company, raised.id, { approve: true, role: 'accountant' }, 'accountant@example.com'),
+    /approval_role/,
+    'an accountant cannot decide a rule that asks for a manager');
+  const ok = await P.decide(db, company, raised.id, { approve: true, role: 'owner' }, 'owner@example.com');
+  assert.equal(ok.status, 'approved', 'the owner may always decide');
+
+  const second = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 8, amount_cents: 150000 }, 'requester@example.com');
+  const byManager = await P.decide(db, company, second.id, { approve: false, role: 'manager' }, 'manager@example.com');
+  assert.equal(byManager.status, 'rejected', 'the role the rule names can decide too');
+});
+
+test('a rule whose role has nobody in the company is visible as such', async () => {
+  const counts = await P.roleCounts(db, company);
+  assert.equal(typeof counts, 'object');
+  const html = (await import('../src/pages-core.js')).approvalsBody({
+    lang: 'ar',
+    pending: [], decided: [], roleCounts: { owner: 1 },
+    rules: [{ doc_type: 'invoice', min_amount_cents: 500000, approver_role: 'manager' }],
+    period: '2026-12',
+  });
+  assert.match(html, /مفيش حد بالدور ده/);
+  const withHolder = (await import('../src/pages-core.js')).approvalsBody({
+    lang: 'ar', pending: [], decided: [], roleCounts: { owner: 1, manager: 2 },
+    rules: [{ doc_type: 'invoice', min_amount_cents: 500000, approver_role: 'manager' }],
+  });
+  assert.doesNotMatch(withHolder, /مفيش حد بالدور ده/);
+  assert.match(withHolder, /مدير/, 'the role is written in words, not as a database key');
 });
