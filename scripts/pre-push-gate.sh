@@ -21,3 +21,6 @@ if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
   exit 1
 fi
 npm run --silent gate:ui -- "http://127.0.0.1:$PORT"
+# The same pages, asked as four roles: a page that answers 500 to an accountant while it answers
+# 200 to the owner is what the single-role walk cannot see.
+node scripts/crawl-roles.mjs "http://127.0.0.1:$PORT" "$DB"
