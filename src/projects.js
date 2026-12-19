@@ -59,7 +59,7 @@ export async function budgetVsActual(db, companyId) {
   for (const p of projects) {
     const spent = await actualCost(db, companyId, p.code);
     out.push({
-      code: p.code, name_ar: p.name_ar, status: p.status,
+      code: p.code, name_ar: p.name_ar, name_en: p.name_en || p.name_ar, status: p.status,
       budget_cents: Number(p.budget_cents), spent_cents: spent,
       remaining_cents: Number(p.budget_cents) - spent,
       over_budget: spent > Number(p.budget_cents),

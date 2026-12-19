@@ -5,9 +5,10 @@ import { L, fmtDate } from './i18n.js';
 import { esc, money, pill, emptyState } from './ui.js';
 
 const qty = (milli) => (Number(milli || 0) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const name = (lang, row, suffix = '') => (lang === 'en'
-  ? (row[`name_en${suffix}`] || row[`name_ar${suffix}`] || '')
-  : (row[`name_ar${suffix}`] || ''));
+// An order carries the finished item's name in both languages; the English page shows the English one.
+const itemName = (lang, order) => (lang === 'en'
+  ? (order.item_name_en || order.item_name_ar || '')
+  : (order.item_name_ar || ''));
 
 export function manufacturingBody({ lang, orders, items, branches, bom, chosen, req, today }) {
   const itemOpts = items.map((i) => `<option value="${esc(String(i.id))}"${chosen && Number(chosen) === Number(i.id) ? ' selected' : ''}>${esc(i.code)} — ${esc(lang === 'en' ? i.name_en || i.name_ar : i.name_ar)}</option>`).join('');
@@ -24,7 +25,7 @@ export function manufacturingBody({ lang, orders, items, branches, bom, chosen, 
         <th>${esc(L(lang, 'التكلفة', 'Cost'))}</th><th>${esc(L(lang, 'الحالة', 'State'))}</th><th></th>
       </tr></thead><tbody>${orders.map((o) => `<tr>
         <td class="mono">${esc(o.code)}</td>
-        <td>${esc(name(lang, o, '_name_ar') || o.item_name_ar || '')}</td>
+        <td>${esc(itemName(lang, o))}</td>
         <td class="num">${esc(qty(o.quantity_milli))}</td>
         <td>${esc(fmtDate(o.produced_on, lang))}</td>
         <td class="num mono">${o.cost_cents == null ? '—' : esc(money(Number(o.cost_cents)))}</td>

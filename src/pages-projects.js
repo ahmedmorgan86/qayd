@@ -15,7 +15,7 @@ export function projectsBody({ lang, projects, centres, today }) {
         <th>${esc(L(lang, 'الباقي', 'Remaining'))}</th><th>${esc(L(lang, 'الحالة', 'State'))}</th><th></th>
       </tr></thead><tbody>${projects.map((p) => `<tr>
         <td class="mono">${esc(p.code)}</td>
-        <td>${esc(lang === 'en' ? p.name_ar : p.name_ar)}</td>
+        <td>${esc(lang === 'en' ? p.name_en || p.name_ar : p.name_ar)}</td>
         <td class="num mono">${esc(money(Number(p.budget_cents)))}</td>
         <td class="num mono">${esc(money(Number(p.spent_cents)))}</td>
         <td class="num mono">${esc(money(Number(p.remaining_cents)))}</td>

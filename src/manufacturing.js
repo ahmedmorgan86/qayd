@@ -49,7 +49,7 @@ export async function getBom(db, companyId, itemId) {
 
 export async function listOrders(db, companyId) {
   await setTenant(db, companyId);
-  return await db.prepare(`SELECT o.*, i.code AS item_code, i.name_ar AS item_name_ar
+  return await db.prepare(`SELECT o.*, i.code AS item_code, i.name_ar AS item_name_ar, i.name_en AS item_name_en
                            FROM v_production_orders o JOIN v_items i ON i.id = o.item_id
                            ORDER BY o.id DESC`).all();
 }
