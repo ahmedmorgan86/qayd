@@ -1139,6 +1139,14 @@ export async function assertIsolation(db) {
 
 export async function openDb(file) {
   const url = process.env.DATABASE_URL;
+  // Production is Postgres (Neon). A missing DATABASE_URL on the platform used to fall through to a
+  // SQLite file on an ephemeral disk: the service starts, looks healthy, takes writes, and loses
+  // every book on the next deploy. That is worse than being down, so it refuses to start instead.
+  if (!url && (process.env.RENDER || process.env.NODE_ENV === 'production')) {
+    throw new Error('qayd: DATABASE_URL is not set on the platform. Production runs on Postgres (Neon); '
+      + 'starting on a SQLite file here would look healthy and lose the books on the next deploy. '
+      + 'Refusing to start. — قيد بيرفض يقوم على SQLite في الإنتاج: متغير DATABASE_URL مش متظبّط.');
+  }
   return url ? openPostgres(url) : openSqlite(file || process.env.QAYD_DB || 'data/qayd.db');
 }
 
