@@ -9,6 +9,7 @@ process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-banks-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
+const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -19,6 +20,9 @@ const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
 
 const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+// On Postgres the tenant is part of the connection's state, so a test that reads the tables
+// directly has to say whose rows it means, exactly as a request does before it reads anything.
+await setTenant(db, Number(company));
 
 test('a bank account must point at a postable asset account in the chart', async () => {
   await assert.rejects(() => B.addBankAccount(db, company, { code: 'B0', name_ar: 'وهمي', account_code: '999999' }), /bank_account_missing/);

@@ -8,6 +8,7 @@ import path from 'node:path';
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-eta-switch-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 
+const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 const port = await new Promise((r) => (mod.server.listening ? r(mod.server.address().port) : mod.server.once('listening', () => r(mod.server.address().port))));
@@ -19,6 +20,9 @@ const Auth = await import('../src/auth.js');
 const Perm = await import('../src/permissions.js');
 
 const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+// On Postgres the tenant is part of the connection's state, so a test that reads the tables
+// directly has to say whose rows it means, exactly as a request does before it reads anything.
+await setTenant(db, Number(companyId));
 const partner = await db.prepare('SELECT * FROM partners ORDER BY id LIMIT 1').get();
 const item = await db.prepare('SELECT * FROM items ORDER BY id LIMIT 1').get();
 const tax = await db.prepare('SELECT * FROM tax_codes ORDER BY id LIMIT 1').get();

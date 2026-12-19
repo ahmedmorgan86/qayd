@@ -11,6 +11,7 @@ process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-assets-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
+const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -20,6 +21,9 @@ const A = await import('../src/assets.js');
 const L = await import('../src/ledger.js');
 
 const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+// On Postgres the tenant is part of the connection's state, so a test that reads the tables
+// directly has to say whose rows it means, exactly as a request does before it reads anything.
+await setTenant(db, Number(company));
 
 test('every rate in the register is the article 25 rate, with its article, link and date', () => {
   assert.equal(A.ASSET_GROUPS.buildings.rate_bp, 500);

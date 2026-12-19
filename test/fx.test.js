@@ -9,6 +9,7 @@ process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-fx-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
+const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -16,6 +17,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const F = await import('../src/fx.js');
 const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+// On Postgres the tenant is part of the connection's state, so a test that reads the tables
+// directly has to say whose rows it means, exactly as a request does before it reads anything.
+await setTenant(db, Number(company));
 
 test('a currency code must be three letters, and there is one base currency', async () => {
   await assert.rejects(() => F.addCurrency(db, company, { code: 'US', name_ar: 'دولار' }), /currency_code_invalid/);

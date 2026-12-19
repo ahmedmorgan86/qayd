@@ -9,6 +9,7 @@ process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-approvals-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
+const { setTenant } = await import('../src/db.js');
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -16,6 +17,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const P = await import('../src/approvals.js');
 const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+// On Postgres the tenant is part of the connection's state, so a test that reads the tables
+// directly has to say whose rows it means, exactly as a request does before it reads anything.
+await setTenant(db, Number(company));
 
 test('no rule means no approval', async () => {
   const r = await P.needsApproval(db, company, 'journal_entry', 999999);

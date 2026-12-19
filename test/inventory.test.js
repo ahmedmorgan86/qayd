@@ -20,6 +20,9 @@ const Inv = await import('../src/inventory.js');
 
 const seeded = await db.prepare('SELECT * FROM items ORDER BY id LIMIT 1').get();
 const COMPANY = seeded.company_id;
+// Postgres keeps the tenant on the connection, so the test names it before reading tables.
+const { setTenant } = await import('../src/db.js');
+await setTenant(db, Number(COMPANY));
 
 const stockOf = async (itemId, branchId = null) => {
   const rows = await Inv.stockOnHand(db, COMPANY, { itemId, branchId });
