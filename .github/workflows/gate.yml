@@ -64,6 +64,11 @@ jobs:
       - run: npm ci --ignore-scripts
       # The service starts as the owner. The app role is created here as a plain login, with a
       # password, so the tests connect as something row level security actually applies to.
+      # The schema itself names the application role (its grants and its policies), so the role
+      # has to exist before the schema is loaded, not after it.
+      - name: Create the application role
+        run: |
+          psql "$PG_ADMIN_URL" -v ON_ERROR_STOP=1 -q -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN CREATE ROLE qayd_app LOGIN PASSWORD 'qayd'; END IF; END \$\$;"
       - name: Load the schema and the roles
         run: |
           psql "$PG_ADMIN_URL" -v ON_ERROR_STOP=1 -q -f src/db/schema.pg.sql

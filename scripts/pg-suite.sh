@@ -21,6 +21,9 @@ SERVER=${BASE%/*}
 ADMIN=${PG_ADMIN_URL:-$SERVER/postgres}
 ADMIN_SERVER=${ADMIN%/*}
 FILES=${*:-test/*.test.js}
+# The schema names the application role in its grants and its policies, so the role is made
+# before the first database is loaded. It is cluster wide, so once is enough.
+psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN CREATE ROLE qayd_app LOGIN PASSWORD 'qayd'; END IF; END \$\$;" >/dev/null
 FAILED=0
 RAN=0
 for f in $FILES; do
