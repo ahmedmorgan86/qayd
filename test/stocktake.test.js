@@ -122,6 +122,11 @@ test('a closed month refuses the posting, and another company sees none of it', 
   const refused = await post(`/stocktake/${secondId}/post`, {});
   assert.match(flashOf(refused), /مقفل|closed/i);
   await L.reopenPeriod(db, companyId, period, 'test');
-  const other = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
-  assert.equal((await ST.listCounts(db, other)).length, 0, 'another company can see these counts');
+  // A real second company. With only one company in the database, "another company" was the same
+  // one, and the assertion proved nothing on either driver.
+  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة تانية', 'Another company', '200000000', '6201', ?)")
+    .run(new Date().toISOString());
+  const other = Number(ins.lastInsertRowid);
+  assert.notEqual(other, Number(companyId), 'the second company really is a different one');
+  assert.equal((await ST.listCounts(db, other)).length, 0, 'and it cannot see these counts');
 });

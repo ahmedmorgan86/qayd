@@ -22,19 +22,33 @@ test('the savepoint path is driven by a real failure, not only by reading the so
   const file = path.join(os.tmpdir(), `qayd-nested-${Date.now()}.db`);
   process.env.QAYD_DB = file;
   const { openDb, withConnection, setTenant } = await import('../src/db.js');
+  const pg = Boolean(process.env.DATABASE_URL);
+  // On Postgres the same question is asked against the real database: a statement that really fails
+  // inside a nested step, then a statement after it. Postgres aborts the whole transaction on the
+  // first error and answers 25P02 to everything after it, so "the write after it still landed" is
+  // the property that matters there. The app role may not create a table, so the failure is a
+  // constraint violation rather than a missing one.
   const db = await openDb(file);
-  await db.exec('CREATE TABLE probe (id INTEGER PRIMARY KEY, note TEXT)');
-  // A step that fails and is caught, then a write in the same request: the write must land.
+  if (!pg) await db.exec('CREATE TABLE probe (id INTEGER PRIMARY KEY, note TEXT)');
   const out = await withConnection(db, async () => {
     let caught = null;
     try {
-      await withConnection(db, async () => { throw new Error('the optional step failed'); });
+      await withConnection(db, async () => {
+        if (pg) await db.prepare("INSERT INTO companies (name_ar) VALUES ('بلا اسم إنجليزي')").run();
+        else throw new Error('the optional step failed');
+      });
     } catch (e) { caught = e.message; }
+    if (pg) return { caught, rows: await db.prepare('SELECT 1 AS n').get() };
     await db.prepare('INSERT INTO probe (note) VALUES (?)').run('after the failure');
     return { caught, rows: await db.prepare('SELECT count(*) AS n FROM probe').get() };
   });
-  assert.equal(out.caught, 'the optional step failed', 'the failure was caught by the caller');
-  assert.equal(Number(out.rows.n), 1, 'and the write after it still landed');
+  if (pg) {
+    assert.match(out.caught || '', /null value|not-null|name_en/, `the failure was a real one, got: ${out.caught}`);
+    assert.equal(Number(out.rows.n), 1, 'and the next statement in the same request still ran');
+  } else {
+    assert.equal(out.caught, 'the optional step failed', 'the failure was caught by the caller');
+    assert.equal(Number(out.rows.n), 1, 'and the write after it still landed');
+  }
   await db.close();
   fs.rmSync(file, { force: true });
 });

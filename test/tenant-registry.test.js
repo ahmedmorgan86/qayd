@@ -73,7 +73,12 @@ test('a tenant table with no view is named as such, not silently skipped', () =>
   }
 });
 
-test('a column added to an old database is registered, and an old table gets it', async () => {
+test('a column added to an old database is registered, and an old table gets it', {
+  // This one is about the SQLite file on disk: it builds a database from before a column existed
+  // and asks the driver to bring it up to date. Postgres has no such file and no PRAGMA, and its
+  // migrations are the drift check's business, so on Postgres it says so instead of failing.
+  skip: process.env.DATABASE_URL ? 'SQLite file migration; Postgres has no PRAGMA' : false,
+}, async () => {
   const os = await import('node:os');
   const path = await import('node:path');
   const { DatabaseSync } = await import('node:sqlite');
