@@ -280,6 +280,13 @@ async function waFetch(config, fetchImpl, method, pathName, body = null) {
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
     });
+    // The QR comes back as a PNG when the provider is asked for an image and as JSON when it is asked
+    // for the raw code. Both are read here, so the caller never has to know which it got.
+    const type = String((res.headers && res.headers.get && res.headers.get('content-type')) || '');
+    if (res.ok && type.startsWith('image/')) {
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return { ok: true, data: { mimetype: type.split(';')[0], data: bytes.toString('base64') } };
+    }
     const text = await res.text();
     if (!res.ok) return { ok: false, code: `provider_${res.status}`, detail: text.slice(0, 200) };
     try { return { ok: true, data: JSON.parse(text) }; } catch { return { ok: true, data: {} }; }

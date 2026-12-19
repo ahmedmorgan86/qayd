@@ -159,3 +159,20 @@ test('the screen shows the QR only while the session waits to be scanned', async
   assert.doesNotMatch(offline, /action="\/settings\/whatsapp\/start"/, 'with no provider there is no button that cannot work');
   assert.match(offline, /مفيش مزوّد واتساب/, 'and the screen says why');
 });
+
+test('a QR that comes back as a PNG is turned into the same data URL', async () => {
+  const png = Buffer.from('89504e470d0a1a0a' + '00'.repeat(200), 'hex');
+  const fake = async (url) => {
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ status: 'SCAN_QR_CODE' }) };
+    return {
+      ok: true,
+      headers: { get: () => 'image/png' },
+      arrayBuffer: async () => png,
+      text: async () => 'not json',
+    };
+  };
+  const out = await W.refreshSession(db, 1, config, fake);
+  assert.equal(out.state, 'waiting_scan');
+  const row = await W.getSession(db, 1);
+  assert.match(row.qr_data_url, /^data:image\/png;base64,iVBOR/, 'a PNG answer becomes the same <img src>');
+});
