@@ -19,6 +19,7 @@ import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
+import * as MF from './manufacturing.js';
 import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
 import * as FI from './fifo.js';
@@ -27,6 +28,7 @@ import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import { currenciesBody } from './pages-currencies.js';
+import { manufacturingBody } from './pages-manufacturing.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
 import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
@@ -2735,6 +2737,70 @@ document.getElementById('f').addEventListener('load', function () {
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل السعر', 'That rate was not recorded');
       redirect(res, '/currencies?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+
+  // Manufacturing: a bill of materials says what one finished item is made of, and an order says how
+  // many to make. The screen shows both, and completing an order is the one action that moves stock.
+  if (url.pathname === '/manufacturing' && req.method === 'GET') {
+    const today = new Date().toISOString().slice(0, 10);
+    const orders = await MF.listOrders(db, companyId);
+    const items = await db.prepare('SELECT * FROM v_items ORDER BY code').all();
+    const branches = await Inv.listBranches(db, companyId);
+    const chosen = url.searchParams.get('item') || '';
+    const bom = chosen ? await MF.getBom(db, companyId, chosen) : null;
+    const orderId = Number(url.searchParams.get('order') || 0);
+    let req = null;
+    if (orderId) {
+      try { req = await MF.requirements(db, companyId, orderId); }
+      catch (err) { req = null; }
+    }
+    page(res, ctx, t(lang, 'التصنيع', 'Manufacturing'),
+      t(lang, 'المكوّنات اللي بيدخل فيها الصنف، وأوامر التشغيل اللي بتعمله', 'What each finished item is made of, and the orders that make it'),
+      manufacturingBody({ lang, orders, items, branches, bom, chosen, req, today }), flash);
+    return;
+  }
+  if (url.pathname === '/manufacturing' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await MF.createOrder(db, companyId, {
+        code: body.code, item_id: Number(body.item_id), quantity: body.quantity,
+        branch_id: Number(body.branch_id), produced_on: body.produced_on,
+      }, 'owner');
+      redirect(res, '/manufacturing?ok=' + encodeURIComponent(t(lang, `تم إنشاء أمر التشغيل ${r.code}`, `Production order ${r.code} created`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إنشاء أمر التشغيل', 'That order was not created');
+      redirect(res, '/manufacturing?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/manufacturing/bom' && req.method === 'POST') {
+    const body = await readBody(req);
+    const itemId = Number(body.item_id);
+    const lines = [];
+    if (Number(body.component_id)) lines.push({ component_item_id: Number(body.component_id), quantity: body.component_qty });
+    if (Number(body.component_id2)) lines.push({ component_item_id: Number(body.component_id2), quantity: body.component_qty2 });
+    try {
+      const r = await MF.setBom(db, companyId, itemId, lines, 'owner');
+      redirect(res, `/manufacturing?item=${itemId}&ok=` + encodeURIComponent(t(lang, `تم حفظ ${r.lines} مكوّن`, `${r.lines} component(s) saved`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر حفظ قائمة المكونات', 'That bill of materials was not saved');
+      redirect(res, `/manufacturing?item=${itemId}&err=` + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/manufacturing/complete' && req.method === 'POST') {
+    const body = await readBody(req);
+    const orderId = Number(body.order_id);
+    try {
+      const r = await MF.completeOrder(db, companyId, orderId, 'owner');
+      redirect(res, '/manufacturing?ok=' + encodeURIComponent(t(lang,
+        `تم إتمام ${r.code}: تكلفة ${(r.cost_cents / 100).toFixed(2)} وتكلفة الوحدة ${(r.unit_cost_cents / 100).toFixed(2)}`,
+        `${r.code} completed: cost ${(r.cost_cents / 100).toFixed(2)}, unit cost ${(r.unit_cost_cents / 100).toFixed(2)}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إتمام أمر التشغيل', 'That order was not completed');
+      redirect(res, `/manufacturing?order=${orderId}&err=` + encodeURIComponent(msg));
     }
     return;
   }
