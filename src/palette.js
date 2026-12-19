@@ -99,6 +99,15 @@ export function themeTokens(colour, mode) {
   const brand = reach(accent, surfaces, 4.5, mode === 'dark' ? 'white' : 'black');
   const brandStrong = reach(accent, surfaces, 7, mode === 'dark' ? 'white' : 'black');
   const brandInk = contrast('#ffffff', brand) >= 4.5 ? '#ffffff' : '#0b0e11';
+  // The soft tint is a background under the brand itself (a selected row, an active tab), so it has
+  // to keep the brand readable on it. The tint is thinned toward the surface until it does: violet's
+  // first tint left its own label at 4.38:1.
+  let softWeight = mode === 'dark' ? 0.22 : 0.12;
+  let brandSoft = tint(accent, base.surface, softWeight);
+  while (contrast(brand, brandSoft) < 4.5 && softWeight > 0.02) {
+    softWeight -= 0.01;
+    brandSoft = tint(accent, base.surface, softWeight);
+  }
   return {
     mode,
     '--bg': base.bg,
@@ -109,7 +118,7 @@ export function themeTokens(colour, mode) {
     '--text-muted': base.muted,
     '--brand': brand,
     '--brand-strong': brandStrong,
-    '--brand-soft': tint(accent, base.surface, mode === 'dark' ? 0.22 : 0.12),
+    '--brand-soft': brandSoft,
     '--brand-ink': brandInk,
     '--side-bg': base.side,
     '--side-ink': base.sideInk,
@@ -142,6 +151,118 @@ export function themeCss() {
   return COLOURS.flatMap((c) => MODES.map((m) => {
     const t = themeTokens(c, m);
     const decls = Object.entries(t).filter(([k]) => k.startsWith('--')).map(([k, v]) => `${k}:${v}`).join(';');
+    return `[data-theme="${c.key}-${m}"]{${decls}}`;
+  })).join('\n');
+}
+
+// A theme is the app's own token set with the primary family replaced. Building it by copying a
+// shipping theme and overriding the accent means every token the stylesheet reads exists in all
+// twenty-four - the first attempt emitted only the twelve tokens this file knew about, and every
+// page that painted with --ink on a --bg the theme had darkened came out at 1.11:1.
+const ACCENT_FAMILY = ['--brand', '--brand-strong', '--brand-deep', '--brand-ink', '--brand-soft',
+  '--green', '--green-deep', '--green-soft', '--green-tint', '--c-brand', '--c-brand-deep',
+  '--c-brand-ink', '--c-brand-soft', '--c-link', '--ring', '--ring-soft',
+  '--side-active-ink', '--side-active-bg'];
+
+export function buildTheme(base, accent, mode) {
+  const t = themeTokens(accent, mode);
+  const out = { ...base };
+  const set = (k, v) => { out[k] = v; };
+  for (const k of ACCENT_FAMILY) {
+    if (k in base || k.startsWith('--brand') || k.startsWith('--green') || k.startsWith('--c-brand')) {
+      // A token the base theme does not have is not invented: only the ones it paints with move.
+    }
+  }
+  const put = (k, v) => { if (k in base) set(k, v); };
+  put('--brand', t['--brand']);
+  put('--green', t['--brand']);
+  put('--c-brand', t['--brand']);
+  put('--brand-deep', t['--brand-strong']);
+  put('--green-deep', t['--brand-strong']);
+  put('--c-brand-deep', t['--brand-strong']);
+  put('--brand-ink', t['--brand-ink']);
+  put('--c-brand-ink', t['--brand-ink']);
+  put('--brand-soft', t['--brand-soft']);
+  put('--c-brand-soft', t['--brand-soft']);
+  put('--green-soft', t['--brand-soft']);
+  put('--green-tint', t['--brand-soft']);
+  put('--c-link', t['--brand']);
+  put('--ring', t['--brand']);
+  put('--ring-soft', t['--brand-soft']);
+  put('--side-active-ink', t['--brand']);
+  put('--side-active-bg', t['--brand-soft']);
+  // The surfaces and the ink are set outright, not only copied: the sheet names them in more than
+  // one place (--bg on the body, --card on a panel, --c-surface inside a component) and a theme that
+  // left any of them undefined let a page fall back to a colour from another mode.
+  set('--bg', t['--bg']);
+  set('--body', t['--bg']);
+  set('--paper', t['--bg']);
+  set('--surface', t['--surface']);
+  set('--surface-2', t['--surface-2']);
+  set('--card', t['--surface']);
+  set('--ink', t['--text']);
+  set('--ink-2', t['--text']);
+  set('--muted', t['--text-muted']);
+  set('--line', t['--border']);
+  set('--line-strong', t['--border']);
+  set('--c-surface', t['--surface']);
+  set('--c-surface-2', t['--surface-2']);
+  set('--c-ink', t['--text']);
+  set('--c-muted', t['--text-muted']);
+  set('--c-border', t['--border']);
+  set('--side-bg', t['--side-bg']);
+  set('--side-ink', t['--side-ink']);
+  set('--side-line', t['--border']);
+  set('--side-strong', t['--text']);
+  set('--ok', t['--success']);
+  set('--warn', t['--warning']);
+  set('--bad', t['--danger']);
+  set('--danger', t['--danger']);
+  set('--c-ok', t['--success']);
+  set('--c-warn', t['--warning']);
+  set('--c-error', t['--danger']);
+  // The scrollbar is the one family this file owns outright.
+  set('--scroll-thumb', t['--scroll-thumb']);
+  set('--scroll-thumb-hover', t['--scroll-thumb-hover']);
+  set('--scroll-track', t['--scroll-track']);
+  return out;
+}
+
+// Parse a theme out of the stylesheet, so a generated theme starts from what the app ships. A theme
+// is defined in more than one rule - :root carries the shared tokens and the theme block adds the
+// rest - so every matching rule is merged. Reading only the first one left --bg and --paper out of
+// the generated themes, and the pages that paint on them came out on whatever the fallback was.
+export function parseBlock(css, selector) {
+  const out = {};
+  const re = new RegExp(`(?:^|\\})[^{}]*?${selector.startsWith(':') ? selector : `\\[data-theme="${selector}"\\]`}\\{([^}]*)\\}`, 'g');
+  let m;
+  let found = false;
+  while ((m = re.exec(css))) {
+    found = true;
+    for (const decl of m[1].split(';')) {
+      const i = decl.indexOf(':');
+      if (i < 0) continue;
+      const k = decl.slice(0, i).trim();
+      if (k.startsWith('--')) out[k] = decl.slice(i + 1).trim();
+    }
+  }
+  return found ? out : null;
+}
+
+// The base a generated theme starts from: everything :root defines, then the mode's own block.
+export function baseFor(css, selector) {
+  const root = parseBlock(css, ':root') || {};
+  const own = parseBlock(css, selector) || {};
+  return { ...root, ...own };
+}
+
+export function themeCssFrom(css) {
+  const light = baseFor(css, 'console-light');
+  const dark = baseFor(css, 'console');
+  if (!light || !dark) throw new Error('palette: the base themes are not in the stylesheet');
+  return COLOURS.flatMap((c) => MODES.map((m) => {
+    const t = buildTheme(m === 'light' ? light : dark, c, m);
+    const decls = Object.entries(t).map(([k, v]) => `${k}:${v}`).join(';');
     return `[data-theme="${c.key}-${m}"]{${decls}}`;
   })).join('\n');
 }

@@ -208,7 +208,7 @@ const MEASURE = `(() => {
   const surfaceOf = (el) => {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
       const c = parse(getComputedStyle(n).backgroundColor);
-      if (c && c.a > 0.9) return c.rgb;
+      if (c && c.a > 0.9) { surfaceOf.from = (n.tagName || '') + '.' + String(n.className || '').split(' ')[0]; return c.rgb; }
     }
     return parse(getComputedStyle(document.body).backgroundColor)?.rgb || [255, 255, 255];
   };
@@ -228,7 +228,8 @@ const MEASURE = `(() => {
     const size = parseFloat(s.fontSize);
     const bold = Number(s.fontWeight) >= 700;
     const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
-    if (r < need) low.push(text.slice(0, 24) + ' ' + r.toFixed(2) + ':1 <' + need + ':1');
+    // The two colours go into the message: a ratio alone says a pair is wrong, not which pair.
+    if (r < need) low.push(text.slice(0, 24) + ' ' + r.toFixed(2) + ':1 <' + need + ':1 [' + s.color + ' on rgb(' + bg.join(',') + ')]');
   }
   // The month axis: a label is drawn nowrap over its own bar, so when the axis runs out of
   // room the words collide before anything overflows a box. Two labels that touch are two
@@ -1049,7 +1050,11 @@ if (missing.length) {
   failures.push(`routes missing from the gate: ${missing.join(', ')}`);
 }
 
-for (const route of ROUTES) {
+// --sample-only skips the full page walk and measures only the sample, for every theme given. It is
+// how a theme-by-theme run is done without re-walking all 300+ pages each time: the full walk is the
+// job of the run that has no --sample-only.
+const SAMPLE_ONLY = process.argv.includes('--sample-only');
+for (const route of (SAMPLE_ONLY ? [] : ROUTES)) {
   for (const lang of LANGS) {
     for (const width of WIDTHS) await check(route, lang, THEMES[0], width);
   }
@@ -1062,7 +1067,7 @@ for (const route of ['/audit', '/invoices/new', '/settings', '/reports/vat', '/'
 for (const route of ['/invoices', '/partners', '/items']) {
   for (const lang of LANGS) for (const width of WIDTHS) await checkSearchPlacement(route, lang, width);
 }
-for (const theme of THEMES.slice(1)) {
+for (const theme of (SAMPLE_ONLY ? THEMES : THEMES.slice(1))) {
   for (const route of THEME_SAMPLE) {
     for (const lang of LANGS) {
       for (const width of WIDTHS) await check(route, lang, theme, width);

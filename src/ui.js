@@ -70,9 +70,9 @@ import { COMPONENT_CSS, subBanner } from './components.js';
 import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
 
-import { themeCss, THEME_KEYS, COLOURS } from './palette.js';
+import { themeCssFrom, THEME_KEYS, COLOURS } from './palette.js';
 
-export const CSS = `
+const BASE_CSS = `
 @font-face{
   font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
   src:url('/fonts/cairo-arabic.woff2') format('woff2');
@@ -1440,7 +1440,7 @@ p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:in
 /* ---------- the twenty-four themes ----------
    Twelve accents, each in a light and a dark version. Every block defines the whole token set, so a
    page reads tokens and never a colour of its own; the only thing a theme changes is the primary. */
-${themeCss()}
+__THEMES__
 
 /* ---------- scrollbars ----------
    The bar is part of the page, so it takes the theme's colours: no page may leave the browser's grey
@@ -1456,6 +1456,11 @@ ${themeCss()}
    still the theme's so a bar that does appear is not a grey stripe on a dark page. */
 @media (max-width:640px){*{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}}
 `;
+// The shipping stylesheet: the hand-written sheet above, then the twenty-four themes generated from
+// it, so a generated theme cannot be missing a token the sheet paints with.
+// The generated blocks are inserted after the sheet is parsed: the parser reads the two shipping
+// themes out of this same text, so it cannot be built while the text is still being built.
+export const CSS = BASE_CSS.replace('__THEMES__', themeCssFrom(BASE_CSS));
 
 
 // Who can get into this company. Owner-only: the route refuses everybody else before it
