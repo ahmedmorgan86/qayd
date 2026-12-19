@@ -67,7 +67,7 @@ const ICONS = {
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
 
 import { COMPONENT_CSS, subBanner } from './components.js';
-import { PUBLIC_CSS, BRAND_SPRITE } from './public-ui.js';
+import { PUBLIC_CSS, PUBLIC_THEME_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
 
 import { themeCssFrom, THEME_KEYS, COLOURS } from './palette.js';
@@ -1539,13 +1539,18 @@ export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', n
   // The sentences come from one place, so the page cannot promise a rule the server does
   // not keep, and a failure it cannot explain does not blame a field the person got right.
   const ERRORS = Object.fromEntries(Object.keys(REASONS).map((k) => [k, reason(k, ar ? 'ar' : 'en')]));
-  return `<!doctype html><html lang="${lang}" dir="${d}"><head><meta charset="utf-8">
+  // The sign-in page is a public page: it is the first screen a customer meets, and it takes the
+  // same theme as everything else. Without the theme block it carried data-theme on no element and
+  // --brand-ink was never defined, so its own submit button drew the page's ink on the brand - a
+  // navy label on a green button, 2.50:1, on the one control the page exists for.
+  const th = THEMES.includes(theme) ? theme : 'console';
+  return `<!doctype html><html lang="${lang}" dir="${d}" data-theme="${th}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}
 <meta name="theme-color" content="#102823">
 <title>${esc(signup ? (ar ? 'قيد · حساب جديد' : 'Qayd · Create account') : (ar ? 'قيد · الدخول' : 'Qayd · Sign in'))}</title>
-<style>${PUBLIC_CSS}
+<style>${PUBLIC_CSS}${PUBLIC_THEME_CSS}
 /* The sign-in pages sit on the same paper as the landing and the pricing page: one palette, one
    type ramp, one button, written from the public tokens and from nothing else. The form is on
    the paper; the illustration beside it is a dark panel that says what the product does, and it

@@ -37,7 +37,12 @@ export const PUBLIC_CSS = `
 :root{
   --bg:#e2e7f2; --paper:var(--bg); --surface:#fff; --surface-2:#e8ecf6; --surface-3:#f7f9f7;
   --ink:#101728; --muted:#55617b; --nav-ink:#435953;
-  --green:#19634d; --green-deep:#124b3a; --green-tint:#e8f3ed; --green-line:#d9e9dc;
+  /* The brand family is named the way every theme names it, and --green is an alias of it, so a
+     block that defines only --brand still colours every rule written against --green. The ink is
+     stated here because a page without a theme block - the sign-in screen was one - drew its own
+     button label in the page's ink on the brand, a navy label on a green button at 2.50:1. */
+  --brand:#19634d; --brand-strong:#124b3a; --brand-ink:#ffffff; --brand-soft:#e8f3ed;
+  --green:var(--brand); --green-deep:var(--brand-strong); --green-tint:var(--brand-soft); --green-line:#d9e9dc;
   --mint:#baf4d3; --mint-ink:#103c2b;
   --line:#dce6e0; --line-2:#e4ebe5; --line-3:#e7eee8;
   --dark:#102823; --dark-2:#0d1f1b; --dark-line:#4b6555; --dark-muted:#b4c9bc; --dark-overline:#a9d3ba;
