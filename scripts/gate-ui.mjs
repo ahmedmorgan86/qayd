@@ -1090,6 +1090,22 @@ for (const lang of LANGS) {
   for (const w of [390, 768, 1280]) await checkLanding(lang, w);
 }
 
+// The customer portal is a page we ship to people who have no account here, and nothing above walks
+// it: the routes are signed and dynamic, so they are not in PAGE_ROUTES. A cut or an unreadable line
+// there reaches a customer, not us, which is the worst place for it to land.
+if (process.env.QAYD_LINK_SECRET) {
+  const { signPartnerLink } = await import('../src/portal.js');
+  const token = signPartnerLink(1, 1, Date.now() + 86400000, process.env.QAYD_LINK_SECRET);
+  const portalRoutes = [`/p/1/1/${token}`, '/p/1/1/not-a-real-token'];
+  for (const route of portalRoutes) {
+    for (const lang of LANGS) {
+      for (const theme of THEMES) {
+        for (const width of WIDTHS) await check(route, lang, theme, width);
+      }
+    }
+  }
+}
+
 ws.close();
 const exited = new Promise((resolve) => {
   if (proc.exitCode !== null || proc.signalCode) { resolve(true); return; }

@@ -12,9 +12,23 @@ const shell = ({ lang, title, body }) => `<!doctype html><html lang="${lang === 
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title)}</title>
 <style>
+  /* The product's own font, served from this server. The page a customer opens used a system stack,
+     so it was drawn in whatever the customer's machine had - a fallback in a different width and
+     shape from every other page we ship. The gate walks these two routes now, which is how it was
+     found. */
+  @font-face{
+    font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+    src:url('/fonts/cairo-arabic.woff2') format('woff2');
+    unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+1EE00-1EEBB;
+  }
+  @font-face{
+    font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
+    src:url('/fonts/cairo-latin.woff2') format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  }
   :root{--ink:#14161a;--muted:#5b616b;--line:#e3e5e9;--brand:#1f6feb;--ok:#0f7b3f;--warn:#8a5a00;--bg:#f6f7f9}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,sans-serif;line-height:1.6}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Cairo',"Segoe UI",Tahoma,system-ui,sans-serif;line-height:1.6}
   .wrap{max-width:56rem;margin:0 auto;padding:16px}
   header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   h1{font-size:20px;margin:0}
@@ -24,6 +38,9 @@ const shell = ({ lang, title, body }) => `<!doctype html><html lang="${lang === 
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
   .kpi{border:1px solid var(--line);border-radius:10px;padding:12px}
   .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  /* A money table on a phone is wider than the screen. The table scrolls inside its own box; the
+     page must not, or the customer reads a statement that is cut off on the right. */
+  .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:16px}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:start}
   th{background:#fafbfc;font-weight:700}
@@ -69,14 +86,14 @@ export function statementPage({ lang, company, partner, invoices, credits, total
     </div>
     <div class="card">
       <h2 style="font-size:16px;margin:0 0 8px">${t('الفواتير', 'Invoices')}</h2>
-      ${invoices.length ? `<table><thead><tr>
+      ${invoices.length ? `<div class="tw"><table><thead><tr>
         <th>${t('الرقم', 'Number')}</th><th>${t('التاريخ', 'Date')}</th>
         <th>${t('الإجمالي', 'Total')}</th><th>${t('المدفوع', 'Paid')}</th><th>${t('المتبقي', 'Open')}</th><th class="noprint"></th>
-      </tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">${t('لا فواتير صادرة بعد.', 'No issued invoices yet.')}</p>`}
+      </tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">${t('لا فواتير صادرة بعد.', 'No issued invoices yet.')}</p>`}
     </div>
     ${credits.length ? `<div class="card">
       <h2 style="font-size:16px;margin:0 0 8px">${t('إشعارات دائنة', 'Credit notes')}</h2>
-      <table><thead><tr><th>${t('الرقم', 'Number')}</th><th>${t('التاريخ', 'Date')}</th><th>${t('القيمة', 'Value')}</th></tr></thead><tbody>${creditRows}</tbody></table>
+      <div class="tw"><table><thead><tr><th>${t('الرقم', 'Number')}</th><th>${t('التاريخ', 'Date')}</th><th>${t('القيمة', 'Value')}</th></tr></thead><tbody>${creditRows}</tbody></table></div>
     </div>` : ''}
     <p class="small muted">${t('هذه صفحة خاصة برابط موقّع، تنتهي صلاحيتها في', 'This page opens from a signed link that expires on')} ${esc(fmtDate(new Date(expiresAt).toISOString(), lang))}. ${t('لو الرابط مش بتاعك، اقفله.', 'If the link is not yours, close it.')}</p>`,
   });

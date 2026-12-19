@@ -8,6 +8,10 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${QAYD_PREPUSH_PORT:-4391}
 DB=$(mktemp -u /tmp/qayd-prepush-XXXXXX.db)
 cd "$ROOT"
+# A link secret for this run only, so the customer portal - a page a customer opens, not us - is
+# walked like every other page. It is a fixed test value, never a real one, and it is exported so the
+# gate process and the server it checks agree on it.
+export QAYD_LINK_SECRET="gate-only-secret"
 QAYD_SEED=1 QAYD_DB="$DB" PORT="$PORT" node src/server.js >/tmp/qayd-prepush.log 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null; rm -f "$DB" "$DB-wal" "$DB-shm"' EXIT
