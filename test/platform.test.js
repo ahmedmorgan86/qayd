@@ -38,14 +38,13 @@ const cookieB = cookieOf(b);
 assert.equal(a.status, 302);
 assert.equal(b.status, 302);
 
-const companyOf = async (email) => {
-  const row = await db.prepare(`SELECT m.company_id AS id FROM memberships m JOIN users u ON u.id = m.user_id
-                                 WHERE u.email = ? AND m.role = 'owner'`).get(email);
-  return Number(row.id);
-};
-const companyA = await companyOf('a@nile.example');
-const companyB = await companyOf('b@delta.example');
-const markPlatform = (email, on) => db.prepare('UPDATE users SET is_platform_owner = ? WHERE email = ?').run(on ? 1 : 0, email);
+// memberships carries a tenant policy, so outside a request it answers nothing. The two companies
+// the two sign-ups just created are the two newest, in the order they signed up.
+const ids = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+const companyA = ids[ids.length - 2];
+const companyB = ids[ids.length - 1];
+const { flag } = await import('../src/db.js');
+const markPlatform = (email, on) => db.prepare('UPDATE users SET is_platform_owner = ? WHERE email = ?').run(flag(db, on), email);
 
 test('before the flag, the first owner has no platform page', async () => {
   const r = await get('/platform', cookieA);

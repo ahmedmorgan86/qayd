@@ -116,6 +116,9 @@ test('a viewer may read but may not write', async () => {
   const res = await db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)')
     .run('viewer@nile.example', 'Viewer', hashPassword('viewer-long-password'), new Date().toISOString());
   const viewerId = Number(res.lastInsertRowid);
+  // memberships is tenant scoped: without the company on the connection the insert is refused.
+  const { setTenant: setTenantHere } = await import('../src/db.js');
+  await setTenantHere(db, Number(company.id));
   await db.prepare("INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, ?, 'viewer', ?)")
     .run(viewerId, company.id, new Date().toISOString());
 
@@ -150,6 +153,9 @@ test('a sign-up can only create its own company, never attach to an existing one
   const after = Number((await db.prepare('SELECT count(*) AS n FROM companies').get()).n);
   assert.equal(after, before + 1, 'exactly one company was created, none was joined');
   const user = await db.prepare('SELECT id FROM users WHERE email = ?').get('third@example.com');
+  // The membership the sign-up just made is only visible under its own company.
+  const { setTenant: setTenantThird } = await import('../src/db.js');
+  await setTenantThird(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
   const mems = await db.prepare('SELECT company_id, role FROM memberships WHERE user_id = ?').all(user.id);
   assert.equal(mems.length, 1, 'one membership only');
   assert.notEqual(Number(mems[0].company_id), Number(existing.id), 'and it is not the existing company');
@@ -286,14 +292,13 @@ test('the lock is stored, so emptying the users table does not open the app', as
   // A membership row is only deletable inside its own company now, so the wipe walks the rows
   // one at a time, each under the company it belongs to.
   const { setTenant } = await import('../src/db.js');
-  for (const m of await db.prepare('SELECT rowid AS r, company_id AS c FROM memberships').all()) {
-    await setTenant(db, m.c);
-    await db.prepare('DELETE FROM memberships WHERE rowid = ?').run(m.r);
-  }
-  // A notification is tenant-scoped too, and deleting a user cascades into it, so the same walk.
-  for (const n of await db.prepare('SELECT id, company_id AS c FROM notifications').all()) {
-    await setTenant(db, n.c);
-    await db.prepare('DELETE FROM notifications WHERE id = ?').run(n.id);
+  // One company at a time: a tenant table only shows its own company's rows, and Postgres has no
+  // rowid to key a delete on, so the company id is the key.
+  const companyIds = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+  for (const c of companyIds) {
+    await setTenant(db, c);
+    await db.prepare('DELETE FROM memberships WHERE company_id = ?').run(c);
+    await db.prepare('DELETE FROM notifications WHERE company_id = ?').run(c);
   }
   const left = await db.prepare('SELECT count(*) AS n FROM memberships').get();
   assert.equal(Number(left.n), 0, `memberships left: ${left.n}`);
