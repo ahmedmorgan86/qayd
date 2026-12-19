@@ -802,3 +802,123 @@ export function notificationsBody({ lang, rows }) {
       ${unread ? `<form method="post" action="/notifications/read-all"><button class="btn" type="submit">${esc(L(lang, 'تحديد الكل كمقروء', 'Mark all read'))}</button></form>` : ''}
     </div>` : ''}${list}`;
 }
+
+// ---------- fixed assets ----------
+// What the company owns and does not sell, and the depreciation the law charges on it each month.
+// The rates are not a house convention: they are Income Tax Law 91 of 2005, Articles 25 and 26, and
+// the article, the link and the day it was read sit under the table, so a figure on this screen can
+// be traced back to the paragraph it came from. The monthly charge is computed from the asset's own
+// history, not typed in: a declining asset is charged on what is left, a straight-line one on cost.
+export function assetsBody({ lang, assets, runs, accounts, period, source, groups }) {
+  const postable = accounts.filter((a) => a.postable);
+  const accOpts = (placeholder) => `<option value="">${esc(placeholder)}</option>` + postable.map((a) =>
+    `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('');
+  const groupOpts = Object.entries(groups).map(([key, g]) =>
+    `<option value="${esc(key)}">${esc(lang === 'en' ? g.en : g.ar)} — ${esc(String(g.rate_bp / 100))}%</option>`).join('');
+  const sum = assets.reduce((acc, a) => ({
+    cost: acc.cost + Number(a.cost_cents),
+    month: acc.month + Number(a.monthly_cents),
+    accumulated: acc.accumulated + Number(a.accumulated_cents),
+    book: acc.book + Number(a.book_cents),
+  }), { cost: 0, month: 0, accumulated: 0, book: 0 });
+
+  const table = assets.length
+    ? `<div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'الكود', 'Code'))}</th>
+        <th>${esc(L(lang, 'الأصل', 'Asset'))}</th>
+        <th>${esc(L(lang, 'المجموعة', 'Group'))}</th>
+        <th class="num">${esc(L(lang, 'التكلفة', 'Cost'))}</th>
+        <th class="num">${esc(L(lang, 'إهلاك الشهر', 'This month'))}</th>
+        <th class="num">${esc(L(lang, 'مجمع الإهلاك', 'Accumulated'))}</th>
+        <th class="num">${esc(L(lang, 'القيمة الدفترية', 'Book value'))}</th>
+      </tr></thead><tbody>
+      ${assets.map((a) => `<tr>
+        <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(a.code)}</td>
+        <td class="stack-title">${esc(lang === 'en' ? a.name_en : a.name_ar)}
+          <div class="small muted">${esc(L(lang, 'دخل الخدمة', 'In service'))} <span class="mono">${esc(fmtDate(a.acquired_on))}</span></div></td>
+        <td data-label="${esc(L(lang, 'المجموعة', 'Group'))}">${esc(lang === 'en' ? groups[a.grp].en : groups[a.grp].ar)}
+          <div class="small muted mono">${esc(String(groups[a.grp].rate_bp / 100))}%${groups[a.grp].declining ? esc(L(lang, ' متناقص', ' declining')) : ''}</div></td>
+        <td class="num" data-label="${esc(L(lang, 'التكلفة', 'Cost'))}">${money(a.cost_cents)}</td>
+        <td class="num" data-label="${esc(L(lang, 'إهلاك الشهر', 'This month'))}">${money(a.monthly_cents)}</td>
+        <td class="num" data-label="${esc(L(lang, 'مجمع الإهلاك', 'Accumulated'))}">${money(a.accumulated_cents)}</td>
+        <td class="num" data-label="${esc(L(lang, 'القيمة الدفترية', 'Book value'))}">${money(a.book_cents)}</td>
+      </tr>`).join('')}
+      </tbody></table></div>
+      <div class="fa-sum" style="display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)">
+        <div style="flex:1 1 110px"><div class="small muted">${esc(L(lang, 'الأصول', 'Assets'))}</div>
+          <div class="mono" style="font-weight:var(--w-bold)">${esc(count(lang, assets.length, COUNT.asset))}</div></div>
+        ${[[L(lang, 'التكلفة', 'Cost'), sum.cost], [L(lang, 'إهلاك الشهر', 'This month'), sum.month],
+           [L(lang, 'مجمع الإهلاك', 'Accumulated'), sum.accumulated], [L(lang, 'القيمة الدفترية', 'Book value'), sum.book]]
+          .map(([label, value]) => `<div style="flex:1 1 110px"><div class="small muted">${esc(label)}</div>
+          <div class="mono" style="font-weight:var(--w-bold)">${money(value)}</div></div>`).join('')}
+      </div>`
+    : emptyState({
+        icon: 'chart',
+        title: L(lang, 'لا أصول ثابتة بعد', 'No fixed assets yet'),
+        body: L(lang, 'الأصل الثابت حاجة بتشتغل في النشاط ومش بتتباع: مبنى، ماكينة، عربية، حاسب. سجّله هنا والإهلاك بيتحسب بنسبة القانون.',
+          'A fixed asset is something that works in the business and is not for sale: a building, a machine, a vehicle, a computer. Record it here and the depreciation follows the law rate.'),
+      });
+
+  const runRows = runs.length
+    ? `<div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'الشهر', 'Month'))}</th>
+        <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
+        <th>${esc(L(lang, 'القيد', 'Entry'))}</th>
+        <th>${esc(L(lang, 'الترحيل', 'Posted'))}</th>
+      </tr></thead><tbody>
+      ${runs.map((r) => `<tr>
+        <td class="mono stack-title">${esc(fmtPeriod(r.period))}</td>
+        <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.amount_cents)}</td>
+        <td data-label="${esc(L(lang, 'القيد', 'Entry'))}"><a href="/entries/${esc(r.journal_entry_id)}" class="mono">#${esc(r.journal_entry_id)}</a></td>
+        <td data-label="${esc(L(lang, 'الترحيل', 'Posted'))}">${esc(fmtDateTime(r.posted_at))}</td>
+      </tr>`).join('')}
+      </tbody></table></div>`
+    : `<p class="small muted">${esc(L(lang, 'مفيش شهر مرحّل بعد. أول شهر ترحّله بيظهر هنا بقيده.',
+        'No month posted yet. The first month you post shows up here with its entry.'))}</p>`;
+
+  return `<div class="card">
+      <div class="actions">
+        <h2>${esc(L(lang, 'الأصول الثابتة', 'Fixed assets'))}</h2>
+        <span class="muted small">${esc(L(lang, 'الإهلاك بيتحسب من تاريخ دخول الأصل الخدمة، بنسبة مجموعته.',
+          'Depreciation runs from the date the asset entered service, at its group rate.'))}</span>
+      </div>
+      ${table}
+      <p class="small muted" style="margin-top:var(--s2)">${esc(L(lang, source.law_ar, source.law_en))}
+        <a href="${esc(source.url)}" target="_blank" rel="noopener" class="mono">${esc(L(lang, 'المصدر', 'Source'))}</a>
+        <span class="mono">${esc(source.consulted_at)}</span></p>
+    </div>
+    <div class="two" style="margin-top:var(--gap)">
+      <div class="card">
+        <h2>${esc(L(lang, 'ترحيل إهلاك شهر', 'Post a month'))}</h2>
+        <form method="post" action="/assets/depreciation">
+          <div class="field"><label for="fa-period">${esc(L(lang, 'الشهر', 'Month'))}</label>
+            <input id="fa-period" name="period" type="month" dir="ltr" value="${esc(period)}" required></div>
+          <button class="btn">${esc(L(lang, 'احسب وارحّل', 'Compute and post'))}</button>
+        </form>
+        <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+          'الترحيل بيعمل قيد واحد للشهر كله: كل أصل على حساب مصروفه ومجمع إهلاكه. الشهر الواحد بيترحّل مرة واحدة، والقيد المرحّل مبيتعدّلش.',
+          'Posting writes one entry for the whole month: each asset to its own expense and accumulated accounts. A month posts once, and a posted entry is never edited.'))}</p>
+        <h3 style="margin-top:var(--s3)">${esc(L(lang, 'الأشهر المرحّلة', 'Posted months'))}</h3>
+        ${runRows}
+      </div>
+      <div class="card">
+        <h2>${esc(L(lang, 'أصل جديد', 'New asset'))}</h2>
+        <form method="post" action="/assets">
+          <div class="row2">
+            <div class="field"><label for="fa-code">${esc(L(lang, 'الكود', 'Code'))}</label><input id="fa-code" name="code" maxlength="24" dir="ltr" placeholder="FA-001" required></div>
+            <div class="field"><label for="fa-grp">${esc(L(lang, 'المجموعة', 'Group'))}</label><select id="fa-grp" name="grp" required>${groupOpts}</select></div>
+          </div>
+          <div class="field"><label for="fa-name-ar">${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input id="fa-name-ar" name="name_ar" required></div>
+          <div class="field"><label for="fa-name-en">${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input id="fa-name-en" name="name_en" dir="ltr"></div>
+          <div class="row2">
+            <div class="field"><label for="fa-cost">${esc(L(lang, 'التكلفة', 'Cost'))}</label><input id="fa-cost" name="cost" inputmode="decimal" dir="ltr" required></div>
+            <div class="field"><label for="fa-date">${esc(L(lang, 'تاريخ دخول الخدمة', 'In service from'))}</label><input id="fa-date" name="acquired_on" type="date" dir="ltr" required></div>
+          </div>
+          <div class="field"><label for="fa-acc">${esc(L(lang, 'حساب الأصل', 'Asset account'))}</label><select id="fa-acc" name="account_code" required>${accOpts(L(lang, 'اختر حسابًا', 'Pick an account'))}</select></div>
+          <div class="field"><label for="fa-accum">${esc(L(lang, 'حساب مجمع الإهلاك', 'Accumulated depreciation account'))}</label><select id="fa-accum" name="accumulated_code" required>${accOpts(L(lang, 'اختر حسابًا', 'Pick an account'))}</select></div>
+          <div class="field"><label for="fa-exp">${esc(L(lang, 'حساب مصروف الإهلاك', 'Depreciation expense account'))}</label><select id="fa-exp" name="expense_code" required>${accOpts(L(lang, 'اختر حسابًا', 'Pick an account'))}</select></div>
+          <button class="btn">${esc(L(lang, 'إضافة', 'Add'))}</button>
+        </form>
+      </div>
+    </div>`;
+}

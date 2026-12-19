@@ -16,6 +16,7 @@ const GROUPS = (lang, people, platform) => [
     ['/accounts', ['دليل الحسابات', 'Chart of accounts'], 'book'],
     ['/inventory', ['المخزون', 'Stock'], 'box'],
     ['/cost-centers', ['مراكز التكلفة', 'Cost centres'], 'chart'],
+    ['/assets', ['الأصول الثابتة', 'Fixed assets'], 'chart'],
     ['/payroll', ['المرتبات', 'Payroll'], 'wallet'],
     ['/entries', ['القيود اليومية', 'Journal entries'], 'book'],
   ] },

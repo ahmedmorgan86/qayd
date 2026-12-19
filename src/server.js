@@ -15,6 +15,7 @@ import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport,
 import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
+import * as A from './assets.js';
 import * as L from './ledger.js';
 import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
@@ -2326,6 +2327,51 @@ document.getElementById('f').addEventListener('load', function () {
     const row = (await L.listCostCenters(db, companyId)).find((c) => c.code === ccToggle[1]);
     await L.setCostCenterActive(db, companyId, ccToggle[1], !(row && row.active), 'owner');
     redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تم تحديث مركز التكلفة', 'Cost centre updated')));
+    return;
+  }
+
+  // ---- fixed assets: the register, and one entry per month for the whole register
+  if (url.pathname === '/assets' && req.method === 'GET') {
+    const assets = await A.listAssets(db, companyId, { activeOnly: false });
+    const rows = [];
+    for (const asset of assets) {
+      const accumulated = await A.accumulatedFor(db, companyId, asset);
+      rows.push({
+        ...asset,
+        accumulated_cents: accumulated,
+        monthly_cents: A.monthlyDepreciation(asset, accumulated),
+        book_cents: Number(asset.cost_cents) - accumulated,
+      });
+    }
+    const period = String(url.searchParams.get('period') || new Date().toISOString().slice(0, 7));
+    page(res, ctx, t(lang, 'الأصول الثابتة', 'Fixed assets'),
+      t(lang, 'الأصل وإهلاكه، بنسب القانون', 'Each asset and its depreciation, at the rates the law sets'),
+      C.assetsBody({ lang, assets: rows, runs: await A.listRuns(db, companyId),
+        accounts: await L.listAccounts(db, companyId), period, source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS }), flash);
+    return;
+  }
+  if (url.pathname === '/assets' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await A.addAsset(db, companyId, { ...body, cost_cents: parseAmount(body.cost) }, 'owner');
+      redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الأصل', 'Asset added')));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الأصل', 'That asset did not go through');
+      redirect(res, '/assets?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  if (url.pathname === '/assets/depreciation' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await A.postDepreciation(db, companyId, body.period, 'owner');
+      redirect(res, '/assets?period=' + encodeURIComponent(r.period) + '&ok=' + encodeURIComponent(
+        t(lang, `تم ترحيل إهلاك ${r.period}: ${r.assets} أصل بقيد #${r.entry_no}`,
+          `Posted ${r.period} depreciation: ${r.assets} assets on entry #${r.entry_no}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر ترحيل الإهلاك', 'That month did not post');
+      redirect(res, '/assets?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
     return;
   }
 

@@ -97,3 +97,43 @@ test('the second month charges the shrinking base, not the original cost', async
   const acc = await A.accumulatedFor(db, company, asset);
   assert.ok(acc >= 0);
 });
+
+// The register screen is where the owner reads the figures, so the screen is tested as well as the
+// engine: an asset that is on the books must show its own computed charge, its book value, and the
+// article the rate came from, and a phone must get a label beside every figure.
+const P = await import('../src/pages-core.js');
+
+test('the register screen shows the computed charge, the book value and the article behind the rate', () => {
+  const html = P.assetsBody({
+    lang: 'ar',
+    assets: [
+      { code: 'FA-001', name_ar: 'حاسبات المكتب', name_en: 'Office computers', grp: 'computers',
+        cost_cents: 12000000, acquired_on: '2026-12-01', accumulated_cents: 500000,
+        monthly_cents: 479167, book_cents: 11500000 },
+      { code: 'FA-002', name_ar: 'مبنى المخزن', name_en: 'Warehouse building', grp: 'buildings',
+        cost_cents: 60000000, acquired_on: '2026-12-01', accumulated_cents: 250000,
+        monthly_cents: 250000, book_cents: 59750000 },
+    ],
+    runs: [], accounts: [], period: '2026-12', source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS,
+  });
+  assert.match(html, /FA-001/);
+  assert.match(html, /4,791\.67/, 'the declining asset is charged on what is left, not on cost');
+  assert.match(html, /2,500\.00/);
+  assert.match(html, /7,291\.67/, 'the register total is the sum of the charges on the screen');
+  assert.match(html, /115,000\.00/, 'book value is cost less what has been charged');
+  assert.match(html, /المادة 25/);
+  assert.match(html, /investinegypt\.gov\.eg/);
+  // A phone turns each row into a card, so every figure needs the column name beside it.
+  assert.match(html, /data-label="إهلاك الشهر"/);
+  assert.match(html, /class="stack-title"/);
+  assert.match(html, /action="\/assets\/depreciation"/);
+  assert.match(html, /name="period"/);
+});
+
+test('an empty register is a sentence and a way in, not a blank table', () => {
+  const html = P.assetsBody({ lang: 'en', assets: [], runs: [], accounts: [], period: '2026-12',
+    source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS });
+  assert.match(html, /No fixed assets yet/);
+  assert.doesNotMatch(html, /<table/);
+  assert.match(html, /action="\/assets"/);
+});
