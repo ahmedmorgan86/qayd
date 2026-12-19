@@ -92,8 +92,15 @@ test('the role in the rule is enforced, and the owner may always decide', async 
 });
 
 test('a rule whose role has nobody in the company is visible as such', async () => {
+  // The count is per company and it is not empty: a query that forgot its parameter reads as
+  // "nobody holds any role", which turns every rule into a false warning.
+  const stamp = Date.now();
+  const uid = (await db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)')
+    .run(`roles-${stamp}@example.com`, 'Role Holder', 'x', new Date().toISOString())).lastInsertRowid;
+  await db.prepare('INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?,?,?,?)')
+    .run(uid, company, 'owner', new Date().toISOString());
   const counts = await P.roleCounts(db, company);
-  assert.equal(typeof counts, 'object');
+  assert.ok(Number(counts.owner) >= 1, 'a member of the company is counted');
   const html = (await import('../src/pages-core.js')).approvalsBody({
     lang: 'ar',
     pending: [], decided: [], roleCounts: { owner: 1 },

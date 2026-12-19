@@ -101,7 +101,7 @@ export async function history(db, companyId, docType, docId) {
 // screen instead of quietly refusing everyone but the owner.
 export async function roleCounts(db, companyId) {
   await setTenant(db, companyId);
-  const rows = await db.prepare('SELECT role, count(*) AS n FROM memberships WHERE company_id = ? GROUP BY role').all();
+  const rows = await db.prepare('SELECT role, count(*) AS n FROM memberships WHERE company_id = ? GROUP BY role').all(companyId);
   return Object.fromEntries(rows.map((r) => [r.role, Number(r.n)]));
 }
 
