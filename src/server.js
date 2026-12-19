@@ -32,7 +32,7 @@ import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
-  startWorker as waStartWorker } from './whatsapp.js';
+  startWorker as waStartWorker, handleWebhook as waHandleWebhook } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
@@ -467,6 +467,20 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
   // the session gate, and each returns one partner's data or one document's page - never a way
   // into the books. A link that was edited, kept past its date, or pointed at another partner
   // gets a page that says so instead of a page that shows somebody else's invoices.
+  // The provider's webhook. It answers before the session gate because the caller is a server, not
+  // a person, and it is guarded by its own secret: a body that names a company is never trusted, the
+  // session name is what maps a call back to one.
+  if (url.pathname === '/api/whatsapp/webhook' && req.method === 'POST') {
+    const hookSecret = process.env.QAYD_WA_HOOK_SECRET || '';
+    const given = String(req.headers['x-qayd-hook'] || '');
+    if (!hookSecret || given !== hookSecret) { send(res, 403, 'forbidden'); return true; }
+    const payload = await readJsonBody(req);
+    if (!payload) { send(res, 400, 'bad_json'); return true; }
+    const out = await waHandleWebhook(db, payload);
+    send(res, out.ok ? 200 : 202, JSON.stringify(out));
+    return true;
+  }
+
   const linkSecret = process.env.QAYD_LINK_SECRET || '';
   const portalMatch = url.pathname.match(/^\/p\/(\d+)\/(\d+)\/([^/]+)$/);
   if (portalMatch && req.method === 'GET') {

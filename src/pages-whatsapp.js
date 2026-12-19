@@ -62,8 +62,8 @@ export function whatsappBody({ lang, session, messages, configured }) {
     const st = MSG_STATUS[m.status] || { ar: m.status, en: m.status, tone: 'info' };
     return `<tr>
       <td class="mono" dir="ltr">${esc(m.phone)}</td>
-      <td>${esc(L(lang, { invoice: 'فاتورة', statement: 'كشف حساب', reminder: 'تذكير', test: 'تجربة' }[m.kind] || m.kind,
-        { invoice: 'Invoice', statement: 'Statement', reminder: 'Reminder', test: 'Test' }[m.kind] || m.kind))}</td>
+      <td>${esc(L(lang, { invoice: 'فاتورة', statement: 'كشف حساب', reminder: 'تذكير', test: 'تجربة', inbound: 'واردة' }[m.kind] || m.kind,
+        { invoice: 'Invoice', statement: 'Statement', reminder: 'Reminder', test: 'Test', inbound: 'Incoming' }[m.kind] || m.kind))}</td>
       <td>${badge({ label: L(lang, st.ar, st.en), tone: st.tone })}</td>
       <td class="mono" dir="ltr">${esc(String(m.attempts))}</td>
       <td class="small muted">${esc(m.error || '')}</td>

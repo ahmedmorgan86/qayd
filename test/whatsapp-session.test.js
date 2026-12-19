@@ -69,30 +69,31 @@ test('starting a session with no provider writes disconnected and says why, inst
 });
 
 test('a QR comes back as a data URL and a connected session keeps none', async () => {
-  const qrPayload = { status: 'QRCODE' };
+  const qrPayload = { name: 'qayd-c1', status: 'SCAN_QR_CODE' };
   const calls = [];
   const fetchQr = async (url) => {
     calls.push(url);
-    if (url.endsWith('/status-session')) return { ok: true, text: async () => JSON.stringify(qrPayload) };
-    if (url.endsWith('/qrcode')) return { ok: true, text: async () => JSON.stringify({ qrcode: 'iVBORw0KGgo' + 'A'.repeat(240) }) };
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify(qrPayload) };
+    // WAHA answers the code as { mimetype, data } with data in base64.
+    if (url.endsWith('/auth/qr?format=raw')) return { ok: true, text: async () => JSON.stringify({ mimetype: 'image/png', data: 'iVBORw0KGgo' + 'A'.repeat(240) }) };
     return { ok: true, text: async () => '{}' };
   };
   const waiting = await W.refreshSession(db, 1, config, fetchQr);
   assert.equal(waiting.state, 'waiting_scan');
   const row = await W.getSession(db, 1);
   assert.match(row.qr_data_url, /^data:image\/png;base64,/, 'the QR is an image the page can show');
-  assert.ok(calls.some((u) => u.includes('/api/qayd-c1/status-session')), 'the company session is asked, not the env one');
+  assert.ok(calls.some((u) => u.includes('/api/sessions/qayd-c1')), 'the company session is asked, not the env one');
 
-  qrPayload.status = 'CONNECTED';
+  qrPayload.status = 'WORKING';
   const fetchUp = async (url) => {
-    if (url.endsWith('/status-session')) return { ok: true, text: async () => JSON.stringify({ status: 'CONNECTED', phone: '201000000000' }) };
+    if (url.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ status: 'WORKING', me: { id: '201000000000@c.us' } }) };
     return { ok: true, text: async () => '{}' };
   };
   const up = await W.refreshSession(db, 1, config, fetchUp);
   assert.equal(up.state, 'connected');
   const after = await W.getSession(db, 1);
   assert.equal(after.qr_data_url, null, 'a connected session keeps no stale code');
-  assert.equal(after.phone, '201000000000');
+  assert.match(after.phone, /201000000000/);
 });
 
 test('nothing is sent while the company session is not connected', async () => {

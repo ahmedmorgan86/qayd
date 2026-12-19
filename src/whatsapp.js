@@ -37,6 +37,10 @@ export function waConfig(env = process.env) {
     quietFrom: env.QAYD_WA_QUIET_FROM || '21:00',
     quietTo: env.QAYD_WA_QUIET_TO || '09:00',
     timezone: env.QAYD_TZ || 'Africa/Cairo',
+    // Where the provider should post its events, and the header that proves the call is its own.
+    // Set on the session when it is created, so nothing has to be configured on the WAHA box by hand.
+    hookUrl: env.QAYD_WA_HOOK_URL || '',
+    hookSecret: env.QAYD_WA_HOOK_SECRET || '',
   };
 }
 
@@ -55,11 +59,13 @@ export const WA_STATE_LABEL = {
 export const sessionNameFor = (companyId) => `qayd-c${Number(companyId)}`;
 
 // What the provider calls a state, in the four words the product uses.
+// Two providers, two vocabularies: wppconnect says CONNECTED and QRCODE, WAHA says WORKING and
+// SCAN_QR_CODE. The product knows four states and translates both, so the screen never has to.
 export function mapProviderStatus(raw) {
   const v = String(raw || '').toUpperCase();
-  if (v === 'CONNECTED' || v === 'ISLOGGED') return 'connected';
-  if (v === 'QRCODE' || v === 'INITIALIZING' || v === 'PHONECODE' || v === 'MAIN') return 'waiting_scan';
-  if (v === 'CLOSED' || v === 'DISCONNECTED' || v === '') return 'disconnected';
+  if (v === 'CONNECTED' || v === 'ISLOGGED' || v === 'WORKING') return 'connected';
+  if (v === 'QRCODE' || v === 'SCAN_QR_CODE' || v === 'INITIALIZING' || v === 'STARTING' || v === 'PHONECODE' || v === 'MAIN') return 'waiting_scan';
+  if (v === 'CLOSED' || v === 'DISCONNECTED' || v === 'STOPPED' || v === '') return 'disconnected';
   return 'failed';
 }
 
@@ -250,34 +256,27 @@ export async function setSessionState(db, companyId, state, { qrDataUrl = null, 
 // wppconnect on the company's own server: one POST, a token, and a session name. No paid
 // gateway, no per-message price.
 export async function sendViaProvider(message, config = waConfig(), fetchImpl = fetch) {
-  if (!providerReady(config)) return { ok: false, code: 'provider_not_configured' };
-  const url = `${config.url}/api/${encodeURIComponent(config.session)}/send-message`;
-  try {
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
-      body: JSON.stringify({ phone: message.phone, isGroup: false, message: message.body }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const text = await res.text();
-    if (!res.ok) return { ok: false, code: `provider_${res.status}`, detail: text.slice(0, 200) };
-    let ref = '';
-    try { ref = String((JSON.parse(text) || {}).id || ''); } catch { ref = ''; }
-    return { ok: true, ref };
-  } catch (error) {
-    return { ok: false, code: 'provider_unreachable', detail: String(error && error.message || error).slice(0, 200) };
-  }
+  const sent = await waFetch(config, fetchImpl, 'POST', '/api/sendText', {
+    session: config.session,
+    chatId: `${String(message.phone).replace(/[^0-9]/g, '')}@c.us`,
+    text: message.body,
+  });
+  if (!sent.ok) return { ok: false, code: sent.code, detail: sent.detail };
+  const id = sent.data && sent.data.id;
+  return { ok: true, ref: String((id && (id._serialized || id.id || id)) || '') };
 }
 
-// Starting, reading and closing the company's session. wppconnect answers these on the same host
-// and token as a send; the session name in the path is the company's own.
-async function waCall(pathName, config, fetchImpl, method = 'GET', body = null) {
+// The provider is WAHA on the company's own server: one HTTP API, an API key, and a session name.
+// No paid gateway, no per-message price. The endpoints are WAHA's, and the test below pins them: a
+// provider whose API shape drifts fails at 2am with a message nobody can read.
+const wahaHeaders = (config) => ({ 'Content-Type': 'application/json', 'X-Api-Key': config.token });
+
+async function waFetch(config, fetchImpl, method, pathName, body = null) {
   if (!providerReady(config)) return { ok: false, code: 'provider_not_configured' };
-  const url = `${config.url}/api/${encodeURIComponent(config.session)}/${pathName}`;
   try {
-    const res = await fetchImpl(url, {
+    const res = await fetchImpl(`${config.url}${pathName}`, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
+      headers: wahaHeaders(config),
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
     });
@@ -289,14 +288,14 @@ async function waCall(pathName, config, fetchImpl, method = 'GET', body = null) 
   }
 }
 
-// A QR is returned as a data URL so the page can show it without the browser reaching the
-// provider itself: the token never leaves the server, and the image is the company's own.
+// The code a person scans. WAHA answers with { mimetype, data } where data is base64, or with a
+// ready data URL; wppconnect answers with qrcode or base64. All three end up as one <img src>.
 export function qrDataUrlFrom(payload) {
-  const raw = payload && (payload.qrcode || payload.qr || payload.base64 || '');
+  const raw = payload && (payload.qrcode || payload.qr || payload.base64 || payload.data || '');
   const text = String(raw || '');
   if (!text) return null;
   if (text.startsWith('data:image')) return text;
-  if (/^[A-Za-z0-9+/=]+$/.test(text) && text.length > 200) return `data:image/png;base64,${text}`;
+  if (/^[A-Za-z0-9+/=\r\n]+$/.test(text) && text.length > 200) return `data:image/png;base64,${text.replace(/\s+/g, '')}`;
   return null;
 }
 
@@ -306,10 +305,22 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     await setSessionState(db, companyId, 'disconnected', { error: 'provider_not_configured' });
     return { state: 'disconnected', code: 'provider_not_configured' };
   }
-  const started = await waCall('start-session', one, fetchImpl, 'POST', { waitQrCode: false });
-  if (!started.ok) {
-    await setSessionState(db, companyId, 'failed', { error: started.code });
-    return { state: 'failed', code: started.code, detail: started.detail };
+  // Creating a session that already exists answers 422; that is "already there", not a failure, and
+  // the status read below decides the state either way.
+  const body = { name: one.session, start: true };
+  if (one.hookUrl) {
+    body.config = {
+      webhook: {
+        url: one.hookUrl,
+        events: ['message', 'message.any', 'session.status'],
+        customHeaders: one.hookSecret ? [{ name: 'X-Qayd-Hook', value: one.hookSecret }] : [],
+      },
+    };
+  }
+  const created = await waFetch(one, fetchImpl, 'POST', '/api/sessions', body);
+  if (!created.ok && created.code !== 'provider_422' && created.code !== 'provider_409') {
+    await setSessionState(db, companyId, 'failed', { error: created.code });
+    return { state: 'failed', code: created.code, detail: created.detail };
   }
   return refreshSession(db, companyId, config, fetchImpl);
 }
@@ -323,7 +334,7 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
     await setSessionState(db, companyId, 'disconnected', { error: 'provider_not_configured' });
     return { state: 'disconnected', code: 'provider_not_configured' };
   }
-  const status = await waCall('status-session', one, fetchImpl, 'GET');
+  const status = await waFetch(one, fetchImpl, 'GET', `/api/sessions/${encodeURIComponent(one.session)}`);
   if (!status.ok) {
     const failed = status.code === 'provider_unreachable' || String(status.code).startsWith('provider_5');
     await setSessionState(db, companyId, failed ? 'failed' : 'disconnected', { error: status.code });
@@ -331,10 +342,11 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
   }
   const payload = status.data || {};
   const state = mapProviderStatus(payload.status || payload.state || '');
-  const phone = String(payload.phone || payload.me || payload.wid || '') || null;
+  const phone = String(payload.me?.id || payload.phone || payload.me || payload.wid || '') || null;
   let qr = null;
   if (state === 'waiting_scan') {
-    const code = await waCall('qrcode', one, fetchImpl, 'GET');
+    // WAHA answers the code as JSON: { mimetype, data } where data is base64, or a data URL already.
+    const code = await waFetch(one, fetchImpl, 'GET', `/api/${encodeURIComponent(one.session)}/auth/qr?format=raw`);
     if (code.ok) qr = qrDataUrlFrom(code.data);
   }
   const row = await setSessionState(db, companyId, state, { qrDataUrl: qr, phone });
@@ -343,7 +355,7 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
 
 export async function closeSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
   const one = { ...config, session: sessionNameFor(companyId) };
-  if (providerReady(one)) await waCall('close-session', one, fetchImpl, 'POST');
+  if (providerReady(one)) await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/logout`);
   await setSessionState(db, companyId, 'disconnected', {});
   return { state: 'disconnected' };
 }
@@ -444,4 +456,45 @@ export function startWorker(db, { intervalMs = 60 * 1000, config = waConfig() } 
   const timer = setInterval(() => { tick().catch(() => {}); }, intervalMs);
   if (typeof timer.unref === 'function') timer.unref();
   return { stop: () => clearInterval(timer), tick };
+}
+
+// ---------- the webhook ----------
+// The provider tells us two things we cannot ask for on a schedule: that the session changed state,
+// and that a message arrived. Both are written down as facts on the company's own rows, and the
+// session name is what maps a call back to a company - never a company id in the body, which would
+// let a caller write into somebody else's books.
+export async function companyForSessionName(db, sessionName) {
+  const row = await db.prepare('SELECT company_id FROM wa_sessions WHERE session_name = ?').get(String(sessionName || ''));
+  return row?.company_id || null;
+}
+
+export async function recordInbound(db, companyId, { phone, body, providerRef, now = new Date() }) {
+  await setTenant(db, companyId);
+  const at = now.toISOString();
+  await db.prepare(`INSERT INTO wa_messages (company_id, partner_id, doc_id, kind, lang, phone, body, status, attempts, next_at, created_at, sent_at, provider_ref, error, actor)
+    VALUES (?, NULL, NULL, 'inbound', 'ar', ?, ?, 'received', 0, ?, ?, ?, ?, NULL, NULL)`)
+    .run(companyId, String(phone || ''), String(body || ''), at, at, at, String(providerRef || ''));
+  return { recorded: true };
+}
+
+// One entry point for whatever the provider posts. It answers 200 for anything it understood and
+// 400 for anything it did not, so the provider can retry the second kind and forget the first.
+export async function handleWebhook(db, payload, config = waConfig()) {
+  const event = String(payload?.event || payload?.type || '').toLowerCase();
+  const session = payload?.session || payload?.payload?.session || '';
+  const companyId = await companyForSessionName(db, session);
+  if (!companyId) return { ok: false, code: 'unknown_session' };
+  const data = payload?.payload || {};
+  if (event.includes('session') || event === 'status') {
+    const state = mapProviderStatus(data.status || data.state || '');
+    await setSessionState(db, companyId, state, { phone: data.me || data.phone || null, error: null });
+    return { ok: true, code: 'session', state };
+  }
+  if (event === 'message' || event === 'message.any' || event === 'message_any') {
+    if (data.fromMe === true) return { ok: true, code: 'outbound_echo' };
+    const from = String(data.from || '').replace(/@.*$/, '');
+    await recordInbound(db, companyId, { phone: from, body: data.body || '', providerRef: data.id || '' });
+    return { ok: true, code: 'inbound' };
+  }
+  return { ok: true, code: 'ignored', event };
 }

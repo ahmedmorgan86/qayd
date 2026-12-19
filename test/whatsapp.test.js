@@ -142,3 +142,91 @@ test('quiet hours read the clock in Cairo, including a window that crosses midni
   assert.equal(W.inQuietHours(new Date('2026-12-18T10:00:00Z'), '21:00', '09:00', 'Africa/Cairo'), false);
   assert.equal(W.inQuietHours(new Date('2026-12-18T05:00:00Z'), '21:00', '09:00', 'Africa/Cairo'), true, '06:00 Cairo is still quiet');
 });
+
+test('the webhook writes what the provider says onto the company it belongs to', async () => {
+  // The session name is the only thing that maps a call to a company. A body that names a company
+  // is not trusted, and an unknown session is answered without writing anything.
+  await W.setSessionState(db, COMPANY, 'waiting_scan', { qrDataUrl: null });
+  const unknown = await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c999', payload: { status: 'WORKING' } });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.code, 'unknown_session');
+
+  const status = await W.handleWebhook(db, {
+    event: 'session.status',
+    session: W.sessionNameFor(COMPANY),
+    payload: { status: 'WORKING', me: '201000000000@c.us' },
+  });
+  assert.equal(status.ok, true);
+  assert.equal(status.state, 'connected');
+  await setTenant(db, COMPANY);
+  const row = await db.prepare('SELECT state, phone FROM wa_sessions WHERE company_id = ?').get(COMPANY);
+  assert.equal(row.state, 'connected');
+  assert.equal(row.phone, '201000000000@c.us');
+
+  // An incoming message is a record on the company's own queue, with the sender's number.
+  const inbound = await W.handleWebhook(db, {
+    event: 'message',
+    session: W.sessionNameFor(COMPANY),
+    payload: { fromMe: false, from: '201234567890@c.us', body: 'وصلت الفاتورة، شكرًا', id: 'wamid.TEST1' },
+  });
+  assert.equal(inbound.code, 'inbound');
+  await setTenant(db, COMPANY);
+  const msg = await db.prepare("SELECT kind, phone, body, status, provider_ref FROM wa_messages WHERE kind = 'inbound' ORDER BY id DESC LIMIT 1").get();
+  assert.equal(msg.phone, '201234567890', 'the @c.us suffix is stripped to the number');
+  assert.equal(msg.body, 'وصلت الفاتورة، شكرًا');
+  assert.equal(msg.status, 'received');
+  assert.equal(msg.provider_ref, 'wamid.TEST1');
+
+  // Our own outgoing message comes back as an echo, and an echo is not a second message.
+  const echo = await W.handleWebhook(db, {
+    event: 'message', session: W.sessionNameFor(COMPANY),
+    payload: { fromMe: true, from: '201000000000@c.us', body: 'فاتورة', id: 'wamid.TEST2' },
+  });
+  assert.equal(echo.code, 'outbound_echo');
+});
+
+test('the provider is called the way WAHA is called, and the key travels in the header', async () => {
+  const calls = [];
+  const fake = (status, body) => async (url, init = {}) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
+    return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body) };
+  };
+  const config = { url: 'https://wa.example', token: 'k-123', session: 'qayd-c1', linkSecret: 's', linkDays: 30,
+    quietFrom: '21:00', quietTo: '09:00', timezone: 'Africa/Cairo' };
+
+  const sent = await W.sendViaProvider({ phone: '201234567890', body: 'فاتورة' }, config, fake(201, { id: { _serialized: 'wamid.X1' } }));
+  assert.equal(sent.ok, true);
+  assert.equal(sent.ref, 'wamid.X1');
+  assert.equal(calls[0].url, 'https://wa.example/api/sendText');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].headers['X-Api-Key'], 'k-123', 'the key is a header, never a query string');
+  assert.deepEqual(calls[0].body, { session: 'qayd-c1', chatId: '201234567890@c.us', text: 'فاتورة' });
+
+  calls.length = 0;
+  await W.startSession(db, COMPANY, config, fake(422, { message: 'session already exists' }));
+  assert.equal(calls[0].url, 'https://wa.example/api/sessions');
+  assert.deepEqual(calls[0].body, { name: 'qayd-c1', start: true });
+  assert.equal(calls[1].url, 'https://wa.example/api/sessions/qayd-c1', 'a 422 is "already there", then the status is read');
+
+  calls.length = 0;
+  await W.refreshSession(db, COMPANY, config, fake(200, { name: 'qayd-c1', status: 'SCAN_QR_CODE' }));
+  assert.equal(calls[0].url, 'https://wa.example/api/sessions/qayd-c1');
+  assert.equal(calls[1].url, 'https://wa.example/api/qayd-c1/auth/qr?format=raw', 'the code is asked for only while waiting to be scanned');
+});
+
+test('the session is created with the webhook that comes back to us, and only when there is one', async () => {
+  const bodies = [];
+  const fake = async (url, init = {}) => {
+    bodies.push(init.body ? JSON.parse(init.body) : null);
+    return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'STARTING' }) };
+  };
+  const base = { ...W.waConfig({}), url: 'https://wa.example', token: 'k', session: 'qayd-c1' };
+  await W.startSession(db, COMPANY, base, fake);
+  assert.equal(bodies[0].config, undefined, 'no hook configured means nothing extra is sent');
+
+  bodies.length = 0;
+  await W.startSession(db, COMPANY, { ...base, hookUrl: 'https://qayd.example/api/whatsapp/webhook', hookSecret: 'h-1' }, fake);
+  assert.equal(bodies[0].config.webhook.url, 'https://qayd.example/api/whatsapp/webhook');
+  assert.deepEqual(bodies[0].config.webhook.events, ['message', 'message.any', 'session.status']);
+  assert.deepEqual(bodies[0].config.webhook.customHeaders, [{ name: 'X-Qayd-Hook', value: 'h-1' }]);
+});
