@@ -38,7 +38,7 @@ const DASH_CSS = `
 .q-period a{color:var(--c-brand);font-weight:700;text-decoration:none}
 .q-period a:hover{text-decoration:underline}
 .q-period-pick{display:inline-flex;align-items:center;gap:8px;margin:0}
-.q-period-pick select{padding-block:6px}
+.q-period-pick select{padding-block:var(--s1)}
 .q-period-pick label{font-size:12px}
 .q-chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
 /* Twelve month names do not fit in a phone-width plot, so whole months are dropped rather than
