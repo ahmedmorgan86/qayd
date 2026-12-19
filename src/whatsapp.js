@@ -355,6 +355,12 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
     // WAHA answers the code as JSON: { mimetype, data } where data is base64, or a data URL already.
     const code = await waFetch(one, fetchImpl, 'GET', `/api/${encodeURIComponent(one.session)}/auth/qr?format=raw`);
     if (code.ok) qr = qrDataUrlFrom(code.data);
+    // A code the provider sent and we could not read is a fact worth keeping: without it the screen
+    // says "the code has not arrived", which blames the wrong side of the wire.
+    if (!qr) {
+      const row = await setSessionState(db, companyId, state, { phone, error: code.ok ? 'qr_unreadable' : code.code });
+      return { state: row.state, phone: row.phone, has_qr: false, code: code.ok ? 'qr_unreadable' : code.code };
+    }
   }
   const row = await setSessionState(db, companyId, state, { qrDataUrl: qr, phone });
   return { state: row.state, phone: row.phone, has_qr: Boolean(row.qr_data_url) };
