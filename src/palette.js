@@ -178,7 +178,13 @@ export function buildTheme(base, accent, mode) {
   // Every soft ground this stylesheet actually paints, so the brand is measured against the pages
   // that exist rather than the three surfaces this file knows about. A stylesheet states its own
   // pinks and blues; the brand has to read on those too.
-  const softs = SOFT_TOKENS.map((k) => base[k]).filter((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v));
+  // Only the soft grounds that belong to this mode. A stylesheet states a dark chip as well as a
+  // pale one - the tooltip background is #102823 even in the light theme - and measuring the brand
+  // against a ground of the other mode pushes it all the way to black or white: every light theme
+  // came out with a black accent until this filter was here.
+  const softs = SOFT_TOKENS.map((k) => base[k])
+    .filter((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
+    .filter((v) => (mode === 'dark' ? luminance(v) < 0.4 : luminance(v) > 0.4));
   const t = themeTokens(accent, mode, softs);
   // The brand tint is thinned again if any status ink this stylesheet uses cannot be read on it:
   // the warning amber sat at 4.36:1 on it in every light theme. Thinning the tint moves it toward
@@ -194,6 +200,12 @@ export function buildTheme(base, accent, mode) {
       soft = tint(accent, MODE_BASE[mode].surface, weight);
     }
     t['--brand-soft'] = soft;
+  }
+  // A brand that reached pure black or pure white never cleared the surfaces it was measured
+  // against: it gave up. That is a theme with no colour in it, and it shipped once - every light
+  // theme drew a black button. It throws here instead.
+  if (/^#(000000|ffffff)$/i.test(t['--brand'])) {
+    throw new Error(`palette: ${accent.key}-${mode} could not keep its accent readable on every surface`);
   }
   const out = { ...base };
   const set = (k, v) => { out[k] = v; };

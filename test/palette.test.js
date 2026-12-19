@@ -108,3 +108,16 @@ test('the CSS carries every theme', () => {
   for (const key of THEME_KEYS) assert.ok(css.includes(`[data-theme="${key}"]`), `${key} is missing from the CSS`);
   assert.equal((css.match(/--scroll-thumb:/g) || []).length, 24, 'every theme must set the scrollbar thumb');
 });
+
+test('no theme gave up on its accent and went black or white', () => {
+  // A brand that could not clear every surface is pushed to pure black or pure white by the
+  // search. That shipped once: every light theme drew a black button, and contrast alone could
+  // not see it because black on a pale page measures 21:1. The build throws now; this is the
+  // test that would have caught it before the build ran.
+  const lost = THEME_KEYS.filter((key) => /^#(000000|ffffff)$/i.test(tokensFor(key)['--brand']));
+  assert.deepEqual(lost, [], `themes with no colour left: ${lost.join(', ')}`);
+  // And the accent a theme is named for is still in it: a light theme's brand is not the same
+  // grey in all twelve.
+  const lightBrands = new Set(THEME_KEYS.filter((k) => k.endsWith('-light')).map((k) => tokensFor(k)['--brand']));
+  assert.ok(lightBrands.size >= 10, `only ${lightBrands.size} distinct light brands`);
+});
