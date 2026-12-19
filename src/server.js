@@ -762,8 +762,26 @@ async function handle(req, res) {
   // A health answer a monitor can trust: the process is up and the schema it needs is there. A
   // database missing an object is a 500 here and nowhere else, with the names in the body.
   if (url.pathname === '/api/health') {
+    // A red answer has to say which kind of red it is. This process is answering the request, so it
+    // is serving: everything listed is work to do, not an outage. A monitor can tell the two apart
+    // from `blocking` without reading the message text, and `reasons` says what to fix.
+    const reasons = { migrations: [], columns_missing: [], columns_extra: COLUMN_EXTRA.slice(),
+      id_tables_mismatch: [], missing_objects: [], grants: [], other: [] };
+    for (const line of SCHEMA_DRIFT) {
+      const [tag, ...rest] = String(line).split(':');
+      const text = rest.join(':').trim();
+      if (tag === 'migrations') reasons.migrations.push(text);
+      else if (tag === 'columns') reasons.columns_missing.push(text);
+      else if (tag === 'id_tables') reasons.id_tables_mismatch.push(text);
+      else if (tag === 'missing_object') reasons.missing_objects.push(text);
+      else if (tag === 'grants') reasons.grants.push(text);
+      else reasons.other.push(String(line));
+    }
     const body = JSON.stringify({
       ok: SCHEMA_DRIFT.length === 0,
+      serving: true,
+      blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
+      reasons,
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
       checked_at: BOOTED_AT,
       missing_schema_objects: SCHEMA_DRIFT,
@@ -3242,6 +3260,7 @@ export function createRequestHandler() {
 // IF NOT EXISTS, so a second boot is a no-op) and then checked. A failed migration stops the
 // boot with the reason in the log; a missing object is recorded and answered by /api/health.
 const SCHEMA_DRIFT = [];
+const COLUMN_EXTRA = [];
 if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   const { applySchema, checkDrift } = await import('./schema-boot.js');
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
@@ -3285,7 +3304,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     // the normal case, and it is drift to report, not a reason to take the site down; a migration
     // that genuinely failed is a reason to stop.
     if (/permission denied|must be owner/i.test(why)) {
-      SCHEMA_DRIFT.push(`migrations could not run as this role: ${why.slice(0, 160)}`);
+      SCHEMA_DRIFT.push(`migrations: could not run as this role: ${why.slice(0, 160)}`);
       console.error(`migrations: this role cannot change the schema (${why}); the drift check is the gate`);
     } else {
       console.error(`migrations: ${why}`);
@@ -3314,14 +3333,42 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
       for (const r of present) { (columns[r.name] ||= new Set()).add(String(r.col)); }
       const gaps = idTableGaps(columns, ID_TABLES);
       if (gaps.length) {
-        SCHEMA_DRIFT.push(...gaps);
+        SCHEMA_DRIFT.push(...gaps.map((g) => `id_tables: ${g}`));
         console.error(`schema: ${gaps.length} id-column mismatch(es): ${gaps.join('; ')}`);
       } else {
         console.log('schema: ID_TABLES agrees with the columns');
       }
+      // Columns, not just tables: production had a payroll_runs table with no
+      // employer_insurance_cents, which the file defines and CREATE TABLE IF NOT EXISTS can never
+      // add to a table that already exists. A missing column fails the check; a column the database
+      // has and the file does not is reported and does not fail, because an old column left behind
+      // breaks nothing.
+      const { tableColumns: readColumns } = await import('./schema-boot.js');
+      const expectedCols = readColumns();
+      const colMissing = [];
+      const colExtra = [];
+      for (const [t, cols] of Object.entries(expectedCols)) {
+        const have = columns[t];
+        if (!have) continue; // a missing table is already reported by the drift check
+        for (const c of cols) if (!have.has(c)) colMissing.push(`${t}.${c}`);
+      }
+      for (const [t, have] of Object.entries(columns)) {
+        const want = expectedCols[t];
+        if (!want) { colExtra.push(`${t} (table not in the schema file)`); continue; }
+        for (const c of have) if (!want.has(c)) colExtra.push(`${t}.${c}`);
+      }
+      COLUMN_EXTRA.length = 0;
+      COLUMN_EXTRA.push(...colExtra);
+      if (colMissing.length) {
+        SCHEMA_DRIFT.push(...colMissing.map((c) => `columns: ${c}`));
+        console.error(`schema: ${colMissing.length} column(s) the schema file defines are missing: ${colMissing.join(', ')}`);
+      } else {
+        console.log('schema: every column in the file exists');
+      }
+      if (colExtra.length) console.log(`schema: ${colExtra.length} column(s) in the database are not in the file: ${colExtra.join(', ')}`);
       const grants = grantGaps(await writeGrants(q));
       if (grants.length) {
-        SCHEMA_DRIFT.push(...grants);
+        SCHEMA_DRIFT.push(...grants.map((g) => `grants: ${g}`));
         console.error(`schema: ${grants.length} table(s) the connected role cannot write: ${grants.join('; ')}`);
       } else {
         console.log('schema: the connected role can write every table');
@@ -3331,7 +3378,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     }
   } catch (err) {
     const why = String(err && err.message ? err.message : err).slice(0, 200);
-    SCHEMA_DRIFT.push(`the column/grant check could not run: ${why}`);
+    SCHEMA_DRIFT.push(`id_tables: the column/grant check could not run: ${why}`);
     console.error(`schema: the column/grant check itself failed: ${why}`);
   }
   try {
@@ -3341,7 +3388,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
       process.exit(1);
     }
     if (missing.length) {
-      SCHEMA_DRIFT.push(...missing);
+      SCHEMA_DRIFT.push(...missing.map((m) => `missing_object: ${m}`));
       console.error(`schema: ${missing.length} object(s) the code expects are missing: ${missing.join(', ')}`);
     } else {
       console.log('schema: no drift');
@@ -3351,7 +3398,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     // answer green, so a production database missing a table and a function reported "no drift"
     // while two pages answered 500. The failure is now the drift.
     const why = String(err && err.message ? err.message : err).slice(0, 200);
-    SCHEMA_DRIFT.push(`the drift check could not run: ${why}`);
+    SCHEMA_DRIFT.push(`missing_object: the drift check could not run: ${why}`);
     console.error(`schema: the drift check itself failed: ${why}`);
   }
 }

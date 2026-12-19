@@ -36,7 +36,7 @@ test('a drift check that cannot run is a failure, not a green light', async () =
   // report green, so the router now records the failure as drift.
   const fs = await import('node:fs');
   const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
-  assert.match(server, /SCHEMA_DRIFT\.push\(`the drift check could not run: \$\{why\}`\)/,
+  assert.match(server, /SCHEMA_DRIFT\.push\(`missing_object: the drift check could not run: \$\{why\}`\)/,
     'the boot code must record a check that could not run');
 });
 

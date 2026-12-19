@@ -58,3 +58,17 @@ test('the grant check reports a table the connected role cannot write', () => {
 test('the grant check is quiet when every privilege is held', () => {
   assert.deepEqual(grantGaps([{ name: 'documents', can_insert: true, can_update: true, can_delete: true }]), []);
 });
+
+test('every reason a red health answer can carry is named in the answer', async () => {
+  // "ok:false" alone cannot tell a monitor whether the site is down or whether there is work to do.
+  // The process answering the request is serving by definition, so a red answer with serving:true is
+  // work, and the reasons say which kind.
+  const fs = await import('node:fs');
+  const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
+  for (const tag of ['migrations', 'columns', 'id_tables', 'missing_object', 'grants']) {
+    assert.match(server, new RegExp(`tag === '${tag}'`), `health must name the ${tag} reason`);
+  }
+  assert.match(server, /blocking: SCHEMA_DRIFT\.length \? 'work' : 'none'/);
+  assert.match(server, /serving: true/);
+  assert.match(server, /columns_extra: COLUMN_EXTRA\.slice\(\)/);
+});

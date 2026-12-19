@@ -53,10 +53,18 @@ export function planMigrations(migrations, applied) {
 // Runs against a pg Client (one connection for the whole run, because the lock is session-level).
 export async function runMigrations(client, { dir = MIGRATIONS_DIR, log = () => {} } = {}) {
   const q = (sql, params) => client.query(sql, params).then((r) => r.rows);
-  await q(`CREATE TABLE IF NOT EXISTS schema_migrations (
-             version    TEXT PRIMARY KEY,
-             applied_at TEXT NOT NULL,
-             checksum   TEXT NOT NULL)`);
+  try {
+    await q(`CREATE TABLE IF NOT EXISTS schema_migrations (
+               version    TEXT PRIMARY KEY,
+               applied_at TEXT NOT NULL,
+               checksum   TEXT NOT NULL)`);
+  } catch (err) {
+    // The app connects as a role that may not own the schema. The history table is created once, by
+    // the owner, together with the first migration; after that the app only reads it and appends to
+    // it. A permission error here is not a failure if the table is already there, and the SELECT
+    // below is what decides that: if it is genuinely absent, the read fails with its own message.
+    if (!/permission denied|must be owner/i.test(String(err && err.message))) throw err;
+  }
   const migrations = listMigrations(dir);
   if (!migrations.length) return { applied: [], pending: 0 };
 
