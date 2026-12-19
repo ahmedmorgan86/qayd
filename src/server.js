@@ -18,6 +18,7 @@ import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
+import * as FX from './fx.js';
 import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
 import * as FI from './fifo.js';
@@ -25,6 +26,7 @@ import { fifoBody } from './pages-fifo.js';
 import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
+import { currenciesBody } from './pages-currencies.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
 import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
@@ -2664,6 +2666,70 @@ document.getElementById('f').addEventListener('load', function () {
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر اعتماد التسوية', 'That reconciliation was not signed off');
       redirect(res, '/banks?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+
+  // Currencies. The screen exists to make the strict rule visible: no default rate, no rate of one,
+  // and a rate older than a week stops the conversion instead of costing a document at a stale price.
+  if (url.pathname === '/currencies' && req.method === 'GET') {
+    const today = new Date().toISOString().slice(0, 10);
+    const currencies = await FX.listCurrencies(db, companyId);
+    const rates = await db.prepare(`SELECT currency_code, rate_date, rate_to_egp, source FROM v_fx_rates
+                                    ORDER BY rate_date DESC, currency_code LIMIT 60`).all();
+    let conv = null;
+    if (url.searchParams.get('convert')) {
+      const amount = String(url.searchParams.get('amount') || '').trim().replace(/,/g, '');
+      const currency = String(url.searchParams.get('currency') || '').trim().toUpperCase();
+      const on = String(url.searchParams.get('on') || today).slice(0, 10);
+      conv = { amount, currency, on };
+      const minor = Math.round(Number(amount) * 100);
+      if (!Number.isFinite(minor)) {
+        conv.ok = false;
+        conv.message = t(lang, 'المبلغ غير صحيح', 'The amount is invalid');
+      } else {
+        try {
+          const r = await FX.toEgp(db, companyId, minor, currency, on);
+          Object.assign(conv, { ok: true, egp_cents: r.egp_cents, rate: r.rate, rate_date: r.rate_date });
+        } catch (err) {
+          conv.ok = false;
+          conv.message = err && err.ar ? t(lang, err.ar, err.en) : String((err && err.message) || err);
+        }
+      }
+    }
+    page(res, ctx, t(lang, 'العملات', 'Currencies'),
+      t(lang, 'العملات اللي الشركة بتتعامل بيها، والسعر اللي كل مستند بيتحوّل بيه', 'The currencies this company keeps, and the rate each document is converted at'),
+      currenciesBody({ lang, currencies, rates, conv, today }), flash);
+    return;
+  }
+  if (url.pathname === '/currencies' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await FX.addCurrency(db, companyId, {
+        code: body.code, name_ar: body.name_ar, name_en: body.name_en,
+        decimals: Number(body.decimals == null || body.decimals === '' ? 2 : body.decimals),
+        is_base: Boolean(body.is_base),
+      }, 'owner');
+      redirect(res, '/currencies?ok=' + encodeURIComponent(t(lang, `تم تسجيل ${r.code}`, `${r.code} was added`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل العملة', 'That currency was not added');
+      redirect(res, '/currencies?err=' + encodeURIComponent(msg));
+    }
+    return;
+  }
+  if (url.pathname === '/currencies/rate' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await FX.setRate(db, companyId, {
+        currency_code: body.currency_code, rate_date: body.rate_date,
+        rate_to_egp: String(body.rate_to_egp || '').replace(/,/g, ''), source: body.source,
+      }, 'owner');
+      redirect(res, '/currencies?ok=' + encodeURIComponent(t(lang,
+        `تم تسجيل سعر ${r.currency_code} بتاريخ ${r.rate_date}: ${r.rate_to_egp}`,
+        `${r.currency_code} rate recorded for ${r.rate_date}: ${r.rate_to_egp}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل السعر', 'That rate was not recorded');
+      redirect(res, '/currencies?err=' + encodeURIComponent(msg));
     }
     return;
   }
