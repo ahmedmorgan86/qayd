@@ -36,12 +36,16 @@ const MODE_BASE = {
     bg: '#f4f6f5', surface: '#ffffff', surface2: '#f7f9f8', border: '#dfe5e2',
     text: '#14171a', muted: '#4b5551', side: '#ffffff', sideInk: '#3c4744',
     success: '#0f7b3f', warning: '#8a5a00', danger: '#b91c1c',
+    // The soft grounds a status pill or a notice paints behind its own ink. They are surfaces like
+    // any other: the brand is used as a link inside them, so the brand has to clear them too.
+    okSoft: '#e5f3f7', warnSoft: '#fbf2e2', badSoft: '#fbeceb', infoSoft: '#eaf0fd',
     scrollTrack: '#eef1f0', scrollThumb: '#6b7671', scrollThumbHover: '#4e5854',
   },
   dark: {
     bg: '#0e1116', surface: '#161a20', surface2: '#1b2027', border: '#2a3038',
     text: '#e8ecef', muted: '#a3adb6', side: '#12161b', sideInk: '#c6ced5',
     success: '#4ade80', warning: '#fbbf24', danger: '#f87171',
+    okSoft: '#0b2b33', warnSoft: '#2b2213', badSoft: '#2c1717', infoSoft: '#131f36',
     scrollTrack: '#14181e', scrollThumb: '#6f7a86', scrollThumbHover: '#93a0ad',
   },
 };
@@ -87,7 +91,7 @@ function tint(accent, surface, weight) {
 }
 
 // The full token map for one theme. Keys are the custom properties a page may use.
-export function themeTokens(colour, mode) {
+export function themeTokens(colour, mode, extraSurfaces = []) {
   if (!MODES.includes(mode)) throw new Error(`palette: unknown mode ${mode}`);
   const base = MODE_BASE[mode];
   const accent = colour.accent;
@@ -95,7 +99,8 @@ export function themeTokens(colour, mode) {
   // The brand is used on the page and on cards, and a card is a different surface: it has to clear
   // 4.5:1 against both, so the stricter of the two decides. Reaching only for the page left the
   // brand at 4.27:1 on a dark card.
-  const surfaces = [base.bg, base.surface, base.surface2];
+  const surfaces = [base.bg, base.surface, base.surface2,
+    base.okSoft, base.warnSoft, base.badSoft, base.infoSoft, ...extraSurfaces].filter(Boolean);
   const brand = reach(accent, surfaces, 4.5, mode === 'dark' ? 'white' : 'black');
   const brandStrong = reach(accent, surfaces, 7, mode === 'dark' ? 'white' : 'black');
   const brandInk = contrast('#ffffff', brand) >= 4.5 ? '#ffffff' : '#0b0e11';
@@ -104,7 +109,9 @@ export function themeTokens(colour, mode) {
   // first tint left its own label at 4.38:1.
   let softWeight = mode === 'dark' ? 0.22 : 0.12;
   let brandSoft = tint(accent, base.surface, softWeight);
-  while (contrast(brand, brandSoft) < 4.5 && softWeight > 0.02) {
+  // The tint also carries the warning ink in a notice, and that ink was left at 4.36:1 on it.
+  const readableOnTint = (t) => contrast(brand, t) >= 4.5 && contrast(base.warning, t) >= 4.5;
+  while (!readableOnTint(brandSoft) && softWeight > 0.02) {
     softWeight -= 0.01;
     brandSoft = tint(accent, base.surface, softWeight);
   }
@@ -164,8 +171,30 @@ const ACCENT_FAMILY = ['--brand', '--brand-strong', '--brand-deep', '--brand-ink
   '--c-brand-ink', '--c-brand-soft', '--c-link', '--ring', '--ring-soft',
   '--side-active-ink', '--side-active-bg'];
 
+const SOFT_TOKENS = ['--ok-soft', '--warn-soft', '--bad-soft', '--info-soft',
+  '--c-ok-bg', '--c-warn-bg', '--c-error-bg', '--c-tip-bg'];
+
 export function buildTheme(base, accent, mode) {
-  const t = themeTokens(accent, mode);
+  // Every soft ground this stylesheet actually paints, so the brand is measured against the pages
+  // that exist rather than the three surfaces this file knows about. A stylesheet states its own
+  // pinks and blues; the brand has to read on those too.
+  const softs = SOFT_TOKENS.map((k) => base[k]).filter((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v));
+  const t = themeTokens(accent, mode, softs);
+  // The brand tint is thinned again if any status ink this stylesheet uses cannot be read on it:
+  // the warning amber sat at 4.36:1 on it in every light theme. Thinning the tint moves it toward
+  // the surface, which is the direction both the brand and the status inks need.
+  {
+    const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+    const inks = ['--warn', '--c-warn', '--ok', '--c-ok', '--bad', '--c-error', '--brand', '--ink']
+      .map((k) => base[k]).filter(isHex);
+    let weight = mode === 'dark' ? 0.22 : 0.12;
+    let soft = t['--brand-soft'];
+    while (weight > 0.02 && inks.some((ink) => contrast(ink, soft) < 4.5)) {
+      weight -= 0.01;
+      soft = tint(accent, MODE_BASE[mode].surface, weight);
+    }
+    t['--brand-soft'] = soft;
+  }
   const out = { ...base };
   const set = (k, v) => { out[k] = v; };
   for (const k of ACCENT_FAMILY) {
@@ -203,6 +232,11 @@ export function buildTheme(base, accent, mode) {
   set('--bg', t['--bg']);
   set('--body', t['--bg']);
   set('--paper', t['--bg']);
+  // The component library names the page --c-bg, and the app shell paints the body with it. It was
+  // the one surface token this file did not set, so every generated theme kept console-light's
+  // paper under it while the brand was tuned for the mode's own page: orange on that paper measured
+  // 4.05:1 and amber 4.23:1, both under the floor the rest of the file guarantees.
+  set('--c-bg', t['--bg']);
   set('--surface', t['--surface']);
   set('--surface-2', t['--surface-2']);
   set('--card', t['--surface']);
