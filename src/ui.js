@@ -72,7 +72,7 @@ import { showsSearch } from './page-routes.js';
 
 import { themeCssFrom, THEME_KEYS, COLOURS } from './palette.js';
 
-const BASE_CSS = `
+export const CSS = `
 @font-face{
   font-family:'Cairo';font-style:normal;font-weight:100 900;font-display:swap;
   src:url('/fonts/cairo-arabic.woff2') format('woff2');
@@ -1440,7 +1440,6 @@ p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:in
 /* ---------- the twenty-four themes ----------
    Twelve accents, each in a light and a dark version. Every block defines the whole token set, so a
    page reads tokens and never a colour of its own; the only thing a theme changes is the primary. */
-__THEMES__
 
 /* ---------- scrollbars ----------
    The bar is part of the page, so it takes the theme's colours: no page may leave the browser's grey
@@ -1458,9 +1457,9 @@ __THEMES__
 `;
 // The shipping stylesheet: the hand-written sheet above, then the twenty-four themes generated from
 // it, so a generated theme cannot be missing a token the sheet paints with.
-// The generated blocks are inserted after the sheet is parsed: the parser reads the two shipping
-// themes out of this same text, so it cannot be built while the text is still being built.
-export const CSS = BASE_CSS.replace('__THEMES__', themeCssFrom(BASE_CSS));
+// The twenty-four generated themes, built from the sheet above: the parser reads the two shipping
+// themes out of this same text, so they cannot be built while the text is still being built.
+export const THEME_CSS = themeCssFrom(CSS);
 
 
 // Who can get into this company. Owner-only: the route refuses everybody else before it
@@ -1856,7 +1855,7 @@ export function refusalPage({ lang, title, body, href, cta }) {
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
-<style>${CSS}
+<style>${CSS}${THEME_CSS}${THEME_CSS}
 .rf{max-width:560px;margin:0 auto;padding:var(--s3) var(--s3)}
 .rf-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .rf-brand img{display:block;width:32px;height:32px}
@@ -2070,7 +2069,7 @@ export function signOutPage({ lang, theme }) {
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}
 <title>${esc(ar ? 'تسجيل الخروج' : 'Sign out')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
-<style>${CSS}
+<style>${CSS}${THEME_CSS}
 .so{max-width:440px;margin:0 auto;padding:var(--s3) var(--s3)}
 .so-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .so-brand img{display:block;width:32px;height:32px}
@@ -2113,7 +2112,7 @@ export function pricingPage({ lang, theme }) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 ${HEAD_ICONS}
 <title>${esc(ar ? 'الأسعار' : 'Pricing')} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
-<style>${CSS}
+<style>${CSS}${THEME_CSS}
 .pub{max-width:1040px;margin:0 auto;padding:var(--s3) var(--s3)}
 .pub-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .pub-brand .mark{width:34px;height:34px;background:currentColor;color:var(--brand);display:block;
@@ -2418,7 +2417,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
-<style>${CSS}${COMPONENT_CSS}</style>
+<style>${CSS}${THEME_CSS}${COMPONENT_CSS}</style>
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">

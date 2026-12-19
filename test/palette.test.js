@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLOURS, MODES, THEME_KEYS, tokensFor, contrast, themeCssFrom, parseBlock } from '../src/palette.js';
-import { CSS } from '../src/ui.js';
+import { CSS, THEME_CSS } from '../src/ui.js';
+// The sheet the browser gets: the hand-written stylesheet plus the generated themes.
+const FULL = CSS + THEME_CSS;
 
 const REQUIRED = ['--bg', '--surface', '--border', '--text', '--text-muted', '--brand', '--brand-strong',
   '--brand-soft', '--brand-ink', '--success', '--warning', '--danger',
@@ -86,12 +88,12 @@ test('every generated theme carries every token the shipping theme paints with',
   // The first version of this file emitted only the twelve tokens it knew about, and every page that
   // painted --ink on a --bg the theme had darkened came out at 1.11:1. A theme is the shipping
   // token set with the accent replaced, not a smaller set of its own.
-  const lightBase = parseBlock(CSS, 'console-light');
-  const darkBase = parseBlock(CSS, 'console');
+  const lightBase = parseBlock(FULL, 'console-light');
+  const darkBase = parseBlock(FULL, 'console');
   assert.ok(lightBase && darkBase, 'the base themes are not in the stylesheet');
   const missing = [];
   for (const key of THEME_KEYS) {
-    const block = parseBlock(CSS, key);
+    const block = parseBlock(FULL, key);
     assert.ok(block, `${key} is not in the stylesheet`);
     const base = key.endsWith('-dark') ? darkBase : lightBase;
     for (const token of Object.keys(base)) {
@@ -102,7 +104,7 @@ test('every generated theme carries every token the shipping theme paints with',
 });
 
 test('the CSS carries every theme', () => {
-  const css = CSS;
+  const css = FULL;
   for (const key of THEME_KEYS) assert.ok(css.includes(`[data-theme="${key}"]`), `${key} is missing from the CSS`);
   assert.equal((css.match(/--scroll-thumb:/g) || []).length, 24, 'every theme must set the scrollbar thumb');
 });
