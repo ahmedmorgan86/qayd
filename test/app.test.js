@@ -457,6 +457,20 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   const again = await L.closePeriod(db, COMPANY, '2026-12', 'test');
   assert.ok(again.entry && again.entry.id !== closing.id, 'closing again did not post a new closing entry');
   await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
+
+  // Close, reopen, close, reopen: the second reopen must find the close that still stands, not
+  // the first one that was already reversed. Reading the oldest closing entry refused to reopen
+  // a period that was closed at that moment.
+  const second = await L.reopenPeriod(db, COMPANY, '2026-12', 'test');
+  assert.ok(second.reversal && second.reversal.id > 0, 'the second reopen posted no reversal');
+  const rev2 = await db.prepare('SELECT * FROM v_journal_entries WHERE id = ?').get(second.reversal.id);
+  assert.equal(rev2.reversal_of, again.entry.id, 'the second reopen did not reverse the second closing entry');
+  const stillOpen = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
+  assert.equal(stillOpen.status, 'open', 'the period is still closed after the second reopen');
+  // And reopening a period whose close is already undone says so, instead of quietly doing nothing.
+  await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2026-12', 'test'), /already_reopened/);
+  // A period that was never closed has no close to reverse either.
+  await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2025-03', 'test'), /not_closed/);
 });
 
 test('a report line opens the account movements and lands on the entry', async () => {

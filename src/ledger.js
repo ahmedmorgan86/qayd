@@ -467,20 +467,16 @@ export async function closingEntryFor(db, companyId, period) {
 // Both entries stay in the journal, which is the only version an auditor accepts.
 export async function reopenPeriod(db, companyId, period, actor) {
   await setTenant(db, companyId);
-  const closing = await db.prepare("SELECT id, entry_no, entry_date FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing'")
-    .get(companyId, period);
+  // A period that was closed, reopened and closed again carries more than one closing entry.
+  // The one that still stands is the newest without a reversal: picking any other would refuse
+  // to reopen a period that is closed right now (close, reopen, close, reopen is a real sequence).
+  const closing = await db.prepare(`SELECT e.id, e.entry_no, e.entry_date FROM journal_entries e
+     WHERE e.company_id = ? AND e.period = ? AND e.source = 'closing'
+       AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of = e.id AND r.source = 'reopen')
+     ORDER BY e.id DESC`).get(companyId, period);
 
   let reversal = null;
   if (closing) {
-    // Reopening twice would post a second reversal and leave the period reversed twice, so
-    // a close that already has a reversal is refused rather than reversed again.
-    const done = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND source = 'reopen' AND reversal_of = ?")
-      .get(companyId, closing.id);
-    if (done) {
-      throw new DomainError('already_reopened',
-        `الفترة ${period} مُرتَّبة: قيد الإقفال رقم ${closing.entry_no} عُكس بالقيد رقم ${done.entry_no}`,
-        `Period ${period} is already reopened: closing entry ${closing.entry_no} was reversed by entry ${done.entry_no}`, 409);
-    }
     const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents, description, cost_center FROM v_journal_lines WHERE entry_id = ? ORDER BY line_no')
       .all(closing.id);
     // The reversal is dated the reopening day. If that day is still inside the closed
@@ -505,6 +501,23 @@ export async function reopenPeriod(db, companyId, period, actor) {
         cost_center: l.cost_center || null,
       })),
     }, actor);
+  } else {
+    // Nothing stands to reverse. Say which it is: a close that was already undone (reopening
+    // twice would reverse it twice), or a period that was never closed in the first place.
+    const lastClose = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing' ORDER BY id DESC")
+      .get(companyId, period);
+    if (lastClose) {
+      const done = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND source = 'reopen' AND reversal_of = ?")
+        .get(companyId, lastClose.id);
+      if (done) {
+        throw new DomainError('already_reopened',
+          `الفترة ${period} مُرتَّبة: قيد الإقفال رقم ${lastClose.entry_no} عُكس بالقيد رقم ${done.entry_no}`,
+          `Period ${period} is already reopened: closing entry ${lastClose.entry_no} was reversed by entry ${done.entry_no}`, 409);
+      }
+    }
+    throw new DomainError('not_closed',
+      `الفترة ${period} مفتوحة بالفعل، مفيش إقفال يتعكس`,
+      `Period ${period} is already open; there is no close to reverse`, 409);
   }
 
   await tx(db, async () => {
