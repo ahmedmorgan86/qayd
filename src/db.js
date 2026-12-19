@@ -111,6 +111,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 -- Failed sign-ins, per email. A record and not a counter in memory: a restart must not hand
 -- an attacker a fresh five tries. Global, like users: it is about the door, not a company.
+-- A second factor per person, kept outside the company boundary: it protects the door, not the books.
+CREATE TABLE IF NOT EXISTS user_totp (
+  user_id      INTEGER PRIMARY KEY REFERENCES users(id),
+  secret       TEXT NOT NULL,
+  confirmed_at TEXT,
+  created_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS login_attempts (
   email        TEXT PRIMARY KEY,
   count        INTEGER NOT NULL,

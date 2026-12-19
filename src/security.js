@@ -4,6 +4,8 @@
 // Both are records, not counters in memory: a restart must not hand an attacker a fresh five
 // tries, and a person must be able to see a session they do not recognise.
 import crypto from 'node:crypto';
+import { generateSecret, otpauthUrl, verifyCode } from './totp.js';
+import { DomainError, nowIso } from './ledger.js';
 
 export const MAX_FAILURES = 5;
 export const WINDOW_MINUTES = 15;
@@ -112,4 +114,49 @@ export function describeDevice(userAgent) {
   const browser = /Edg\//i.test(ua) ? 'Edge' : /Chrome\//i.test(ua) ? 'Chrome' : /Firefox\//i.test(ua) ? 'Firefox'
     : /Safari\//i.test(ua) ? 'Safari' : '';
   return [browser, os].filter(Boolean).join(' · ') || ua.slice(0, 40);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The second factor. A TOTP secret per person, kept outside the company boundary because it guards
+// the door, not the books. Nothing switches on until the person proves their app produces the code:
+// an unconfirmed secret that nobody checked must never be able to lock someone out.
+export const IDLE_DAYS = 14;
+
+export async function totpState(db, userId) {
+  const row = await db.prepare('SELECT * FROM user_totp WHERE user_id = ?').get(Number(userId));
+  if (!row) return { enabled: false, pending: false };
+  return { enabled: Boolean(row.confirmed_at), pending: !row.confirmed_at };
+}
+
+export async function beginTotp(db, userId, account) {
+  const state = await totpState(db, userId);
+  if (state.enabled) throw new DomainError('totp_enabled', 'التحقق بخطوتين مفعّل بالفعل', 'Two-factor is already on');
+  const secret = generateSecret();
+  const ts = await nowIso();
+  await db.prepare(`INSERT INTO user_totp (user_id, secret, confirmed_at, created_at) VALUES (?, ?, NULL, ?)
+                    ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret, confirmed_at = NULL, created_at = excluded.created_at`)
+    .run(Number(userId), secret, ts);
+  return { secret, otpauth: otpauthUrl(secret, String(account || `user-${userId}`)) };
+}
+
+export async function confirmTotp(db, userId, code, atMs = Date.now()) {
+  const row = await db.prepare('SELECT * FROM user_totp WHERE user_id = ?').get(Number(userId));
+  if (!row) throw new DomainError('totp_not_started', 'مفيش إعداد للتحقق بخطوتين', 'Two-factor was not started');
+  if (row.confirmed_at) throw new DomainError('totp_enabled', 'التحقق بخطوتين مفعّل بالفعل', 'Two-factor is already on');
+  if (!verifyCode(row.secret, code, { atMs })) throw new DomainError('totp_code_invalid', 'الكود غير صحيح', 'That code is not right');
+  await db.prepare('UPDATE user_totp SET confirmed_at = ? WHERE user_id = ?').run(await nowIso(), Number(userId));
+  return { enabled: true };
+}
+
+export async function disableTotp(db, userId) {
+  await db.prepare('DELETE FROM user_totp WHERE user_id = ?').run(Number(userId));
+  return { enabled: false };
+}
+
+// The check a sign-in runs. A person with no second factor passes, so the caller never has to know
+// whether the factor is on before asking for a code.
+export async function secondFactorOk(db, userId, code, atMs = Date.now()) {
+  const row = await db.prepare('SELECT * FROM user_totp WHERE user_id = ?').get(Number(userId));
+  if (!row || !row.confirmed_at) return true;
+  return verifyCode(row.secret, code, { atMs });
 }

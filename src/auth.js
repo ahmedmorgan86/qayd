@@ -105,6 +105,17 @@ export async function resolveSession(db, token) {
   if (!row) return null;
   if (row.revoked_at) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  // A session nobody has used for a fortnight is closed, so a machine left signed in somewhere does
+  // not stay a way in for a month.
+  const IDLE_MS = 14 * 24 * 3600 * 1000;
+  const seenAt = row.last_seen_at ? Date.parse(row.last_seen_at) : Date.parse(row.created_at);
+  if (seenAt && Date.now() - seenAt > IDLE_MS) {
+    try {
+      await db.prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+        .run(new Date().toISOString(), row.token_hash);
+    } catch { /* the answer is the same whether or not the row was marked */ }
+    return null;
+  }
   // Best effort: a failed write of a timestamp must never fail the request that carried it.
   const seen = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
   if (!seen || Date.now() - seen > LAST_SEEN_EVERY_MS) {

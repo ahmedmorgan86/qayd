@@ -30,6 +30,7 @@ const GLOBAL = {
   app_state: 'one row per install, about the door rather than the books',
   tenant_ctx: 'the connection\'s own tenant setting',
   login_attempts: 'a lock is about an email address at the door, before any company is known',
+  user_totp: 'a second factor belongs to the person at the door, not to a company',
   backup_runs: 'one run of a whole-database copy, which is the operator\'s business',
 };
 
