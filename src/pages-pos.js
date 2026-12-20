@@ -46,7 +46,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
             <option value="card">${esc(L(lang, 'بطاقة', 'Card'))}</option>
             <option value="wallet">${esc(L(lang, 'محفظة', 'Wallet'))}</option>
           </select></div>
-        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}"></div>
+        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(today))}"></div>
 
         <table class="pos-lines"><tbody id="pos-lines"></tbody></table>
         <div class="pos-total">

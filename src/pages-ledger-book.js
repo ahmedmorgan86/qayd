@@ -11,9 +11,9 @@ export function generalLedgerBody({ lang, book, accounts = [] }) {
   return `<div class="card">
     <form method="get" action="/reports/ledger" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="gl-from" style="margin:0">${esc(L(lang, 'من', 'From'))}</label>
-      <input id="gl-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(book.from))}" placeholder="DD/MM/YYYY">
+      <input id="gl-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(book.from))}" placeholder="31/12/2026">
       <label for="gl-to" style="margin:0">${esc(L(lang, 'إلى', 'To'))}</label>
-      <input id="gl-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(book.to))}" placeholder="DD/MM/YYYY">
+      <input id="gl-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(book.to))}" placeholder="31/12/2026">
       <label for="gl-account" style="margin:0">${esc(L(lang, 'الحساب', 'Account'))}</label>
       <select id="gl-account" name="code">
         <option value="">${esc(L(lang, 'كل الحسابات', 'All accounts'))}</option>

@@ -109,7 +109,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
           <div class="field"><label>${esc(L(lang, 'تكلفة الوحدة (جنيه)', 'Unit cost (EGP)'))}</label><input name="unit_cost" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
         </div>
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="moved_on" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(today))}"></div>
+          <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label><input type="text" inputmode="numeric" name="moved_on" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(today))}"></div>
           <div class="field"><label>${esc(L(lang, 'ملاحظة', 'Note'))}</label><input name="note" maxlength="120"></div>
         </div>
         <button class="btn">${esc(L(lang, 'تسجيل الحركة', 'Record the movement'))}</button>

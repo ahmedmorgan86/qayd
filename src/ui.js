@@ -1965,7 +1965,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
     <td class="pf-decide-cell" data-label="${esc(ar ? 'قرار' : 'Decision')}">
       <form method="post" action="/platform/claim" class="pf-decide">
         <input type="hidden" name="claim_id" value="${esc(String(c.id))}">
-        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" value="${esc(fmtDayFirst(c.suggested || ''))}" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
+        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(c.suggested || ''))}" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
         <button class="btn" name="decision" value="approve" type="submit">${esc(ar ? 'موافقة' : 'Approve')}</button>
         <button class="btn ghost" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
       </form>
@@ -2010,7 +2010,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
           <form method="post" action="/platform/subscribe" class="co-act-form">
             <input type="hidden" name="company_id" value="${esc(c.id)}">
             <label class="small muted" for="pu-${esc(c.id)}">${esc(ar ? 'مدفوع حتى' : 'Paid until')}</label>
-            <input id="pu-${esc(c.id)}" name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="DD/MM/YYYY" required>
+            <input id="pu-${esc(c.id)}" name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="31/12/2026" required>
             <button class="btn ghost" type="submit">${esc(ar ? 'تفعيل' : 'Activate')}</button>
           </form>
         </details>

@@ -49,7 +49,7 @@ const label = (map, key, lang) => {
 export function auditBody({ lang, rows = [], total = 0, filters = {}, actors = [], entities = [] }) {
   const ar = lang !== 'en';
   const field = (name, value, labelText, type = 'text') => `<label class="field">${esc(labelText)}
-      <input name="${esc(name)}" value="${esc(value || '')}"${type === 'date' ? ' inputmode="numeric" placeholder="DD/MM/YYYY"' : ''}></label>`;
+      <input name="${esc(name)}" value="${esc(value || '')}"${type === 'date' ? ' inputmode="numeric" placeholder="31/12/2026"' : ''}></label>`;
   const select = (name, value, labelText, options) => `<label class="field">${esc(labelText)}
       <select name="${esc(name)}"><option value="">${esc(L(lang, 'الكل', 'All'))}</option>
       ${options.map((o) => `<option value="${esc(o.value)}"${String(value) === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;

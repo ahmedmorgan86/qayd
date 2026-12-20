@@ -29,9 +29,9 @@ export function cashFlowBody({ lang, report }) {
   return `<div class="card">
     <form method="get" action="/reports/cash-flow" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="cf-from" style="margin:0">${esc(L(lang, 'من', 'From'))}</label>
-      <input id="cf-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="DD/MM/YYYY">
+      <input id="cf-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="31/12/2026">
       <label for="cf-to" style="margin:0">${esc(L(lang, 'إلى', 'To'))}</label>
-      <input id="cf-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="DD/MM/YYYY">
+      <input id="cf-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="31/12/2026">
       <button class="btn sm" type="submit">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
     <p class="q-muted q-small" style="margin-top:var(--s1)">${esc(L(lang,

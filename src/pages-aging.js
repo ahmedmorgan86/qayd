@@ -49,7 +49,7 @@ export function agingBody({ lang, report }) {
   return `<div class="card">
     <form method="get" action="/reports/aging" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="aging-as-of" style="margin:0">${esc(L(lang, 'كما في', 'As of'))}</label>
-      <input id="aging-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(report.asOf))}" placeholder="DD/MM/YYYY">
+      <input id="aging-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(report.asOf))}" placeholder="31/12/2026">
       <input type="hidden" name="side" value="${esc(side)}">
       <button class="btn sm" type="submit">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
