@@ -128,6 +128,15 @@ export function tableColumns(schemaText = fs.readFileSync(SCHEMA_FILE, 'utf8')) 
     }
     out[name] = cols;
   }
+  // A column added later arrives as ALTER TABLE ... ADD COLUMN, which CREATE TABLE IF NOT EXISTS
+  // can never apply to a table that already exists. Reading only the CREATE blocks made every such
+  // column look like one the database had and the file did not: production logged
+  // "documents.external_no" as extra while the file defines it three lines further down.
+  for (const m of schemaText.matchAll(/ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)/gi)) {
+    const name = m[1].toLowerCase();
+    if (!out[name]) out[name] = new Set();
+    out[name].add(m[2].toLowerCase());
+  }
   return out;
 }
 

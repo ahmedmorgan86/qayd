@@ -993,10 +993,18 @@ function addMissingColumns(raw) {
     ['payroll_runs', 'employer_insurance_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['companies', 'archived_at', 'TEXT'],
   ];
+  const widened = new Set();
   for (const [table, column, type] of wanted) {
     const cols = raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-    if (!cols.includes(column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    if (!cols.includes(column)) {
+      raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      widened.add(table);
+    }
   }
+  // A view made with SELECT * froze its column list when it was created: a database that gained a
+  // column still reads the old view, and a query that names the new column fails on it. The view is
+  // dropped here and rebuilt by tenantObjects below, from the table as it is now.
+  for (const table of widened) raw.exec(`DROP VIEW IF EXISTS v_${table}`);
   // A partner's own code is the code of its sub-account in the chart, so it is unique per company
   // and stays empty for partners entered by hand without one. It is indexed after the columns
   // above, because an older database does not have the column until they run.

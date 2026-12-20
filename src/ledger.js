@@ -826,8 +826,13 @@ function docFilter(opts) {
   if (opts.docType) { where.push('d.doc_type = ?'); params.push(opts.docType); }
   if (opts.excludeType) { where.push('d.doc_type <> ?'); params.push(opts.excludeType); }
   if (opts.number) {
-    where.push("LOWER(d.doc_no) LIKE LOWER(?) ESCAPE '!'");
-    params.push(`%${opts.number.replace(/[!%_]/g, '!$&')}%`);
+    // The number a person has in hand may be the product's own (INV-2026-0001) or the one the
+    // document carried in the system it came from (a supplier's invoice number), so the search
+    // reads both. Searching only doc_no meant an imported invoice could not be found by the number
+    // written on the paper in front of you.
+    where.push("(LOWER(d.doc_no) LIKE LOWER(?) ESCAPE '!' OR LOWER(d.external_no) LIKE LOWER(?) ESCAPE '!')");
+    const needle = `%${opts.number.replace(/[!%_]/g, '!$&')}%`;
+    params.push(needle, needle);
   }
   if (opts.status) { where.push('d.status = ?'); params.push(opts.status); }
   if (opts.etaState) { where.push("d.status <> 'draft' AND d.eta_state = ?"); params.push(opts.etaState); }

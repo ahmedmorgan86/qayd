@@ -12,6 +12,7 @@ process.env.QAYD_SINGLE_CLIENT = '1';
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const { writeXlsx } = await import('../src/xlsx.js');
@@ -186,6 +187,25 @@ test('another company cannot reach these partners, so its sheet is marked and wr
   assert.equal(result.summary.errors, 1);
   assert.equal(result.rows[0].errors[0].column, 'الطرف');
   assert.equal(await countDocs(B, 'invoice'), before, 'company B kept its own documents and gained none');
+});
+
+test('an imported invoice is found by the number it came in with, and shows it', async () => {
+  const { customer } = await setup(A);
+  await commitImport(db, A, 'invoices', fileFor('invoices', [
+    line('SUPPLIER-99213', customer.code, '22/03/2026', 'بند', '1', '100'),
+  ]));
+  await setTenant(db, A);
+  // The list search reads the document's own number and the one it carried in. Searching only the
+  // product's number meant the invoice could not be found by the number written on the paper.
+  const found = await L.listDocuments(db, A, { docType: 'invoice', number: 'SUPPLIER-99213' });
+  assert.equal(found.length, 1, 'the search finds it by the external number');
+  assert.equal(found[0].external_no, 'SUPPLIER-99213');
+  // The document page carries it, beside the document's own number.
+  const res = await fetch(`${base}/invoices/${found[0].id}`, { redirect: 'manual' });
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.match(html, /SUPPLIER-99213/, 'the page shows the number the other party has');
+  assert.match(html, /رقم المستند عند الطرف الآخر|The other party/, 'and says what it is');
 });
 
 test('what the page holds downloads as the same sheet it accepts', async () => {

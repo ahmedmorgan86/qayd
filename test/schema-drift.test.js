@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { expectedObjects, drift } from '../src/schema-boot.js';
+import { expectedObjects, drift, tableColumns } from '../src/schema-boot.js';
 
 const schema = fs.readFileSync(new URL('../src/db/schema.pg.sql', import.meta.url), 'utf8');
 
@@ -18,6 +18,16 @@ test('the schema file is read into the three lists the check compares', () => {
   // that template invents a view called "v_", and a server that then refuses to boot over it.
   assert.deepEqual(e.views.filter((v) => v.endsWith('_')), [], 'no view name is a format template');
   assert.ok(e.views.includes('v_documents'), 'and the views it really declares are there');
+});
+
+test('a column added by ALTER TABLE is part of the table it is added to', () => {
+  // documents.external_no arrived as ALTER TABLE ... ADD COLUMN, which is the only way to add a
+  // column to a table that already exists. Reading just the CREATE blocks logged it on production
+  // as a column the database had and the file did not.
+  const cols = tableColumns(schema);
+  assert.ok(cols.documents.has('external_no'), 'external_no is read from its ALTER');
+  assert.ok(cols.documents.has('branch_id'), 'and so is the one added before it');
+  assert.ok(cols.documents.has('partner_id'), 'the CREATE block is still read');
 });
 
 test('drift names exactly what is missing, and nothing when nothing is', () => {

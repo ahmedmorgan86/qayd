@@ -304,6 +304,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <div>
         <h2 style="margin:0" class="mono">${esc(doc.doc_no || L(lang, 'مسودة بدون رقم', 'Draft, not numbered'))}</h2>
         <div class="small muted">${esc(label(DOC_TYPE_LABEL, doc.doc_type, lang))} · ${esc(asRun(fmtDateTime(doc.issue_datetime, lang)))}</div>
+        ${doc.external_no ? `<div class="small muted" style="margin-top:var(--s1)">${esc(L(lang, 'رقم المستند عند الطرف الآخر', 'The other party\'s number'))} <span class="mono">${esc(doc.external_no)}</span></div>` : ''}
         <div class="small muted" style="margin-top:var(--s1)">${qr
           ? `<span>${esc(L(lang, 'معرّف المصلحة', 'ETA identifier'))}</span> <span class="mono">${esc(qr.uuid)}</span>`
           : esc(L(lang, 'لا QR ولا معرّف قبل قبول المصلحة', 'No QR and no identifier until ETA accepts it'))}</div>
