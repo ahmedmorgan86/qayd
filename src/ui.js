@@ -2360,6 +2360,7 @@ export function navGroups(lang, { people = false, platform = false } = {}) {
       ['/reports/income', L(lang, 'قائمة الدخل', 'Income statement')],
       ['/reports/balance-sheet', L(lang, 'الميزانية العمومية', 'Balance sheet')],
       ['/reports/aging', L(lang, 'أعمار الديون', 'Aging')],
+      ['/reports/cash-flow', L(lang, 'التدفقات النقدية', 'Cash flow')],
     ] },
     { label: L(lang, 'الإعدادات', 'Settings'), items: [
       ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],

@@ -32,6 +32,8 @@ import { currenciesBody } from './pages-currencies.js';
 import { manufacturingBody } from './pages-manufacturing.js';
 import { partnerBody, printPartnerStatementPage } from './pages-partners.js';
 import * as AG from './aging.js';
+import * as CF from './cashflow.js';
+import * as CFP from './pages-cashflow.js';
 import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
@@ -2141,6 +2143,16 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
       exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/cash-flow' && req.method === 'GET') {
+    const to = dayOrThrow(url.searchParams.get('to') || todayIso());
+    // The default range is the year the reader is in, to the day: a cash-flow statement is read
+    // against a year, and a single month hides the investing and financing lines entirely.
+    const from = dayOrThrow(url.searchParams.get('from') || `${to.slice(0, 4)}-01-01`);
+    const report = await CF.cashFlow(db, companyId, { from, to });
+    page(res, ctx, t(lang, 'التدفقات النقدية', 'Cash flow'), t(lang, 'الفلوس اللي دخلت وخرجت، ومن أنهي باب', 'Money in and out, and through which door'),
+      exportBar(lang, 'cash-flow', { from, to }) + CFP.cashFlowBody({ lang, report }), flash);
     return;
   }
   if (url.pathname === '/reports/aging' && req.method === 'GET') {

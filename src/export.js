@@ -10,6 +10,7 @@
 //    made, because a report that cannot be dated cannot be filed.
 import { todayIsoCairo } from './i18n.js';
 import * as AG from './aging.js';
+import * as CF from './cashflow.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
@@ -163,6 +164,41 @@ export const REPORTS = {
       };
     },
   },
+  'cash-flow': {
+    title: ['التدفقات النقدية', 'Cash flow'],
+    build: async (db, companyId, query) => {
+      const to = query.to || todayIsoCairo();
+      const from = query.from || `${to.slice(0, 4)}-01-01`;
+      const report = await CF.cashFlow(db, companyId, { from, to });
+      return {
+        subtitle: [`${from} — ${to}`, `${from} — ${to}`],
+        sheets: (lang) => [{
+          name: lang === 'en' ? 'Cash flow' : 'التدفقات النقدية',
+          columns: [
+            { label: lang === 'en' ? 'Section' : 'البند', width: 18 },
+            { label: lang === 'en' ? 'Account' : 'الحساب', width: 34 },
+            { label: lang === 'en' ? 'Amount' : 'المبلغ', type: 'money', width: 16 },
+          ],
+          rows: [
+            ...['operating', 'investing', 'financing'].flatMap((key) => {
+              const title = key === 'operating' ? (lang === 'en' ? 'Operating' : 'التشغيل')
+                : key === 'investing' ? (lang === 'en' ? 'Investing' : 'الاستثمار')
+                  : (lang === 'en' ? 'Financing' : 'التمويل');
+              return [
+                ...report.sections[key].map((r) => [title, `${r.code} ${nameOf(r, lang)}`, cents(r.amount)]),
+                [title, lang === 'en' ? 'Net' : 'صافي', cents(report.totals[key])],
+              ];
+            }),
+            [lang === 'en' ? 'Opening' : 'رصيد أول الفترة', '', cents(report.opening)],
+            [lang === 'en' ? 'Net change' : 'صافي التدفق', '', cents(report.netChange)],
+            [lang === 'en' ? 'Closing' : 'رصيد آخر الفترة', '', cents(report.closing)],
+            [lang === 'en' ? 'Agrees with the trial balance' : 'مطابق لميزان المراجعة', '',
+              report.check.agrees ? (lang === 'en' ? 'yes' : 'نعم') : (lang === 'en' ? 'no' : 'لا')],
+          ],
+        }],
+      };
+    },
+  },
   'cost-centers': {
     title: ['مراكز التكلفة', 'Cost centres'],
     build: async (db, companyId, query) => {
@@ -221,9 +257,12 @@ export function assertWithinLimits(sheets, format) {
 // ---------- CSV ----------
 // A cell that a spreadsheet would run as a formula gets a leading apostrophe: the value is
 // kept, the execution is not. Quotes are doubled, as CSV requires.
-export function csvCell(value) {
+export function csvCell(value, { numeric = false } = {}) {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // The apostrophe is for text a spreadsheet would run as a formula. A number is not a formula, and
+  // a negative amount written as '-400.00 is read by Excel as text: the column stops adding up and
+  // the file is quietly wrong. Money arrives here already checked to be a number.
+  if (!numeric && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
 
@@ -233,7 +272,7 @@ export function csvText(sheets) {
   // Money keeps two decimals in the file too: a column of 1000 and 1000.5 reads as one
   // amount typed twice, and the accountant has to check every row by hand.
   const cell = (value, column) => (column && column.type === 'money' && typeof value === 'number'
-    ? csvCell(value.toFixed(2))
+    ? csvCell(value.toFixed(2), { numeric: true })
     : csvCell(value));
   for (const row of sheet.rows) lines.push(row.map((v, i) => cell(v, sheet.columns[i])).join(','));
   // The BOM is what makes Excel open Arabic as Arabic instead of mojibake.
