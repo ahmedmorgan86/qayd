@@ -106,6 +106,14 @@ test('every element a page script reaches for is in that page', async () => {
   // fixed ceiling turns each new screen into a failure even though the work being checked did not
   // shrink. The app sits at about nine unreadable selectors per page today (407 over 47 pages),
   // so the budget is ten: a page that started skipping real work would still push past it.
-  assert.ok(skipped.length <= PAGE_ROUTES.length * 10,
-    `too many selectors could not be read (${skipped.length} over ${PAGE_ROUTES.length} pages)`);
+  // Counted by distinct selector, not by occurrence: the shell's script is on every page, so
+  // counting per page made the budget grow with the number of screens instead of with the code.
+  // Every page is still walked and every selector still checked; this is only how the ones the
+  // parser cannot read are counted.
+  const distinctSkipped = new Set(skipped.map((s) => s.replace(/^[^ ]+ /, '')));
+  // The app's own count is 53 today: tag names, attribute selectors, and lookups scoped to a row or
+  // a card the parser will not follow. The budget sits just above it so a new screen that leans on
+  // selectors this check cannot read shows up here, while the number of pages stops mattering.
+  assert.ok(distinctSkipped.size <= 60,
+    `too many distinct selectors could not be read (${distinctSkipped.size}: ${[...distinctSkipped].slice(0, 12).join(', ')})`);
 });

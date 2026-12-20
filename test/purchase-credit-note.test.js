@@ -100,3 +100,37 @@ test('a supplier credit note keeps its own partner and refuses a customer', asyn
     lines: [{ description: 'خدمة صيانة', quantity_milli: 1000, unit_price_cents: 10000, tax_code_id: tax.id }],
   }, 'owner'), /wrong_partner/);
 });
+
+
+test('the purchase detail page offers the credit note, and the form posts one', async () => {
+  const base = `http://127.0.0.1:${mod.server.address().port}`;
+  const jar = new Map();
+  const keep = (res) => { for (const c of (res.headers.getSetCookie ? res.headers.getSetCookie() : [])) { const [pair] = c.split(';'); const k = pair.indexOf('='); if (k > 0) jar.set(pair.slice(0, k), pair.slice(k + 1)); } };
+  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  // A company of the test's own, so the page and the documents are the same tenant.
+  const email = `pcn-${Date.now()}@example.invalid`;
+  const up = await fetch(`${base}/signup`, { method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `name=Probe&company=${encodeURIComponent('شركة فحص الإشعار')}&email=${encodeURIComponent(email)}&password=${encodeURIComponent('Pcn-Probe-A9!')}` });
+  keep(up);
+  assert.equal(up.status, 302, 'the probe company was created and signed in');
+  const mine = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').all())[0].id;
+  await setTenant(db, mine);
+  const made = await L.createPartner(db, mine, { kind: 'supplier', name_ar: 'مورد الفحص' }, 'owner');
+  const supplierId = Number(made && made.id ? made.id : made);
+  const myTax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(mine);
+  const invoiceId = await L.createDocument(db, mine, {
+    doc_type: 'purchase_invoice', partner_id: supplierId, issue_datetime: `${PERIOD}-05T10:00:00`,
+    lines: [{ description: 'خدمة', quantity_milli: 1000, unit_price_cents: 20000, tax_code_id: myTax.id, account_code: ACCOUNTS.bankCharges }],
+  }, 'owner');
+  await L.issueDocument(db, mine, invoiceId, 'owner');
+
+  const page = await fetch(`${base}/invoices/${invoiceId}`, { headers: { Cookie: cookie() } });
+  const html = await page.text();
+  assert.ok(html.includes(`/purchases/${invoiceId}/credit`), 'the purchase invoice offers a supplier credit note');
+  const form = await fetch(`${base}/purchases/${invoiceId}/credit`, { headers: { Cookie: cookie() } });
+  const formHtml = await form.text();
+  assert.equal(form.status, 200, 'the form opens');
+  assert.match(formHtml, /action="\/purchases\/credit"/, 'the form posts to the supplier credit note route');
+  assert.match(formHtml, /إشعار خصم من المورد/, 'and says what it is');
+});

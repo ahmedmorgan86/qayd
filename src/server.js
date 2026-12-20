@@ -1736,6 +1736,41 @@ document.getElementById('f').addEventListener('load', function () {
       }), flash);
     return;
   }
+  // ---- a supplier's credit note: the same form as a sales credit note, against a purchase invoice
+  m = url.pathname.match(/^\/purchases\/(\d+)\/credit$/);
+  if (m && req.method === 'GET') {
+    const detail = await L.getDocument(db, companyId, Number(m[1]));
+    if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/purchases', t(lang, 'إلى المشتريات', 'To purchases')); return; }
+    page(res, ctx, t(lang, 'إشعار خصم من المورد', 'Supplier credit note'),
+      t(lang, 'يخصم من نفس فاتورة الشراء ولا يتجاوزها، ويرجّع ضريبة المدخلات', 'It reduces the same purchase invoice, cannot exceed it, and takes back the input VAT'),
+      D.documentFormBody({
+        lang,
+        kind: 'purchase-credit',
+        partners: (await L.listPartners(db, companyId, 'supplier')).filter((p) => p.id === detail.doc.partner_id),
+        items: await L.listItems(db, companyId),
+        taxCodes: await L.listTaxCodes(db, companyId),
+        today: todayIso(),
+        reference: detail,
+      }), flash);
+    return;
+  }
+  if (url.pathname === '/purchases/credit' && req.method === 'POST') {
+    const body = await readBody(req);
+    const date = dayOrThrow(body.issue_date);
+    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const id = await L.createDocument(db, companyId, {
+      doc_type: 'purchase_credit_note',
+      partner_id: Number(body.partner_id),
+      reference_document_id: Number(body.reference_document_id),
+      issue_datetime: issueDatetime,
+      notes: body.notes,
+      branch_id: body.branch_id,
+      lines: listLines(body),
+    }, 'owner');
+    redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ إشعار الخصم كمسودة', 'Supplier credit note saved as draft')));
+    return;
+  }
+
   if (url.pathname === '/invoices/credit' && req.method === 'POST') {
     const body = await readBody(req);
     const date = dayOrThrow(body.issue_date);

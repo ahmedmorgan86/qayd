@@ -93,9 +93,9 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
 
 // The line editor below keeps four values on the row and folds three; see .lines7 in ui.js.
 export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches, err, errField }) {
-  const isPurchase = kind === 'purchase';
-  const isCredit = kind === 'credit';
-  const action = isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
+  const isPurchase = kind === 'purchase' || kind === 'purchase-credit';
+  const isCredit = kind === 'credit' || kind === 'purchase-credit';
+  const action = kind === 'purchase-credit' ? '/purchases/credit' : isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
   const itemOpts = items.map((i) => `<option value="${i.id}"
       data-desc="${esc(lang === 'en' ? i.name_en : i.name_ar)}"
       data-price="${(i.unit_price_cents / 100).toFixed(2)}"
@@ -123,7 +123,9 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
       </div>
-      ${isCredit && reference ? `<div class="msg info">${esc(L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
+      ${isCredit && reference ? `<div class="msg info">${esc(kind === 'purchase-credit'
+    ? L(lang, 'إشعار خصم من المورد على فاتورة الشراء', 'Supplier credit note against purchase invoice')
+    : L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
       <div class="entrylines lines7" id="lines" data-field="lines">
         <div class="entryhead">
           <span class="h-item">${esc(L(lang, 'الصنف', 'Item'))}</span><span class="h-desc">${esc(L(lang, 'الوصف', 'Description'))}</span>
@@ -149,7 +151,9 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         <div></div>
       </div>
       <div class="actions" style="margin-top:var(--s2)">
-        <button class="btn form-primary">${esc(isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
+        <button class="btn form-primary">${esc(kind === 'purchase-credit'
+          ? L(lang, 'حفظ إشعار الخصم كمسودة', 'Save supplier credit note as draft')
+          : isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
         <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
       </div>
     </form>
@@ -361,6 +365,8 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <a class="mono" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
     ${doc.doc_type === 'invoice' && doc.status === 'issued' && credited < doc.total_cents
       ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/invoices/${doc.id}/credit">${esc(L(lang, 'إشعار دائن', 'Credit note'))}</a></div>` : ''}
+    ${doc.doc_type === 'purchase_invoice' && doc.status === 'issued' && credited < doc.total_cents
+      ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/purchases/${doc.id}/credit">${esc(L(lang, 'إشعار خصم من المورد', 'Supplier credit note'))}</a></div>` : ''}
   </div>
 
   <div>
