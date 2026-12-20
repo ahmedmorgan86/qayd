@@ -34,6 +34,8 @@ import { partnerBody, printPartnerStatementPage } from './pages-partners.js';
 import * as AG from './aging.js';
 import * as CF from './cashflow.js';
 import * as GL from './generalledger.js';
+import * as ER from './eta-report.js';
+import * as ERP from './pages-eta-report.js';
 import * as GLP from './pages-ledger-book.js';
 import * as CFP from './pages-cashflow.js';
 import * as AGP from './pages-aging.js';
@@ -2145,6 +2147,15 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
       exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/eta' && req.method === 'GET') {
+    const to = dayOrThrow(url.searchParams.get('to') || todayIso());
+    const from = dayOrThrow(url.searchParams.get('from') || `${to.slice(0, 4)}-01-01`);
+    const state = ETA_STATE_LABEL[url.searchParams.get('state')] ? url.searchParams.get('state') : null;
+    const report = await ER.etaReport(db, companyId, { from, to, state });
+    page(res, ctx, t(lang, 'حالة الإرسال للمصلحة', 'Submission to the authority'), t(lang, 'كل مستند صادر، وواقف فين في الطريق', 'Every issued document, and where it stands on the way'),
+      exportBar(lang, 'eta', { from, to, ...(state ? { state } : {}) }) + ERP.etaReportBody({ lang, report }), flash);
     return;
   }
   if (url.pathname === '/reports/ledger' && req.method === 'GET') {

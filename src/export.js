@@ -12,6 +12,8 @@ import { todayIsoCairo } from './i18n.js';
 import * as AG from './aging.js';
 import * as CF from './cashflow.js';
 import * as GL from './generalledger.js';
+import * as ER from './eta-report.js';
+import { ETA_STATE_LABEL } from './i18n.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
@@ -229,6 +231,34 @@ export const REPORTS = {
               [name, '', '', lang === 'en' ? 'Closing balance' : 'الرصيد الختامي', cents(a.debit), cents(a.credit), cents(a.closing)],
             ];
           }),
+        }],
+      };
+    },
+  },
+  eta: {
+    title: ['حالة الإرسال للمصلحة', 'Submission to the authority'],
+    build: async (db, companyId, query) => {
+      const to = query.to || todayIsoCairo();
+      const from = query.from || `${to.slice(0, 4)}-01-01`;
+      const state = query.state || null;
+      const report = await ER.etaReport(db, companyId, { from, to, state });
+      return {
+        subtitle: [`${from} — ${to}`, `${from} — ${to}`],
+        sheets: (lang) => [{
+          name: lang === 'en' ? 'Submission' : 'الإرسال للمصلحة',
+          columns: [
+            { label: lang === 'en' ? 'Document' : 'المستند', width: 16 },
+            { label: lang === 'en' ? 'Date' : 'التاريخ', width: 12 },
+            { label: lang === 'en' ? 'Party' : 'الطرف', width: 28 },
+            { label: lang === 'en' ? 'Total' : 'الإجمالي', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'State' : 'الحالة', width: 20 },
+            { label: lang === 'en' ? 'Reason' : 'السبب', width: 40 },
+          ],
+          rows: report.rows.map((r) => [
+            r.doc_no || '', r.issue_datetime, nameOf(r, lang), cents(r.total_cents),
+            (ETA_STATE_LABEL[r.state] || {})[lang === 'en' ? 'en' : 'ar'] || r.state,
+            r.reason ? (r.reason.kind === 'error' ? r.reason.text : (r.reason.items || []).map((m) => (lang === 'en' ? m.en : m.ar)).join(' · ')) : '',
+          ]),
         }],
       };
     },
