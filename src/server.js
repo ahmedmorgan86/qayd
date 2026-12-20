@@ -30,6 +30,7 @@ import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import { currenciesBody } from './pages-currencies.js';
 import { manufacturingBody } from './pages-manufacturing.js';
+import { partnerBody } from './pages-partners.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
@@ -1812,11 +1813,11 @@ document.getElementById('f').addEventListener('load', function () {
     const back = String(body.back || '').replace(/[^0-9]/g, '');
     try {
       await L.fixPartnerIdentity(db, companyId, Number(m[1]), body);
-      redirect(res, (back ? `/invoices/${back}` : '/invoices') + '?ok=' + encodeURIComponent(t(lang,
+      redirect(res, (back ? `/invoices/${back}` : `/partners/${m[1]}`) + '?ok=' + encodeURIComponent(t(lang,
         'حفظنا بيانات العميل. أعد المحاولة الآن.', 'The customer record is saved. Try again now.')));
     } catch (err) {
       const msg = err && err.messageFor ? err.messageFor(lang) : t(lang, 'لم تُحفظ البيانات', 'That was not saved');
-      redirect(res, (back ? `/invoices/${back}` : '/invoices') + '?err=' + encodeURIComponent(msg));
+      redirect(res, (back ? `/invoices/${back}` : `/partners/${m[1]}`) + '?err=' + encodeURIComponent(msg));
     }
     return;
   }
@@ -3398,6 +3399,24 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // One party's record: what they were billed, what they paid, what is open, and their tax
+  // identity. The route list carried /partners/1 with nothing behind it, so the customer link on an
+  // invoice answered 404 and the parties list had no link to a party at all.
+  m = url.pathname.match(/^\/partners\/(\d+)$/);
+  if (m && req.method === 'GET') {
+    const partnerId = Number(m[1]);
+    const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
+    if (!statement) {
+      notFoundPage(t(lang, 'الطرف غير موجود', 'Party not found'), t(lang, 'لا يوجد طرف بهذا الرقم في هذه الشركة.', 'No party with that number in this company.'), '/partners', t(lang, 'إلى العملاء والموردين', 'To customers and suppliers'));
+      return;
+    }
+    const p = statement.partner;
+    const title = lang === 'en' ? p.name_en || p.name_ar : p.name_ar;
+    page(res, ctx, title,
+      t(lang, 'حسابه كما تقرؤه الفواتير والسدادات', 'Their account as the invoices and payments read it'),
+      partnerBody({ lang, partner: p, statement, portal: Boolean(process.env.QAYD_LINK_SECRET) }), flash);
+    return;
+  }
   if (url.pathname === '/partners' && req.method === 'GET') {
     // The tab decides which parties are listed, and the form's kind follows the tab, so a person
     // standing on the customers tab never sees a supplier in the list or adds one by accident.

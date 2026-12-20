@@ -79,8 +79,11 @@ export function verifyPartnerLink(companyId, partnerId, token, secret, now = Dat
 // credit notes against them, and the payments recorded on each.
 export async function partnerStatement(db, companyId, partnerId) {
   await setTenant(db, companyId);
-  const partner = await db.prepare('SELECT id, kind, name_ar, name_en, rin, code FROM v_partners WHERE id = ?').get(partnerId);
+  const partner = await db.prepare('SELECT id, kind, name_ar, name_en, rin, code, governate, region_city, street, building_number FROM v_partners WHERE id = ?').get(partnerId);
   if (!partner) return null;
+  // A supplier's account is the purchase invoices issued in their name; a customer's is the sales
+  // invoices. Reading the wrong side would show a supplier a page of zeros.
+  const side = partner.kind === 'supplier' ? 'purchase_invoice' : 'invoice';
   const docs = await db.prepare(`SELECT id, doc_type, doc_no, issue_datetime, currency,
       net_cents, tax_cents, total_cents
     FROM v_documents WHERE partner_id = ? AND status = 'issued'
@@ -89,7 +92,7 @@ export async function partnerStatement(db, companyId, partnerId) {
     FROM v_payments GROUP BY document_id`).all();
   const paidBy = new Map(payments.map((p) => [Number(p.document_id), Number(p.paid_cents)]));
 
-  const invoices = docs.filter((d) => d.doc_type === 'invoice').map((d) => {
+  const invoices = docs.filter((d) => d.doc_type === side).map((d) => {
     const paid = paidBy.get(Number(d.id)) || 0;
     return { ...d, paid_cents: paid, open_cents: Math.max(0, Number(d.total_cents) - paid) };
   });
