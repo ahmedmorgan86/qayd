@@ -2701,9 +2701,13 @@ document.getElementById('f').addEventListener('load', function () {
     const reconciliations = await BK.listReconciliations(db, companyId, null);
     const chart = await L.listAccounts(db, companyId);
     const postable = chart.filter((a) => a.postable && String(a.type) === 'asset');
+    // The movements behind the balance, for the account and month asked for. Nothing is drawn until
+    // an account is chosen: a page that lists every movement of every account is not a reconciliation.
+    const askedAcct = Number(String(url.searchParams.get('acct') || '').replace(/[^0-9]/g, ''));
+    const movements = askedAcct ? await BK.reconMovements(db, companyId, askedAcct, month) : null;
     page(res, ctx, t(lang, 'البنوك والتسويات', 'Banks and reconciliation'),
       t(lang, 'كل حساب بنكي، اللي الدفاتر بتقوله، وكشف البنك جنبه', 'Each bank account, what the books say, and the statement beside it'),
-      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today }), flash);
+      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements }), flash);
     return;
   }
   if (url.pathname === '/banks' && req.method === 'POST') {
@@ -2714,6 +2718,24 @@ document.getElementById('f').addEventListener('load', function () {
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الحساب البنكي', 'That bank account was not added');
       redirect(res, '/banks?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+    }
+    return;
+  }
+  if (url.pathname === '/banks/tick' && req.method === 'POST') {
+    const body = await readBody(req);
+    const back = `/banks?period=${encodeURIComponent(String(body.period || ''))}&acct=${encodeURIComponent(String(body.bank_account_id || ''))}`;
+    try {
+      await BK.tickItem(db, companyId, {
+        bank_account_id: Number(body.bank_account_id),
+        period: String(body.period || ''),
+        entry_id: Number(body.entry_id),
+        line_no: Number(body.line_no),
+        ticked: String(body.ticked) === '1',
+      }, ctx.me ? ctx.me.id : 'owner');
+      redirect(res, back);
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'ماتعلّمش على الحركة', 'That movement was not ticked');
+      redirect(res, back + '&err=' + encodeURIComponent(msg));
     }
     return;
   }

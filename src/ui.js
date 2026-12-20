@@ -237,6 +237,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
    so nothing is squeezed into a column two characters wide. */
 @media (max-width:717px){
   .stack thead{display:none}
+  /* A card per row needs no minimum width. The min-width some tables carry so the desktop grid has
+     room would otherwise push the row's values off a phone screen, and the reader gets a card of
+     labels with the numbers beside them cut away - which is what the bank movements table did. */
+  .stack{min-width:0 !important}
   .stack,.stack tbody{display:block}
   .stack tr{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-2,10px);
     padding:var(--s1);margin-bottom:var(--s1);background:var(--card-2,transparent)}

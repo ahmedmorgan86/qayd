@@ -96,3 +96,100 @@ export async function reconcile(db, companyId, { bank_account_id, period, statem
 export async function bookBalanceForPeriod(db, companyId, accountCode, period) {
   return bookBalance(db, companyId, accountCode, endOfPeriod(period));
 }
+
+// ---------- the movements behind the balance ----------
+// A reconciliation that only compares two totals asks a person to trust it. These are the lines the
+// book balance is made of for one month, each with the tick a person puts on it after finding it on
+// the statement. Nothing here changes the ledger: a tick is a note about the paper, not a posting.
+
+const monthBounds = (period) => {
+  const [y, m] = String(period).split('-').map(Number);
+  const from = `${period}-01`;
+  const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  return { from, to };
+};
+
+export async function reconMovements(db, companyId, bankAccountId, period) {
+  await setTenant(db, companyId);
+  const account = await db.prepare('SELECT * FROM v_bank_accounts WHERE id = ?').get(bankAccountId);
+  if (!account) throw fail('bank_not_found', 'الحساب البنكي مش موجود', 'That bank account is not here');
+  const p = String(period || '');
+  if (!/^\d{4}-\d{2}$/.test(p)) throw fail('bad_period', 'الشهر غير صحيح', 'Invalid month');
+  const { from, to } = monthBounds(p);
+  const rows = await db.prepare(`SELECT e.id AS entry_id, e.entry_no, e.year, e.entry_date, e.memo, e.source,
+        l.line_no, l.description, l.debit_cents, l.credit_cents,
+        i.ticked_at, i.ticked_by
+      FROM v_journal_lines l
+      JOIN v_journal_entries e ON e.id = l.entry_id
+      LEFT JOIN v_bank_recon_items i
+        ON i.entry_id = l.entry_id AND i.line_no = l.line_no AND i.bank_account_id = ?
+       AND i.period = ?
+      WHERE l.account_code = ? AND e.entry_date >= ? AND e.entry_date <= ?
+      ORDER BY e.entry_date, e.id, l.line_no`).all(bankAccountId, p, account.account_code, from, to);
+  let running = await bookBalance(db, companyId, account.account_code, from);
+  const opening = running;
+  let inTotal = 0;
+  let outTotal = 0;
+  let tickedIn = 0;
+  let tickedOut = 0;
+  const lines = rows.map((r) => {
+    const debit = Number(r.debit_cents);
+    const credit = Number(r.credit_cents);
+    running += debit - credit;
+    inTotal += debit;
+    outTotal += credit;
+    if (r.ticked_at) { tickedIn += debit; tickedOut += credit; }
+    return {
+      entry_id: Number(r.entry_id), entry_no: Number(r.entry_no), year: Number(r.year),
+      date: String(r.entry_date).slice(0, 10), memo: r.memo, source: r.source, line_no: Number(r.line_no),
+      description: r.description, debit, credit, balance: running, ticked: Boolean(r.ticked_at),
+    };
+  });
+  return {
+    account, period: p, from, to, opening, lines,
+    inTotal, outTotal, closing: running,
+    tickedIn, tickedOut,
+    // What is left to find on the statement: the movements nobody has ticked yet.
+    untickedIn: inTotal - tickedIn,
+    untickedOut: outTotal - tickedOut,
+    tickedCount: lines.filter((l) => l.ticked).length,
+  };
+}
+
+export async function tickItem(db, companyId, { bank_account_id, period, entry_id, line_no, ticked }, actor = 'owner') {
+  await setTenant(db, companyId);
+  const account = await db.prepare('SELECT * FROM v_bank_accounts WHERE id = ?').get(bank_account_id);
+  if (!account) throw fail('bank_not_found', 'الحساب البنكي مش موجود', 'That bank account is not here');
+  const p = String(period || '');
+  if (!/^\d{4}-\d{2}$/.test(p)) throw fail('bad_period', 'الشهر غير صحيح', 'Invalid month');
+  const { from, to } = monthBounds(p);
+  // The line has to be this account's line, inside this month: a tick that pointed anywhere else
+  // would make the ticked total describe a month it does not belong to.
+  const line = await db.prepare(`SELECT l.entry_id, l.line_no, l.account_code, e.entry_date
+      FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+      WHERE l.entry_id = ? AND l.line_no = ?`).get(Number(entry_id), Number(line_no));
+  if (!line || String(line.account_code) !== String(account.account_code)) {
+    throw fail('recon_line_not_bank', 'السطر ده مش على الحساب البنكي', 'That line is not on this bank account');
+  }
+  const day = String(line.entry_date).slice(0, 10);
+  if (day < from || day > to) {
+    throw fail('recon_line_other_month', `السطر ده بتاريخ ${day}، مش في ${p}`, `That line is dated ${day}, not in ${p}`);
+  }
+  const at = await nowIso();
+  const existing = await db.prepare(`SELECT id FROM v_bank_recon_items
+      WHERE bank_account_id = ? AND period = ? AND entry_id = ? AND line_no = ?`).get(bank_account_id, p, Number(entry_id), Number(line_no));
+  if (ticked) {
+    if (!existing) {
+      await db.prepare(`INSERT INTO bank_recon_items
+        (company_id, bank_account_id, period, entry_id, line_no, ticked_at, ticked_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, bank_account_id, p, Number(entry_id), Number(line_no), at, actor);
+    }
+  } else if (existing) {
+    await db.prepare('DELETE FROM bank_recon_items WHERE id = ?').run(existing.id);
+  }
+  await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                    VALUES (?, 'bank_recon_items', ?, 'tick', ?, ?, ?)`)
+    .run(companyId, bank_account_id, actor, at, JSON.stringify({ period: p, entry_id: Number(entry_id), line_no: Number(line_no), ticked: Boolean(ticked) }));
+  return { period: p, entry_id: Number(entry_id), line_no: Number(line_no), ticked: Boolean(ticked) };
+}

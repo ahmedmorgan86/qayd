@@ -48,7 +48,7 @@ export const TENANT_TABLES = [
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
-  'bank_accounts', 'bank_reconciliations', 'stock_counts', 'stock_count_lines',
+  'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
   // A callback token names a company to the authority, which holds no session with us. The row
@@ -600,6 +600,21 @@ CREATE TABLE IF NOT EXISTS bank_reconciliations (
   UNIQUE (company_id, bank_account_id, period)
 );
 
+-- The movements a person has ticked off against the bank statement. A tick is not a change to the
+-- ledger: the entry stays exactly as it was posted, and this row only records that this line was
+-- seen on the statement for that month. Deleting the tick is the same act in reverse.
+CREATE TABLE IF NOT EXISTS bank_recon_items (
+  id              INTEGER PRIMARY KEY,
+  company_id      INTEGER NOT NULL,
+  bank_account_id INTEGER NOT NULL,
+  period          TEXT NOT NULL,
+  entry_id        INTEGER NOT NULL,
+  line_no         INTEGER NOT NULL,
+  ticked_at       TEXT NOT NULL,
+  ticked_by       TEXT,
+  UNIQUE (company_id, bank_account_id, period, entry_id, line_no)
+);
+
 -- A recurring entry is a template plus the day it falls on each month. Posting it creates an
 -- ordinary journal entry, so a template that has posted looks exactly like anything typed by hand.
 CREATE TABLE IF NOT EXISTS recurring_entries (
@@ -1019,7 +1034,7 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   // that id only exists if the INSERT carries RETURNING, so every one of these has to be here or
   // the feature works in SQLite and fails on production. That is exactly what happened to the
   // stock count the first time it ran live.
-  'stock_counts', 'stock_count_lines', 'bank_accounts', 'bank_reconciliations', 'fixed_assets',
+  'stock_counts', 'stock_count_lines', 'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'fixed_assets',
   'depreciation_runs', 'recurring_entries', 'recurring_lines', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
   'notifications', 'cash_shifts', 'payment_claims', 'wa_messages',
