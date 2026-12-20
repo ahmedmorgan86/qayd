@@ -2930,7 +2930,7 @@ document.getElementById('f').addEventListener('load', function () {
     const centres = await db.prepare('SELECT code, name_ar, name_en FROM v_cost_centers ORDER BY code').all();
     page(res, ctx, t(lang, 'المشاريع', 'Projects'),
       t(lang, 'ميزانية كل مشروع، واللي اتصرف فعلًا من القيود المرحّلة على مركز تكلفته', 'Each project budget, and what the posted entries against its cost centre say it cost'),
-      projectsBody({ lang, projects, centres, today }), flash);
+      projectsBody({ lang, projects, centres, today }) + importPanel({ lang, entity: 'projects', title: 'projects' }), flash);
     return;
   }
   if (url.pathname === '/projects' && req.method === 'POST') {

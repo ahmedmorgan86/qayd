@@ -10,6 +10,7 @@ import * as L from './ledger.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
+import * as PR from './projects.js';
 import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
@@ -30,6 +31,14 @@ const isoDay = (v) => {
   const dmy = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
   return t;
+};
+
+// A date the calendar actually has, so a sheet's 31/02 is refused on its own row instead of being
+// carried into the books.
+const isRealDay = (d) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
 };
 
 // The law's four groups, in the words the screen and the template use.
@@ -311,6 +320,24 @@ const currencyBatch = async (db, companyId, recs, actor) => {
   return made;
 };
 
+// A project's sheet row, checked here so the row that is wrong says which of its dates is wrong
+// instead of failing the whole sheet on the project's own check.
+function projectInput(rec) {
+  const bad = (which, v) => new DomainError('project_date_invalid',
+    `${which} مش تاريخ حقيقي: ${v} — اكتبه يوم/شهر/سنة زي 01/01/2026`,
+    `${which} is not a real date: ${v} — write it as day/month/year, like 01/01/2026`);
+  for (const [which, v] of [['تاريخ البداية', rec.starts_on], ['تاريخ النهاية', rec.ends_on]]) {
+    if (v && !isRealDay(v)) throw bad(which, v);
+  }
+  if (rec.starts_on && rec.ends_on && rec.ends_on < rec.starts_on) {
+    throw new DomainError('project_dates_reversed', 'تاريخ النهاية قبل تاريخ البداية', 'The end date is before the start date');
+  }
+  return {
+    code: rec.code, name_ar: rec.name_ar, name_en: rec.name_en, cost_center: rec.cost_center,
+    budget_cents: Math.round(Number(rec.budget) * 100), starts_on: rec.starts_on || null, ends_on: rec.ends_on || null,
+  };
+}
+
 export const ENTITIES = {
   accounts: {
     route: '/accounts',
@@ -533,6 +560,48 @@ export const ENTITIES = {
     update: async (db, companyId, rec) => {
       await db.prepare('UPDATE bank_accounts SET name_ar = ?, name_en = ?, currency = ? WHERE company_id = ? AND code = ?')
         .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
+    },
+  },
+  projects: {
+    route: '/projects',
+    title: T('المشاريع', 'Projects'),
+    unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, cost_center,
+        (budget_cents / 100.0) AS budget, starts_on, ends_on
+      FROM projects WHERE company_id = ? ORDER BY code`).all(companyId)),
+    columns: [
+      { key: 'code', ar: 'كود المشروع', en: 'Project code', required: true },
+      { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
+      { key: 'name_en', ar: 'الاسم بالإنجليزية', en: 'Name (English)' },
+      { key: 'cost_center', ar: 'مركز التكلفة', en: 'Cost centre', required: true, example: 'CC-01' },
+      { key: 'budget', ar: 'الميزانية', en: 'Budget', required: true, example: '150000' },
+      { key: 'starts_on', ar: 'تاريخ البداية', en: 'Starts on', example: '01/01/2026' },
+      { key: 'ends_on', ar: 'تاريخ النهاية', en: 'Ends on', example: '31/12/2026' },
+    ],
+    record: (r) => ({
+      code: blank(r.code), name_ar: blank(r.name_ar), name_en: blank(r.name_en),
+      cost_center: blank(r.cost_center), budget: num(r.budget),
+      starts_on: isoDay(r.starts_on), ends_on: isoDay(r.ends_on),
+    }),
+    find: (db, companyId, rec) => db.prepare('SELECT id FROM projects WHERE company_id = ? AND code = ?').get(companyId, rec.code),
+    insert: (db, companyId, rec, actor) => PR.addProject(db, companyId, projectInput(rec), actor),
+    // What a project's own sheet may change: its name, its budget and its dates. The cost centre is
+    // what every posted pound of cost was recorded against, so a sheet does not move it, and a
+    // closed project's numbers are history.
+    update: async (db, companyId, rec) => {
+      const row = await db.prepare('SELECT cost_center, status FROM projects WHERE company_id = ? AND code = ?').get(companyId, rec.code);
+      if (row && row.cost_center !== rec.cost_center) {
+        throw new DomainError('project_centre_locked',
+          `مركز التكلفة مش بيتغيّر من الشيت (${row.cost_center}): كل المصروف المرحّل متسجل عليه`,
+          `A sheet does not change the cost centre (${row.cost_center}): the posted cost is recorded against it`);
+      }
+      if (row && row.status === 'closed') {
+        throw new DomainError('project_closed', 'المشروع مقفول، أرقامه بقت تاريخ', 'That project is closed; its numbers are history');
+      }
+      const input = projectInput(rec);
+      await db.prepare(`UPDATE projects SET name_ar = ?, name_en = ?, budget_cents = ?, starts_on = ?, ends_on = ?
+          WHERE company_id = ? AND code = ?`)
+        .run(input.name_ar, input.name_en || input.name_ar, input.budget_cents, input.starts_on, input.ends_on, companyId, rec.code);
     },
   },
   currencies: {
