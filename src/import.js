@@ -110,100 +110,113 @@ const invoiceRecord = (r) => ({
 
 // One writer for both sheets: what a purchase invoice and a sales invoice differ in is the partner
 // it may use and the document type it gets, and nothing else.
+// The sheet is checked as a whole and the answer is per row: one invoice's date, party or item can
+// be wrong while the rest of the sheet is ready to save. Nothing is thrown here, because a problem
+// with one invoice is a problem with its rows, not with the file.
+const invoiceValidate = (docType) => async (db, companyId, recs) => {
+  const isPurchase = docType === 'purchase_invoice';
+  const kind = isPurchase ? 'supplier' : 'customer';
+  const problems = [];
+  const mark = (index, column, message) => problems.push({ index, column, message });
+  const groups = new Map();
+  recs.forEach((r, i) => {
+    if (!groups.has(r.invoice_no)) groups.set(r.invoice_no, []);
+    groups.get(r.invoice_no).push(i);
+  });
+  for (const [no, idxs] of groups) {
+    const dates = [...new Set(idxs.map((i) => recs[i].issue_date))];
+    if (dates.length !== 1) {
+      for (const i of idxs) mark(i, 'تاريخ الفاتورة', `الفاتورة ${no}: سطورها بتواريخ مختلفة (${dates.join('، ')}). الفاتورة تاريخ واحد`);
+    } else {
+      const date = dates[0];
+      const asDate = new Date(`${date}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(asDate.getTime()) || asDate.toISOString().slice(0, 10) !== date) {
+        for (const i of idxs) mark(i, 'تاريخ الفاتورة', `الفاتورة ${no}: التاريخ مش تاريخ حقيقي، واكتبه يوم/شهر/سنة زي 15/03/2026`);
+      }
+    }
+    // One invoice is one party. Two names under one number is two invoices that lost a digit, and
+    // merging them would put one customer's goods on another customer's account.
+    const partners = [...new Set(idxs.map((i) => recs[i].partner))];
+    if (partners.length !== 1) {
+      for (const i of idxs) mark(i, 'الطرف', `الفاتورة ${no}: فيها أكتر من طرف (${partners.join('، ')}) — رقم الفاتورة الواحد لطرف واحد`);
+      continue;
+    }
+    const wanted = partners[0];
+    const found = await db.prepare(`SELECT id FROM v_partners
+        WHERE kind = ? AND (code = ? OR name_ar = ? OR name_en = ?) ORDER BY id LIMIT 1`).get(kind, wanted, wanted, wanted);
+    if (!found) {
+      for (const i of idxs) mark(i, 'الطرف', `الفاتورة ${no}: مفيش ${isPurchase ? 'مورد' : 'عميل'} بالكود أو الاسم «${wanted}»`);
+    }
+    const duplicate = await db.prepare(`SELECT id FROM documents WHERE company_id = ? AND doc_type = ? AND external_no = ?`)
+      .get(companyId, docType, no);
+    if (duplicate) {
+      for (const i of idxs) mark(i, 'رقم الفاتورة', `الفاتورة ${no} موجودة بالفعل من استيراد سابق (مستند ${duplicate.id})`);
+    }
+  }
+  for (let i = 0; i < recs.length; i += 1) {
+    const r = recs[i];
+    if (!r.description) mark(i, 'البيان', 'سطر بدون بيان');
+    const qty = Number(r.qty);
+    if (!Number.isFinite(qty) || qty <= 0) mark(i, 'الكمية', 'الكمية لازم تكون أكبر من صفر');
+    const price = Number(r.price);
+    if (!Number.isFinite(price) || price < 0) mark(i, 'سعر الوحدة', 'السعر غير صحيح');
+    const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? AND code = ?').get(companyId, r.tax_code);
+    if (!tax) mark(i, 'كود الضريبة', `كود الضريبة «${r.tax_code}» مش موجود`);
+    if (r.item_code) {
+      const item = await db.prepare('SELECT id FROM items WHERE company_id = ? AND code = ?').get(companyId, r.item_code);
+      if (!item) mark(i, 'كود الصنف', `الصنف «${r.item_code}» مش موجود`);
+    }
+  }
+  return problems;
+};
+
+// Writing, after the sheet has been checked: the rows that share a number become one draft, through
+// the same ledger call the form uses, so the arithmetic is never done twice in two places.
 const invoiceBatch = (docType) => async (db, companyId, recs, actor) => {
   const isPurchase = docType === 'purchase_invoice';
+  const kind = isPurchase ? 'supplier' : 'customer';
   const groups = new Map();
   for (const r of recs) {
     if (!groups.has(r.invoice_no)) groups.set(r.invoice_no, []);
     groups.get(r.invoice_no).push(r);
   }
-  // The whole sheet is checked before the first document is written, so a sheet with one bad
-  // invoice writes none: a half-imported batch is a book nobody can reconcile.
-  const drafts = [];
+  const made = [];
   for (const [no, rows] of groups) {
-    const dates = [...new Set(rows.map((r) => r.issue_date))];
-    if (dates.length !== 1) {
-      throw new DomainError('invoice_dates_differ',
-        `الفاتورة ${no}: سطورها بتواريخ مختلفة (${dates.join('، ')}). الفاتورة تاريخ واحد`,
-        `Invoice ${no}: its rows carry different dates (${dates.join(', ')}). One invoice, one date`);
-    }
-    const date = dates[0];
-    const asDate = new Date(`${date}T00:00:00Z`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(asDate.getTime()) || asDate.toISOString().slice(0, 10) !== date) {
-      throw new DomainError('invoice_date_invalid',
-        `الفاتورة ${no}: التاريخ مش تاريخ حقيقي، واكتبه يوم/شهر/سنة زي 15/03/2026`,
-        `Invoice ${no}: the date is not a real calendar date; write it day/month/year, like 15/03/2026`);
-    }
-    // One invoice is one partner. Two names under one number is two invoices that lost a digit,
-    // and merging them would put one customer's goods on another customer's account.
-    const partners = [...new Set(rows.map((r) => r.partner))];
-    if (partners.length !== 1) {
-      throw new DomainError('invoice_partners_differ',
-        `الفاتورة ${no}: فيها أكتر من طرف (${partners.join('، ')}) — رقم الفاتورة الواحد لطرف واحد`,
-        `Invoice ${no}: it names more than one party (${partners.join(', ')}). One invoice number is one party`);
-    }
-    const wanted = partners[0];
-    const kind = isPurchase ? 'supplier' : 'customer';
-    const found = await db.prepare(`SELECT id, name_ar, code FROM v_partners
+    const date = rows[0].issue_date;
+    const wanted = rows[0].partner;
+    const found = await db.prepare(`SELECT id FROM v_partners
         WHERE kind = ? AND (code = ? OR name_ar = ? OR name_en = ?) ORDER BY id LIMIT 1`).get(kind, wanted, wanted, wanted);
     if (!found) {
-      throw new DomainError('invoice_no_partner',
-        `الفاتورة ${no}: مفيش ${isPurchase ? 'مورد' : 'عميل'} بالكود أو الاسم «${wanted}»`,
-        `Invoice ${no}: no ${kind} with the code or name "${wanted}"`);
+      throw new DomainError('invoice_no_partner', `الفاتورة ${no}: مفيش ${isPurchase ? 'مورد' : 'عميل'} بالاسم «${wanted}»`,
+        `Invoice ${no}: no ${kind} named "${wanted}"`);
     }
     const lines = [];
     for (const r of rows) {
-      if (!r.description) {
-        throw new DomainError('invoice_no_description', `الفاتورة ${no}: سطر بدون بيان`, `Invoice ${no}: a line with no description`);
-      }
-      const qty = Number(r.qty);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new DomainError('invoice_bad_qty', `الفاتورة ${no}: الكمية لازم تكون أكبر من صفر`, `Invoice ${no}: quantity must be greater than zero`);
-      }
-      const price = Number(r.price);
-      if (!Number.isFinite(price) || price < 0) {
-        throw new DomainError('invoice_bad_price', `الفاتورة ${no}: السعر غير صحيح`, `Invoice ${no}: the unit price is not valid`);
-      }
       const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? AND code = ?').get(companyId, r.tax_code);
-      if (!tax) {
-        throw new DomainError('invoice_bad_tax', `الفاتورة ${no}: كود الضريبة «${r.tax_code}» مش موجود`, `Invoice ${no}: tax code "${r.tax_code}" is not in the list`);
-      }
+      if (!tax) throw new DomainError('invoice_bad_tax', `الفاتورة ${no}: كود الضريبة «${r.tax_code}» مش موجود`, `Invoice ${no}: tax code "${r.tax_code}" is not in the list`);
       let itemId = null;
       if (r.item_code) {
         const item = await db.prepare('SELECT id FROM items WHERE company_id = ? AND code = ?').get(companyId, r.item_code);
-        if (!item) {
-          throw new DomainError('invoice_bad_item', `الفاتورة ${no}: الصنف «${r.item_code}» مش موجود`, `Invoice ${no}: item "${r.item_code}" is not in the list`);
-        }
+        if (!item) throw new DomainError('invoice_bad_item', `الفاتورة ${no}: الصنف «${r.item_code}» مش موجود`, `Invoice ${no}: item "${r.item_code}" is not in the list`);
         itemId = item.id;
       }
       lines.push({
         item_id: itemId,
         description: r.description,
-        quantity_milli: Math.round(qty * 1000),
-        unit_price_cents: Math.round(price * 100),
+        quantity_milli: Math.round(Number(r.qty) * 1000),
+        unit_price_cents: Math.round(Number(r.price) * 100),
         discount_cents: Math.round((Number(r.discount) || 0) * 100),
         tax_code_id: tax.id,
       });
     }
-    drafts.push({ no, date, partnerId: found.id, lines });
-  }
-  const made = [];
-  for (const d of drafts) {
     // The number in the sheet is the other system's number, so it is kept beside the document and
     // never becomes the document's own number: that one is assigned when the document is issued.
-    const duplicate = await db.prepare(`SELECT id FROM documents WHERE company_id = ? AND doc_type = ? AND external_no = ?`)
-      .get(companyId, docType, d.no);
-    if (duplicate) {
-      throw new DomainError('invoice_already_imported',
-        `الفاتورة ${d.no} موجودة بالفعل من استيراد سابق (مستند ${duplicate.id})`,
-        `Invoice ${d.no} is already here from an earlier import (document ${duplicate.id})`);
-    }
     const id = await L.createDocument(db, companyId, {
       doc_type: docType,
-      partner_id: d.partnerId,
-      issue_datetime: `${d.date}T09:00:00.000Z`,
-      external_no: d.no,
-      lines: d.lines,
+      partner_id: found.id,
+      issue_datetime: `${date}T09:00:00.000Z`,
+      external_no: no,
+      lines,
     }, actor);
     made.push(id);
   }
@@ -448,6 +461,7 @@ export const ENTITIES = {
     columns: invoiceColumns(false),
     record: invoiceRecord,
     value: invoiceValue,
+    validate: invoiceValidate('invoice'),
     batch: invoiceBatch('invoice'),
   },
   purchases: {
@@ -464,6 +478,7 @@ export const ENTITIES = {
     columns: invoiceColumns(true),
     record: invoiceRecord,
     value: invoiceValue,
+    validate: invoiceValidate('purchase_invoice'),
     batch: invoiceBatch('purchase_invoice'),
   },
   // Opening balances are one entry, not a list of rows: the sheet is a trial balance, and the whole
@@ -665,7 +680,9 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
         if (exists) action = mode === 'update' ? 'update' : 'skip';
         if (!errors.length) {
           try {
-            if (e.batch) valid.push(rec);
+            // The result row for this line is pushed after the write attempt, so the batch keeps
+            // the line number and finds its row by it: a row's own number is unique in the sheet.
+            if (e.batch) valid.push({ rec, line: row.line });
             else if (action === 'insert') { await e.insert(db, companyId, rec, actor); inserted += 1; }
             else if (action === 'update') { await e.update(db, companyId, rec); updated += 1; }
             else skipped += 1;
@@ -676,8 +693,23 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
         }
         results.push({ line: row.line, values: row.values, action: errors.length ? 'error' : action, errors });
       }
+      // A batch entity can check the whole sheet at once, because a document is many rows: one
+      // invoice's date, party or item can be wrong while the rest of the sheet is fine. The
+      // validator answers per row so the preview marks exactly the rows that are wrong, and the
+      // write still only happens when nothing is marked.
+      if (e.batch && valid.length && !results.some((r) => r.errors.length) && e.validate) {
+        const problems = await e.validate(db, companyId, valid.map((v) => v.rec));
+        for (const p of problems || []) {
+          const target = valid[p.index];
+          if (!target) continue;
+          const rowResult = results.find((r) => r.line === target.line);
+          if (!rowResult) continue;
+          rowResult.errors.push({ column: p.column || '', message: p.message });
+          rowResult.action = 'error';
+        }
+      }
       if (e.batch && valid.length && !results.some((r) => r.errors.length)) {
-        await e.batch(db, companyId, valid, actor);
+        await e.batch(db, companyId, valid.map((v) => v.rec), actor);
         inserted = valid.length;
       }
       if (!dryRun && !results.some((r) => r.errors.length) && results.length) {

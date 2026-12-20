@@ -94,53 +94,66 @@ test('a two-invoice sheet makes two drafts, each with its own lines', async () =
   assert.equal(Number(d2.total_cents), 171000);
 });
 
-test('the same number under two parties is refused, and nothing is written', async () => {
+test('the same number under two parties marks both invoices and writes nothing', async () => {
   const { customer, supplier } = await setup(A);
   const before = await countDocs(A, 'invoice');
-  await assert.rejects(
-    () => commitImport(db, A, 'invoices', fileFor('invoices', [
-      line('OLD-2001', customer.code, '15/03/2026', 'بند', '1', '100'),
-      line('OLD-2001', supplier.name_ar, '15/03/2026', 'بند تاني', '1', '100'),
-    ])),
-    (err) => { assert.equal(err.code, 'invoice_partners_differ'); assert.match(err.ar, /أكتر من طرف/); return true; });
+  const result = await commitImport(db, A, 'invoices', fileFor('invoices', [
+    line('OLD-2001', customer.code, '15/03/2026', 'بند', '1', '100'),
+    line('OLD-2001', supplier.name_ar, '15/03/2026', 'بند تاني', '1', '100'),
+  ]));
+  assert.equal(result.summary.errors, 2, 'both rows are marked');
+  assert.equal(result.summary.inserted, 0);
+  for (const row of result.rows) {
+    assert.equal(row.action, 'error');
+    assert.match(row.errors[0].message, /أكتر من طرف/);
+    assert.equal(row.errors[0].column, 'الطرف');
+  }
   assert.equal(await countDocs(A, 'invoice'), before);
 });
 
-test('an unknown item, an unknown tax code and two dates under one number are each refused', async () => {
+test('a bad item, tax code, date or party marks only its own row', async () => {
   const { customer } = await setup(A);
   const before = await countDocs(A, 'invoice');
-  const refused = async (rows, code) => {
-    await assert.rejects(() => commitImport(db, A, 'invoices', fileFor('invoices', rows)),
-      (err) => { assert.equal(err.code, code); return true; });
-  };
-  await refused([line('OLD-3001', customer.code, '16/03/2026', 'بند', '1', '100', { item_code: 'NO-SUCH' })], 'invoice_bad_item');
-  await refused([line('OLD-3002', customer.code, '16/03/2026', 'بند', '1', '100', { tax_code: 'VAT99' })], 'invoice_bad_tax');
-  await refused([
-    line('OLD-3003', customer.code, '16/03/2026', 'بند', '1', '100'),
-    line('OLD-3003', customer.code, '17/03/2026', 'بند', '1', '100'),
-  ], 'invoice_dates_differ');
-  await refused([line('OLD-3004', 'لا أحد', '16/03/2026', 'بند', '1', '100')], 'invoice_no_partner');
-  await refused([line('OLD-3005', customer.code, '31/02/2026', 'بند', '1', '100')], 'invoice_date_invalid');
-  assert.equal(await countDocs(A, 'invoice'), before, 'none of them was written');
+  const result = await commitImport(db, A, 'invoices', fileFor('invoices', [
+    line('OLD-3001', customer.code, '16/03/2026', 'بند', '1', '100', { item_code: 'NO-SUCH' }),
+    line('OLD-3002', customer.code, '16/03/2026', 'بند', '1', '100', { tax_code: 'VAT99' }),
+    line('OLD-3003', 'لا أحد', '16/03/2026', 'بند', '1', '100'),
+    line('OLD-3004', customer.code, '31/02/2026', 'بند', '1', '100'),
+    line('OLD-3005', customer.code, '16/03/2026', 'بند', '0', '100'),
+  ]));
+  assert.equal(result.summary.errors, 5);
+  const marked = result.rows.map((r) => r.errors[0] && r.errors[0].column);
+  assert.deepEqual(marked, ['كود الصنف', 'كود الضريبة', 'الطرف', 'تاريخ الفاتورة', 'الكمية']);
+  assert.equal(await countDocs(A, 'invoice'), before, 'nothing was written');
 });
 
-test('a sheet with one good invoice and one bad one writes neither', async () => {
+test('a sheet with one bad invoice still marks the good invoice ready, and writes neither', async () => {
   const { customer } = await setup(A);
   const before = await countDocs(A, 'invoice');
-  await assert.rejects(() => commitImport(db, A, 'invoices', fileFor('invoices', [
+  const result = await commitImport(db, A, 'invoices', fileFor('invoices', [
     line('OLD-4001', customer.code, '18/03/2026', 'سليم', '1', '100'),
     line('OLD-4002', customer.code, '18/03/2026', 'مكسور', '1', '100', { tax_code: 'NOPE' }),
-  ])));
+  ]));
+  const good = result.rows.find((r) => r.values.invoice_no === 'OLD-4001');
+  const bad = result.rows.find((r) => r.values.invoice_no === 'OLD-4002');
+  assert.equal(good.action, 'insert', 'the good invoice is ready');
+  assert.equal(good.errors.length, 0);
+  assert.equal(bad.action, 'error');
+  assert.match(bad.errors[0].message, /VAT|مش موجود/);
+  assert.equal(result.summary.inserted, 0);
   assert.equal(await countDocs(A, 'invoice'), before, 'the good invoice was not kept on its own');
 });
 
-test('importing the same file twice does not double the books', async () => {
+test('importing the same file twice marks it already imported instead of doubling the books', async () => {
   const { customer } = await setup(A);
   const sheet = fileFor('invoices', [line('OLD-5001', customer.code, '19/03/2026', 'بند', '1', '100')]);
-  await commitImport(db, A, 'invoices', sheet);
+  const first = await commitImport(db, A, 'invoices', sheet);
+  assert.equal(first.summary.inserted, 1);
   const after = await countDocs(A, 'invoice');
-  await assert.rejects(() => commitImport(db, A, 'invoices', sheet),
-    (err) => { assert.equal(err.code, 'invoice_already_imported'); assert.match(err.ar, /موجود/); return true; });
+  const again = await commitImport(db, A, 'invoices', sheet);
+  assert.equal(again.summary.inserted, 0);
+  assert.equal(again.summary.errors, 1);
+  assert.match(again.rows[0].errors[0].message, /موجودة بالفعل/);
   assert.equal(await countDocs(A, 'invoice'), after);
 });
 
@@ -152,12 +165,14 @@ test('a purchase sheet needs a supplier, and lands as a purchase invoice', async
   ]));
   assert.equal(ok.summary.errors, 0, JSON.stringify(ok.rows.map((r) => r.errors)));
   assert.equal(await countDocs(A, 'purchase_invoice'), before + 1);
-  await assert.rejects(() => commitImport(db, A, 'purchases', fileFor('purchases', [
+  const bad = await commitImport(db, A, 'purchases', fileFor('purchases', [
     line('SUP-78', customer.code, '20/03/2026', 'عميل مش مورد', '1', '100'),
-  ])), (err) => { assert.equal(err.code, 'invoice_no_partner'); return true; });
+  ]));
+  assert.equal(bad.summary.errors, 1);
+  assert.equal(bad.rows[0].errors[0].column, 'الطرف');
 });
 
-test('another company cannot reach these partners, so its sheet is refused', async () => {
+test('another company cannot reach these partners, so its sheet is marked and writes nothing', async () => {
   // The code is read while the tenant is still A: on Postgres the row is invisible from B, which is
   // the point of the test, so reading it from B would prove nothing but that the query works.
   await setTenant(db, A);
@@ -165,9 +180,11 @@ test('another company cannot reach these partners, so its sheet is refused', asy
   assert.ok(foreign, 'company A has the party the sheet names');
   await setTenant(db, B);
   const before = await countDocs(B, 'invoice');
-  await assert.rejects(() => commitImport(db, B, 'invoices', fileFor('invoices', [
+  const result = await commitImport(db, B, 'invoices', fileFor('invoices', [
     line('X-1', foreign.code, '21/03/2026', 'بند', '1', '100'),
-  ])), (err) => { assert.equal(err.code, 'invoice_no_partner'); return true; });
+  ]));
+  assert.equal(result.summary.errors, 1);
+  assert.equal(result.rows[0].errors[0].column, 'الطرف');
   assert.equal(await countDocs(B, 'invoice'), before, 'company B kept its own documents and gained none');
 });
 
