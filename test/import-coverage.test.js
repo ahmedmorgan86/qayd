@@ -7,7 +7,10 @@ import fs from 'node:fs';
 import { ENTITIES, template } from '../src/import.js';
 
 const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
-const offered = [...server.matchAll(/importPanel\(\{[^}]*entity:\s*'([a-z-]+)'/g)].map((m) => m[1]);
+// The entity argument only: a screen that chooses between two sheets (sales or purchases) names
+// both, and both have to be entities behind them.
+const offered = [...server.matchAll(/entity:\s*([^,}]+)/g)]
+  .flatMap((m) => [...m[1].matchAll(/'([a-z-]+)'/g)].map((x) => x[1]));
 
 test('the screens offer import on at least the five lists it was built for', () => {
   assert.ok(offered.length >= 5, `found ${offered.length} screens offering import`);
@@ -28,11 +31,23 @@ test('every entity has a template whose columns are the ones the preview reads',
   }
 });
 
+test('a sheet of documents is written as a batch, not a row at a time', () => {
+  // A document is many rows, so the three document sheets carry `batch` and no `insert`: the whole
+  // sheet is grouped, checked, and written once. A single-row insert here would post one document
+  // per line.
+  for (const name of ['invoices', 'purchases', 'opening-entries']) {
+    assert.ok(ENTITIES[name], `${name} is an entity`);
+    assert.equal(typeof ENTITIES[name].batch, 'function', `${name} writes the sheet as a whole`);
+    assert.equal(ENTITIES[name].insert, undefined, `${name} does not write one row at a time`);
+    assert.ok(offered.includes(name), `a screen offers the ${name} import`);
+  }
+});
+
 test('a list with no import says so instead of offering a broken one', () => {
-  // The screens that carry documents (invoices, purchases, entries) are not in the entity map: their
-  // import is a different shape (a document is many rows) and is not built yet. Nothing may offer it.
-  for (const name of ['invoices', 'purchases', 'journal-entries', 'entries']) {
-    assert.equal(ENTITIES[name], undefined, `${name} has no single-row import`);
+  // Credit notes are not imported: a credit note has to point at an issued invoice, and a sheet
+  // cannot say which line of which invoice it reduces. Nothing may offer it.
+  for (const name of ['credit-notes', 'journal-entries', 'entries']) {
+    assert.equal(ENTITIES[name], undefined, `${name} has no import`);
     assert.ok(!offered.includes(name), `no screen offers an import for ${name}`);
   }
 });

@@ -741,6 +741,10 @@ CREATE TABLE IF NOT EXISTS documents (
   journal_entry_id INTEGER,
   reference_document_id INTEGER,
   notes         TEXT,
+  -- The number the document carried in the system it came from: a supplier's invoice number on a
+  -- purchase, an old system's number on a sale. The product's own number is still assigned at
+  -- issue; this one is what the other side will quote on the phone.
+  external_no   TEXT,
   created_at    TEXT NOT NULL,
   issued_at     TEXT,
   UNIQUE (company_id, doc_type, year, seq),
@@ -976,6 +980,7 @@ function addMissingColumns(raw) {
     ['items', 'unit_cost_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['items', 'track_stock', 'INTEGER NOT NULL DEFAULT 1'],
     ['documents', 'branch_id', 'INTEGER'],
+    ['documents', 'external_no', 'TEXT'],
     ['payments', 'branch_id', 'INTEGER'],
     ['memberships', 'perms', 'TEXT'],
     ['sessions', 'ip', 'TEXT'],

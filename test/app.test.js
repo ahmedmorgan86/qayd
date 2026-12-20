@@ -983,7 +983,9 @@ test('the invoices list sends one page of rows, not the whole ledger', async () 
   }
   const res = await get('/invoices');
   assert.equal(res.status, 200);
-  const html = await res.text();
+  // The page also carries the import panel, whose own row template is a string inside its script:
+  // it is not a row the server sent, so the scripts and styles come out before rows are counted.
+  const html = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
   const rows = (html.match(/<tr><td/g) || []).length;
   assert.ok(rows > 0, 'the list rendered no rows');
   assert.ok(rows <= 50, `the list sent ${rows} rows, more than one page of 50`);

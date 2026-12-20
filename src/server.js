@@ -1656,7 +1656,8 @@ document.getElementById('f').addEventListener('load', function () {
         docs, prevHref, nextHref,
         page: pageNo, pages, total, filters,
         partners: await L.listPartners(db, companyId, isPurchase ? 'supplier' : 'customer'),
-      }),
+      })
+        + importPanel({ lang, entity: isPurchase ? 'purchases' : 'invoices', title: isPurchase ? 'purchases' : 'invoices' }),
     }));
     return;
   }

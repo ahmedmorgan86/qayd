@@ -769,11 +769,12 @@ export async function createDocument(db, companyId, input, actor) {
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO documents
       (company_id, doc_type, issue_datetime, partner_id, currency, fx_rate, subtotal_cents, discount_cents, net_cents, tax_cents, total_cents,
-       status, eta_state, internal_id, reference_document_id, notes, created_at, branch_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?)`)
+       status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?, ?)`)
       .run(companyId, docType, issueDatetime, partner.id, input.currency || 'EGP', Number(input.fx_rate) || 1,
            subtotal, discount, net, tax, total, randomUUID(), reference ? reference.id : null,
-           input.notes || null, ts, Number(input.branch_id) || (await branchForDocument(db, companyId, null)));
+           input.notes || null, input.external_no ? String(input.external_no).trim().slice(0, 60) : null, ts,
+           Number(input.branch_id) || (await branchForDocument(db, companyId, null)));
     const docId = Number(info.lastInsertRowid);
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i];
