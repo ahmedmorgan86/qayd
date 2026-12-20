@@ -3,7 +3,7 @@ import puppeteer from 'puppeteer-core';
 import { writeXlsx } from '../src/xlsx.js';
 import fs from 'node:fs';
 
-const base = process.argv[2] || 'http://127.0.0.1:3360';
+const base = process.argv[2] || 'http://127.0.0.1:3364';
 const { ENTITIES } = await import('../src/import.js');
 const cols = ENTITIES.branches.columns;
 const rows = [
@@ -38,15 +38,33 @@ for (const lang of ['ar', 'en']) {
     await new Promise((r) => setTimeout(r, 700));
     const info = await p.evaluate(() => {
       const root = document.querySelector('.q-import');
+      const wrap = root.querySelector('.q-import-tablewrap');
+      const hint = root.querySelector('.q-import-scrollhint');
       return {
         sum: root.querySelector('.q-import-sum').innerText.replace(/\s+/g, ' '),
         rows: root.querySelectorAll('.q-import-table tbody tr').length,
         bad: root.querySelectorAll('.q-import-bad').length,
         overflow: document.documentElement.scrollWidth - window.innerWidth,
+        clientWidth: wrap.clientWidth,
+        scrollWidth: wrap.scrollWidth,
+        scrollable: wrap.scrollWidth > wrap.clientWidth + 1,
+        hintShown: hint ? !hint.hidden : null,
       };
     });
     const panel = await p.$('.q-import');
     await panel.screenshot({ path: `/downloads/qayd-import-branches-${lang}-${w}.png` });
+    if (info.scrollable) {
+      // The far columns, reached the way a reader reaches them: by dragging the box to its end.
+      await p.evaluate(() => {
+        const wrap = document.querySelector('.q-import-tablewrap');
+        const rtl = getComputedStyle(wrap).direction === 'rtl';
+        wrap.scrollLeft = rtl ? -wrap.scrollWidth : wrap.scrollWidth;
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      const far = await p.$('.q-import');
+      await far.screenshot({ path: `/downloads/qayd-import-branches-${lang}-${w}-end.png` });
+      info.reachedScrollLeft = await p.evaluate(() => document.querySelector('.q-import-tablewrap').scrollLeft);
+    }
     console.log(lang, w, JSON.stringify(info));
   }
 }

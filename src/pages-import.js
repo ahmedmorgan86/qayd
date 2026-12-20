@@ -79,6 +79,7 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-sum{margin-block:var(--s2);display:flex;gap:var(--s2);flex-wrap:wrap;font-size:.9rem}
     .q-import-sum b{font-variant-numeric:tabular-nums}
     .q-import-tablewrap{overflow-x:auto;margin-block-start:var(--s2)}
+    .q-import-scrollhint{margin:var(--s1) 0 0;font-size:.8rem;color:var(--muted,#6b7280)}
     .q-import-table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:40rem}
     .q-import-table th,.q-import-table td{white-space:nowrap}
     .q-import-table th:last-child,.q-import-table td:last-child{white-space:normal;min-width:8.5rem;max-width:12rem}
@@ -149,13 +150,20 @@ export function importPanel({ lang, entity, title, kind }) {
         + (s.totals ? '<span>' + t('صف إجمالي متخطى', 'Total rows skipped') + ' <b>' + s.totals + '</b></span>' : '')
         + '</div>';
       if (s.errors) html += '<p class="q-import-bad">' + t('ملف فيه أخطاء مش هيتحفظ منه ولا سطر. صلّح الأسطر المعلّمة وارفع تاني.', 'Nothing is saved while the file has errors. Fix the marked rows and upload again.') + '</p>';
-      html += '<div class="q-import-tablewrap"><table class="q-import-table">' + head + body + '</table></div>';
+      html += '<div class="q-import-tablewrap"><table class="q-import-table">' + head + body + '</table></div>'
+        + '<p class="q-import-scrollhint" hidden>' + t('فيه أعمدة تانية — اسحب الجدول أفقيًا',
+          'More columns to the side — drag the table sideways') + '</p>';
       if (commit) {
         html += '<div class="q-import-actions"><button class="btn" type="button" data-act="commit">'
           + t('حفظ ' + s.ok + ' سطر', 'Save ' + s.ok + ' rows') + '</button>'
           + '<span class="q-hint">' + t('الحفظ مرة واحدة: يا كل الأسطر تتحفظ يا ولا سطر.', 'All at once: either every row is saved or none is.') + '</span></div>';
       }
       out.innerHTML = html;
+      // A sheet with more columns than the box is a scroll, not a cut: say so where the reader can
+      // see it, instead of leaving half a column as the only clue.
+      var wrap = out.querySelector('.q-import-tablewrap');
+      var hint = out.querySelector('.q-import-scrollhint');
+      if (wrap && hint && wrap.scrollWidth > wrap.clientWidth + 1) hint.hidden = false;
       var cb = out.querySelector('[data-act="commit"]');
       if (cb) cb.addEventListener('click', function () { send('commit', cb); });
     }
