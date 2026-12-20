@@ -2822,7 +2822,8 @@ document.getElementById('f').addEventListener('load', function () {
     }
     page(res, ctx, t(lang, 'العملات', 'Currencies'),
       t(lang, 'العملات اللي الشركة بتتعامل بيها، والسعر اللي كل مستند بيتحوّل بيه', 'The currencies this company keeps, and the rate each document is converted at'),
-      currenciesBody({ lang, currencies, rates, conv, today }), flash);
+      currenciesBody({ lang, currencies, rates, conv, today })
+        + importPanel({ lang, entity: 'currencies', title: 'currencies' }), flash);
     return;
   }
   if (url.pathname === '/currencies' && req.method === 'POST') {

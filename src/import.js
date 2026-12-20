@@ -9,6 +9,7 @@ import { writeXlsx, readXlsx, sheetNames } from './xlsx.js';
 import * as L from './ledger.js';
 import * as A from './assets.js';
 import * as BK from './banks.js';
+import * as FX from './fx.js';
 import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
@@ -219,6 +220,93 @@ const invoiceBatch = (docType) => async (db, companyId, recs, actor) => {
       lines,
     }, actor);
     made.push(id);
+  }
+  return made;
+};
+
+
+// A currency and the rate it was entered at are one row in a person's sheet: the code, the name, and
+// the rate with its date. One currency can appear on several rows, one per rate date.
+const currencyColumns = [
+  { key: 'code', ar: 'كود العملة', en: 'Currency code', required: true, example: 'USD' },
+  { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
+  { key: 'name_en', ar: 'الاسم بالإنجليزية', en: 'Name (English)' },
+  { key: 'decimals', ar: 'عدد الكسور', en: 'Decimals', example: '2' },
+  { key: 'is_base', ar: 'أساسية؟ (نعم/لا)', en: 'Base? (yes/no)' },
+  { key: 'rate_date', ar: 'تاريخ السعر', en: 'Rate date', example: '01/01/2026' },
+  { key: 'rate', ar: 'السعر بالجنيه', en: 'Rate in EGP' },
+  { key: 'source', ar: 'المصدر', en: 'Source' },
+];
+const YES = new Set(['نعم', 'yes', 'y', 'true', '1', 'أساسية']);
+const currencyRecord = (r) => ({
+  code: blank(r.code).toUpperCase(),
+  name_ar: blank(r.name_ar), name_en: blank(r.name_en),
+  decimals: blank(r.decimals) === '' ? 2 : num(r.decimals),
+  is_base: YES.has(blank(r.is_base).toLowerCase()) || YES.has(blank(r.is_base)),
+  rate_date: isoDay(r.rate_date), rate: num(r.rate), source: blank(r.source),
+});
+
+const currencyValidate = async (db, companyId, recs) => {
+  const problems = [];
+  const mark = (index, column, message) => problems.push({ index, column, message });
+  const bases = recs.filter((r) => r.is_base).map((r) => r.code);
+  if (bases.length > 1) {
+    const extra = new Set(bases.slice(1));
+    recs.forEach((r, i) => { if (r.is_base && extra.has(r.code)) mark(i, 'أساسية؟', 'عملة أساسية واحدة بس: فيه أكتر من عملة متعلّمة كأساسية'); });
+  }
+  const existingBase = await db.prepare('SELECT code FROM v_currencies WHERE is_base = 1').get();
+  const seen = new Map();
+  for (let i = 0; i < recs.length; i += 1) {
+    const r = recs[i];
+    if (!/^[A-Z]{3}$/.test(r.code)) mark(i, 'كود العملة', 'كود العملة لازم يكون ثلاث حروف');
+    if (!r.name_ar) mark(i, 'الاسم بالعربية', 'اسم العملة مطلوب');
+    const hasRate = r.rate != null || r.rate_date !== '';
+    if (r.is_base) {
+      if (existingBase && existingBase.code !== r.code) {
+        mark(i, 'أساسية؟', `العملة الأساسية موجودة بالفعل (${existingBase.code})`);
+      }
+      if (hasRate) mark(i, 'السعر بالجنيه', 'العملة الأساسية سعرها 1 ومش محتاجة سعر');
+      continue;
+    }
+    if (hasRate) {
+      const asDate = new Date(`${r.rate_date}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.rate_date) || Number.isNaN(asDate.getTime()) || asDate.toISOString().slice(0, 10) !== r.rate_date) {
+        mark(i, 'تاريخ السعر', 'تاريخ السعر مش تاريخ حقيقي، واكتبه يوم/شهر/سنة زي 01/01/2026');
+      }
+      const rate = Number(r.rate);
+      if (!Number.isFinite(rate) || rate <= 0) mark(i, 'السعر بالجنيه', 'السعر لازم يكون أكبر من صفر');
+      const key = `${r.code}|${r.rate_date}`;
+      if (seen.has(key)) mark(i, 'تاريخ السعر', `نفس العملة بنفس التاريخ مكرّرة في الشيت (السطر ${seen.get(key)})`);
+      else seen.set(key, i + 1);
+    }
+  }
+  return problems;
+};
+
+// One currency, then the rate it came with. The currency is added once however many rate rows it
+// has; a second row for the same code only adds a rate.
+const currencyBatch = async (db, companyId, recs, actor) => {
+  const made = [];
+  const added = new Set();
+  for (const r of recs) {
+    if (!added.has(r.code)) {
+      const existing = await db.prepare('SELECT id FROM v_currencies WHERE code = ?').get(r.code);
+      if (existing) {
+        await db.prepare('UPDATE currencies SET name_ar = ?, name_en = ?, decimals = ? WHERE company_id = ? AND code = ?')
+          .run(r.name_ar, r.name_en || r.name_ar, Number(r.decimals) || 2, companyId, r.code);
+      } else {
+        await FX.addCurrency(db, companyId, {
+          code: r.code, name_ar: r.name_ar, name_en: r.name_en, decimals: Number(r.decimals) || 2, is_base: r.is_base,
+        }, actor);
+      }
+      added.add(r.code);
+      made.push(r.code);
+    }
+    if (!r.is_base && (r.rate != null || r.rate_date !== '')) {
+      await FX.setRate(db, companyId, {
+        currency_code: r.code, rate_date: r.rate_date, rate_to_egp: Number(r.rate), source: r.source,
+      }, actor);
+    }
   }
   return made;
 };
@@ -446,6 +534,23 @@ export const ENTITIES = {
       await db.prepare('UPDATE bank_accounts SET name_ar = ?, name_en = ?, currency = ? WHERE company_id = ? AND code = ?')
         .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
     },
+  },
+  currencies: {
+    route: '/currencies',
+    title: T('العملات وأسعارها', 'Currencies and rates'),
+    export: async (db, companyId) => (await db.prepare(`SELECT c.code, c.name_ar, c.name_en, c.decimals, c.is_base,
+        r.rate_date, r.rate_to_egp AS rate, r.source
+      FROM currencies c LEFT JOIN fx_rates r ON r.currency_code = c.code AND r.company_id = c.company_id
+      WHERE c.company_id = ? ORDER BY c.is_base DESC, c.code, r.rate_date`).all(companyId)),
+    columns: currencyColumns,
+    record: currencyRecord,
+    value: (c, r) => {
+      if (c.key === 'is_base') return r.is_base ? 'نعم' : 'لا';
+      if (c.key === 'rate') return r.rate == null ? '' : r.rate;
+      return r[c.key] == null ? '' : r[c.key];
+    },
+    validate: currencyValidate,
+    batch: currencyBatch,
   },
   invoices: {
     route: '/invoices',
