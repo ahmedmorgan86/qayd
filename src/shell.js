@@ -47,6 +47,7 @@ export const GROUPS = (lang, people, platform) => [
     ['/reports/balance-sheet', ['الميزانية العمومية', 'Balance sheet'], 'chart'],
     ['/reports/aging', ['أعمار الديون', 'Aging'], 'chart'],
     ['/reports/cash-flow', ['التدفقات النقدية', 'Cash flow'], 'wallet'],
+    ['/reports/ledger', ['دفتر الأستاذ', 'General ledger'], 'book'],
   ] },
   { label: ['الإعدادات', 'Settings'], items: [
     ['/settings', ['الإعدادات والتكامل', 'Settings and integration'], 'settings'],

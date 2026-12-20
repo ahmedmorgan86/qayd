@@ -9,7 +9,7 @@ export const PAGE_ROUTES = [
   '/purchases', '/purchases/new', '/documents/1',
   '/people', '/people/add', '/partners/1', '/audit',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
-  '/reports/trial-balance', '/reports/vat', '/reports/aging', '/reports/cash-flow', `/reports/account/${ACCOUNTS.sales}`,
+  '/reports/trial-balance', '/reports/vat', '/reports/aging', '/reports/cash-flow', '/reports/ledger', `/reports/account/${ACCOUNTS.sales}`,
   '/banks', '/stocktake', '/recurring', '/fifo', '/currencies', '/manufacturing', '/projects', '/partners', '/search?q=INV', '/settings', '/settings/backup', '/settings/whatsapp',
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were

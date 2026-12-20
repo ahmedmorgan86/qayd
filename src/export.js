@@ -11,6 +11,7 @@
 import { todayIsoCairo } from './i18n.js';
 import * as AG from './aging.js';
 import * as CF from './cashflow.js';
+import * as GL from './generalledger.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
@@ -195,6 +196,39 @@ export const REPORTS = {
             [lang === 'en' ? 'Agrees with the trial balance' : 'مطابق لميزان المراجعة', '',
               report.check.agrees ? (lang === 'en' ? 'yes' : 'نعم') : (lang === 'en' ? 'no' : 'لا')],
           ],
+        }],
+      };
+    },
+  },
+  ledger: {
+    title: ['دفتر الأستاذ العام', 'General ledger'],
+    build: async (db, companyId, query) => {
+      const to = query.to || todayIsoCairo();
+      const from = query.from || `${to.slice(0, 7)}-01`;
+      const code = query.code || null;
+      const book = await GL.generalLedger(db, companyId, { from, to, code });
+      return {
+        subtitle: [`${from} — ${to}`, `${from} — ${to}`],
+        sheets: (lang) => [{
+          name: lang === 'en' ? 'General ledger' : 'دفتر الأستاذ',
+          columns: [
+            { label: lang === 'en' ? 'Account' : 'الحساب', width: 30 },
+            { label: lang === 'en' ? 'Date' : 'التاريخ', width: 12 },
+            { label: lang === 'en' ? 'Entry' : 'القيد', width: 14 },
+            { label: lang === 'en' ? 'Description' : 'البيان', width: 34 },
+            { label: lang === 'en' ? 'Debit' : 'مدين', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Credit' : 'دائن', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Balance' : 'الرصيد', type: 'money', width: 14 },
+          ],
+          rows: book.accounts.flatMap((a) => {
+            const name = `${a.code} ${nameOf(a, lang)}`;
+            return [
+              [name, '', '', lang === 'en' ? 'Opening balance' : 'رصيد أول الفترة', '', '', cents(a.opening)],
+              ...a.entries.map((e) => [name, e.date, `JE-${e.year}-${String(e.entry_no).padStart(4, '0')}`,
+                e.description || e.memo || '', cents(e.debit), cents(e.credit), cents(e.balance)]),
+              [name, '', '', lang === 'en' ? 'Closing balance' : 'الرصيد الختامي', cents(a.debit), cents(a.credit), cents(a.closing)],
+            ];
+          }),
         }],
       };
     },

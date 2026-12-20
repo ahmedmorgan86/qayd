@@ -33,6 +33,8 @@ import { manufacturingBody } from './pages-manufacturing.js';
 import { partnerBody, printPartnerStatementPage } from './pages-partners.js';
 import * as AG from './aging.js';
 import * as CF from './cashflow.js';
+import * as GL from './generalledger.js';
+import * as GLP from './pages-ledger-book.js';
 import * as CFP from './pages-cashflow.js';
 import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
@@ -2143,6 +2145,16 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
       exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/ledger' && req.method === 'GET') {
+    const to = dayOrThrow(url.searchParams.get('to') || todayIso());
+    const from = dayOrThrow(url.searchParams.get('from') || `${to.slice(0, 7)}-01`);
+    const code = String(url.searchParams.get('code') || '').replace(/[^0-9]/g, '') || null;
+    const book = await GL.generalLedger(db, companyId, { from, to, code });
+    const allAccounts = await db.prepare('SELECT code, name_ar, name_en FROM v_accounts WHERE postable = 1 ORDER BY code').all();
+    page(res, ctx, t(lang, 'دفتر الأستاذ العام', 'General ledger'), t(lang, 'الدفتر كله، حسابًا حسابًا', 'The whole book, account by account'),
+      exportBar(lang, 'ledger', { from, to, ...(code ? { code } : {}) }) + GLP.generalLedgerBody({ lang, book, accounts: allAccounts }), flash);
     return;
   }
   if (url.pathname === '/reports/cash-flow' && req.method === 'GET') {
