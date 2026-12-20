@@ -30,7 +30,7 @@ import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
 import { currenciesBody } from './pages-currencies.js';
 import { manufacturingBody } from './pages-manufacturing.js';
-import { partnerBody } from './pages-partners.js';
+import { partnerBody, printPartnerStatementPage } from './pages-partners.js';
 import * as AG from './aging.js';
 import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
@@ -3412,6 +3412,20 @@ document.getElementById('f').addEventListener('load', function () {
   // One party's record: what they were billed, what they paid, what is open, and their tax
   // identity. The route list carried /partners/1 with nothing behind it, so the customer link on an
   // invoice answered 404 and the parties list had no link to a party at all.
+  // The statement a customer is sent. Its own page, sized for A4, turned into a PDF by the
+  // browser's print dialog - the same way the printed invoice is made.
+  const partnerPrint = url.pathname.match(/^\/partners\/(\d+)\/print$/);
+  if (partnerPrint && req.method === 'GET') {
+    const partnerId = Number(partnerPrint[1]);
+    const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
+    if (!statement) {
+      send(res, 404, t(lang, 'الطرف غير موجود', 'Party not found'));
+      return;
+    }
+    const asOf = dayOrThrow(url.searchParams.get('as-of') || todayIso());
+    send(res, 200, printPartnerStatementPage({ lang, statement, company, asOf }));
+    return;
+  }
   m = url.pathname.match(/^\/partners\/(\d+)$/);
   if (m && req.method === 'GET') {
     const partnerId = Number(m[1]);

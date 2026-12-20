@@ -113,3 +113,27 @@ test('another company cannot open this party by its number', async () => {
   const html = await res.text();
   assert.ok(!html.includes('شركة النور'), 'the other company was shown the party name');
 });
+
+test('the statement prints on its own page with the same figures', async () => {
+  const res = await get(`/partners/${customer}/print`);
+  assert.equal(res.status, 200, 'the printable statement is not served');
+  const html = await res.text();
+  assert.match(html, /<!doctype html>/i, 'the statement is not a page of its own');
+  assert.ok(!html.includes('class="nav"'), 'the printed statement carries the app navigation');
+  assert.match(html, /شركة النور/, 'the party is not named on the statement');
+  assert.match(html, /1,140\.00/, 'the billed total is missing');
+  assert.match(html, /740\.00/, 'the open balance is missing');
+  assert.match(html, /كشف حساب/);
+  // A statement is sent to the customer, so nothing from another company may appear on it.
+  assert.ok(!html.includes('شركة تانية'), 'another company is on the statement');
+});
+
+test('the party record offers the printable statement', async () => {
+  const html = await (await get(`/partners/${customer}`)).text();
+  assert.ok(html.includes(`/partners/${customer}/print`), 'the record has no link to the printed statement');
+});
+
+test('a statement for a party that does not exist answers 404', async () => {
+  const res = await get('/partners/999999/print');
+  assert.equal(res.status, 404);
+});
