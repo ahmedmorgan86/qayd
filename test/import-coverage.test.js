@@ -20,7 +20,10 @@ test('every entity has a template whose columns are the ones the preview reads',
     assert.ok(t && t.length > 0, `${name} has a template`);
     for (const c of e.columns) assert.ok(c.key && c.ar && c.en, `${name}: column ${c.key} is labelled in both languages`);
     assert.ok(e.columns.some((c) => c.required), `${name} says which columns are required`);
-    assert.ok(typeof e.record === 'function' && typeof e.insert === 'function', `${name} can read a row and write it`);
+    // A list of rows is written one row at a time; a sheet that is one entry (opening balances) is
+    // written as a whole, so it carries `batch` instead.
+    assert.ok(typeof e.record === 'function' && (typeof e.insert === 'function' || typeof e.batch === 'function'),
+      `${name} can read a row and write it`);
     assert.ok(e.route.startsWith('/'), `${name} says which screen it belongs to`);
   }
 });

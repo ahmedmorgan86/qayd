@@ -7,6 +7,8 @@
 import { tx, setTenant } from './db.js';
 import { writeXlsx, readXlsx, sheetNames } from './xlsx.js';
 import * as L from './ledger.js';
+import * as A from './assets.js';
+import * as BK from './banks.js';
 import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
@@ -18,6 +20,28 @@ const num = (v) => {
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
 };
+
+// A date typed the way it is written here (01/12/2026) or the way a machine writes it
+// (2026-12-01). Anything else is left as it came in, so the row's own check rejects it and says
+// which row it was, instead of the import guessing a month and a day.
+const isoDay = (v) => {
+  const t = blank(v);
+  const dmy = t.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  return t;
+};
+
+// The law's four groups, in the words the screen and the template use.
+const GROUP_BY_NAME = {
+  'مباني': 'buildings', 'مباني ومنشآت وتجهيزات': 'buildings', 'buildings': 'buildings',
+  'أصول معنوية': 'intangible', 'intangible': 'intangible',
+  'حاسبات': 'computers', 'حاسبات ونظم معلومات': 'computers', 'computers': 'computers',
+  'أخرى': 'other', 'أصول نشاط أخرى': 'other', 'other': 'other',
+};
+
+// Money in the words an accountant reads, with Western digits, for the messages a rejected sheet
+// comes back with.
+const money = (cents) => (Number(cents || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 class Rollback extends Error {}
 
@@ -202,13 +226,170 @@ export const ENTITIES = {
         .run(rec.name_ar, rec.name_en || rec.name_ar, companyId, rec.code);
     },
   },
+  'fixed-assets': {
+    route: '/assets',
+    title: T('الأصول الثابتة', 'Fixed assets'),
+    unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, grp, cost_cents, acquired_on,
+        account_code, accumulated_code, expense_code FROM fixed_assets WHERE company_id = ? ORDER BY code`).all(companyId)),
+    columns: [
+      { key: 'code', ar: 'الكود', en: 'Code', required: true },
+      { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
+      { key: 'name_en', ar: 'الاسم بالإنجليزية', en: 'Name (English)' },
+      { key: 'grp', ar: 'المجموعة (مباني/أصول معنوية/حاسبات/أخرى)', en: 'Group (buildings/intangible/computers/other)', required: true, example: 'أخرى' },
+      { key: 'cost', ar: 'التكلفة', en: 'Cost', required: true },
+      { key: 'acquired_on', ar: 'تاريخ التشغيل', en: 'In service from', required: true, example: '01/01/2026' },
+      { key: 'account_code', ar: 'حساب الأصل', en: 'Asset account', required: true },
+      { key: 'accumulated_code', ar: 'حساب مجمع الإهلاك', en: 'Accumulated depreciation account', required: true },
+      { key: 'expense_code', ar: 'حساب مصروف الإهلاك', en: 'Depreciation expense account', required: true },
+    ],
+    record: (r) => ({
+      code: blank(r.code), name_ar: blank(r.name_ar), name_en: blank(r.name_en),
+      grp: GROUP_BY_NAME[blank(r.grp)] || GROUP_BY_NAME[blank(r.grp).toLowerCase()] || blank(r.grp),
+      cost: num(r.cost), acquired_on: isoDay(r.acquired_on),
+      account_code: (blank(r.account_code).match(/^\d{1,10}/) || [''])[0],
+      accumulated_code: (blank(r.accumulated_code).match(/^\d{1,10}/) || [''])[0],
+      expense_code: (blank(r.expense_code).match(/^\d{1,10}/) || [''])[0],
+    }),
+    // What the page holds, in the same words the template teaches: money in pounds, the group by
+    // its name rather than by its key.
+    value: (c, r) => {
+      if (c.key === 'cost') return r.cost_cents ? (r.cost_cents / 100) : '';
+      if (c.key === 'grp') return (A.ASSET_GROUPS[r.grp] || {}).ar || r.grp;
+      return r[c.key] == null ? '' : r[c.key];
+    },
+    find: (db, companyId, rec) => db.prepare('SELECT id FROM fixed_assets WHERE company_id = ? AND code = ?').get(companyId, rec.code),
+    insert: (db, companyId, rec, actor) => A.addAsset(db, companyId, {
+      code: rec.code, name_ar: rec.name_ar, name_en: rec.name_en, grp: rec.grp,
+      cost_cents: Math.round((rec.cost || 0) * 100), acquired_on: rec.acquired_on,
+      account_code: rec.account_code, accumulated_code: rec.accumulated_code, expense_code: rec.expense_code,
+    }, actor),
+    // The cost and the group are what the depreciation was charged on: changing either through a
+    // spreadsheet would silently rewrite months that are already posted. The import updates the
+    // names and leaves those to the asset's own screen.
+    update: async (db, companyId, rec) => {
+      await db.prepare('UPDATE fixed_assets SET name_ar = ?, name_en = ? WHERE company_id = ? AND code = ?')
+        .run(rec.name_ar, rec.name_en || rec.name_ar, companyId, rec.code);
+    },
+  },
+  banks: {
+    route: '/banks',
+    title: T('البنوك', 'Banks'),
+    unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en, account_code, currency
+        FROM bank_accounts WHERE company_id = ? ORDER BY code`).all(companyId)),
+    columns: [
+      { key: 'code', ar: 'الكود', en: 'Code', required: true },
+      { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
+      { key: 'name_en', ar: 'الاسم بالإنجليزية', en: 'Name (English)' },
+      { key: 'account_code', ar: 'حساب البنك في الدليل', en: 'Account in the chart', required: true },
+      { key: 'currency', ar: 'العملة', en: 'Currency', example: 'EGP' },
+    ],
+    record: (r) => ({
+      code: blank(r.code), name_ar: blank(r.name_ar), name_en: blank(r.name_en),
+      account_code: (blank(r.account_code).match(/^\d{1,10}/) || [''])[0],
+      currency: (blank(r.currency) || 'EGP').toUpperCase().slice(0, 3),
+    }),
+    find: (db, companyId, rec) => db.prepare('SELECT id FROM bank_accounts WHERE company_id = ? AND code = ?').get(companyId, rec.code),
+    insert: (db, companyId, rec, actor) => BK.addBankAccount(db, companyId, rec, actor),
+    // Which account the bank posts to is what every reconciliation was signed against: the import
+    // updates the name and the currency, and the account stays where it is.
+    update: async (db, companyId, rec) => {
+      await db.prepare('UPDATE bank_accounts SET name_ar = ?, name_en = ?, currency = ? WHERE company_id = ? AND code = ?')
+        .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
+    },
+  },
+  // Opening balances are one entry, not a list of rows: the sheet is a trial balance, and the whole
+  // sheet is posted at once or not at all. So this entity carries `batch` instead of `insert`.
+  'opening-entries': {
+    route: '/entries',
+    title: T('القيود الافتتاحية', 'Opening entries'),
+    export: async (db, companyId) => (await db.prepare(`SELECT e.entry_date AS date, l.account_code, l.debit_cents,
+        l.credit_cents, l.description
+      FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+      WHERE e.company_id = ? AND e.source = 'opening' AND e.status = 'posted'
+      ORDER BY l.line_no`).all(companyId)),
+    columns: [
+      { key: 'date', ar: 'التاريخ', en: 'Date', required: true, example: '01/01/2026' },
+      { key: 'account_code', ar: 'كود الحساب', en: 'Account code', required: true },
+      { key: 'debit', ar: 'مدين', en: 'Debit' },
+      { key: 'credit', ar: 'دائن', en: 'Credit' },
+      { key: 'description', ar: 'البيان', en: 'Description' },
+    ],
+    record: (r) => ({
+      date: isoDay(r.date),
+      account_code: (blank(r.account_code).match(/^\d{1,10}/) || [''])[0],
+      debit: num(r.debit), credit: num(r.credit), description: blank(r.description),
+    }),
+    value: (c, r) => {
+      if (c.key === 'debit') return r.debit_cents ? (r.debit_cents / 100) : '';
+      if (c.key === 'credit') return r.credit_cents ? (r.credit_cents / 100) : '';
+      return r[c.key] == null ? '' : r[c.key];
+    },
+    batch: async (db, companyId, recs, actor) => {
+      if (recs.length < 2) {
+        throw new DomainError('opening_too_few', 'القيد الافتتاحي محتاج سطرين على الأقل', 'An opening entry needs at least two lines');
+      }
+      const dates = [...new Set(recs.map((r) => r.date))];
+      if (dates.length !== 1) {
+        throw new DomainError('opening_dates_differ',
+          `كل سطور القيد الافتتاحي لازم تكون بنفس التاريخ، والملف فيه ${dates.length} تواريخ: ${dates.join('، ')}`,
+          `Every opening line has to carry the same date; the file has ${dates.length}: ${dates.join(', ')}`);
+      }
+      const date = dates[0];
+      const asDate = new Date(`${date}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(asDate.getTime()) || asDate.toISOString().slice(0, 10) !== date) {
+        throw new DomainError('opening_date_invalid',
+          'تاريخ القيد الافتتاحي مش تاريخ حقيقي، واكتبه يوم/شهر/سنة زي 01/01/2026',
+          'The opening date is not a real calendar date; write it day/month/year, like 01/01/2026');
+      }
+      const existing = await db.prepare(`SELECT entry_no FROM journal_entries
+          WHERE company_id = ? AND source = 'opening' AND status = 'posted' ORDER BY id LIMIT 1`).get(companyId);
+      if (existing) {
+        throw new DomainError('opening_exists',
+          `فيه قيد افتتاحي مرحّل بالفعل (${existing.entry_no}). اعكس القيد الأول قبل ما تستورد واحد تاني، عشان الأرصدة ماتتضاعفش`,
+          `An opening entry is already posted (${existing.entry_no}). Reverse it before importing another, so the balances are not counted twice`);
+      }
+      const lines = [];
+      let dr = 0;
+      let cr = 0;
+      for (const r of recs) {
+        const d = Math.round((r.debit || 0) * 100);
+        const c = Math.round((r.credit || 0) * 100);
+        if ((d > 0) === (c > 0)) {
+          throw new DomainError('opening_one_side',
+            `الحساب ${r.account_code}: السطر لازم يكون مدين أو دائن، لا الاثنين ولا صفر`,
+            `Account ${r.account_code}: a line is debit or credit, not both and not zero`);
+        }
+        const acc = await db.prepare('SELECT code, postable FROM v_accounts WHERE code = ?').get(r.account_code);
+        if (!acc) {
+          throw new DomainError('opening_no_account', `الحساب ${r.account_code} مش موجود في دليل الحسابات`,
+            `Account ${r.account_code} is not in the chart of accounts`);
+        }
+        if (!(Number(acc.postable) || acc.postable === true)) {
+          throw new DomainError('opening_not_postable', `الحساب ${r.account_code} حساب رئيسي ومابيتقيّدش عليه`,
+            `Account ${r.account_code} is a header account and cannot take postings`);
+        }
+        dr += d;
+        cr += c;
+        lines.push({ account_code: r.account_code, debit_cents: d, credit_cents: c, description: r.description || null });
+      }
+      if (dr !== cr) {
+        throw new DomainError('opening_unbalanced',
+          `القيد الافتتاحي مش متوازن: مدين ${money(dr)} ودائن ${money(cr)}، والفرق ${money(Math.abs(dr - cr))}`,
+          `The opening entry does not balance: debit ${money(dr)}, credit ${money(cr)}, a difference of ${money(Math.abs(dr - cr))}`);
+      }
+      return L.postEntry(db, companyId, { date, memo: 'أرصدة افتتاحية', source: 'opening', lines }, actor);
+    },
+  },
 };
 
 // The template: the header row in both languages, and one example row so the shape is obvious.
 export function template(entity, lang = 'ar') {
   const e = ENTITIES[entity];
   const header = e.columns.map((c) => `${c.ar} / ${c.en}`);
-  const example = e.columns.map((c) => (c.key === 'type' ? 'أصول' : c.key === 'kind' ? 'عميل' : c.key === 'unit' ? 'EA' : ''));
+  const example = e.columns.map((c) => (c.example != null ? c.example
+    : c.key === 'type' ? 'أصول' : c.key === 'kind' ? 'عميل' : c.key === 'unit' ? 'EA' : ''));
   return writeXlsx([header, example], { sheet: lang === 'ar' ? 'بيانات' : 'Data' });
 }
 
@@ -287,6 +468,9 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
+  // A batch entity writes the whole sheet once, after every row has been read and checked, so the
+  // lines that reach it are the lines that passed. Nothing is written while any row has a problem.
+  const valid = [];
   try {
     await tx(db, async () => {
       for (const row of parsed.rows) {
@@ -301,7 +485,7 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
         for (const c of e.columns) {
           if (c.required && blank(row.values[c.key]) === '') errors.push({ column: c.ar, message: 'مطلوب' });
         }
-        const exists = !errors.length
+        const exists = !errors.length && !e.batch
           ? (e.find
             ? await e.find(db, companyId, rec)
             : await db.prepare(`SELECT id FROM ${entity === 'cost-centers' ? 'cost_centers' : entity} WHERE company_id = ? AND ${e.unique} = ?`).get(companyId, rec[e.unique]))
@@ -314,7 +498,8 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
         if (exists) action = mode === 'update' ? 'update' : 'skip';
         if (!errors.length) {
           try {
-            if (action === 'insert') { await e.insert(db, companyId, rec, actor); inserted += 1; }
+            if (e.batch) valid.push(rec);
+            else if (action === 'insert') { await e.insert(db, companyId, rec, actor); inserted += 1; }
             else if (action === 'update') { await e.update(db, companyId, rec); updated += 1; }
             else skipped += 1;
           } catch (err) {
@@ -323,6 +508,10 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
           }
         }
         results.push({ line: row.line, values: row.values, action: errors.length ? 'error' : action, errors });
+      }
+      if (e.batch && valid.length && !results.some((r) => r.errors.length)) {
+        await e.batch(db, companyId, valid, actor);
+        inserted = valid.length;
       }
       if (!dryRun && !results.some((r) => r.errors.length) && results.length) {
         // The audit row lands in the same transaction as the rows it describes, so the log can
@@ -366,6 +555,7 @@ export async function exportRows(db, companyId, entity) {
   const rows = await e.export(db, companyId);
   const header = e.columns.map((c) => `${c.ar} / ${c.en}`);
   const body = rows.map((r) => e.columns.map((c) => {
+    if (e.value) return e.value(c, r);
     if (c.key === 'opening') return r.opening_cents ? (r.opening_cents / 100) : '';
     if (c.key === 'price') return r.unit_price_cents ? (r.unit_price_cents / 100) : '';
     if (c.key === 'cost') return r.unit_cost_cents ? (r.unit_cost_cents / 100) : '';

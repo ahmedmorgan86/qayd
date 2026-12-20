@@ -1533,7 +1533,8 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- journal
   if (url.pathname === '/entries' && req.method === 'GET') {
     page(res, ctx, t(lang, 'القيود اليومية', 'Journal entries'), null,
-      C.entriesBody({ lang, entries: await L.listEntries(db, companyId) }), flash);
+      C.entriesBody({ lang, entries: await L.listEntries(db, companyId) })
+        + importPanel({ lang, entity: 'opening-entries', title: 'opening-entries' }), flash);
     return;
   }
   if (url.pathname === '/entries/new' && req.method === 'GET') {
@@ -2511,7 +2512,8 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الأصول الثابتة', 'Fixed assets'),
       t(lang, 'الأصل وإهلاكه، بنسب القانون', 'Each asset and its depreciation, at the rates the law sets'),
       C.assetsBody({ lang, assets: rows, runs: await A.listRuns(db, companyId),
-        accounts: await L.listAccounts(db, companyId), period, source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS }), flash);
+        accounts: await L.listAccounts(db, companyId), period, source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS })
+        + importPanel({ lang, entity: 'fixed-assets', title: 'fixed-assets' }), flash);
     return;
   }
   if (url.pathname === '/assets' && req.method === 'POST') {
@@ -2738,7 +2740,8 @@ document.getElementById('f').addEventListener('load', function () {
     const movements = askedAcct ? await BK.reconMovements(db, companyId, askedAcct, month) : null;
     page(res, ctx, t(lang, 'البنوك والتسويات', 'Banks and reconciliation'),
       t(lang, 'كل حساب بنكي، اللي الدفاتر بتقوله، وكشف البنك جنبه', 'Each bank account, what the books say, and the statement beside it'),
-      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements }), flash);
+      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements })
+        + importPanel({ lang, entity: 'banks', title: 'banks' }), flash);
     return;
   }
   if (url.pathname === '/banks' && req.method === 'POST') {

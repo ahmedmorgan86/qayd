@@ -1294,15 +1294,31 @@ export async function tx(db, fn) {
         throw err;
       }
     }
-    const client = db.client();
-    await client.query('BEGIN');
+    // Outside a request there is no store to hang the transaction on, and a unit of work can still
+    // call another one: importing an opening balance opens a transaction and then posts an entry,
+    // which opens its own. Two BEGINs on one connection are a no-op and the second COMMIT commits
+    // the first one's work, so the rollback that was meant to undo a preview undid nothing and the
+    // preview wrote to the books. The depth lives on the connection the outermost call took: the
+    // first call owns the transaction, every nested call is a savepoint on it.
+    if (!db.txClient) db.txClient = db.client();
+    const client = db.txClient;
+    const depth = (db.txDepth = (db.txDepth || 0) + 1);
     try {
+      if (depth === 1) await client.query('BEGIN');
+      else await client.query('SAVEPOINT qayd_tx');
       const out = await fn();
-      await client.query('COMMIT');
+      if (depth === 1) await client.query('COMMIT');
+      else await client.query('RELEASE SAVEPOINT qayd_tx');
       return out;
     } catch (err) {
-      try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+      try {
+        if (depth === 1) await client.query('ROLLBACK');
+        else await client.query('ROLLBACK TO SAVEPOINT qayd_tx');
+      } catch { /* connection already gone */ }
       throw err;
+    } finally {
+      db.txDepth = depth - 1;
+      if (depth === 1) db.txClient = null;
     }
   }
   // SQLite: the outermost call owns the transaction, a nested one is a savepoint. Without
