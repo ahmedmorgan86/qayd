@@ -46,7 +46,7 @@ export const TENANT_TABLES = [
   'accounts', 'tax_codes', 'partners', 'items', 'number_sequences', 'periods',
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
-  'notifications', 'units', 'branches', 'stock_movements', 'payments',
+  'notifications', 'notification_prefs', 'units', 'branches', 'stock_movements', 'payments',
   'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
@@ -600,6 +600,18 @@ CREATE TABLE IF NOT EXISTS bank_reconciliations (
   UNIQUE (company_id, bank_account_id, period)
 );
 
+-- Which notifications a person wants. One row per person, per kind, per company; a missing row means
+-- the kind is on, so a new kind arrives switched on rather than silently switched off.
+CREATE TABLE IF NOT EXISTS notification_prefs (
+  id         INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  user_id    INTEGER NOT NULL,
+  kind       TEXT NOT NULL,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  UNIQUE (company_id, user_id, kind)
+);
+
 -- The movements a person has ticked off against the bank statement. A tick is not a change to the
 -- ledger: the entry stays exactly as it was posted, and this row only records that this line was
 -- seen on the statement for that month. Deleting the tick is the same act in reverse.
@@ -1037,7 +1049,7 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   'stock_counts', 'stock_count_lines', 'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'fixed_assets',
   'depreciation_runs', 'recurring_entries', 'recurring_lines', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
-  'notifications', 'cash_shifts', 'payment_claims', 'wa_messages',
+  'notifications', 'notification_prefs', 'cash_shifts', 'payment_claims', 'wa_messages',
   // company_settings and wa_sessions were on this list and have no id column: their primary key
   // is (company_id, key) and (company_id, session_name). Every write to either one asked Postgres
   // for `RETURNING id` and got `column "id" does not exist`, which is what a settings save

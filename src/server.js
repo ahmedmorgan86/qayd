@@ -3413,6 +3413,7 @@ document.getElementById('f').addEventListener('load', function () {
     const uid = session && session.user ? session.user.id : 0;
     await ensureDeadlines(companyId, uid);
     const rows = await N.listFor(db, companyId, uid, 100);
+    const prefs = await N.prefsFor(db, companyId, uid);
     // Opening the list is reading it. The rows keep the state they had when the list was drawn,
     // and the badge clears for the next screen - a bell that still claims unread records after
     // the person has just looked at them is the bell being wrong, not the person.
@@ -3421,13 +3422,24 @@ document.getElementById('f').addEventListener('load', function () {
     ctx.notif = 0;
     page(res, ctx, t(lang, 'التنبيهات', 'Notifications'),
       t(lang, 'ما حدث في شركتك، واحدًا واحدًا', 'What happened in your company, one record at a time'),
-      C.notificationsBody({ lang, rows }), flash);
+      C.notificationsBody({ lang, rows, prefs }), flash);
     return;
   }
   if (url.pathname === '/notifications/read' && req.method === 'POST') {
     const body = await readBody(req);
     await N.markRead(db, companyId, session && session.user ? session.user.id : 0, Number(body.id));
     redirect(res, '/notifications');
+    return;
+  }
+  if (url.pathname === '/notifications/prefs' && req.method === 'POST') {
+    const body = await readBody(req);
+    const uid = session && session.user ? session.user.id : 0;
+    try {
+      await N.setPref(db, companyId, uid, String(body.kind || ''), String(body.enabled) === '1');
+      redirect(res, '/notifications?ok=' + encodeURIComponent(t(lang, 'تم حفظ اختيارك', 'Your choice is saved')));
+    } catch {
+      redirect(res, '/notifications?err=' + encodeURIComponent(t(lang, 'لم يُحفظ الاختيار', 'That was not saved')));
+    }
     return;
   }
   if (url.pathname === '/notifications/read-all' && req.method === 'POST') {

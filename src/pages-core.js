@@ -791,7 +791,28 @@ export function searchBody({ lang, q, docs, partners, entries }) {
 
 // The bell's records, one per row: what happened, when, and whether it has been read.
 // Marking one read posts the id; marking all posts to the one route that clears the rest.
-export function notificationsBody({ lang, rows }) {
+export function notificationsBody({ lang, rows, prefs = null }) {
+  const KIND_LABEL = {
+    invoice: [L(lang, 'فواتير', 'Invoices')],
+    partner: [L(lang, 'عملاء وموردون', 'Customers and suppliers')],
+    member: [L(lang, 'أعضاء الشركة', 'Company members')],
+    tax_deadline: [L(lang, 'مواعيد ضريبية', 'Tax deadlines')],
+  };
+  // The switches a person needs to stop the bell without losing the record. Each one posts on its
+  // own, so switching one kind off cannot switch another on by accident.
+  const prefsBlock = prefs ? `<div class="card" style="margin-bottom:var(--gap)">
+      <h2>${esc(L(lang, 'أنبّهك على إيه؟', 'What should I tell you about?'))}</h2>
+      <p class="small muted">${esc(L(lang,
+        'إطفاء نوع بيوقف التنبيه ليك إنت بس، والسجل بيتبني زي ما هو. الباقي من الشركة بيتنبّهوا عادي.',
+        'Switching a kind off stops it for you alone; the record is still written. Everyone else in the company is told as usual.'))}</p>
+      ${Object.entries(KIND_LABEL).map(([kind, [label]]) => `<form method="post" action="/notifications/prefs" class="actions" style="justify-content:space-between;margin:0 0 var(--s1)">
+        <input type="hidden" name="kind" value="${esc(kind)}">
+        <input type="hidden" name="enabled" value="${prefs[kind] ? '0' : '1'}">
+        <span>${esc(label)} ${prefs[kind] ? `<span class="pill ok">${esc(L(lang, 'مفتوح', 'On'))}</span>` : `<span class="pill">${esc(L(lang, 'مقفول', 'Off'))}</span>`}</span>
+        <button class="btn ghost sm" type="submit">${esc(prefs[kind] ? L(lang, 'أطفئه', 'Turn it off') : L(lang, 'شغّله', 'Turn it on'))}</button>
+      </form>`).join('')}
+    </div>` : '';
+
   const unread = rows.filter((r) => !r.read_at).length;
   // One clock for the whole product: the shared formatter reads a stored UTC value as UTC and
   // prints it in Cairo time, so the bell agrees with the entry it points at. A row written by
@@ -815,7 +836,7 @@ export function notificationsBody({ lang, rows }) {
     : emptyState({ icon: 'bell', title: L(lang, 'لا تنبيهات بعد', 'No notifications yet'),
         body: L(lang, 'كل حدث حقيقي في شركتك يظهر هنا: فاتورة، عميل أو مورد، وعضو جديد.',
           'Every real event in your company shows up here: an invoice, a customer or supplier, a new member.') });
-  return `${rows.length ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--gap)">
+  return `${prefsBlock}${rows.length ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--gap)">
       <span class="muted">${esc(L(lang, `${unread} غير مقروء`, `${unread} unread`))}</span>
       ${unread ? `<form method="post" action="/notifications/read-all"><button class="btn" type="submit">${esc(L(lang, 'تحديد الكل كمقروء', 'Mark all read'))}</button></form>` : ''}
     </div>` : ''}${list}`;

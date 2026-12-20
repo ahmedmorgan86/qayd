@@ -5,6 +5,35 @@ import { setTenant } from './db.js';
 
 export const KINDS = ['invoice', 'partner', 'member', 'tax_deadline'];
 
+// Which kinds a person has switched off. A missing row is on: a kind added tomorrow reaches
+// everyone until they say otherwise, and nobody has to be asked a question they did not ask.
+export async function prefsFor(db, companyId, userId) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare('SELECT kind, enabled FROM v_notification_prefs WHERE user_id = ?').all(Number(userId));
+  const map = {};
+  for (const k of KINDS) map[k] = true;
+  for (const r of rows) {
+    if (KINDS.includes(String(r.kind))) map[String(r.kind)] = Boolean(Number(r.enabled));
+  }
+  return map;
+}
+
+export async function setPref(db, companyId, userId, kind, enabled) {
+  if (!KINDS.includes(String(kind))) throw new Error('notification_kind_invalid');
+  await setTenant(db, companyId);
+  const at = new Date().toISOString();
+  const existing = await db.prepare('SELECT id FROM v_notification_prefs WHERE user_id = ? AND kind = ?')
+    .get(Number(userId), String(kind));
+  if (existing) {
+    await db.prepare('UPDATE notification_prefs SET enabled = ?, updated_at = ? WHERE id = ?')
+      .run(enabled ? 1 : 0, at, existing.id);
+  } else {
+    await db.prepare('INSERT INTO notification_prefs (company_id, user_id, kind, enabled, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(companyId, Number(userId), String(kind), enabled ? 1 : 0, at);
+  }
+  return prefsFor(db, companyId, userId);
+}
+
 export async function companyUserIds(db, companyId) {
   await setTenant(db, companyId);
   const rows = await db.prepare('SELECT user_id FROM memberships WHERE company_id = ?').all(companyId);
@@ -20,6 +49,11 @@ export async function notify(db, companyId, { kind, ref, titleAr, titleEn, bodyA
   const at = new Date().toISOString();
   let made = 0;
   for (const userId of people) {
+    // A person who switched this kind off is not told. The audit trail is written elsewhere and is
+    // untouched by this: a preference is about the bell, not about the record of what happened.
+    const pref = await db.prepare('SELECT enabled FROM v_notification_prefs WHERE user_id = ? AND kind = ?')
+      .get(Number(userId), String(kind));
+    if (pref && !Number(pref.enabled)) continue;
     const r = await db.prepare(`INSERT OR IGNORE INTO notifications
         (company_id, user_id, kind, ref, title_ar, title_en, body_ar, body_en, href, created_at, read_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`)
