@@ -9,6 +9,7 @@
 //  · The workbook and the print page carry the company, the period and the moment they were
 //    made, because a report that cannot be dated cannot be filed.
 import { todayIsoCairo } from './i18n.js';
+import * as AG from './aging.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
 
@@ -127,6 +128,36 @@ export const REPORTS = {
             [lang === 'en' ? 'Input tax' : 'ضريبة المدخلات', '', '', cents(vat.inputTax)],
             [lang === 'en' ? 'Net due' : 'الصافي المستحق', '', '', cents(vat.net)],
             [lang === 'en' ? 'Matches the ledger' : 'مطابق للدفاتر', '', '', vat.reconciles ? (lang === 'en' ? 'yes' : 'نعم') : (lang === 'en' ? 'no' : 'لا')],
+          ],
+        }],
+      };
+    },
+  },
+  aging: {
+    title: ['أعمار الديون', 'Aging'],
+    build: async (db, companyId, query) => {
+      const asOf = query['as-of'] || todayIsoCairo();
+      const side = ['all', 'receivable', 'payable'].includes(query.side) ? query.side : 'all';
+      const report = await AG.agingReport(db, companyId, { asOf, side });
+      return {
+        subtitle: [`حتى ${asOf}`, `As of ${asOf}`],
+        sheets: (lang) => [{
+          name: lang === 'en' ? 'Aging' : 'أعمار الديون',
+          columns: [
+            { label: lang === 'en' ? 'Party' : 'الطرف', width: 30 },
+            { label: lang === 'en' ? 'Side' : 'الجهة', width: 12 },
+            { label: '0-30', type: 'money', width: 14 },
+            { label: '31-60', type: 'money', width: 14 },
+            { label: '61-90', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Over 90' : 'أكثر من 90', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Total' : 'الإجمالي', type: 'money', width: 14 },
+          ],
+          rows: [
+            ...report.rows.map((r) => [nameOf(r, lang),
+              r.side === 'receivable' ? (lang === 'en' ? 'Owed to us' : 'مستحق لنا') : (lang === 'en' ? 'Owed by us' : 'مستحق علينا'),
+              cents(r.b0), cents(r.b1), cents(r.b2), cents(r.b3), cents(r.total)]),
+            ['', lang === 'en' ? 'Total' : 'الإجمالي', cents(report.totals.b0), cents(report.totals.b1),
+              cents(report.totals.b2), cents(report.totals.b3), cents(report.totals.all)],
           ],
         }],
       };

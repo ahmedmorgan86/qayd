@@ -2359,6 +2359,7 @@ export function navGroups(lang, { people = false, platform = false } = {}) {
       ['/reports/trial-balance', L(lang, 'ميزان المراجعة', 'Trial balance')],
       ['/reports/income', L(lang, 'قائمة الدخل', 'Income statement')],
       ['/reports/balance-sheet', L(lang, 'الميزانية العمومية', 'Balance sheet')],
+      ['/reports/aging', L(lang, 'أعمار الديون', 'Aging')],
     ] },
     { label: L(lang, 'الإعدادات', 'Settings'), items: [
       ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],

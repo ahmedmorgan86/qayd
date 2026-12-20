@@ -31,6 +31,8 @@ import { banksBody } from './pages-banks.js';
 import { currenciesBody } from './pages-currencies.js';
 import { manufacturingBody } from './pages-manufacturing.js';
 import { partnerBody } from './pages-partners.js';
+import * as AG from './aging.js';
+import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
@@ -2139,6 +2141,14 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
       exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/aging' && req.method === 'GET') {
+    const asOf = dayOrThrow(url.searchParams.get('as-of') || todayIso());
+    const side = ['all', 'receivable', 'payable'].includes(url.searchParams.get('side')) ? url.searchParams.get('side') : 'all';
+    const report = await AG.agingReport(db, companyId, { asOf, side });
+    page(res, ctx, t(lang, 'أعمار الديون', 'Aging'), t(lang, 'من عليه فلوس، ومن إمتى', 'Who owes what, and for how long'),
+      exportBar(lang, 'aging', { 'as-of': asOf, side }) + AGP.agingBody({ lang, report }), flash);
     return;
   }
   if (url.pathname === '/reports/cost-centers' && req.method === 'GET') {
