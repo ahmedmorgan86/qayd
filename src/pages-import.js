@@ -81,8 +81,8 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-tablewrap{overflow-x:auto;margin-block-start:var(--s2)}
     .q-import-table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:40rem}
     .q-import-table th,.q-import-table td{white-space:nowrap}
-    .q-import-table th:last-child,.q-import-table td:last-child{white-space:normal}
-    .q-import-table .q-import-name{white-space:normal;min-width:11rem}
+    .q-import-table th:last-child,.q-import-table td:last-child{white-space:normal;min-width:8.5rem;max-width:12rem}
+    .q-import-table .q-import-name{white-space:normal;min-width:8rem}
     .q-import-table th,.q-import-table td{padding:var(--s1) var(--s2);text-align:start;border-block-end:1px solid var(--line,#e5e7eb);vertical-align:top}
     .q-import-table td.mono{white-space:nowrap}
     .q-import-bad{color:#a1121b}
