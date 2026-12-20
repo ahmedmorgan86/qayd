@@ -4,7 +4,7 @@
 //
 // A preview and a commit run the same code: the preview does it inside a transaction that is
 // always rolled back, so what the preview says is exactly what the write would do.
-import { tx, setTenant } from './db.js';
+import { tx, setTenant, isTrue } from './db.js';
 import { writeXlsx, readXlsx, sheetNames } from './xlsx.js';
 import * as L from './ledger.js';
 import * as A from './assets.js';
@@ -12,6 +12,7 @@ import * as BK from './banks.js';
 import * as FX from './fx.js';
 import * as PR from './projects.js';
 import * as INV from './inventory.js';
+import * as MF from './manufacturing.js';
 import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
@@ -561,6 +562,67 @@ export const ENTITIES = {
     update: async (db, companyId, rec) => {
       await db.prepare('UPDATE bank_accounts SET name_ar = ?, name_en = ?, currency = ? WHERE company_id = ? AND code = ?')
         .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
+    },
+  },
+  // A bill of materials is a list per finished item, so this sheet is a batch: the rows that name the
+  // same finished item are its components, and they replace that item's bill as a whole. A sheet is
+  // therefore the item's full bill - upload it again after adding a component, not instead.
+  bom: {
+    route: '/manufacturing',
+    title: T('مكونات قوائم المواد', 'Bills of materials'),
+    export: async (db, companyId) => (await db.prepare(`SELECT f.code AS finished, c.code AS component,
+        (b.quantity_milli / 1000.0) AS qty
+      FROM bom_lines b JOIN items f ON f.id = b.item_id JOIN items c ON c.id = b.component_item_id
+      WHERE b.company_id = ? ORDER BY f.code, c.code`).all(companyId)),
+    columns: [
+      { key: 'finished', ar: 'كود الصنف النهائي', en: 'Finished item code', required: true },
+      { key: 'component', ar: 'كود المكوّن', en: 'Component item code', required: true },
+      { key: 'qty', ar: 'الكمية لكل وحدة', en: 'Quantity per unit', required: true, example: '1' },
+    ],
+    value: (c, r) => (r[c.key] == null ? '' : r[c.key]),
+    record: (r) => ({
+      finished: blank(r.finished).toUpperCase(), component: blank(r.component).toUpperCase(), qty: num(r.qty),
+    }),
+    validate: async (db, companyId, recs) => {
+      const problems = [];
+      const mark = (index, column, message) => problems.push({ index, column, message });
+      const seen = new Map();
+      for (let i = 0; i < recs.length; i += 1) {
+        const r = recs[i];
+        if (r.finished === r.component) mark(i, 'كود المكوّن', 'الصنف ما يتكونش من نفسه');
+        const qty = Number(r.qty);
+        if (!Number.isFinite(qty) || qty <= 0) mark(i, 'الكمية لكل وحدة', 'الكمية لازم تكون أكبر من صفر');
+        const key = `${r.finished}|${r.component}`;
+        if (seen.has(key)) mark(i, 'كود المكوّن', `نفس المكوّن مكرر للصنف ${r.finished} (السطر ${seen.get(key)})`);
+        else seen.set(key, i + 1);
+        for (const [column, code] of [['كود الصنف النهائي', r.finished], ['كود المكوّن', r.component]]) {
+          const item = await db.prepare('SELECT id, track_stock FROM v_items WHERE code = ?').get(code);
+          if (!item) { mark(i, column, `الصنف مش موجود: ${code}`); continue; }
+          if (!isTrue(item.track_stock)) mark(i, column, `الصنف مش مخزون: ${code}`);
+        }
+      }
+      return problems;
+    },
+    batch: async (db, companyId, recs, actor) => {
+      const groups = new Map();
+      for (const r of recs) {
+        const finished = await db.prepare('SELECT id FROM v_items WHERE code = ?').get(r.finished);
+        const component = await db.prepare('SELECT id FROM v_items WHERE code = ?').get(r.component);
+        if (!finished || !component) continue;
+        if (!groups.has(r.finished)) groups.set(r.finished, { itemId: finished.id, lines: [] });
+        groups.get(r.finished).lines.push({ component_item_id: component.id, quantity: Number(r.qty) });
+      }
+      const made = [];
+      for (const [code, group] of groups) {
+        try {
+          await MF.setBom(db, companyId, group.itemId, group.lines, actor || 'owner');
+          made.push(code);
+        } catch (err) {
+          if (err && err.code && err.ar) throw new DomainError(err.code, err.ar, err.en || err.ar);
+          throw err;
+        }
+      }
+      return made;
     },
   },
   // Opening stock is one posted entry per row: the quantity at its cost, against the inventory

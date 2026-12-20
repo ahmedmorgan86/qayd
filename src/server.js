@@ -2877,7 +2877,8 @@ document.getElementById('f').addEventListener('load', function () {
     }
     page(res, ctx, t(lang, 'التصنيع', 'Manufacturing'),
       t(lang, 'المكوّنات اللي بيدخل فيها الصنف، وأوامر التشغيل اللي بتعمله', 'What each finished item is made of, and the orders that make it'),
-      manufacturingBody({ lang, orders, items, branches, bom, chosen, req, today }), flash);
+      manufacturingBody({ lang, orders, items, branches, bom, chosen, req, today })
+        + importPanel({ lang, entity: 'bom', title: 'bom' }), flash);
     return;
   }
   if (url.pathname === '/manufacturing' && req.method === 'POST') {
