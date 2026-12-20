@@ -718,7 +718,7 @@ CREATE TABLE IF NOT EXISTS journal_lines (
 CREATE TABLE IF NOT EXISTS documents (
   id            INTEGER PRIMARY KEY,
   company_id    INTEGER NOT NULL,
-  doc_type      TEXT NOT NULL CHECK (doc_type IN ('invoice','credit_note','purchase_invoice')),
+  doc_type      TEXT NOT NULL CHECK (doc_type IN ('invoice','credit_note','purchase_invoice','purchase_credit_note')),
   doc_no        TEXT,
   year          INTEGER,
   seq           INTEGER,
@@ -745,6 +745,9 @@ CREATE TABLE IF NOT EXISTS documents (
   -- purchase, an old system's number on a sale. The product's own number is still assigned at
   -- issue; this one is what the other side will quote on the phone.
   external_no   TEXT,
+  -- Withholding tax (خصم وإضافة) kept off the document: the supplier is paid the net, and the tax
+  -- sits in 110802 until it is paid with the monthly 41.
+  withheld_cents INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL,
   issued_at     TEXT,
   UNIQUE (company_id, doc_type, year, seq),
