@@ -13,6 +13,7 @@ import * as AG from './aging.js';
 import * as CF from './cashflow.js';
 import * as GL from './generalledger.js';
 import * as ER from './eta-report.js';
+import * as VY from './vat-year.js';
 import { ETA_STATE_LABEL } from './i18n.js';
 import { workbookBuffer } from './xlsx.js';
 import * as L from './ledger.js';
@@ -259,6 +260,32 @@ export const REPORTS = {
             (ETA_STATE_LABEL[r.state] || {})[lang === 'en' ? 'en' : 'ar'] || r.state,
             r.reason ? (r.reason.kind === 'error' ? r.reason.text : (r.reason.items || []).map((m) => (lang === 'en' ? m.en : m.ar)).join(' · ')) : '',
           ]),
+        }],
+      };
+    },
+  },
+  'vat-year': {
+    title: ['ضريبة القيمة المضافة للسنة', 'VAT for the year'],
+    build: async (db, companyId, query) => {
+      const year = query.year || todayIsoCairo().slice(0, 4);
+      const report = await VY.vatYear(db, companyId, year);
+      return {
+        subtitle: [year, year],
+        sheets: (lang) => [{
+          name: lang === 'en' ? 'VAT year' : 'الضريبة للسنة',
+          columns: [
+            { label: lang === 'en' ? 'Month' : 'الشهر', width: 12 },
+            { label: lang === 'en' ? 'Sales before VAT' : 'مبيعات قبل الضريبة', type: 'money', width: 16 },
+            { label: lang === 'en' ? 'Purchases before VAT' : 'مشتريات قبل الضريبة', type: 'money', width: 16 },
+            { label: lang === 'en' ? 'Output tax' : 'ضريبة المخرجات', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Input tax' : 'ضريبة المدخلات', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Net' : 'الصافي', type: 'money', width: 14 },
+          ],
+          rows: [
+            ...report.months.map((m) => [m.period, cents(m.salesBase), cents(m.purchaseBase), cents(m.outputTax), cents(m.inputTax), cents(m.net)]),
+            [lang === 'en' ? 'Year' : 'السنة', cents(report.totals.salesBase), cents(report.totals.purchaseBase),
+              cents(report.totals.outputTax), cents(report.totals.inputTax), cents(report.totals.net)],
+          ],
         }],
       };
     },

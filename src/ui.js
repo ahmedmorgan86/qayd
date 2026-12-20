@@ -2367,6 +2367,7 @@ export function navGroups(lang, { people = false, platform = false } = {}) {
       ['/reports/cash-flow', L(lang, 'التدفقات النقدية', 'Cash flow')],
       ['/reports/ledger', L(lang, 'دفتر الأستاذ', 'General ledger')],
       ['/reports/eta', L(lang, 'حالة الإرسال للمصلحة', 'Submission to ETA')],
+      ['/reports/vat-year', L(lang, 'الضريبة للسنة', 'VAT for the year')],
     ] },
     { label: L(lang, 'الإعدادات', 'Settings'), items: [
       ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],

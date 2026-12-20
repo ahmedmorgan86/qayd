@@ -35,6 +35,8 @@ import * as AG from './aging.js';
 import * as CF from './cashflow.js';
 import * as GL from './generalledger.js';
 import * as ER from './eta-report.js';
+import * as VY from './vat-year.js';
+import * as VYP from './pages-vat-year.js';
 import * as ERP from './pages-eta-report.js';
 import * as GLP from './pages-ledger-book.js';
 import * as CFP from './pages-cashflow.js';
@@ -2147,6 +2149,24 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'قائمة الدخل', 'Income statement'),
       t(lang, 'من نفس القيود، لنفس الفترة', 'From the same entries, for the same period'),
       exportBar(lang, 'income', { period, compare: comparePeriod }) + D.incomeBody({ lang, stmt, period, cmp, comparePeriod, periods: periods.length ? periods : [{ period }] }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/vat-year' && req.method === 'GET') {
+    const year = String(url.searchParams.get('year') || todayIso().slice(0, 4)).replace(/[^0-9]/g, '').slice(0, 4)
+      || todayIso().slice(0, 4);
+    const report = await VY.vatYear(db, companyId, year);
+    const thisYear = Number(todayIso().slice(0, 4));
+    const years = [thisYear, thisYear - 1, thisYear - 2, Number(year)].filter((y, i, a) => a.indexOf(y) === i)
+      .sort((a, b) => b - a).map(String);
+    page(res, ctx, t(lang, 'ضريبة القيمة المضافة للسنة', 'VAT for the year'), t(lang, 'اثنا عشر شهرًا، وكل شهر هو تقريره', 'Twelve months, each one its own report'),
+      exportBar(lang, 'vat-year', { year }) + VYP.vatYearBody({ lang, report, years }), flash);
+    return;
+  }
+  if (url.pathname === '/reports/vat-year/print' && req.method === 'GET') {
+    const year = String(url.searchParams.get('year') || todayIso().slice(0, 4)).replace(/[^0-9]/g, '').slice(0, 4)
+      || todayIso().slice(0, 4);
+    const report = await VY.vatYear(db, companyId, year);
+    send(res, 200, VYP.printVatYearPage({ lang, report, company }));
     return;
   }
   if (url.pathname === '/reports/eta' && req.method === 'GET') {

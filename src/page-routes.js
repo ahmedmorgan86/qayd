@@ -9,7 +9,7 @@ export const PAGE_ROUTES = [
   '/purchases', '/purchases/new', '/documents/1',
   '/people', '/people/add', '/partners/1', '/audit',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
-  '/reports/trial-balance', '/reports/vat', '/reports/aging', '/reports/cash-flow', '/reports/ledger', '/reports/eta', `/reports/account/${ACCOUNTS.sales}`,
+  '/reports/trial-balance', '/reports/vat', '/reports/aging', '/reports/cash-flow', '/reports/ledger', '/reports/eta', '/reports/vat-year', `/reports/account/${ACCOUNTS.sales}`,
   '/banks', '/stocktake', '/recurring', '/fifo', '/currencies', '/manufacturing', '/projects', '/partners', '/search?q=INV', '/settings', '/settings/backup', '/settings/whatsapp',
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
@@ -27,7 +27,7 @@ export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').repl
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
   '/invoices/credit', '/platform/subscribe',
-  '/assets/depreciation', '/documents/1/pay', '/partners/1/print', '/banks/reconcile', '/banks/tick', '/recurring/post', '/fifo/method', '/stocktake', '/approvals/rules', '/approvals/decide', '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move', '/currencies/rate', '/manufacturing/bom', '/manufacturing/complete', '/projects/close',
+  '/assets/depreciation', '/documents/1/pay', '/partners/1/print', '/reports/vat-year/print', '/banks/reconcile', '/banks/tick', '/recurring/post', '/fifo/method', '/stocktake', '/approvals/rules', '/approvals/decide', '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move', '/currencies/rate', '/manufacturing/bom', '/manufacturing/complete', '/projects/close',
   // The second step of a sign-in is a POST that answers with a page; it is not a route a signed-in
   // crawl can open, because it needs a pending row from a password that was just accepted.
   // The two-factor screen needs a session: a stranger at the door is sent to sign in, so there is no
