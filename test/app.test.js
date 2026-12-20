@@ -446,16 +446,38 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   // Both entries are still in the journal, and the income statement still reads once.
   const journalNow = await db.prepare("SELECT COUNT(*) AS n FROM v_journal_entries WHERE source IN ('closing','reopen')").get();
   assert.equal(journalNow.n, 2, 'the close and its reversal are not both in the journal');
+  // (later in this test the period is closed and reopened again, which adds more of both)
   // The reversal cannot live in the period it reopens, so it is dated the first open day.
   assert.ok(rev.entry_date > '2026-12-31', 'the reversal was dated inside the period it reopens');
   const afterReopen = await L.incomeStatement(db, COMPANY, range.from, range.to);
   assert.equal(afterReopen.net, before.net, 'the reversal changed the period income statement');
 
-  // Reopening twice would reverse the close twice, so a second reopen is refused; the
-  // period can be closed again, and that close is a new entry of its own.
+  // Reopening twice would reverse the close twice, so a second reopen is refused.
   await assert.rejects(async () => L.reopenPeriod(db, COMPANY, '2026-12', 'test'), /already_reopened/);
+
+  // Closing again right away posts nothing: the period's revenue and expense accounts are already
+  // empty (the first closing entry is still in the journal; the reopen reversed it into the next
+  // period, because an entry cannot be posted into a closed one). A second closing entry here would
+  // empty the period a second time and leave the period showing a loss it never made.
+  const nothingNew = await L.closePeriod(db, COMPANY, '2026-12', 'test');
+  assert.equal(nothingNew.entry, null, 'closing again with nothing new posted a second closing entry');
+
+  // A real reopening: something new lands in the period, and closing again posts an entry for that
+  // movement only - not a second copy of the whole close.
+  await L.reopenPeriod(db, COMPANY, '2026-12', 'test');
+  await L.postEntry(db, COMPANY, {
+    date: '2026-12-20', memo: 'مصروف تأخر', source: 'manual',
+    lines: [
+      { account_code: ACCOUNTS.bankCharges, debit_cents: 5000, credit_cents: 0, description: 'مصروف تأخر' },
+      { account_code: ACCOUNTS.banks, debit_cents: 0, credit_cents: 5000, description: 'مصروف تأخر' },
+    ],
+  }, 'test');
   const again = await L.closePeriod(db, COMPANY, '2026-12', 'test');
-  assert.ok(again.entry && again.entry.id !== closing.id, 'closing again did not post a new closing entry');
+  assert.ok(again.entry && again.entry.id !== closing.id, 'closing again did not post a closing entry for the new expense');
+  const againLines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(again.entry.id);
+  const againRetained = againLines.find((l) => l.account_code === ACCOUNTS.retained);
+  assert.equal(Number(againRetained.debit_cents) - Number(againRetained.credit_cents), 5000,
+    'the second close moved more than the expense that landed after the first one');
   await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
 
   // Close, reopen, close, reopen: the second reopen must find the close that still stands, not

@@ -420,12 +420,18 @@ export async function closingEntryFor(db, companyId, period) {
   // Grouped by cost centre as well as by account: a period close has to empty each centre's
   // revenue and expense too, or the report by cost centre stops tying to the ledger after
   // the first close. Retained earnings is a company-level account and carries no centre.
+  //
+  // Every posted entry in the period counts, including an earlier closing entry. A period that was
+  // closed, reopened and closed again still has its first closing entry sitting in it (reopening
+  // reverses it into a later period, because an entry cannot be posted into a closed one), so its
+  // revenue and expense accounts are already empty. Leaving that entry out of the sum is what would
+  // empty them a second time and move the same profit to retained earnings twice.
   const rows = await db.prepare(`SELECT l.account_code, a.type, l.cost_center,
       COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
     FROM v_journal_lines l
     JOIN v_journal_entries e ON e.id = l.entry_id
     JOIN v_accounts a ON a.code = l.account_code
-    WHERE e.period = ? AND a.type IN ('revenue','expense') AND e.source NOT IN ('closing','reopen')
+    WHERE e.period = ? AND a.type IN ('revenue','expense')
     GROUP BY l.account_code, a.type, l.cost_center
     HAVING COALESCE(SUM(l.debit_cents - l.credit_cents), 0) <> 0
     ORDER BY l.account_code, l.cost_center`).all(period);
@@ -503,8 +509,22 @@ export async function reopenPeriod(db, companyId, period, actor) {
       })),
     }, actor);
   } else {
-    // Nothing stands to reverse. Say which it is: a close that was already undone (reopening
-    // twice would reverse it twice), or a period that was never closed in the first place.
+    // Nothing stands to reverse. A period closed by its row alone is still closed, and reopening it
+    // is just the row going back to open: that is a period with nothing earned or spent, and also a
+    // period that was closed again after a reopen when there was nothing new to empty. This is
+    // checked before the entries, because such a period has an older closing entry that is already
+    // reversed, and reading that one refused to reopen a period that is closed right now.
+    const row = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(companyId, period);
+    if (row && String(row.status) === 'closed') {
+      await tx(db, async () => {
+        await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
+          .run(companyId, period);
+        await audit(db, companyId, 'period', period, 'reopen', actor, { reversal_entry: null });
+      });
+      return { reversal: null };
+    }
+    // Nothing to reverse and the row is open: either the close was already undone, or the period
+    // was never closed. Say which.
     const lastClose = await db.prepare("SELECT id, entry_no FROM journal_entries WHERE company_id = ? AND period = ? AND source = 'closing' ORDER BY id DESC")
       .get(companyId, period);
     if (lastClose) {
@@ -515,17 +535,6 @@ export async function reopenPeriod(db, companyId, period, actor) {
           `الفترة ${period} مُرتَّبة: قيد الإقفال رقم ${lastClose.entry_no} عُكس بالقيد رقم ${done.entry_no}`,
           `Period ${period} is already reopened: closing entry ${lastClose.entry_no} was reversed by entry ${done.entry_no}`, 409);
       }
-    }
-    // A period with nothing earned or spent closes by its row alone, with no closing entry to
-    // reverse. That period is still closed, and reopening it is just the row going back to open.
-    const row = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(companyId, period);
-    if (row && String(row.status) === 'closed') {
-      await tx(db, async () => {
-        await db.prepare(`UPDATE periods SET status='open', closed_at=NULL, closed_by=NULL WHERE company_id=? AND period=?`)
-          .run(companyId, period);
-        await audit(db, companyId, 'period', period, 'reopen', actor, { reversal_entry: null });
-      });
-      return { reversal: null };
     }
     throw new DomainError('not_closed',
       `الفترة ${period} مفتوحة بالفعل، مفيش إقفال يتعكس`,
