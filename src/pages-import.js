@@ -51,6 +51,7 @@ export function importPanel({ lang, entity, title, kind }) {
         </div>
       </div>
       <div class="q-import-out" role="status" aria-live="polite"></div>
+      <p class="q-import-scrollhint" id="q-import-scrollhint-${esc(entity)}" hidden>${esc(L(lang, 'فيه أعمدة تانية — اسحب الجدول أفقيًا', 'More columns to the side — drag the table sideways'))}</p>
     </div>
   </section>
   <style>
@@ -150,9 +151,7 @@ export function importPanel({ lang, entity, title, kind }) {
         + (s.totals ? '<span>' + t('صف إجمالي متخطى', 'Total rows skipped') + ' <b>' + s.totals + '</b></span>' : '')
         + '</div>';
       if (s.errors) html += '<p class="q-import-bad">' + t('ملف فيه أخطاء مش هيتحفظ منه ولا سطر. صلّح الأسطر المعلّمة وارفع تاني.', 'Nothing is saved while the file has errors. Fix the marked rows and upload again.') + '</p>';
-      html += '<div class="q-import-tablewrap"><table class="q-import-table">' + head + body + '</table></div>'
-        + '<p class="q-import-scrollhint" hidden>' + t('فيه أعمدة تانية — اسحب الجدول أفقيًا',
-          'More columns to the side — drag the table sideways') + '</p>';
+      html += '<div class="q-import-tablewrap"><table class="q-import-table">' + head + body + '</table></div>';
       if (commit) {
         html += '<div class="q-import-actions"><button class="btn" type="button" data-act="commit">'
           + t('حفظ ' + s.ok + ' سطر', 'Save ' + s.ok + ' rows') + '</button>'
@@ -160,10 +159,11 @@ export function importPanel({ lang, entity, title, kind }) {
       }
       out.innerHTML = html;
       // A sheet with more columns than the box is a scroll, not a cut: say so where the reader can
-      // see it, instead of leaving half a column as the only clue.
+      // see it, instead of leaving half a column as the only clue. The line is in the panel's own
+      // markup and starts hidden, so it only appears when the measurement says the table overflows.
       var wrap = out.querySelector('.q-import-tablewrap');
-      var hint = out.querySelector('.q-import-scrollhint');
-      if (wrap && hint && wrap.scrollWidth > wrap.clientWidth + 1) hint.hidden = false;
+      var hint = document.getElementById('q-import-scrollhint-' + entity);
+      if (wrap && hint) hint.hidden = !(wrap.scrollWidth > wrap.clientWidth + 1);
       var cb = out.querySelector('[data-act="commit"]');
       if (cb) cb.addEventListener('click', function () { send('commit', cb); });
     }
@@ -172,6 +172,8 @@ export function importPanel({ lang, entity, title, kind }) {
       if (input.files[0].size > 4 * 1024 * 1024) { out.innerHTML = '<p class="q-import-bad">' + t('الملف أكبر من 4 ميجا.', 'The file is larger than 4 MB.') + '</p>'; return; }
       if (button) button.disabled = true;
       out.innerHTML = '<p class="q-hint">' + t('جاري القراءة…', 'Reading…') + '</p>';
+      var staleHint = document.getElementById('q-import-scrollhint-' + entity);
+      if (staleHint) staleHint.hidden = true;
       readFile(input.files[0]).then(function (b64) {
         return fetch('/import/' + entity + '/' + kind, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
