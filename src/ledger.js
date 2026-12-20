@@ -244,7 +244,9 @@ export async function nextNumber(db, companyId, docType, year) {
 }
 
 export async function docNoFor(docType, year, seq) {
-  const prefix = docType === 'invoice' ? 'INV' : docType === 'credit_note' ? 'CN' : 'PI';
+  const prefix = docType === 'invoice' ? 'INV'
+    : docType === 'credit_note' ? 'CN'
+      : docType === 'purchase_credit_note' ? 'PCN' : 'PI';
   return `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
 }
 
@@ -707,15 +709,16 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
 export async function createDocument(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const docType = input.doc_type;
-  if (!['invoice', 'credit_note', 'purchase_invoice'].includes(docType)) {
+  if (!['invoice', 'credit_note', 'purchase_invoice', 'purchase_credit_note'].includes(docType)) {
     throw new DomainError('bad_type', 'نوع المستند غير صحيح', 'Invalid document type');
   }
+  const buying = docType === 'purchase_invoice' || docType === 'purchase_credit_note';
   const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(input.partner_id);
   if (!partner) throw new DomainError('no_partner', 'اختر العميل أو المورد', 'Choose a customer or supplier');
-  if (docType === 'purchase_invoice' && partner.kind !== 'supplier') {
-    throw new DomainError('wrong_partner', 'فاتورة الشراء تحتاج موردًا', 'A purchase invoice needs a supplier');
+  if (buying && partner.kind !== 'supplier') {
+    throw new DomainError('wrong_partner', 'المستند الشرائي يحتاج موردًا', 'A purchase document needs a supplier');
   }
-  if (docType !== 'purchase_invoice' && partner.kind !== 'customer') {
+  if (!buying && partner.kind !== 'customer') {
     throw new DomainError('wrong_partner', 'فاتورة البيع تحتاج عميلًا', 'A sales document needs a customer');
   }
   const issueDatetime = input.issue_datetime ? String(input.issue_datetime) : await nowIso();
@@ -725,16 +728,32 @@ export async function createDocument(db, companyId, input, actor) {
   const lines = await computeLines(db, companyId, input.lines || [], { docType });
 
   let reference = null;
-  if (docType === 'credit_note') {
+  if (docType === 'credit_note' || docType === 'purchase_credit_note') {
+    // A credit note is about a document that was already issued: a sale's credit note reverses a
+    // sales invoice, and a supplier's credit note reverses a purchase invoice. The two are separate
+    // types so each keeps its own numbering, its own side of the VAT report, and its own party.
+    const reverses = docType === 'credit_note' ? 'invoice' : 'purchase_invoice';
     reference = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(input.reference_document_id);
-    if (!reference || reference.doc_type !== 'invoice' || reference.status !== 'issued') {
-      throw new DomainError('no_reference', 'الإشعار الدائن لازم يشير إلى فاتورة صادرة', 'A credit note must reference an issued invoice');
+    if (!reference || reference.doc_type !== reverses || reference.status !== 'issued') {
+      throw new DomainError('no_reference',
+        reverses === 'invoice'
+          ? 'الإشعار الدائن لازم يشير إلى فاتورة بيع صادرة'
+          : 'إشعار الخصم من المورد لازم يشير إلى فاتورة شراء صادرة',
+        reverses === 'invoice'
+          ? 'A credit note must reference an issued sales invoice'
+          : 'A supplier credit note must reference an issued purchase invoice');
     }
     if (reference.partner_id !== partner.id) {
-      throw new DomainError('ref_partner', 'الإشعار الدائن لازم يكون لنفس عميل الفاتورة', 'The credit note must be for the same customer as the invoice');
+      throw new DomainError('ref_partner',
+        reverses === 'invoice'
+          ? 'الإشعار الدائن لازم يكون لنفس عميل الفاتورة'
+          : 'إشعار الخصم لازم يكون لنفس المورد',
+        reverses === 'invoice'
+          ? 'The credit note must be for the same customer as the invoice'
+          : 'The supplier credit note must be for the same supplier as the purchase invoice');
     }
     const already = (await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-                                WHERE reference_document_id = ? AND status = 'issued' AND doc_type = 'credit_note'`).get(reference.id)).n;
+                                WHERE reference_document_id = ? AND status = 'issued' AND doc_type = ?`).get(reference.id, docType)).n;
     const total = lines.reduce((s, l) => s + l.total_cents, 0);
     if (already + total > reference.total_cents) {
       throw new DomainError('credit_exceeds',
@@ -747,8 +766,8 @@ export async function createDocument(db, companyId, input, actor) {
     const invoiced = await db.prepare('SELECT item_id, description, quantity_milli, account_code FROM v_document_lines WHERE document_id = ?').all(reference.id);
     const credited = await db.prepare(`SELECT l.item_id, l.description, SUM(l.quantity_milli) AS q
         FROM v_document_lines l JOIN v_documents d ON d.id = l.document_id AND d.company_id = l.company_id
-        WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = 'credit_note'
-        GROUP BY l.item_id, l.description`).all(reference.id);
+        WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = ?
+        GROUP BY l.item_id, l.description`).all(reference.id, docType);
     const same = (a, b) => (a.item_id && b.item_id ? Number(a.item_id) === Number(b.item_id) : String(a.description).trim() === String(b.description).trim());
     for (const line of lines) {
       const from = invoiced.find((i) => same(i, line));
@@ -950,6 +969,15 @@ export async function issueDocument(db, companyId, id, actor) {
       }
       if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatOutput, debit_cents: doc.tax_cents, credit_cents: 0, description: docNo });
       jlines.push({ account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: doc.total_cents, description: docNo, partner_id: doc.partner_id });
+    } else if (doc.doc_type === 'purchase_credit_note') {
+      // A supplier's credit note is a purchase invoice with the sides swapped: the expense (or the
+      // stock) comes back out, the input VAT it carried comes off the VAT report, and what we owe
+      // the supplier goes down.
+      for (const l of lines) {
+        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+      }
+      if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatInput, debit_cents: 0, credit_cents: doc.tax_cents, description: docNo });
+      jlines.push({ account_code: ACCOUNTS.payable, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
     } else {
       for (const l of lines) {
         if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: l.net_cents, credit_cents: 0, description: l.description, tax_code_id: l.tax_code_id });
@@ -968,7 +996,8 @@ export async function issueDocument(db, companyId, id, actor) {
     // module the stock screen uses. The path below is the same for both methods; only the number
     // that comes back differs.
     const { costForMovement, layerForReceipt } = await import('./fifo.js');
-    if (doc.doc_type === 'invoice' || doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_invoice') {
+    if (doc.doc_type === 'invoice' || doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_invoice'
+        || doc.doc_type === 'purchase_credit_note') {
       const branchId = await branchForDocument(db, companyId, doc.branch_id);
       let cogsCents = 0;
       for (const l of lines) {
@@ -976,21 +1005,25 @@ export async function issueDocument(db, companyId, id, actor) {
         const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(l.item_id);
         if (!item) continue;
         if (!isTrue(item.track_stock)) continue; // a service is not stocked
-        const isPurchase = doc.doc_type === 'purchase_invoice';
+        const isPurchase = doc.doc_type === 'purchase_invoice' || doc.doc_type === 'purchase_credit_note';
         // A return puts goods back at the cost they left with, not at today's average: the credit
         // note names the sale it reverses, and that sale's movement carries the layer cost it took.
         let returnedCost = null;
-        if (doc.doc_type === 'credit_note' && doc.reference_document_id) {
+        if ((doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_credit_note') && doc.reference_document_id) {
+          // A sale's credit note puts goods back in at the cost they left with, so it reads the
+          // outward movement of the invoice it reverses. A supplier's credit note sends goods out,
+          // so it reads the inward movement that brought them in.
           const was = await db.prepare(`SELECT unit_cost_cents FROM stock_movements
-                                         WHERE company_id = ? AND ref_id = ? AND item_id = ? AND kind = 'out'
+                                         WHERE company_id = ? AND ref_id = ? AND item_id = ? AND kind = ?
                                          ORDER BY id DESC LIMIT 1`)
-            .get(companyId, doc.reference_document_id, item.id);
+            .get(companyId, doc.reference_document_id, item.id, doc.doc_type === 'credit_note' ? 'out' : 'in');
           if (was && Number(was.unit_cost_cents) > 0) returnedCost = Number(was.unit_cost_cents);
         }
         const cost = isPurchase
           ? Math.round(((l.net_cents || 0) * 1000) / Math.max(1, l.quantity_milli))
           : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
-        const kind = doc.doc_type === 'credit_note' ? 'in' : (isPurchase ? 'in' : 'out');
+        const kind = doc.doc_type === 'credit_note' ? 'in'
+          : doc.doc_type === 'purchase_credit_note' ? 'out' : (isPurchase ? 'in' : 'out');
         const priced = await costForMovement(db, companyId, {
           kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
         });
@@ -1266,6 +1299,7 @@ export async function vatReport(db, companyId, period) {
   const sales = docs.filter((d) => d.doc_type === 'invoice');
   const credits = docs.filter((d) => d.doc_type === 'credit_note');
   const purchases = docs.filter((d) => d.doc_type === 'purchase_invoice');
+  const purchaseCredits = docs.filter((d) => d.doc_type === 'purchase_credit_note');
 
   const outRate = new Map();
   const inRate = new Map();
@@ -1288,10 +1322,12 @@ export async function vatReport(db, companyId, period) {
     if (row.doc_type === 'invoice') addLine(outRate, row, 1);
     else if (row.doc_type === 'credit_note') addLine(outRate, row, -1);
     else if (row.doc_type === 'purchase_invoice') addLine(inRate, row, 1);
+    else if (row.doc_type === 'purchase_credit_note') addLine(inRate, row, -1);
   }
 
   const outputTax = sales.reduce((s, d) => s + d.tax_cents, 0) - credits.reduce((s, d) => s + d.tax_cents, 0);
-  const inputTax = purchases.reduce((s, d) => s + d.tax_cents, 0);
+  const inputTax = purchases.reduce((s, d) => s + d.tax_cents, 0)
+    - purchaseCredits.reduce((s, d) => s + d.tax_cents, 0);
   const net = outputTax - inputTax;
 
   // The same numbers, straight from the ledger, to prove the report ties to the entries.

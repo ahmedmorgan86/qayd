@@ -1,0 +1,102 @@
+// A supplier's credit note (مرتجع مشتريات): a purchase invoice with the sides swapped. The expense
+// or the stock comes back out, the input VAT it carried comes off the VAT report, and what we owe
+// the supplier goes down.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-pcn-${Date.now()}.db`);
+process.env.QAYD_SEED = '1';
+process.env.QAYD_SINGLE_CLIENT = '1';
+
+const mod = await import('../src/server.js');
+const db = mod.db;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
+
+const L = await import('../src/ledger.js');
+const { setTenant } = await import('../src/db.js');
+const { ACCOUNTS } = await import('../src/accounts.js');
+
+const A = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+await setTenant(db, A);
+let supplier = await db.prepare("SELECT id FROM v_partners WHERE kind = 'supplier' LIMIT 1").get();
+if (!supplier) {
+  const made = await L.createPartner(db, A, { kind: 'supplier', name_ar: 'مورد اختبار' }, 'owner');
+  supplier = { id: Number(made && made.id ? made.id : made) };
+}
+const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(A);
+const PERIOD = '2027-07';
+
+const purchaseInvoice = async (cents = 100000) => {
+  const id = await L.createDocument(db, A, {
+    doc_type: 'purchase_invoice', partner_id: supplier.id, issue_datetime: `${PERIOD}-05T10:00:00`,
+    lines: [{ description: 'خدمة صيانة', quantity_milli: 1000, unit_price_cents: cents, tax_code_id: tax.id, account_code: ACCOUNTS.bankCharges }],
+  }, 'owner');
+  await L.issueDocument(db, A, id, 'owner');
+  return id;
+};
+
+test('a supplier credit note is numbered on its own series and posts the mirror of the purchase', async () => {
+  const invoiceId = await purchaseInvoice(100000);
+  const invoice = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(invoiceId);
+  assert.match(invoice.doc_no, /^PI-/, 'the purchase invoice took a purchase number');
+
+  const id = await L.createDocument(db, A, {
+    doc_type: 'purchase_credit_note', partner_id: supplier.id, reference_document_id: invoiceId,
+    issue_datetime: `${PERIOD}-20T10:00:00`,
+    lines: [{ description: 'خدمة صيانة', quantity_milli: 1000, unit_price_cents: 100000, tax_code_id: tax.id }],
+  }, 'owner');
+  const issued = await L.issueDocument(db, A, id, 'owner');
+  assert.match(issued.doc_no, /^PCN-/, 'the credit note has its own series');
+
+  const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents FROM v_journal_lines WHERE entry_id = ?').all(issued.journal_entry_id);
+  const total = lines.reduce((s, l) => s + Number(l.debit_cents), 0);
+  assert.equal(total, lines.reduce((s, l) => s + Number(l.credit_cents), 0), 'the entry balances');
+  const payable = lines.find((l) => l.account_code === ACCOUNTS.payable);
+  assert.equal(Number(payable.debit_cents), Number(invoice.total_cents), 'what we owe the supplier comes down by the whole credit');
+  const vat = lines.find((l) => l.account_code === ACCOUNTS.vatInput);
+  assert.ok(Number(vat.credit_cents) > 0, 'the input VAT it carried is taken back out');
+  assert.equal(Number(vat.credit_cents), Number(invoice.tax_cents));
+});
+
+test('a supplier credit note needs a purchase invoice, and it may not exceed what is left', async () => {
+  const invoiceId = await purchaseInvoice(50000);
+  // Pointing it at a sales invoice is refused.
+  const sales = await L.createDocument(db, A, {
+    doc_type: 'invoice', partner_id: (await db.prepare("SELECT id FROM v_partners WHERE kind = 'customer' LIMIT 1").get()).id,
+    issue_datetime: `${PERIOD}-06T10:00:00`,
+    lines: [{ description: 'بيع', quantity_milli: 1000, unit_price_cents: 50000, tax_code_id: tax.id, account_code: ACCOUNTS.sales }],
+  }, 'owner');
+  await assert.rejects(() => L.createDocument(db, A, {
+    doc_type: 'purchase_credit_note', partner_id: supplier.id, reference_document_id: sales,
+    issue_datetime: `${PERIOD}-21T10:00:00`,
+    lines: [{ description: 'بيع', quantity_milli: 1000, unit_price_cents: 50000, tax_code_id: tax.id }],
+  }, 'owner'), /no_reference|invoice/, 'a sales invoice cannot be reversed by a supplier credit note');
+
+  // More than was invoiced is refused.
+  await assert.rejects(() => L.createDocument(db, A, {
+    doc_type: 'purchase_credit_note', partner_id: supplier.id, reference_document_id: invoiceId,
+    issue_datetime: `${PERIOD}-21T10:00:00`,
+    lines: [{ description: 'خدمة صيانة', quantity_milli: 2000, unit_price_cents: 50000, tax_code_id: tax.id }],
+  }, 'owner'), /credit_exceeds|credit_qty|الكمية|quantity/i);
+});
+
+test('the VAT report takes the credit note off the input tax, and it ties to the ledger', async () => {
+  const report = await L.vatReport(db, A, PERIOD);
+  const credits = await db.prepare("SELECT COALESCE(SUM(tax_cents),0) AS t FROM v_documents WHERE company_id = ? AND doc_type = 'purchase_credit_note' AND status = 'issued' AND substr(issue_datetime, 1, 7) = ?").get(A, PERIOD);
+  const purchases = await db.prepare("SELECT COALESCE(SUM(tax_cents),0) AS t FROM v_documents WHERE company_id = ? AND doc_type = 'purchase_invoice' AND status = 'issued' AND substr(issue_datetime, 1, 7) = ?").get(A, PERIOD);
+  assert.equal(Number(report.inputTax), Number(purchases.t) - Number(credits.t), 'input tax is purchases less their credit notes');
+  assert.ok(report.reconciles, 'the report still ties to the ledger accounts');
+});
+
+test('a supplier credit note keeps its own partner and refuses a customer', async () => {
+  const customer = await db.prepare("SELECT id FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const invoiceId = await purchaseInvoice(10000);
+  await assert.rejects(() => L.createDocument(db, A, {
+    doc_type: 'purchase_credit_note', partner_id: customer.id, reference_document_id: invoiceId,
+    issue_datetime: `${PERIOD}-22T10:00:00`,
+    lines: [{ description: 'خدمة صيانة', quantity_milli: 1000, unit_price_cents: 10000, tax_code_id: tax.id }],
+  }, 'owner'), /wrong_partner/);
+});
