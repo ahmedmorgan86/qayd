@@ -6,6 +6,9 @@ import { esc, money, pill, emptyState } from './ui.js';
 
 export function projectsBody({ lang, projects, centres, today }) {
   const centreOpts = centres.map((c) => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(lang === 'en' ? c.name_en || c.name_ar : c.name_ar)}</option>`).join('');
+  // A project is a budget and a cost centre, so a company with no cost centres cannot make one yet.
+  // The screen says that and points at the page that fixes it, instead of an empty list to pick from.
+  const noCentres = centres.length === 0;
   return `<div class="two">
     <div class="card">
       <div class="actions"><h2>${esc(L(lang, 'المشاريع', 'Projects'))}</h2></div>
@@ -40,14 +43,17 @@ export function projectsBody({ lang, projects, centres, today }) {
         <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name in English'))}</label>
           <input name="name_en" dir="ltr"></div>
         <div class="field"><label>${esc(L(lang, 'مركز التكلفة', 'Cost centre'))}</label>
-          <select name="cost_center" required>${centreOpts}</select></div>
+          ${noCentres
+    ? `<p class="small muted">${esc(L(lang, 'مفيش مراكز تكلفة عندك لسه. المشروع بيتحسب على مركز تكلفة، فاعمل واحد الأول من', 'You have no cost centres yet. A project is costed against one, so make one first on'))}
+            <a href="/cost-centers" style="text-decoration:underline">${esc(L(lang, 'شاشة مراكز التكلفة', 'the cost centres screen'))}</a>.</p>`
+    : `<select name="cost_center" required>${centreOpts}</select>`}</div>
         <div class="field"><label>${esc(L(lang, 'الميزانية', 'Budget'))}</label>
           <input name="budget" dir="ltr" inputmode="decimal" placeholder="50000.00" required></div>
         <div class="field"><label>${esc(L(lang, 'يبدأ في', 'Starts on'))}</label>
           <input name="starts_on" type="date" value="${esc(today)}"></div>
         <div class="field"><label>${esc(L(lang, 'ينتهي في', 'Ends on'))}</label>
           <input name="ends_on" type="date"></div>
-        <div class="field"><button type="submit">${esc(L(lang, 'أضف المشروع', 'Add the project'))}</button></div>
+        <div class="field"><button type="submit"${noCentres ? ' disabled' : ''}>${esc(L(lang, 'أضف المشروع', 'Add the project'))}</button></div>
       </form>
       <p class="small muted">${esc(L(lang, 'المصروف بيتحسب من القيود المرحّلة على مركز التكلفة، مش مكتوب بإيد. المشروع المقفول مش بياخد شغل جديد.', 'Spent is computed from the entries posted against the cost centre, never typed in. A closed project takes no new work.'))}</p>
     </div>
