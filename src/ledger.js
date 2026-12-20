@@ -811,7 +811,7 @@ export async function getDocument(db, companyId, id) {
     : 0;
   // What has been collected against this document, newest last: the detail page shows the money
   // that came in, and the figure it offers to collect is the total less both credits and payments.
-  const payments = doc.doc_type === 'invoice'
+  const payments = (doc.doc_type === 'invoice' || doc.doc_type === 'purchase_invoice')
     ? await db.prepare(`SELECT id, paid_on, method, account_code, amount_cents, journal_entry_id, note
                           FROM v_payments WHERE document_id = ? ORDER BY paid_on, id`).all(id)
     : [];
@@ -1452,7 +1452,13 @@ export async function recordPayment(db, companyId, input, actor) {
   const doc = docId ? await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId) : null;
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
   if (doc.status !== 'issued') throw new DomainError('not_issued', 'لا يُسدَّد إلا مستند صادر', 'Only an issued document can be paid', 409);
-  if (doc.doc_type !== 'invoice') throw new DomainError('not_invoice', 'السداد على الفواتير فقط', 'Payments apply to invoices');
+  // Both sides of the book take money: a customer pays us against a sales invoice, we pay a supplier
+  // against a purchase invoice. Refusing the second one left a purchase invoice that could be marked
+  // received and never paid, so the payables and the cash flow were missing every supplier payment.
+  if (doc.doc_type !== 'invoice' && doc.doc_type !== 'purchase_invoice') {
+    throw new DomainError('not_invoice', 'السداد على الفواتير فقط', 'Payments apply to invoices');
+  }
+  const isPurchase = doc.doc_type === 'purchase_invoice';
 
   const method = PAY_METHODS[input.method] ? input.method : 'cash';
   const amount = Math.round(Number(input.amount_cents) || 0);
@@ -1480,15 +1486,24 @@ export async function recordPayment(db, companyId, input, actor) {
       .run(companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount,
         String(input.note || '') || null, ts);
     const paymentId = Number(info.lastInsertRowid);
-    const entry = await postEntry(db, companyId, {
-      date,
-      memo: `تحصيل ${doc.doc_no || ''}`.trim(),
-      source: 'payment',
-      source_id: paymentId,
-      lines: [
+    // A customer's payment puts money in and takes the receivable down. A supplier's payment takes the
+    // payable down and puts money out: the same two lines, the opposite way round, because the money
+    // went the other way.
+    const lines = isPurchase
+      ? [
+        { account_code: ACCOUNTS.payable, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
+        { account_code: account, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
+      ]
+      : [
         { account_code: account, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
         { account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
-      ],
+      ];
+    const entry = await postEntry(db, companyId, {
+      date,
+      memo: `${isPurchase ? 'سداد' : 'تحصيل'} ${doc.doc_no || ''}`.trim(),
+      source: 'payment',
+      source_id: paymentId,
+      lines,
     }, actor || 'system');
     await db.prepare('UPDATE payments SET journal_entry_id = ? WHERE id = ?').run(entry.id, paymentId);
     return { id: paymentId, journal_entry_id: entry.id, amount_cents: amount, method, account_code: account };

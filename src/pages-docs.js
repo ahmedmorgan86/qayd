@@ -257,9 +257,10 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   const creditedCents = Number(credited || 0);
   const remainingCents = Math.max(0, Number(doc.total_cents) - creditedCents - paidCents);
   const PAY_LABEL = { cash: L(lang, 'نقدي', 'Cash'), card: L(lang, 'بطاقة', 'Card'), bank: L(lang, 'تحويل بنكي', 'Bank transfer'), wallet: L(lang, 'محفظة', 'Wallet') };
-  const moneyBlock = doc.doc_type === 'invoice' && doc.status === 'issued'
+  const isPurchaseDoc = doc.doc_type === 'purchase_invoice';
+  const moneyBlock = (doc.doc_type === 'invoice' || isPurchaseDoc) && doc.status === 'issued'
     ? `<div class="card">
-      <h2>${esc(L(lang, 'التحصيل', 'Payment'))}</h2>
+      <h2>${esc(isPurchaseDoc ? L(lang, 'السداد للمورد', 'Paid to the supplier') : L(lang, 'التحصيل', 'Payment'))}</h2>
       <div class="grid">
         <div class="kpi"><div class="k">${esc(L(lang, 'الإجمالي', 'Total'))}</div><div class="v">${esc(fmtMoney(doc.total_cents))}</div></div>
         <div class="kpi"><div class="k">${esc(L(lang, 'مدفوع', 'Paid'))}</div><div class="v">${esc(fmtMoney(paidCents))}</div></div>
@@ -279,7 +280,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
           <div class="field"><label for="pay-note">${esc(L(lang, 'ملاحظة', 'Note'))}</label>
             <input id="pay-note" name="note"></div>
         </div>
-        <div class="actions"><button class="btn">${esc(L(lang, 'سجّل التحصيل', 'Record the payment'))}</button></div>
+        <div class="actions"><button class="btn">${esc(isPurchaseDoc ? L(lang, 'سجّل السداد', 'Record the payment') : L(lang, 'سجّل التحصيل', 'Record the payment'))}</button></div>
       </form>` : `<p style="margin-top:var(--s2)">${pill(L(lang, 'مدفوع بالكامل', 'Paid in full'), 'ok')}</p>`}
       ${detail.payments && detail.payments.length ? `<div class="hr"></div>
       <div class="tscroll"><table class="stack"><thead><tr>
