@@ -13,7 +13,7 @@
 //  · The link in the message is signed and expires, because it opens a page with the
 //    customer's own invoice on it.
 import crypto from 'node:crypto';
-import { setTenant } from './db.js';
+import { setTenant, withConnection } from './db.js';
 
 export const WA_KINDS = ['invoice', 'statement', 'reminder', 'test'];
 export const MAX_ATTEMPTS = 5;
@@ -485,7 +485,11 @@ export function startWorker(db, { intervalMs = 60 * 1000, config = waConfig() } 
     running = true;
     try {
       if (!providerReady(config)) return;
-      await runAllCompanies(db, { config, now: new Date() });
+      // A worker is not a request: there is no connection in scope, and on Postgres every query
+      // outside withConnection() is refused because the tenant would be undefined. The queue walks
+      // the companies and sets the tenant for each one, so the whole pass runs inside one
+      // connection.
+      await withConnection(db, () => runAllCompanies(db, { config, now: new Date() }));
     } catch (error) {
       console.error('whatsapp worker:', error && error.code || error && error.message);
     } finally {

@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { scryptSync } from 'node:crypto';
 import zlib from 'node:zlib';
-import { tx, toPg, TENANT_TABLES } from './db.js';
+import { tx, toPg, TENANT_TABLES, withConnection } from './db.js';
 
 export const BACKUP_FORMAT = 'qayd-backup-v1';
 const MAGIC = Buffer.from('QAYDBK1\n', 'utf8');
@@ -494,10 +494,16 @@ export function startBackupScheduler(db, { config = backupConfig(), intervalMs =
     const day = at.toISOString().slice(0, 10);
     running = true;
     try {
-      const done = await db.prepare(`SELECT id FROM ${BACKUP_TABLE}
-                                      WHERE kind = 'scheduled' AND status = 'ok' AND substr(started_at, 1, 10) = ?`).get(day);
-      if (done) return;
-      await createBackup(db, { kind: 'scheduled', config, now: at });
+      // The scheduler is not a request: it has no connection in scope, and on Postgres every query
+      // outside withConnection() is refused outright. The whole tick runs on one connection, so the
+      // check, the dump's own writes and the pruning all reach the database. Without this the
+      // scheduled backup threw on every tick and the installation had no backup at all.
+      await withConnection(db, async () => {
+        const done = await db.prepare(`SELECT id FROM ${BACKUP_TABLE}
+                                        WHERE kind = 'scheduled' AND status = 'ok' AND substr(started_at, 1, 10) = ?`).get(day);
+        if (done) return;
+        await createBackup(db, { kind: 'scheduled', config, now: at });
+      });
     } catch (error) {
       // A failed run is already in the index with its reason; the scheduler keeps going and
       // tries again on the next tick instead of dying on the first bad night.
