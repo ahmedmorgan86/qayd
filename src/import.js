@@ -563,6 +563,72 @@ export const ENTITIES = {
         .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
     },
   },
+  // Opening stock is one posted entry per row: the quantity at its cost, against the inventory
+  // account and opening equity. A row is filed under the item, the branch and the day, so the same
+  // sheet uploaded twice does not double what the shelf holds.
+  'opening-stock': {
+    route: '/inventory',
+    title: T('مخزون أول المدة', 'Opening stock'),
+    columns: [
+      { key: 'item_code', ar: 'كود الصنف', en: 'Item code', required: true },
+      { key: 'branch', ar: 'كود الفرع', en: 'Branch code', example: 'MAIN' },
+      { key: 'moved_on', ar: 'التاريخ', en: 'Date', required: true, example: '01/01/2026' },
+      { key: 'qty', ar: 'الكمية', en: 'Quantity', required: true, example: '10' },
+      { key: 'cost', ar: 'تكلفة الوحدة', en: 'Unit cost', required: true, example: '125.50' },
+      { key: 'note', ar: 'البيان', en: 'Note' },
+    ],
+    export: async (db, companyId) => (await db.prepare(`SELECT i.code AS item_code, b.code AS branch,
+        m.moved_on, (m.quantity_milli / 1000.0) AS qty, (m.unit_cost_cents / 100.0) AS cost, m.note
+      FROM stock_movements m JOIN items i ON i.id = m.item_id JOIN branches b ON b.id = m.branch_id
+      WHERE m.company_id = ? AND m.ref_type = 'opening'
+      ORDER BY m.moved_on, i.code`).all(companyId)),
+    // The export query already divides the milli-units and the piastres, so the sheet reads back in
+    // the same numbers it went in with.
+    value: (c, r) => (r[c.key] == null ? '' : r[c.key]),
+    record: (r) => ({
+      item_code: blank(r.item_code).toUpperCase(), branch: blank(r.branch).toUpperCase(),
+      moved_on: isoDay(r.moved_on), qty: num(r.qty), cost: num(r.cost), note: blank(r.note),
+    }),
+    find: async (db, companyId, rec) => {
+      // The duplicate check runs before the write, so a row whose own numbers are wrong would be
+      // called a duplicate of the row above it and never say what is actually wrong with it. Such a
+      // row is left to the write, which refuses it with its own reason.
+      if (!isRealDay(rec.moved_on) || !(Number(rec.qty) > 0) || !(Number(rec.cost) >= 0)) return null;
+      const item = await db.prepare('SELECT id FROM v_items WHERE code = ?').get(rec.item_code);
+      const branch = rec.branch ? await db.prepare('SELECT id FROM v_branches WHERE code = ?').get(rec.branch) : null;
+      if (!item) return null;
+      return await db.prepare(`SELECT id FROM stock_movements
+          WHERE company_id = ? AND item_id = ? AND ref_type = 'opening' AND moved_on = ?
+            AND branch_id = COALESCE(?, branch_id)`)
+        .get(companyId, item.id, rec.moved_on, branch ? branch.id : null);
+    },
+    insert: async (db, companyId, rec, actor) => {
+      const item = await db.prepare('SELECT id, name_ar FROM v_items WHERE code = ?').get(rec.item_code);
+      if (!item) throw new DomainError('no_item', `الصنف مش موجود: ${rec.item_code}`, `No such item: ${rec.item_code}`);
+      const branch = rec.branch ? await db.prepare('SELECT id FROM v_branches WHERE code = ?').get(rec.branch) : null;
+      if (rec.branch && !branch) throw new DomainError('no_branch', `الفرع مش موجود: ${rec.branch}`, `No such branch: ${rec.branch}`);
+      if (!isRealDay(rec.moved_on)) {
+        throw new DomainError('bad_date', `التاريخ مش تاريخ حقيقي: ${rec.moved_on}`, `Not a real date: ${rec.moved_on}`);
+      }
+      const qty = Number(rec.qty);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new DomainError('bad_qty', 'الكمية لازم تكون أكبر من صفر', 'The quantity must be more than zero');
+      }
+      const cost = Number(rec.cost);
+      if (!Number.isFinite(cost) || cost < 0) {
+        throw new DomainError('bad_cost', 'تكلفة الوحدة لازم تكون صفر أو أكتر', 'The unit cost must be zero or more');
+      }
+      try {
+        return await INV.recordMovement(db, companyId, {
+          item_id: item.id, branch_id: branch ? branch.id : undefined, kind: 'in', ref_type: 'opening',
+          moved_on: rec.moved_on, quantity: qty, unit_cost_cents: Math.round(cost * 100), note: rec.note,
+        }, actor || 'system');
+      } catch (err) {
+        if (err && err.code && err.ar) throw new DomainError(err.code, err.ar, err.en || err.ar);
+        throw err;
+      }
+    },
+  },
   branches: {
     route: '/inventory',
     title: T('الفروع', 'Branches'),
