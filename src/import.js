@@ -11,6 +11,7 @@ import * as A from './assets.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
 import * as PR from './projects.js';
+import * as INV from './inventory.js';
 import { ACCOUNTS } from './accounts.js';
 import { DomainError } from './ledger.js';
 
@@ -560,6 +561,36 @@ export const ENTITIES = {
     update: async (db, companyId, rec) => {
       await db.prepare('UPDATE bank_accounts SET name_ar = ?, name_en = ?, currency = ? WHERE company_id = ? AND code = ?')
         .run(rec.name_ar, rec.name_en || rec.name_ar, rec.currency, companyId, rec.code);
+    },
+  },
+  branches: {
+    route: '/inventory',
+    title: T('الفروع', 'Branches'),
+    unique: 'code',
+    export: async (db, companyId) => (await db.prepare(`SELECT code, name_ar, name_en FROM branches
+        WHERE company_id = ? ORDER BY code`).all(companyId)),
+    columns: [
+      { key: 'code', ar: 'كود الفرع', en: 'Branch code', required: true, example: 'ALX' },
+      { key: 'name_ar', ar: 'الاسم بالعربية', en: 'Name (Arabic)', required: true },
+      { key: 'name_en', ar: 'الاسم بالإنجليزية', en: 'Name (English)' },
+    ],
+    record: (r) => ({ code: blank(r.code).toUpperCase(), name_ar: blank(r.name_ar), name_en: blank(r.name_en) }),
+    find: (db, companyId, rec) => db.prepare('SELECT id FROM branches WHERE company_id = ? AND code = ?').get(companyId, rec.code),
+    insert: async (db, companyId, rec) => {
+      // The inventory layer's own check throws a stock error; the import reports one row at a time,
+      // so it is carried over as a domain error and lands on that row.
+      try {
+        return await INV.addBranch(db, companyId, rec);
+      } catch (err) {
+        if (err && err.code && err.ar) throw new DomainError(err.code, err.ar, err.en || err.ar);
+        throw err;
+      }
+    },
+    // The code is what every movement and every stock line is filed under, so a sheet renames a
+    // branch and never re-codes it.
+    update: async (db, companyId, rec) => {
+      await db.prepare('UPDATE branches SET name_ar = ?, name_en = ? WHERE company_id = ? AND code = ?')
+        .run(rec.name_ar, rec.name_en || rec.name_ar, companyId, rec.code);
     },
   },
   projects: {

@@ -1157,7 +1157,10 @@ test('an item has its own page, and the list links to it', async () => {
 // sideways scroll.
 test('every table on the stock screens stacks on a phone, and names its columns', async () => {
   const html = await (await get('/inventory')).text();
-  const tables = [...html.matchAll(/<table([^>]*)>([\s\S]*?)<\/table>/g)];
+  // The import preview is a sheet, not a list: it keeps the spreadsheet's own columns and scrolls
+  // sideways inside its own box, so it is checked for that instead of for .stack.
+  const tables = [...html.matchAll(/<table([^>]*)>([\s\S]*?)<\/table>/g)]
+    .filter(([, attrs]) => !/q-import-table/.test(attrs));
   assert.ok(tables.length >= 2, `the stock screen has ${tables.length} tables`);
   for (const [, attrs, body] of tables) {
     assert.match(attrs, /class="[^"]*\bstack\b/, 'a table on this screen is missing .stack');
@@ -1172,6 +1175,10 @@ test('every table on the stock screens stacks on a phone, and names its columns'
       const named = cells.filter((a) => /data-label="/.test(a)).length;
       assert.ok(cells.length - named <= 1, `${cells.length - named} cells have no column name`);
     }
+  }
+  if (/q-import-table/.test(html)) {
+    assert.match(html, /<div class="q-import-tablewrap"><table class="q-import-table">/,
+      'the sheet preview scrolls inside its own box instead of stacking');
   }
 });
 

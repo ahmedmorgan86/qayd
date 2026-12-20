@@ -2399,7 +2399,8 @@ document.getElementById('f').addEventListener('load', function () {
     const movements = await Inv.listMovements(db, companyId, { limit: 40 });
     page(res, ctx, t(lang, 'المخزون', 'Stock'),
       t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
-      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso() }), flash);
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso() })
+        + importPanel({ lang, entity: 'branches', title: 'branches' }), flash);
     return;
   }
   if (url.pathname === '/items' && req.method === 'GET') {
