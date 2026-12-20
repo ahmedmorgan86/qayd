@@ -13,6 +13,9 @@ export const ACCOUNTS = {
   ar: '110309',            // system: under 1103 العملاء
   inventory: '110509',     // system: under 1105 المخزون
   vatInput: '110801',      // workbook
+  // The withholding tax a company keeps back from a service supplier's invoice (خصم وإضافة). It
+  // sits here until the monthly 41 pays it to the authority.
+  withholdingTax: '110802', // workbook
   // liabilities
   payable: '210112',       // system: under 2101 الموردون
   vatOutput: '210501',     // workbook

@@ -1698,6 +1698,8 @@ document.getElementById('f').addEventListener('load', function () {
       issue_datetime: issueDatetime,
       notes: body.notes,
       branch_id: body.branch_id,
+      // Withholding tax is typed in pounds and stored in piastres, and only on a purchase.
+      withheld_cents: docType === 'purchase_invoice' ? Math.round((Number(String(body.withheld || '').replace(/,/g, '')) || 0) * 100) : 0,
       lines: listLines(body),
     }, 'owner');
     // The event is the draft itself: it exists in the database, so the notification names it.

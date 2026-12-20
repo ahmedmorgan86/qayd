@@ -787,22 +787,32 @@ export async function createDocument(db, companyId, input, actor) {
     }
   }
 
+  // Withholding tax (خصم وإضافة) is only on what we buy: a company withholds 1% or 3% of a service
+  // supplier's invoice and pays it to the authority with the monthly 41. It is an amount on the
+  // document, kept off the payable, so the report can read it and the supplier is paid the net.
+  const withheldCents = docType === 'purchase_invoice' ? Math.round(Number(input.withheld_cents) || 0) : 0;
+
   const subtotal = lines.reduce((s, l) => s + mulDiv(l.quantity_milli, l.unit_price_cents, 1000), 0);
   const discount = lines.reduce((s, l) => s + l.discount_cents, 0);
   const net = lines.reduce((s, l) => s + l.net_cents, 0);
   const tax = lines.reduce((s, l) => s + l.tax_cents, 0);
   const total = net + tax;
+  if (withheldCents < 0 || withheldCents > total) {
+    throw new DomainError('bad_withheld',
+      'ضريبة الخصم والإضافة لازم تكون بين صفر وإجمالي الفاتورة',
+      'The withholding tax must be between zero and the invoice total', 422);
+  }
 
   return await tx(db, async () => {
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO documents
       (company_id, doc_type, issue_datetime, partner_id, currency, fx_rate, subtotal_cents, discount_cents, net_cents, tax_cents, total_cents,
-       status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?, ?)`)
+       status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id, withheld_cents)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, docType, issueDatetime, partner.id, input.currency || 'EGP', Number(input.fx_rate) || 1,
            subtotal, discount, net, tax, total, randomUUID(), reference ? reference.id : null,
            input.notes || null, input.external_no ? String(input.external_no).trim().slice(0, 60) : null, ts,
-           Number(input.branch_id) || (await branchForDocument(db, companyId, null)));
+           Number(input.branch_id) || (await branchForDocument(db, companyId, null)), withheldCents);
     const docId = Number(info.lastInsertRowid);
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i];
@@ -983,7 +993,13 @@ export async function issueDocument(db, companyId, id, actor) {
         if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: l.net_cents, credit_cents: 0, description: l.description, tax_code_id: l.tax_code_id });
       }
       if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatInput, debit_cents: doc.tax_cents, credit_cents: 0, description: docNo });
-      jlines.push({ account_code: ACCOUNTS.payable, debit_cents: 0, credit_cents: doc.total_cents, description: docNo, partner_id: doc.partner_id });
+      // What we owe the supplier is the invoice less what the law told us to withhold, and the
+      // withheld part sits in 110802 until the monthly 41 pays it to the authority.
+      const withheld = Number(doc.withheld_cents || 0);
+      jlines.push({ account_code: ACCOUNTS.payable, debit_cents: 0, credit_cents: doc.total_cents - withheld, description: docNo, partner_id: doc.partner_id });
+      if (withheld > 0) {
+        jlines.push({ account_code: ACCOUNTS.withholdingTax, debit_cents: 0, credit_cents: withheld, description: `خصم وإضافة ${docNo}` });
+      }
     }
 
     // Stock follows the document. A sales invoice takes the goods out of the branch at their
@@ -1342,6 +1358,16 @@ export async function vatReport(db, companyId, period) {
 
   const unsubmitted = sales.concat(credits).filter((d) => d.eta_state === 'not_submitted' || d.eta_state === 'pending_credentials');
 
+  // Withholding tax is a different tax with a different form (41), but it is read in the same
+  // monthly sitting, so the report carries it: what was withheld in the period, and from which
+  // supplier, with the tax registration number the form asks for.
+  const withheld = purchases.reduce((s, d) => s + Number(d.withheld_cents || 0), 0);
+  const withheldByPartner = await db.prepare(`SELECT p.name_ar, p.name_en, p.rin, SUM(d.withheld_cents) AS amount
+      FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
+      WHERE d.company_id = ? AND d.doc_type = 'purchase_invoice' AND d.status = 'issued'
+        AND substr(d.issue_datetime, 1, 7) = ? AND d.withheld_cents > 0
+      GROUP BY p.id, p.name_ar, p.name_en, p.rin ORDER BY amount DESC`).all(companyId, period);
+
   return {
     period,
     salesCount: sales.length,
@@ -1356,6 +1382,10 @@ export async function vatReport(db, companyId, period) {
     reconciles: outputTax === ledgerOutput && inputTax === ledgerInput,
     outRate: [...outRate.values()].sort((a, b) => b.rate_bp - a.rate_bp),
     inRate: [...inRate.values()].sort((a, b) => b.rate_bp - a.rate_bp),
+    withheld,
+    withheldByPartner: withheldByPartner.map((r) => ({
+      name: r.name_ar, name_en: r.name_en, rin: r.rin, amount_cents: Number(r.amount),
+    })),
     unsubmitted,
     sales,
     credits,

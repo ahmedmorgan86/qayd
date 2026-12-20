@@ -121,6 +121,8 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
           <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
         <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(today))}" required></div>
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
+        ${kind === 'purchase' ? `<div class="field"><label>${esc(L(lang, 'ضريبة خصم وإضافة (تخصم من المستحق للمورد)', 'Withholding tax (kept back from what the supplier is paid)'))}</label>
+          <input name="withheld" inputmode="decimal" placeholder="0.00" dir="ltr"></div>` : ''}
         <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
       </div>
       ${isCredit && reference ? `<div class="msg info">${esc(kind === 'purchase-credit'
@@ -511,6 +513,21 @@ export function vatBody({ lang, report, periods }) {
     ${C.kpi({ label: L(lang, 'المستحق', 'Net due'), value: fmtMoney(report.net), note: report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : fmtPeriod(report.period, lang) })}
     ${C.kpi({ label: L(lang, 'المطابقة مع الدفاتر', 'Ties to the ledger'), value: recon ? L(lang, 'مطابق', 'Matches') : L(lang, 'فرق', 'Difference'), note: `${L(lang, 'مخرجات', 'output')} ${fmtMoney(report.ledgerOutput)} · ${L(lang, 'مدخلات', 'input')} ${fmtMoney(report.ledgerInput)}` })}
   </div>
+  ${report.withheld > 0 ? `<div class="q-dash">${C.card({
+    title: L(lang, 'ضريبة الخصم والإضافة (نموذج 41)', 'Withholding tax (form 41)'),
+    body: `${C.table({
+      caption: L(lang, 'ما تم خصمه من الموردين في الفترة', 'What was withheld from suppliers in this period'),
+      columns: [{ label: L(lang, 'المورد', 'Supplier') }, { label: L(lang, 'الرقم الضريبي', 'Tax number') }, { label: L(lang, 'المخصوم', 'Withheld'), num: true }],
+      rows: report.withheldByPartner.map((r) => [
+        esc(lang === 'en' ? (r.name_en || r.name) : r.name),
+        `<span class="q-num">${esc(r.rin || '—')}</span>`,
+        `<span class="q-num">${esc(fmtMoney(r.amount_cents))}</span>`,
+      ]),
+      foot: `<tr><th>${esc(L(lang, 'الإجمالي', 'Total'))}</th><th></th><th class="q-num">${esc(fmtMoney(report.withheld))}</th></tr>`,
+    })}<p class="q-muted" style="margin-top:8px">${esc(L(lang,
+      'المبلغ ده بيتحوّل للمصلحة مع النموذج 41؛ الإقرار نفسه بيتم برّه قيد.',
+      'This amount is paid to the authority with form 41; filing it happens outside Qayd.'))}</p>`,
+  })}</div>` : ''}
   <div class="q-dash">
     ${C.card({
       title: L(lang, 'التفصيل بنسبة الضريبة', 'Breakdown by rate'),
