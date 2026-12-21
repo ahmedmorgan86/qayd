@@ -6,7 +6,7 @@
 // The stock check happens before the first movement, so an order that cannot be filled leaves nothing
 // half-posted.
 import { todayIsoCairo } from './i18n.js';
-import { setTenant } from './db.js';
+import { setTenant, tx } from './db.js';
 import { nowIso } from './ledger.js';
 import { StockError, recordMovement, stockOnHand } from './inventory.js';
 
@@ -93,6 +93,13 @@ export async function requirements(db, companyId, orderId) {
   return { order, lines: out };
 }
 
+// Completing an order is one unit of work. The order is claimed first, inside the transaction, so a
+// second completion — a double click, a retry, two people at once — cannot consume the components a
+// second time; and because the claim and every movement are in the same transaction, a completion
+// that fails halfway leaves neither the claim nor the stock movements behind. Before this, the
+// status was flipped at the very end and each movement was its own transaction: an order that failed
+// after the first component was consumed had already destroyed that stock, and the retry destroyed
+// it again.
 export async function completeOrder(db, companyId, orderId, actor = 'owner') {
   const { order, lines } = await requirements(db, companyId, orderId);
   if (order.status !== 'open') throw fail('order_done', 'أمر التشغيل مقفول بالفعل', 'That order is already complete');
@@ -101,25 +108,29 @@ export async function completeOrder(db, companyId, orderId, actor = 'owner') {
     const names = short.map((l) => `${l.name_ar} (${l.on_hand_milli / 1000} / ${l.needed_milli / 1000})`).join('، ');
     throw fail('order_short', `مفيش رصيد كافي: ${names}`, `Not enough stock: ${names}`);
   }
-  let total = 0;
-  const consumed = [];
-  for (const l of lines) {
-    const moved = await recordMovement(db, companyId, {
-      item_id: l.component_item_id, branch_id: order.branch_id, kind: 'out',
-      quantity: l.needed_milli / 1000, moved_on: order.produced_on, ref_type: 'production',
-      note: `أمر تشغيل ${order.code}`,
+  return await tx(db, async () => {
+    const ts = await nowIso();
+    const claim = await db.prepare(`UPDATE production_orders SET status = 'done', completed_at = ?
+                                     WHERE id = ? AND status = 'open'`).run(ts, order.id);
+    if (!Number(claim.changes)) throw fail('order_done', 'أمر التشغيل مقفول بالفعل', 'That order is already complete');
+    let total = 0;
+    const consumed = [];
+    for (const l of lines) {
+      const moved = await recordMovement(db, companyId, {
+        item_id: l.component_item_id, branch_id: order.branch_id, kind: 'out',
+        quantity: l.needed_milli / 1000, moved_on: order.produced_on, ref_type: 'production',
+        note: `أمر تشغيل ${order.code}`,
+      }, actor);
+      total += Number(moved.value_cents);
+      consumed.push({ component_item_id: l.component_item_id, quantity_milli: l.needed_milli, value_cents: Number(moved.value_cents) });
+    }
+    const unitCost = Math.round((total * 1000) / Number(order.quantity_milli));
+    await recordMovement(db, companyId, {
+      item_id: order.item_id, branch_id: order.branch_id, kind: 'in',
+      quantity: Number(order.quantity_milli) / 1000, moved_on: order.produced_on, ref_type: 'production',
+      unit_cost_cents: unitCost, note: `أمر تشغيل ${order.code}`,
     }, actor);
-    total += Number(moved.value_cents);
-    consumed.push({ component_item_id: l.component_item_id, quantity_milli: l.needed_milli, value_cents: Number(moved.value_cents) });
-  }
-  const unitCost = Math.round((total * 1000) / Number(order.quantity_milli));
-  await recordMovement(db, companyId, {
-    item_id: order.item_id, branch_id: order.branch_id, kind: 'in',
-    quantity: Number(order.quantity_milli) / 1000, moved_on: order.produced_on, ref_type: 'production',
-    unit_cost_cents: unitCost, note: `أمر تشغيل ${order.code}`,
-  }, actor);
-  const ts = await nowIso();
-  await db.prepare(`UPDATE production_orders SET status = 'done', cost_cents = ?, completed_at = ? WHERE id = ?`)
-    .run(total, ts, order.id);
-  return { id: order.id, code: order.code, cost_cents: total, unit_cost_cents: unitCost, consumed };
+    await db.prepare('UPDATE production_orders SET cost_cents = ? WHERE id = ?').run(total, order.id);
+    return { id: order.id, code: order.code, cost_cents: total, unit_cost_cents: unitCost, consumed };
+  });
 }

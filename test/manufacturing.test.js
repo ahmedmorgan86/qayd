@@ -75,3 +75,52 @@ test('completing an order moves the components out and the finished item in at t
   assert.equal(frameOnHand, 10000, 'ten finished items received');
   await assert.rejects(() => M.completeOrder(db, company, order, 'owner'), /order_done/);
 });
+
+// ---- the completion is one unit of work ----
+// The status used to be flipped at the very end and each movement was its own transaction: a
+// completion that failed after the first component was consumed had already destroyed that stock,
+// and the retry destroyed it again.
+test('a completion that fails halfway leaves the order open and the stock where it was', async () => {
+  const frame = (await db.prepare("SELECT id FROM v_items WHERE code = 'MFG-FRAME'").get()).id;
+  const glass = (await db.prepare("SELECT id FROM v_items WHERE code = 'MFG-GLASS'").get()).id;
+  // Enough glass for the order, and a second component that will fail when it is reached: an item
+  // switched off from stock tracking between the order and its completion.
+  await I.recordMovement(db, company, { item_id: glass, branch_id: branch.id, kind: 'in', ref_type: 'opening', quantity: '40', unit_cost_cents: 500, moved_on: '2026-12-18' }, 'test');
+  const bolt = await mkItem('MFG-BOLT', 'مسمار', 100);
+  await I.recordMovement(db, company, { item_id: bolt, branch_id: branch.id, kind: 'in', ref_type: 'opening', quantity: '40', unit_cost_cents: 100, moved_on: '2026-12-18' }, 'test');
+  await M.setBom(db, company, frame, [{ component_item_id: glass, quantity: 2 }, { component_item_id: bolt, quantity: 1 }], 'owner');
+  const order = await M.createOrder(db, company, { code: 'PO-FAIL', item_id: frame, quantity: 5, branch_id: branch.id, produced_on: '2026-12-19' }, 'owner');
+
+  const glassBefore = (await I.stockOnHand(db, company, { itemId: glass, branchId: branch.id })).reduce((s, r) => s + Number(r.quantity_milli), 0);
+  const movementsBefore = Number((await db.prepare('SELECT COUNT(*) AS n FROM v_stock_movements').get()).n);
+  // The bolt stops being a stocked item, so its movement is refused after the glass was already
+  // taken out. The whole completion has to come back.
+  await db.prepare('UPDATE items SET track_stock = FALSE WHERE id = ?').run(bolt);
+  await assert.rejects(() => M.completeOrder(db, company, order.id, 'owner'), (err) => ['not_tracked', 'order_short'].includes(err.code));
+  const glassAfter = (await I.stockOnHand(db, company, { itemId: glass, branchId: branch.id })).reduce((s, r) => s + Number(r.quantity_milli), 0);
+  assert.equal(glassAfter, glassBefore, 'the glass stayed consumed after a completion that failed');
+  const movementsAfter = Number((await db.prepare('SELECT COUNT(*) AS n FROM v_stock_movements').get()).n);
+  assert.equal(movementsAfter, movementsBefore, 'a failed completion left stock movements behind');
+  const row = await db.prepare('SELECT status, cost_cents FROM production_orders WHERE id = ?').get(order.id);
+  assert.equal(row.status, 'open', 'a failed completion left the order marked done');
+  assert.equal(row.cost_cents, null);
+  // And the order can still be completed once the problem is fixed, consuming the glass once.
+  await db.prepare('UPDATE items SET track_stock = TRUE WHERE id = ?').run(bolt);
+  const done = await M.completeOrder(db, company, order.id, 'owner');
+  assert.equal(done.consumed.length, 2);
+  const glassDone = (await I.stockOnHand(db, company, { itemId: glass, branchId: branch.id })).reduce((s, r) => s + Number(r.quantity_milli), 0);
+  assert.equal(glassDone, glassBefore - 10000, 'the successful completion did not consume the glass once');
+});
+
+test('two completions at the same time consume the components once', async () => {
+  const frame = (await db.prepare("SELECT id FROM v_items WHERE code = 'MFG-FRAME'").get()).id;
+  const glass = (await db.prepare("SELECT id FROM v_items WHERE code = 'MFG-GLASS'").get()).id;
+  await I.recordMovement(db, company, { item_id: glass, branch_id: branch.id, kind: 'in', ref_type: 'opening', quantity: '40', unit_cost_cents: 500, moved_on: '2026-12-18' }, 'test');
+  const order = await M.createOrder(db, company, { code: 'PO-RACE', item_id: frame, quantity: 4, branch_id: branch.id, produced_on: '2026-12-20' }, 'owner');
+  const before = (await I.stockOnHand(db, company, { itemId: glass, branchId: branch.id })).reduce((s, r) => s + Number(r.quantity_milli), 0);
+  const results = await Promise.allSettled([M.completeOrder(db, company, order.id, 'owner'), M.completeOrder(db, company, order.id, 'owner')]);
+  const ok = results.filter((r) => r.status === 'fulfilled');
+  assert.equal(ok.length, 1, `the order completed ${ok.length} times`);
+  const after = (await I.stockOnHand(db, company, { itemId: glass, branchId: branch.id })).reduce((s, r) => s + Number(r.quantity_milli), 0);
+  assert.equal(before - after, 8000, 'the components were consumed more than once');
+});
