@@ -34,8 +34,13 @@ test('every answer carries the security headers, and HSTS only over https', { ti
 
   // The same page behind the proxy, which is how it reaches a browser in production.
   const https = await fetch(`${base()}/landing`, { headers: { 'x-forwarded-proto': 'https' } });
-  assert.equal(https.headers.get('strict-transport-security'), 'max-age=300',
-    'no HSTS over https, so every visit pays for the 301 again');
+  // A year, not five minutes: a browser that saw five minutes once a week had forgotten it in
+  // between, so the fence protected almost nothing. preload is deliberately absent - it ships the
+  // value inside browsers, and taking it back is not in our hands.
+  const hsts = https.headers.get('strict-transport-security') || '';
+  assert.match(hsts, /max-age=31536000/, `HSTS is too short to protect anything: "${hsts}"`);
+  assert.match(hsts, /includeSubDomains/, 'HSTS does not cover the subdomains');
+  assert.doesNotMatch(hsts, /preload/, 'preload was shipped without a way to take it back');
 
   // And the JSON answers carry them too: a header that only the HTML pages have is half a fence.
   const health = await fetch(`${base()}/api/health`);

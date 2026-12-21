@@ -57,3 +57,36 @@ export const featureName = (key, lang) => {
   if (!f) return key;
   return lang === 'en' ? f.en : f.ar;
 };
+
+// How a person asks for the upgrade. There is no payment page, so a locked screen with no way out is a
+// dead end, and the owner sells by conversation: one button that opens a message with the module and
+// the plan already written, so the person does not have to explain what they want.
+export function upgradeMessage(state, key, lang) {
+  const f = FEATURES[key] || { ar: key, en: key, plan: 'pro' };
+  const plan = planByCode(f.plan || 'pro');
+  const ar = lang !== 'en';
+  const name = ar ? f.ar : f.en;
+  const planName = plan ? (ar ? plan.nameAr : plan.nameEn) : '';
+  const monthly = plan && plan.priceConfirmed ? ` (${plan.egpPerMonth.toLocaleString('en-US')} ${ar ? 'جنيه/شهر' : 'EGP/month'})` : '';
+  return ar
+    ? `مرحبًا، عايز أرقّي باقة قيد بتاعتي عشان أستخدم ${name}. الباقة اللي فيها الميزة دي هي «${planName}»${monthly}.`
+    : `Hello, I would like to upgrade my Qayd plan to use ${name}. It comes with ${planName}${monthly}.`;
+}
+
+export function upgradeSubject(state, key, lang) {
+  const f = FEATURES[key] || { ar: key, en: key, plan: 'pro' };
+  const plan = planByCode(f.plan || 'pro');
+  const ar = lang !== 'en';
+  const planName = plan ? (ar ? plan.nameAr : plan.nameEn) : '';
+  return ar ? `ترقية باقة قيد إلى «${planName}»` : `Upgrade Qayd to ${planName}`;
+}
+
+// A mailto with the message already written. Empty when there is nobody to write to, and the caller
+// falls back to the plans page rather than showing a button that opens nothing.
+export function upgradeHref(state, key, lang, ownerEmail) {
+  const to = String(ownerEmail || '').trim();
+  if (!to) return '';
+  const subject = encodeURIComponent(upgradeSubject(state, key, lang));
+  const body = encodeURIComponent(upgradeMessage(state, key, lang));
+  return `mailto:${to}?subject=${subject}&body=${body}`;
+}

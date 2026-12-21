@@ -84,3 +84,22 @@ test('a company with no plan at all keeps everything', { timeout: 40000 }, async
   const till = await fetch(`${base()}/pos`, { redirect: 'manual' });
   assert.equal(till.status, 200, 'a company with no plan lost the till');
 });
+
+// A locked screen with no way out is a dead end, and the product sells by conversation. The button
+// opens a message to the platform owner with the module and the plan already written; with no owner
+// to write to it goes to the plans page rather than opening nothing.
+test('a locked screen offers one clear way to ask for the upgrade', { timeout: 40000 }, async () => {
+  const Auth = await import('../src/auth.js');
+  const owner = await Auth.createUser(db, { email: 'owner-of-the-platform@qayd.example', password: 'Platform-owner-1', name: 'صاحب المنصة' });
+  await db.prepare('UPDATE users SET is_platform_owner = 1 WHERE id = ?').run(owner.id);
+  await onPlan('starter');
+
+  const res = await fetch(`${base()}/pos`, { redirect: 'manual' });
+  const html = await res.text();
+  assert.equal(res.status, 403);
+  assert.match(html, /mailto:owner-of-the-platform@qayd\.example/, 'the locked screen offers no way to ask');
+  assert.match(html, /اطلب الترقية/, 'the button does not say what it does');
+  const asked = html.replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  assert.match(asked, /نقطة البيع/, 'the message does not name the module');
+  assert.match(asked, /الاحترافي/, 'the message does not name the plan');
+});

@@ -284,8 +284,10 @@ function securityHeaders(req) {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   };
   // HSTS is hard to take back: a browser that has seen it refuses plain http to this host until it
-  // expires. It starts at five minutes and goes up once a week of https-only traffic has gone by.
-  if (https) headers['Strict-Transport-Security'] = 'max-age=300';
+  // expires. Five minutes was a first value and it protected almost nothing - a browser that saw it
+  // once a week had forgotten it in between - so it is a year, with the subdomains, and without
+  // preload: preload ships the value inside browsers, and taking it back is not in our hands.
+  if (https) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   return headers;
 }
 
@@ -1631,12 +1633,21 @@ async function handle(req, res) {
   // A write inside a module the plan does not include is refused, and the screen that lists what is
   // already recorded stays open: a company that drops a plan keeps its history, its payslips and its
   // stock counts, and only the new entry is closed. Returns true when it refused, so the route stops.
-  const gateWrite = (key) => {
+  const gateWrite = async (key) => {
     if (!lockedModule(key)) return false;
-    refuseLocked(key);
+    await refuseLocked(key);
     return true;
   };
-  const refuseLocked = (key) => {
+  // A locked module with no way out is a dead end, and the product sells by conversation. The button
+  // opens a message to the platform owner with the module and the plan already written; when there is
+  // no owner to write to, it goes to the plans page instead of opening nothing.
+  const refuseLocked = async (key) => {
+    let ownerEmail = '';
+    try {
+      const row = await withConnection(db, () => db.prepare('SELECT email FROM users WHERE is_platform_owner = 1 ORDER BY id LIMIT 1').get());
+      ownerEmail = row && row.email ? String(row.email) : '';
+    } catch { ownerEmail = ''; }
+    const ask = Feat.upgradeHref(ctx.features, key, lang, ownerEmail);
     send(res, 403, layout({
       lang, theme, company: ctx.company, companies, active: url.pathname, path: url.pathname,
       title: t(lang, 'مش ضمن باقتك', 'Not in your plan'), subtitle: null,
@@ -1645,7 +1656,8 @@ async function handle(req, res) {
         lang,
         title: t(lang, 'الميزة دي مش ضمن باقتك', 'This module is not part of your plan'),
         body: Feat.lockedText(ctx.features, key, lang),
-        href: '/pricing', cta: t(lang, 'شوف الباقات', 'See the plans'),
+        href: ask || '/pricing',
+        cta: ask ? t(lang, 'اطلب الترقية', 'Ask for the upgrade') : t(lang, 'شوف الباقات', 'See the plans'),
       }),
     }));
   };
@@ -2251,7 +2263,7 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- the assistant: answers from the guide and from the company's own numbers
   if (url.pathname === '/assistant' && req.method === 'GET') {
-    if (lockedModule('assistant')) { refuseLocked('assistant'); return; }
+    if (lockedModule('assistant')) { await refuseLocked('assistant'); return; }
     const question = String(url.searchParams.get('q') || '').trim();
     const result = await ask(db, companyId, { question, lang, role });
     page(res, ctx, t(lang, 'المساعد', 'Assistant'),
@@ -2509,7 +2521,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/shift/open' && req.method === 'POST') {
-    if (gateWrite('cash_drawer')) return;
+    if (await gateWrite('cash_drawer')) return;
     const body = await readBody(req);
     try {
       await openShift(db, companyId, {
@@ -2524,7 +2536,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/shift/close' && req.method === 'POST') {
-    if (gateWrite('cash_drawer')) return;
+    if (await gateWrite('cash_drawer')) return;
     const body = await readBody(req);
     try {
       const done = await closeShift(db, companyId, {
@@ -2747,7 +2759,7 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- cost centres
   // ---- point of sale
   if (url.pathname === '/pos' && req.method === 'GET') {
-    if (lockedModule('pos')) { refuseLocked('pos'); return; }
+    if (lockedModule('pos')) { await refuseLocked('pos'); return; }
     const branches = await Inv.ensureInventory(db, companyId);
     const partners = await L.listPartners(db, companyId, 'customer');
     const lastId = Number(url.searchParams.get('doc')) || 0;
@@ -2771,7 +2783,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/pos/sell' && req.method === 'POST') {
     // The till is refused before the body is read: a sale that was never going to be recorded must
     // not touch stock, a document or the drawer on its way to the refusal.
-    if (lockedModule('pos')) { refuseLocked('pos'); return; }
+    if (lockedModule('pos')) { await refuseLocked('pos'); return; }
     const body = await readBody(req);
     // Every sale carries the cart's token. A request without one did not come from the till, and a
     // till sale with no token is a sale nothing stops from happening twice.
@@ -2839,7 +2851,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/payroll/employee' && req.method === 'POST') {
-    if (gateWrite('payroll')) return;
+    if (await gateWrite('payroll')) return;
     const body = await readBody(req);
     try {
       await Pay.addEmployee(db, companyId, {
@@ -2867,7 +2879,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/payroll/insurance' && req.method === 'POST') {
-    if (gateWrite('payroll')) return;
+    if (await gateWrite('payroll')) return;
     const body = await readBody(req);
     const actor = ctx.me ? (ctx.me.name || ctx.me.email || 'owner') : 'owner';
     try {
@@ -2886,7 +2898,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/payroll/run' && req.method === 'POST') {
-    if (gateWrite('payroll')) return;
+    if (await gateWrite('payroll')) return;
     const body = await readBody(req);
     try {
       const out = await Pay.runPayroll(db, companyId, body.period, auditActor(ctx));
@@ -2950,7 +2962,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/items' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       await L.createItem(db, companyId, {
@@ -2967,7 +2979,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/inventory/branch' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       await Inv.addBranch(db, companyId, { code: body.code, name_ar: body.name_ar, name_en: body.name_en });
@@ -2979,7 +2991,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/inventory/move' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       const out = await Inv.recordMovement(db, companyId, {
@@ -3007,7 +3019,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/cost-centers' && req.method === 'POST') {
-    if (gateWrite('cost_centres')) return;
+    if (await gateWrite('cost_centres')) return;
     const body = await readBody(req);
     await L.addCostCenter(db, companyId, body, auditActor(ctx));
     redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تمت إضافة مركز التكلفة', 'Cost centre added')));
@@ -3121,7 +3133,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/fifo/carry' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       const r = await FI.carryInto(db, companyId, { confirm: String(body.confirm) === '1' },
@@ -3136,7 +3148,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/fifo/method' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       const r = await FI.setCostMethod(db, companyId, body.method, auditActor(ctx));
@@ -3214,7 +3226,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/stocktake' && req.method === 'POST') {
-    if (gateWrite('stock')) return;
+    if (await gateWrite('stock')) return;
     const body = await readBody(req);
     try {
       const made = await ST.openCount(db, companyId, {
@@ -3243,7 +3255,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     if (action === '/count' && req.method === 'POST') {
-      if (gateWrite('stock')) return;
+      if (await gateWrite('stock')) return;
       const body = await readBody(req);
       try {
         await ST.setCounted(db, companyId, countId, Number(body.item_id),
@@ -3256,7 +3268,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     if (action === '/post' && req.method === 'POST') {
-      if (gateWrite('stock')) return;
+      if (await gateWrite('stock')) return;
       try {
         const r = await ST.postCount(db, companyId, countId, auditActor(ctx));
         redirect(res, '/stocktake?ok=' + encodeURIComponent(t(lang,
@@ -3540,7 +3552,7 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- periods
   if (url.pathname === '/periods/close' && req.method === 'POST') {
-    if (gateWrite('period_close')) return;
+    if (await gateWrite('period_close')) return;
     const body = await readBody(req);
     const r = await L.closePeriod(db, companyId, body.period, auditActor(ctx));
     redirect(res, `/reports/vat?period=${encodeURIComponent(body.period)}&ok=` + encodeURIComponent(t(lang,
@@ -3549,7 +3561,7 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/periods/reopen' && req.method === 'POST') {
-    if (gateWrite('period_close')) return;
+    if (await gateWrite('period_close')) return;
     const body = await readBody(req);
     await L.reopenPeriod(db, companyId, body.period, auditActor(ctx));
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تمت إعادة فتح الفترة', 'Period reopened')));
