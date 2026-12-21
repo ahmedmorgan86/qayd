@@ -1919,13 +1919,34 @@ export async function posSale(db, companyId, input, actor) {
 }
 
 async function posSaleInner(db, companyId, input, actor) {
+  // The price on a sale is the item's, not the cart's. A request that sends unit_price_cents: 1 for a
+  // 50.00 item used to store a one-piastre invoice and a one-piastre payment, balanced and wrong: the
+  // books said whatever the request said. The cart chooses the item and the quantity; the price and
+  // the tax code come from the item record.
+  const lines = [];
+  for (const raw of (input.lines || [])) {
+    const itemId = Number(raw && raw.item_id);
+    if (!itemId) throw new DomainError('pos_item_required', 'الصنف مطلوب في كل سطر', 'Every line needs an item');
+    const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(itemId);
+    if (!item) throw new DomainError('pos_item_missing', `الصنف ${itemId} مش موجود`, `Item ${itemId} is not here`);
+    const quantity = Math.round(Number(raw.quantity_milli) || 0);
+    if (quantity <= 0) throw new DomainError('pos_quantity', 'الكمية لازم تكون أكبر من صفر', 'The quantity must be more than zero');
+    lines.push({
+      item_id: itemId,
+      description: raw.description || item.name_ar,
+      quantity_milli: quantity,
+      unit_price_cents: Number(item.unit_price_cents),
+      tax_code_id: Number(item.tax_code_id),
+      discount_milli: raw.discount_milli,
+    });
+  }
   const docId = await createDocument(db, companyId, {
     doc_type: 'invoice',
     partner_id: input.partner_id,
     issue_datetime: input.issue_datetime || await nowIso(),
     branch_id: input.branch_id,
     notes: input.notes || 'نقطة بيع',
-    lines: input.lines || [],
+    lines,
   }, actor);
   const issued = await issueDocument(db, companyId, docId, actor);
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId);
