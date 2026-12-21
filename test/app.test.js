@@ -751,8 +751,13 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   // and the wordmark as Cairo text, which keeps the dots on the ق and the ي at any size.
   assert.ok(signin.includes("url('/static/qayd-mark.svg')"), 'the sign-in header draws the approved artwork');
   assert.ok(!signin.includes('qayd-lockup-ar-horizontal'), 'the raster lockup is no longer used there');
-  assert.match(signin, /class="wm">[^<]*(قيد|Qayd)<small>QAYD<\/small>/, 'the wordmark is text, not a picture');
+  // Arabic keeps the Arabic mark with the Latin line under it; English is the Latin mark alone.
+  // The mark used to read "Qayd" in English, which is a word in mixed case, not a mark.
+  assert.match(signin, /class="wm">قيد<small>QAYD<\/small>/, 'the Arabic wordmark is not the Arabic mark');
   assert.ok(!signin.includes('جيد'), 'the wordmark reads جيد');
+  const signinEn = await (await get('/signin?lang=en')).text();
+  assert.match(signinEn, /class="wm">QAYD</, 'the English wordmark is not the Latin mark');
+  assert.ok(!signinEn.includes('class="wm">Qayd'), 'the English wordmark still reads Qayd');
   const mark = await get('/static/qayd-mark.svg');
   assert.equal(mark.status, 200, 'the vector mark is not served');
   const svg = await mark.text();

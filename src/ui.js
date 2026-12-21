@@ -1718,7 +1718,7 @@ ${HEAD_ICONS}
 <body>${BRAND_SPRITE}<main class="auth-shell">
 <section class="auth-pane">
 <div class="auth-top">
-  <a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'Qayd')}<small>QAYD</small></span></a>
+  <a class="auth-brand" href="/landing" aria-label="${esc(ar ? 'قيد — الموقع' : 'Qayd — the site')}"><span class="mark" aria-hidden="true"><i></i></span><span class="wm">${esc(ar ? 'قيد' : 'QAYD')}${ar ? '<small>QAYD</small>' : ''}</span></a>
   <a class="auth-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
 </div>
 <form class="card auth" id="auth-form" method="post" action="${codeMode ? '/signin/code' : invite ? `/invite/${esc(token)}` : signup ? '/signup?auth=1' : '/signin?auth=1'}">
@@ -2213,7 +2213,7 @@ ${HEAD_ICONS}
 </style>
 </head>
 <body class="${th}"><main class="pub">
-  <div class="pub-brand"><span class="mark" aria-hidden="true"></span><b>${esc(ar ? 'قيد' : 'Qayd')}</b></div>
+  <div class="pub-brand"><span class="mark" aria-hidden="true"></span><b>${esc(ar ? 'قيد' : 'QAYD')}</b></div>
   <h1>${esc(ar ? 'دفاتر شركتك، والفاتورة الضريبية، في مكان واحد' : 'Your books and your tax invoice, in one place')}</h1>
   <p class="lead">${esc(ar ? 'ثلاث خطط شهرية بالجنيه المصري، من غير بطاقة بنكية.' : 'Three monthly plans in Egyptian pounds, with no card.')}</p>
   <div class="plans">${cards}</div>
@@ -2480,7 +2480,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
   const initial = (me && (me.name || me.email) ? String(me.name || me.email).trim().charAt(0) : '').toUpperCase();
   const topbar = `
     <div class="topbar">
-      ${company ? coSwitcher : `<div class="brand-mini"><span class="mark" aria-hidden="true"></span><b>${esc(L(lang, 'قيد', 'Qayd'))}</b></div>`}
+      ${company ? coSwitcher : `<div class="brand-mini"><span class="mark" aria-hidden="true"></span><b>${esc(L(lang, 'قيد', 'QAYD'))}</b></div>`}
       ${(company || headerCompany) && showsSearch(active) ? `<form class="tb-search" method="get" action="/search" role="search">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
         <input type="search" name="q" placeholder="${esc(L(lang, 'بحث عن فاتورة، عميل، مورد…', 'Search an invoice, customer, supplier…'))}" aria-label="${esc(L(lang, 'بحث', 'Search'))}">
@@ -2515,7 +2515,7 @@ ${HEAD_ICONS}
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">
   <aside class="side">
-    <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>${esc(L(lang, 'قيد', 'Qayd'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>${esc(L(lang, 'قيد', 'QAYD'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
     <nav class="nav">${navHtml}</nav>
   </aside>
   <div class="shell">

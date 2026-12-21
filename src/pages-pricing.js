@@ -67,7 +67,7 @@ ${BRAND_SPRITE}
   <nav class="nav" aria-label="${L('التنقل الرئيسي', 'Main navigation')}">
     <a class="brand" href="/landing" aria-label="${L('قيد — الصفحة الرئيسية', 'Qayd — home')}">
       <span class="mark"><i aria-hidden="true"></i></span>
-      <span>${L('قيد', 'Qayd')}<small>QAYD</small></span>
+      <span>${L('قيد', 'QAYD')}${ar ? '<small>QAYD</small>' : ''}</span>
     </a>
     <div class="lp-nav">
       <a href="/landing#what">${L('المزايا', 'Features')}</a>

@@ -640,9 +640,16 @@ async function checkInvoiceCells(lang, width) {
     // QAYD_GATE_CELLS_SELFTEST=1 drags the rate and the price onto the number before them, which is
     // the defect this check exists for. A check nobody has seen bite is a check that may not work.
     if (process.env.QAYD_GATE_CELLS_SELFTEST) {
+      // The sabotage has to drag the second number ONTO the first, and "onto" is a direction: in
+      // Arabic the rate sits to the left of the amount, in English to the right. An inline-start
+      // margin only ever proved the English direction, and the defect this check exists for was an
+      // RTL-adjacent one, so the nudge is physical and picks its side from the document.
       await send('Runtime.evaluate', { expression: `(() => {
-        const v = document.querySelectorAll('.li-vat bdi'); if (v[1]) v[1].style.marginInlineStart = '-40px';
-        const q = document.querySelectorAll('.li-qx bdi'); if (q[1]) q[1].style.marginInlineStart = '-40px';
+        const dx = document.documentElement.getAttribute('dir') === 'rtl' ? '40px' : '-40px';
+        const nudge = (el) => { if (el) { el.style.position = 'relative'; el.style.left = dx; } };
+        nudge(document.querySelectorAll('.li-vat bdi')[1]);
+        const q = document.querySelectorAll('.li-qx bdi');
+        nudge(q[1]);
       })()` });
     }
     const r = await send('Runtime.evaluate', { returnByValue: true, expression: CELL_RUNS });

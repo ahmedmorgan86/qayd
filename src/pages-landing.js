@@ -164,7 +164,7 @@ ${BRAND_SPRITE}
   <nav class="nav" aria-label="${L10('التنقل الرئيسي', 'Main navigation')}">
     <a class="brand" href="/landing" aria-label="${L10('قيد — الصفحة الرئيسية', 'Qayd — home')}">
       <span class="mark"><i aria-hidden="true"></i></span>
-      <span>${L10('قيد', 'Qayd')}<small>QAYD</small></span>
+      <span>${L10('قيد', 'QAYD')}${ar ? '<small>QAYD</small>' : ''}</span>
     </a>
     <div class="lp-nav">
       <a href="#what">${L10('المزايا', 'Features')}</a>
@@ -208,7 +208,7 @@ ${BRAND_SPRITE}
         </div>
         <div class="demo">
           <aside class="side">
-            <div class="side-brand"><span class="mark"><i aria-hidden="true"></i></span> ${L10('قيد', 'Qayd')}</div>
+            <div class="side-brand"><span class="mark"><i aria-hidden="true"></i></span> ${L10('قيد', 'QAYD')}</div>
             <div class="workspace">${L10('شركة النور للتجارة', 'Al Nour Trading')}<small>${L10('مساحة عمل تجريبية', 'Sample workspace')}</small></div>
             <div class="side-label">${L10('مساحة العمل', 'Workspace')}</div>
             ${previewNav}
@@ -303,7 +303,7 @@ ${BRAND_SPRITE}
     <footer class="footer">
       <a class="brand" href="/landing">
         <span class="mark"><i aria-hidden="true"></i></span>
-        <span>${L10('قيد', 'Qayd')}</span>
+        <span>${L10('قيد', 'QAYD')}</span>
       </a>
       <nav aria-label="${L10('روابط التذييل', 'Footer links')}">
         <a href="#what">${L10('المزايا', 'Features')}</a>

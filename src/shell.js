@@ -74,7 +74,8 @@ export const SHELL_CSS = `
 .q-shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh;background:var(--c-bg);color:var(--c-ink)}
 .q-shell-side{position:sticky;top:0;height:100vh;overflow:auto;border-inline-end:1px solid var(--c-border);
   background:var(--c-surface);padding:16px 16px;display:flex;flex-direction:column;gap:16px}
-.q-shell-brand{display:flex;align-items:center;gap:16px;padding:0 8px;color:var(--c-ink);font-weight:700;font-size:22px;line-height:1}
+.q-shell-brand{display:flex;align-items:center;gap:16px;padding:0 8px;color:var(--c-ink);font-weight:700;font-size:22px;line-height:1;text-decoration:none}
+.q-shell-brand:hover{text-decoration:none}
 .q-shell-brand .m{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-in);background:var(--c-brand);color:var(--c-brand-ink)}
 .q-shell-brand .m::before{content:'';width:22px;height:22px;background:currentColor;
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
@@ -292,7 +293,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
   <aside class="q-shell-side">
     <a class="q-shell-brand" href="/">
       <span class="m" aria-hidden="true"></span>
-      <span>${esc(L('قيد', 'Qayd'))}<small>QAYD</small></span>
+      <span>${esc(L('قيد', 'QAYD'))}${ar ? '<small>QAYD</small>' : ''}</span>
     </a>
     <nav class="q-nav" aria-label="${esc(L('التنقل', 'Navigation'))}">${nav()}</nav>
   </aside>
