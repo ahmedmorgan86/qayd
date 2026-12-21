@@ -671,7 +671,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   memo         TEXT,
   source       TEXT NOT NULL DEFAULT 'manual',
   source_id    INTEGER,
-  status       TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','reversed')),
+  status       TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('draft','posted','reversed')),
   reversal_of  INTEGER,
   created_at   TEXT NOT NULL,
   posted_at    TEXT NOT NULL,
@@ -918,7 +918,17 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 -- Posted entries and issued documents are immutable at the storage layer,
 -- not only in the application.
-CREATE TRIGGER IF NOT EXISTS immut_entry_upd BEFORE UPDATE ON journal_entries
+-- Posting is the one transition: an entry is written as a draft, its lines are written, and it is
+-- closed by flipping the status. Everything else on a journal entry is refused.
+DROP TRIGGER IF EXISTS immut_entry_upd;
+CREATE TRIGGER immut_entry_upd BEFORE UPDATE ON journal_entries
+WHEN NOT (OLD.status = 'draft' AND NEW.status = 'posted'
+  AND NEW.id IS OLD.id AND NEW.company_id IS OLD.company_id AND NEW.entry_no IS OLD.entry_no
+  AND NEW.year IS OLD.year AND NEW.entry_date IS OLD.entry_date AND NEW.period IS OLD.period
+  AND NEW.memo IS OLD.memo AND NEW.source IS OLD.source AND NEW.source_id IS OLD.source_id
+  AND NEW.reversal_of IS OLD.reversal_of AND NEW.created_at IS OLD.created_at
+  AND NEW.posted_at IS OLD.posted_at AND NEW.created_by IS OLD.created_by
+  AND NEW.client_token IS OLD.client_token)
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal entry cannot be changed'); END;
 CREATE TRIGGER IF NOT EXISTS immut_entry_del BEFORE DELETE ON journal_entries
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal entry cannot be deleted'); END;
@@ -926,6 +936,21 @@ CREATE TRIGGER IF NOT EXISTS immut_line_upd BEFORE UPDATE ON journal_lines
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be changed'); END;
 CREATE TRIGGER IF NOT EXISTS immut_line_del BEFORE DELETE ON journal_lines
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be deleted'); END;
+-- A posted entry takes no new lines. UPDATE and DELETE were refused and INSERT was not, so a line
+-- could be added to an entry that was already posted and the trial balance went on looking right.
+DROP TRIGGER IF EXISTS immut_line_ins;
+CREATE TRIGGER immut_line_ins BEFORE INSERT ON journal_lines
+WHEN (SELECT status FROM journal_entries WHERE id = NEW.entry_id) = 'posted'
+BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: a posted entry takes no new lines'); END;
+-- Postgres checks this with a deferred constraint trigger (balance_entry). SQLite has no deferred
+-- constraints, so the check happens at the only moment it can: when the entry is closed. An entry
+-- whose lines do not balance cannot become posted.
+DROP TRIGGER IF EXISTS bal_entry_post;
+CREATE TRIGGER bal_entry_post AFTER UPDATE ON journal_entries
+WHEN NEW.status = 'posted' AND OLD.status = 'draft'
+ AND (SELECT COALESCE(SUM(debit_cents), 0) FROM journal_lines WHERE entry_id = NEW.id)
+  <> (SELECT COALESCE(SUM(credit_cents), 0) FROM journal_lines WHERE entry_id = NEW.id)
+BEGIN SELECT RAISE(ABORT, 'UNBALANCED: the entry does not balance, so it cannot be posted'); END;
 CREATE TRIGGER IF NOT EXISTS immut_doc_upd BEFORE UPDATE ON documents
 WHEN OLD.status <> 'draft' AND (
      NEW.doc_no IS NOT OLD.doc_no

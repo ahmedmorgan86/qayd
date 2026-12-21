@@ -535,10 +535,16 @@ test('cost centres belong to one company, and a line cannot name another company
   const theirEntry = await db.prepare('SELECT id FROM v_journal_entries LIMIT 1').get();
 
   // Company 2's own books, naming a cost centre that belongs to company 1: refused by the
-  // database, not by a check the application could forget.
+  // database, not by a check the application could forget. The entry is a draft on purpose: a
+  // posted one takes no new lines at all, and the point here is the cost-centre key.
+  const draft = await db.prepare(`INSERT INTO journal_entries
+      (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
+      VALUES (2, 900, 2026, '2026-12-12', '2026-12', 'cost centre probe', 'manual', 'draft', ?, ?)`)
+    .run(new Date().toISOString(), new Date().toISOString());
+  const draftId = Number(draft.lastInsertRowid);
   await assert.rejects(async () => db.prepare(`INSERT INTO journal_lines
       (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, cost_center)
-      VALUES (2, ?, 99, ${ACCOUNTS.cash}, 100, 0, ?)`).run(theirEntry.id, 'ONLY1'),
+      VALUES (2, ?, 99, ${ACCOUNTS.cash}, 100, 0, ?)`).run(draftId, 'ONLY1'),
     /foreign key|violates/i);
   // The positive case is covered by the real posting path: a posted line cannot be deleted,
   // so a test fixture here would leave an unbalanced line in the ledger for later tests.

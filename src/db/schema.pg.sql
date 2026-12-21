@@ -391,7 +391,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   memo         TEXT,
   source       TEXT NOT NULL DEFAULT 'manual',
   source_id    INTEGER,
-  status       TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','reversed')),
+  status       TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('draft','posted','reversed')),
   reversal_of  INTEGER,
   created_at   TEXT NOT NULL,
   posted_at    TEXT NOT NULL,
@@ -751,14 +751,52 @@ END $$;
 -- ---------- the ledger's hard rules, in the database ----------
 CREATE OR REPLACE FUNCTION qayd_entry_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  -- Posting is one transition and nothing else: an entry is written as a draft, its lines are
+  -- written, and it is closed by flipping the status to posted. Every other update is refused, and
+  -- so is every delete.
+  IF TG_OP = 'UPDATE'
+     AND OLD.status = 'draft' AND NEW.status = 'posted'
+     AND NEW.id = OLD.id AND NEW.company_id = OLD.company_id AND NEW.entry_no = OLD.entry_no
+     AND NEW.year = OLD.year AND NEW.entry_date = OLD.entry_date AND NEW.period = OLD.period
+     AND NEW.memo IS NOT DISTINCT FROM OLD.memo AND NEW.source IS NOT DISTINCT FROM OLD.source
+     AND NEW.source_id IS NOT DISTINCT FROM OLD.source_id
+     AND NEW.reversal_of IS NOT DISTINCT FROM OLD.reversal_of
+     AND NEW.created_at = OLD.created_at AND NEW.posted_at = OLD.posted_at
+     AND NEW.created_by IS NOT DISTINCT FROM OLD.created_by
+     AND NEW.client_token IS NOT DISTINCT FROM OLD.client_token THEN
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'IMMUTABLE: posted journal entries cannot be changed or deleted';
 END $$;
 
 CREATE OR REPLACE TRIGGER immut_entry_upd BEFORE UPDATE OR DELETE ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION qayd_entry_immutable();
 
+CREATE OR REPLACE FUNCTION qayd_line_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'IMMUTABLE: posted journal lines cannot be changed or deleted';
+END $$;
+
 CREATE OR REPLACE TRIGGER immut_line_upd BEFORE UPDATE OR DELETE ON journal_lines
-  FOR EACH ROW EXECUTE FUNCTION qayd_entry_immutable();
+  FOR EACH ROW EXECUTE FUNCTION qayd_line_immutable();
+
+-- A posted entry takes no new lines. The verifier measured this on main: two balanced lines added
+-- together to a posted entry were accepted, the entry went from 2 lines to 4 and the trial balance
+-- still read balanced, so nothing raised a hand. UPDATE and DELETE were refused and INSERT was not.
+-- Lines are written while the entry is a draft, so this refuses only what happens after posting.
+CREATE OR REPLACE FUNCTION qayd_line_no_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE st text;
+BEGIN
+  SELECT status INTO st FROM journal_entries WHERE id = NEW.entry_id;
+  IF st = 'posted' THEN
+    RAISE EXCEPTION 'IMMUTABLE: a posted entry takes no new lines';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS immut_line_ins ON journal_lines;
+CREATE TRIGGER immut_line_ins BEFORE INSERT ON journal_lines
+  FOR EACH ROW EXECUTE FUNCTION qayd_line_no_insert();
 
 -- A posted entry must balance to the piastre, checked when its lines are written.
 CREATE OR REPLACE FUNCTION qayd_entry_balanced() RETURNS trigger LANGUAGE plpgsql AS $$

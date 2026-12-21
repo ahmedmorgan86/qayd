@@ -49,13 +49,14 @@ for (const [code, ar, en, type, side] of [['1000', 'النقدية', 'Cash', 'as
 await tx(db, async () => {
   const now = new Date().toISOString();
   const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                  VALUES (?, 1, 2026, '2026-12-15', '2026-12', 'قيد ديسمبر', 'manual', 'posted', ?, ?)`)
+                                  VALUES (?, 1, 2026, '2026-12-15', '2026-12', 'قيد ديسمبر', 'manual', 'draft', ?, ?)`)
     .run(companyId, now, now);
   const id = Number(entry.lastInsertRowid);
   for (const [n, code, dr, cr] of [[1, '1000', 126700, 0], [2, '4000', 0, 126700]]) {
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                       VALUES (?,?,?,?,?,?, 'قيد')`).run(companyId, id, n, code, dr, cr);
   }
+  await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
 });
 
 // A periods row for a month with nothing in it, the way a company ends up with one.
@@ -95,13 +96,14 @@ test('the month it is wins even when nothing has happened in it yet', async () =
   await tx(db, async () => {
     const ts = new Date().toISOString();
     const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                    VALUES (?, 2, 2025, ?, ?, 'قيد قديم', 'manual', 'posted', ?, ?)`)
+                                    VALUES (?, 2, 2025, ?, ?, 'قيد قديم', 'manual', 'draft', ?, ?)`)
       .run(companyId, `${earlier.p}-10`, earlier.p, ts, ts);
     const id = Number(entry.lastInsertRowid);
     for (const [n, code, dr, cr] of [[1, '1000', 500, 0], [2, '4000', 0, 500]]) {
       await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                         VALUES (?,?,?,?,?,?, 'قيد')`).run(companyId, id, n, code, dr, cr);
     }
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
   });
   const L = await import('../src/ledger.js');
   const chosen = await L.defaultPeriod(db, companyId);
@@ -116,13 +118,14 @@ test('a month in the future is never the default', async () => {
   await tx(db, async () => {
     const ts = new Date().toISOString();
     const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                    VALUES (?, 3, ?, ?, ?, 'قيد مستقبلي', 'manual', 'posted', ?, ?)`)
+                                    VALUES (?, 3, ?, ?, ?, 'قيد مستقبلي', 'manual', 'draft', ?, ?)`)
       .run(companyId, Number(next.slice(0, 4)), `${next}-10`, next, ts, ts);
     const id = Number(entry.lastInsertRowid);
     for (const [n, code, dr, cr] of [[1, '1000', 900, 0], [2, '4000', 0, 900]]) {
       await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                         VALUES (?,?,?,?,?,?, 'قيد')`).run(companyId, id, n, code, dr, cr);
     }
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
   });
   const L = await import('../src/ledger.js');
   assert.equal(await L.defaultPeriod(db, companyId), now, 'a future month never becomes the default');

@@ -65,10 +65,13 @@ BEGIN
 
   -- 3. A posted entry must balance; the deferred constraint catches it at commit time.
   PERFORM set_config('qayd.company_id', (cid - 1)::text, true);
-  INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, created_at, posted_at)
-    VALUES (cid - 1, 1, 2026, '2026-12-01', '2026-12', now(), now()) RETURNING id INTO eid;
+  -- Written the way the product writes one: as a draft, with its lines, then closed. A posted entry
+  -- takes no new lines, so the lines have to arrive before the flip.
+  INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, status, created_at, posted_at)
+    VALUES (cid - 1, 1, 2026, '2026-12-01', '2026-12', 'draft', now(), now()) RETURNING id INTO eid;
   INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents)
     VALUES (cid - 1, eid, 1, '1000', 10000, 0), (cid - 1, eid, 2, '1000', 0, 9000);
+  UPDATE journal_entries SET status = 'posted' WHERE id = eid;
   BEGIN
     SET CONSTRAINTS ALL IMMEDIATE;
     RAISE EXCEPTION 'FAIL: an unbalanced entry was accepted';

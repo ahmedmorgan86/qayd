@@ -64,13 +64,14 @@ test('spent is read from the posted entries, not typed in', async () => {
   await tx(db, async () => {
     const ts = new Date().toISOString();
     const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                    VALUES (?, 1, 2026, '2026-12-10', '2026-12', 'مصروف المشروع', 'manual', 'posted', ?, ?)`)
+                                    VALUES (?, 1, 2026, '2026-12-10', '2026-12', 'مصروف المشروع', 'manual', 'draft', ?, ?)`)
       .run(company, ts, ts);
     const id = Number(entry.lastInsertRowid);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, cost_center, debit_cents, credit_cents, description)
                       VALUES (?,?,1,?,?,600000,0,'مصروف')`).run(company, id, expense.code, project.cost_center);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                       VALUES (?,?,2,?,0,600000,'دفع')`).run(company, id, cash.code);
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
   });
   const html = await (await get('/projects')).text();
   assert.match(html, /6,000\.00/, 'the spent figure comes from the entry that was posted');
@@ -86,13 +87,14 @@ test('a project over its budget says so', async () => {
   await tx(db, async () => {
     const ts = new Date().toISOString();
     const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                    VALUES (?, 2, 2026, '2026-12-11', '2026-12', 'تجاوز', 'manual', 'posted', ?, ?)`)
+                                    VALUES (?, 2, 2026, '2026-12-11', '2026-12', 'تجاوز', 'manual', 'draft', ?, ?)`)
       .run(company, ts, ts);
     const id = Number(entry.lastInsertRowid);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, cost_center, debit_cents, credit_cents, description)
                       VALUES (?,?,1,?,?,50000,0,'مصروف')`).run(company, id, expense.code, project.cost_center);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                       VALUES (?,?,2,?,0,50000,'دفع')`).run(company, id, cash.code);
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
   });
   const html = await (await get('/projects')).text();
   assert.match(html, /تجاوز الميزانية/, 'a project over its budget is marked');

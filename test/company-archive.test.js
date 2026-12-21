@@ -38,13 +38,15 @@ async function postEntry(companyId) {
   const { tx } = await import('../src/db.js');
   return await tx(db, async () => {
     const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
-                                    VALUES (?, 1, 2026, ?, '2026-12', 'probe', 'manual', 'posted', ?, ?)`)
+                                    VALUES (?, 1, 2026, ?, '2026-12', 'probe', 'manual', 'draft', ?, ?)`)
       .run(companyId, '2026-12-19', now, now);
     const id = Number(entry.lastInsertRowid);
     for (const [n, code, dr, cr] of [[1, '1000', 10000, 0], [2, '4000', 0, 10000]]) {
       await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
                         VALUES (?,?,?,?,?,?, 'probe')`).run(companyId, id, n, code, dr, cr);
     }
+    // Written the way the product writes one: as a draft, with its lines, then closed.
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
     return id;
   });
 }

@@ -48,7 +48,7 @@ test('a deliberately broken entry is refused, and nothing of it is left behind',
   await assert.rejects(async () => tx(db, async () => {
     const info = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at, created_by)
-      VALUES (?, 999, 2026, '2026-12-11', '2026-12', 'قيد مكسور', 'manual', 'posted', ?, ?, 'test')`)
+      VALUES (?, 999, 2026, '2026-12-11', '2026-12', 'قيد مكسور', 'manual', 'draft', ?, ?, 'test')`)
       .run(companyId, new Date().toISOString(), new Date().toISOString());
     const id = Number(info.lastInsertRowid);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents)
@@ -66,7 +66,7 @@ test('the invariant names what is wrong, in both languages', async () => {
   await assert.rejects(async () => tx(db, async () => {
     const info = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at, created_by)
-      VALUES (?, 1000, 2026, '2026-12-12', '2026-12', 'قيد ناقص', 'manual', 'posted', ?, ?, 'test')`)
+      VALUES (?, 1000, 2026, '2026-12-12', '2026-12', 'قيد ناقص', 'manual', 'draft', ?, ?, 'test')`)
       .run(companyId, new Date().toISOString(), new Date().toISOString());
     const id = Number(info.lastInsertRowid);
     await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents)
@@ -82,7 +82,7 @@ test('an entry whose lines went somewhere else is refused, which is the shape of
   await assert.rejects(async () => tx(db, async () => {
     const info = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at, created_by)
-      VALUES (?, 1001, 2026, '2026-12-13', '2026-12', 'قيد بلا سطور', 'manual', 'posted', ?, ?, 'test')`)
+      VALUES (?, 1001, 2026, '2026-12-13', '2026-12', 'قيد بلا سطور', 'manual', 'draft', ?, ?, 'test')`)
       .run(companyId, new Date().toISOString(), new Date().toISOString());
     const id = Number(info.lastInsertRowid);
     await L.assertEntryBalanced(db, companyId, id, 2, 250000);

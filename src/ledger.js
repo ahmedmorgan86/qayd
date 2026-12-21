@@ -673,7 +673,7 @@ export async function postEntry(db, companyId, input, actor) {
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, reversal_of, created_at, posted_at, created_by, client_token)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)
       ON CONFLICT (company_id, client_token) DO NOTHING`)
       .run(companyId, entryNo, year, date, period, input.memo || null, input.source || 'manual',
            input.source_id || null, input.reversal_of || null, ts, ts, actor || 'system', token);
@@ -698,6 +698,11 @@ export async function postEntry(db, companyId, input, actor) {
     // produced "UNBALANCED: entry 12 has debits 250000 and credits 0", and a refusal here would have
     // stopped that entry from ever reaching the ledger.
     await assertEntryBalanced(db, companyId, entryId, lines.length, debit);
+    // The flip is what closes the entry. Until it happens the entry is a draft and its lines are
+    // still being written; after it, the storage trigger refuses any new line for this entry, so a
+    // posted entry cannot grow. On SQLite the same statement is where the balance is checked,
+    // because SQLite has no deferred constraint.
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ? AND status = 'draft'").run(entryId);
     await audit(db, companyId, 'journal_entry', entryId, 'post', actor, { entryNo, debit });
     return { id: entryId, entry_no: entryNo, year };
   });
@@ -1330,7 +1335,7 @@ export async function issueDocument(db, companyId, id, actor) {
     const entryNo = await nextEntryNumber(db, companyId, year);
     const eInfo = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, created_at, posted_at, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)`)
       .run(companyId, entryNo, year, date, period, docNo, doc.doc_type, id, ts, ts, actor || 'system');
     const entryId = Number(eInfo.lastInsertRowid);
     for (let i = 0; i < jlines.length; i += 1) {
@@ -1356,6 +1361,7 @@ export async function issueDocument(db, companyId, id, actor) {
     // takes the whole issue with it.
     await assertEntryBalanced(db, companyId, entryId, jlines.length,
       jlines.reduce((s, l) => s + Number(l.debit_cents || 0), 0));
+    await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ? AND status = 'draft'").run(entryId);
     await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
     return { doc_no: docNo, journal_entry_id: entryId };
   });
