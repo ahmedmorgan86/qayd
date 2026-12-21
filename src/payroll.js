@@ -282,10 +282,15 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
   try {
     runId = await tx(db, async () => {
       if (existing) {
-        const claimed = await db.prepare(`UPDATE payroll_runs SET status='draft'
-            WHERE id = ? AND status <> 'posted'`).run(existing.id);
-        if (!claimed.changes) return null;
-        return Number(existing.id);
+        // Serialise on the run row itself. A status write is not a claim here: the row is already
+        // 'draft', so setting it to 'draft' matches for both requests and both go on to post. The row
+        // lock is held until this request's transaction ends, so the second request reads the status
+        // the first one committed, which is the only read that decides anything.
+        const locked = db.driver === 'postgres'
+          ? await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ? FOR UPDATE').get(companyId, period)
+          : await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ?').get(companyId, period);
+        if (!locked || locked.status === 'posted') return null;
+        return Number(locked.id);
       }
       const info = await db.prepare(`INSERT INTO payroll_runs (company_id, period, status, gross_cents, insurance_cents, tax_cents, net_cents, employer_insurance_cents, journal_entry_id, created_at)
                                      VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, NULL, ?)`)
