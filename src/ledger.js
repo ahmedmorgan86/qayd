@@ -818,6 +818,17 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
         'قيمة السطر كبيرة زيادة عن اللي الدفاتر تقدر تحمله بالظبط - قلّل الكمية أو السعر',
         'This line is too large to hold exactly: reduce the quantity or the price');
     }
+    // Tax is rounded half up, to the piastre the ledger holds, and that is a decision rather than a
+    // default. The ETA's own rule sheet sets the precision, not the direction: "itemData[*].taxableItems[*].amount
+    // is a decimal number up to 5 decimal precisions", and the same for quantity, unit price, netSale,
+    // totalAmount and every other amount it validates
+    // (https://sdk.invoicing.eta.gov.eg/main-calculations/, read 21 December 2026). The page does not
+    // name a rounding mode. Half up is what the ETA SDK does, it is what a person checking a printed
+    // invoice does, and it is the only direction that cannot leave a line a piastre under the tax the
+    // customer was told: rounding half to even would move 0.005 down on one line and up on the next,
+    // so two invoices with the same figures could show two different tax totals.
+    // If the ETA ever publishes a direction that disagrees, this is the one line to change, and the
+    // 5-decimal figures it validates against are unchanged either way.
     const taxCents = roundHalfUp(net * tax.rate_bp, 10000);
     out.push({
       item_id: raw.item_id || null,
