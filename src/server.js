@@ -3005,7 +3005,7 @@ document.getElementById('f').addEventListener('load', function () {
     }
     try {
       await A.addAsset(db, companyId, { ...body, acquired_on: acquired, cost_cents: parseAmount(body.cost) },
-        session && session.user ? session.user.email : 'owner');
+        auditActor(ctx));
       redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الأصل', 'Asset added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الأصل', 'That asset did not go through');
@@ -3025,7 +3025,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     try {
       const r = await AP.setRule(db, companyId, { doc_type: body.doc_type, min_amount_cents: parseAmount(body.min_amount),
-        approver_role: body.approver_role }, session && session.user ? session.user.email : 'owner');
+        approver_role: body.approver_role }, auditActor(ctx));
       redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang, r.updated ? 'تم تحديث القاعدة' : 'تمت إضافة القاعدة',
         r.updated ? 'Rule updated' : 'Rule added')));
     } catch (err) {
@@ -3041,7 +3041,7 @@ document.getElementById('f').addEventListener('load', function () {
       const r = await AP.decide(db, companyId, body.id,
         { approve: String(body.decision) === 'approve', note: body.note,
           role: me ? await Auth.memberRole(db, me.id, companyId) : 'owner' },
-        me ? me.email : 'owner');
+        auditActor(ctx));
       redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang,
         r.status === 'approved' ? 'تم اعتماد الطلب' : 'تم رفض الطلب',
         r.status === 'approved' ? 'Request approved' : 'Request rejected')));
@@ -3070,7 +3070,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     try {
       const r = await FI.carryInto(db, companyId, { confirm: String(body.confirm) === '1' },
-        session && session.user ? session.user.email : 'owner');
+        auditActor(ctx));
       redirect(res, '/fifo?ok=' + encodeURIComponent(t(lang,
         `اتكتبت ${r.wrote} طبقة بقيمة ${(r.total_cents / 100).toFixed(2)}`,
         `${r.wrote} layers written, worth ${(r.total_cents / 100).toFixed(2)}`)));

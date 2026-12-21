@@ -124,7 +124,10 @@ test('carrying writes the layers, posts nothing, and leaves the balance alone', 
   // Who ran it and what it wrote is on the record.
   const logged = await db.prepare("SELECT actor, details FROM audit_log WHERE action = 'carry_on_hand'").all();
   assert.equal(logged.length, 1);
-  assert.equal(String(logged[0].actor), 'owner@carry.example');
+  // The actor is the signed-in user's id, not their email: the log stores the id and the database
+  // writes the name beside it (migrations/012), so a rename cannot rewrite who did this.
+  const runner = await db.prepare('SELECT id FROM users WHERE email = ?').get('owner@carry.example');
+  assert.equal(String(logged[0].actor), String(runner.id));
   const details = JSON.parse(String(logged[0].details));
   assert.equal(details.total_cents, 20000);
   assert.equal(details.lines.length, 1);
