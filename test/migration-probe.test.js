@@ -3,9 +3,9 @@
 // file recorded as applied and the trigger never exists - a check that passes while the thing it
 // checks is missing, which is the class of bug this whole day has been about.
 //
-// So the probe is held to all five kinds it claims to read: tables, columns, views, functions and
-// triggers. One missing object of any kind must mean "not present", and the real migration files must
-// parse into the kinds they actually create.
+// So the probe is held to every kind it claims to read: tables, columns, views, functions, triggers
+// (scoped to their table), policies, and the RLS flags. One missing object of any kind must mean "not
+// present", and the real migration files must parse into the kinds they actually create.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,10 +13,19 @@ import { migrationExpectations, alreadyPresent } from '../src/migrations.js';
 
 const read = (name) => fs.readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8');
 
-// A stand-in for the pg query function: it answers the four catalog questions from one description of
-// what the database holds.
-function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [] }) {
+// A stand-in for the pg query function: it answers the catalog questions from one description of what
+// the database holds.
+function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [], policies = [], rls = [] }) {
   return async (sql, params) => {
+    if (/FROM pg_policy/.test(sql)) {
+      return policies.some((p) => p.name === params[0] && p.table === params[1]) ? [{ x: 1 }] : [];
+    }
+    if (/FROM pg_trigger/.test(sql)) {
+      return triggers.some((t) => t.name === params[0] && t.table === params[1]) ? [{ x: 1 }] : [];
+    }
+    if (/relrowsecurity AND c\.relforcerowsecurity/.test(sql)) {
+      return rls.includes(params[0]) ? [{ x: 1 }] : [];
+    }
     if (/FROM pg_class/.test(sql)) {
       return params[0]
         .filter((n) => tables.includes(n) || views.includes(n))
@@ -26,7 +35,6 @@ function fakeDb({ tables = [], views = [], columns = [], functions = [], trigger
       return columns.some((c) => c.table === params[0] && c.column === params[1]) ? [{ x: 1 }] : [];
     }
     if (/FROM pg_proc/.test(sql)) return functions.includes(params[0]) ? [{ x: 1 }] : [];
-    if (/FROM pg_trigger/.test(sql)) return triggers.includes(params[0]) ? [{ x: 1 }] : [];
     throw new Error(`the probe asked something the fake does not answer: ${sql.slice(0, 60)}`);
   };
 }
@@ -36,17 +44,26 @@ test('the real files parse into the objects they create', () => {
     [{ table: 'payroll_runs', column: 'employer_insurance_cents' }]);
   assert.deepEqual(migrationExpectations(read('004_v_documents_carries_withheld_cents.sql')).views, ['v_documents']);
   assert.deepEqual(migrationExpectations(read('006_payment_tokens.sql')).tables, ['payment_tokens']);
+  const six = migrationExpectations(read('006_payment_tokens.sql'));
+  assert.deepEqual(six.policies, [{ name: 'tenant_isolation', table: 'payment_tokens' }]);
+  assert.ok(six.rls.includes('payment_tokens'), 'the RLS flags of the table it creates are expected');
   const seven = migrationExpectations(read('007_payments_immutable.sql'));
   assert.deepEqual(seven.functions, ['qayd_payment_immutable']);
-  assert.deepEqual(seven.triggers, ['immut_payment_upd']);
+  assert.deepEqual(seven.triggers, [{ name: 'immut_payment_upd', table: 'payments' }]);
   // A word in a comment is not an object: 001's header talks about CREATE TABLE IF NOT EXISTS and the
   // first version of the probe read a table called "if" out of it.
   assert.deepEqual(migrationExpectations('-- CREATE TABLE IF NOT EXISTS nope (id int);\n').tables, []);
 });
 
 test('everything present is present, and one missing object of any kind is not', async () => {
-  const exp = { tables: ['t1'], columns: [{ table: 't1', column: 'c1' }], views: ['v1'], functions: ['f1'], triggers: ['tr1'] };
-  const full = { tables: ['t1'], views: ['v1'], columns: [{ table: 't1', column: 'c1' }], functions: ['f1'], triggers: ['tr1'] };
+  const exp = {
+    tables: ['t1'], columns: [{ table: 't1', column: 'c1' }], views: ['v1'], functions: ['f1'],
+    triggers: [{ name: 'tr1', table: 't1' }], policies: [{ name: 'p1', table: 't1' }], rls: ['t1'],
+  };
+  const full = {
+    tables: ['t1'], views: ['v1'], columns: [{ table: 't1', column: 'c1' }], functions: ['f1'],
+    triggers: [{ name: 'tr1', table: 't1' }], policies: [{ name: 'p1', table: 't1' }], rls: ['t1'],
+  };
   assert.equal(await alreadyPresent(fakeDb(full), exp), true, 'everything there should count as present');
 
   const cases = [
@@ -55,12 +72,19 @@ test('everything present is present, and one missing object of any kind is not',
     ['view', { ...full, views: [] }],
     ['function', { ...full, functions: [] }],
     ['trigger', { ...full, triggers: [] }],
+    ['policy', { ...full, policies: [] }],
+    ['rls flag', { ...full, rls: [] }],
   ];
   for (const [kind, db] of cases) {
     assert.equal(await alreadyPresent(fakeDb(db), exp), false, `a missing ${kind} must not count as applied`);
   }
+  // A trigger of the right name on the wrong table is not this table's trigger.
+  assert.equal(await alreadyPresent(fakeDb({ ...full, triggers: [{ name: 'tr1', table: 'other' }] }), exp), false,
+    'a trigger with the right name on another table must not count');
 });
 
 test('a file that creates nothing the probe can see is never assumed to be applied', async () => {
-  assert.equal(await alreadyPresent(fakeDb({}), { tables: [], columns: [], views: [], functions: [], triggers: [] }), false);
+  assert.equal(await alreadyPresent(fakeDb({}), {
+    tables: [], columns: [], views: [], functions: [], triggers: [], policies: [], rls: [],
+  }), false);
 });

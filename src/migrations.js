@@ -69,7 +69,20 @@ export function migrationExpectations(sql) {
   // Functions and triggers count too: a migration that only installs a fence creates neither a table
   // nor a column, and judging it by tables alone said "not there" about a trigger that was.
   out.functions = [...text.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)].map((m) => m[1].toLowerCase());
-  out.triggers = [...text.matchAll(/CREATE\s+TRIGGER\s+([a-z_][a-z0-9_]*)/gi)].map((m) => m[1].toLowerCase());
+  // A trigger name is not unique across the database, so it is read with the table it is on: a check
+  // for the name alone would count tenant_guard on some other table as this table's trigger.
+  out.triggers = [...text.matchAll(/CREATE\s+TRIGGER\s+([a-z_][a-z0-9_]*)[\s\S]{0,200}?\sON\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)]
+    .map((m) => ({ name: m[1].toLowerCase(), table: m[2].toLowerCase() }));
+  // A fence is a table flag, a policy and a trigger, and the table can work with none of them while
+  // every other check passes: RLS enabled and forced with zero policies is a table nothing can read
+  // or write, and a green health answer on it is worse than a red one.
+  out.policies = [...text.matchAll(/CREATE\s+POLICY\s+([a-z_][a-z0-9_]*)\s+ON\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)]
+    .map((m) => ({ name: m[1].toLowerCase(), table: m[2].toLowerCase() }));
+  out.rls = [...text.matchAll(/ALTER\s+TABLE\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY/gi)]
+    .map((m) => m[1].toLowerCase());
+  // An index-only migration has no expectation here on purpose: alreadyPresent answers false and the
+  // app role cannot record it, so the run stops and says to run npm run migrate as the owner. That is
+  // the safe direction. Do not add a half-check for indexes to "fix" it.
   return out;
 }
 
@@ -79,7 +92,10 @@ export async function alreadyPresent(q, expectations) {
   const { tables, columns, views } = expectations;
   const functions = expectations.functions || [];
   const triggers = expectations.triggers || [];
-  if (!tables.length && !columns.length && !views.length && !functions.length && !triggers.length) return false;
+  const policies = expectations.policies || [];
+  const rls = expectations.rls || [];
+  if (!tables.length && !columns.length && !views.length && !functions.length && !triggers.length
+      && !policies.length && !rls.length) return false;
   const names = [...new Set([...tables, ...views, ...columns.map((c) => c.table)])];
   const rows = await q(`SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                          WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [names]);
@@ -97,7 +113,22 @@ export async function alreadyPresent(q, expectations) {
     if (!present.length) return false;
   }
   for (const t of triggers) {
-    const present = await q('SELECT 1 AS x FROM pg_trigger WHERE tgname = $1 AND NOT tgisinternal', [t]);
+    const present = await q(`SELECT 1 AS x FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid
+                              JOIN pg_namespace n ON n.oid = c.relnamespace
+                             WHERE g.tgname = $1 AND c.relname = $2 AND n.nspname = 'public'
+                               AND NOT g.tgisinternal`, [t.name, t.table]);
+    if (!present.length) return false;
+  }
+  for (const p of policies) {
+    const present = await q(`SELECT 1 AS x FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+                              JOIN pg_namespace n ON n.oid = c.relnamespace
+                             WHERE p.polname = $1 AND c.relname = $2 AND n.nspname = 'public'`, [p.name, p.table]);
+    if (!present.length) return false;
+  }
+  for (const t of rls) {
+    const present = await q(`SELECT 1 AS x FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                              WHERE c.relname = $1 AND n.nspname = 'public'
+                                AND c.relrowsecurity AND c.relforcerowsecurity`, [t]);
     if (!present.length) return false;
   }
   return true;
