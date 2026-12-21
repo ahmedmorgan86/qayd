@@ -3,6 +3,7 @@
 // the movement screen does that, and this screen shows what the costing decided.
 import { L, fmtDayFirst } from './i18n.js';
 import { esc, money, pill } from './ui.js';
+import { driftSentence } from './stock-drift.js';
 
 export function fifoBody({ lang, method, rows, totalValue, accountValue = 0 }) {
   const isFifo = method === 'fifo';
@@ -32,13 +33,10 @@ export function fifoBody({ lang, method, rows, totalValue, accountValue = 0 }) {
         ? pill(L(lang, 'الطبقات مطابقة للحساب', 'The layers agree with the account'), 'ok')
         : pill(L(lang, 'الطبقات والحساب مش متساويين', 'The layers and the account disagree'), 'bad')}
       ${drift === 0 ? '' : `<div class="muted" style="margin-block-start:var(--s1)">
+        ${esc(driftSentence({ lang, drift: { layers_cents: totalValue, account_cents: accountValue } }))}
         ${esc(L(lang, 'الفرق', 'The difference is'))} ${money(Math.abs(drift))} ${esc(L(lang,
-          drift > 0
-            ? 'أكثر في الحساب: مخزون اتحرك والشركة لسه على المتوسط فمفيش له طبقة، أو حركة اتسجلت من غير طبقة. راجع حركات المخزون.'
-            : 'أكثر في الطبقات: حركة سيبت طبقة من غير قيد، أو تكلفة اتحسبت مرتين. راجع حركات المخزون.',
-          drift > 0
-            ? 'more in the account: stock moved while the company was on average costing, so it has no layer, or a movement was recorded without one. Check the stock movements.'
-            : 'more in the layers: a movement left a layer behind without its entry, or a cost was counted twice. Check the stock movements.'))}
+          drift > 0 ? 'أكثر في الحساب.' : 'أكثر في الطبقات.', drift > 0 ? 'more in the account.' : 'more in the layers.'))}
+        ${esc(L(lang, 'راجع حركات المخزون.', 'Check the stock movements.'))}
       </div>`}
     </div>` : ''}
     ${rows.length ? `<div class="tscroll"><table class="stack" style="min-width:44rem"><thead><tr>

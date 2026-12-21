@@ -45,7 +45,7 @@ await F.setCostMethod(db, companyId, 'fifo', 'shot');
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const p = await b.newPage();
 for (const lang of ['ar', 'en']) {
-  for (const w of [1280, 390]) {
+  for (const w of [1280, 390, 360]) {
     await p.setViewport({ width: w, height: 1400 });
     await p.goto(`${base}/lang/${lang}?next=${encodeURIComponent('/signin')}`, { waitUntil: 'networkidle0' });
     await p.goto(`${base}/signin`, { waitUntil: 'networkidle0' });
@@ -65,6 +65,16 @@ for (const lang of ['ar', 'en']) {
           note: note ? note.innerText.replace(/\s+/g, ' ').trim() : '',
           figures: note ? (note.innerText.match(/[\d,]+\.\d\d/g) || []) : [],
           link: note ? !!note.querySelector('a[href="/fifo"]') : false,
+          layout: note ? (() => {
+            const a = note.querySelector('a[href="/fifo"]');
+            const span = note.querySelector('span');
+            if (!a || !span) return null;
+            const nr = note.getBoundingClientRect(); const ar = a.getBoundingClientRect();
+            const sr = span.getBoundingClientRect();
+            return { noteW: Math.round(nr.width), linkW: Math.round(ar.width),
+              ratio: Math.round((ar.width / nr.width) * 100), stacked: ar.top >= sr.bottom - 2,
+              linkLines: a.getClientRects().length };
+          })() : null,
           flat: flat.length,
         };
       });

@@ -329,6 +329,11 @@ export const COMPONENT_CSS = `
   border:1px solid var(--c-border);background:var(--c-surface-2);font-size:var(--t-14,14px)}
 .q-alert.q-alert-ok{background:var(--c-ok-bg);border-color:var(--c-ok);color:var(--c-ok)}
 .q-alert.q-alert-warn{background:var(--c-warn-bg);border-color:var(--c-warn);color:var(--c-warn)}
+/* Three parts - what, why, what to do - do not fit side by side on a phone: the link ends up in a
+   column two words wide. Below the wide breakpoint they stack, and the link takes its own line. */
+.q-drift{flex-direction:column;align-items:flex-start;gap:var(--s1)}
+.q-drift a{display:inline-block}
+@media (min-width:48rem){.q-drift{flex-direction:row;align-items:baseline;gap:var(--s2)}}
 .q-alert.q-alert-error{background:var(--c-error-bg);border-color:var(--c-error);color:var(--c-error)}
 
 .q-empty{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2, var(--s1, 8px));text-align:center;

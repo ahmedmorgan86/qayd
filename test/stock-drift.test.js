@@ -91,4 +91,12 @@ test('stock that arrived with no layer is stated on the dashboard and on the sto
       `${page} did not say which of the two figures is the one to trust`);
     assert.ok(!/&lt;(span|b)\b/.test(html), `${page} printed escaped markup instead of a figure`);
   }
+
+  // The screen a person opens on purpose says the same words as the two that warn them by accident.
+  const fifo = await (await get('/fifo')).text();
+  assert.match(fifo, /الحساب صح والطبقات ناقصة|The account is right and the layers are incomplete/,
+    'the costing screen explained the gap without saying which figure is the one to trust');
+  assert.match(fifo, /200\.00/);
+  assert.match(fifo, /400\.00/);
+  assert.ok(!/&lt;(span|b)\b/.test(fifo), 'the costing screen printed escaped markup instead of a figure');
 });

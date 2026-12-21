@@ -48,21 +48,27 @@ export async function stockDrift(db, companyId, { threshold = DRIFT_THRESHOLD } 
   };
 }
 
-// The sentence a reader meets. It states the two figures and what they mean, then one line saying
-// what to do next: the gap is a fact about layers against an account, not a mistake somebody made.
-export function driftNote({ lang, drift, style = '' }) {
-  if (!drift || !drift.material) return '';
+// The sentence itself, apart from where it is shown, so the costing screen and the two screens that
+// warn cannot drift into three different ways of saying one thing.
+export function driftSentence({ lang, drift }) {
   const layers = fmtMoney(drift.layers_cents);
   const account = fmtMoney(drift.account_cents);
+  return L(lang,
+    `الطبقات ماسكة ${layers} وحساب المخزون فيه ${account}. الحساب صح والطبقات ناقصة: مخزون على الرف من غير طبقة وراه بيتكلّف بسعر الصنف بدل سعر الطبقة.`,
+    `The layers hold ${layers} and the inventory account holds ${account}. The account is right and the layers are incomplete: stock on the shelf with no layer behind it is costed at the item's price rather than a layer's cost.`);
+}
+
+// The sentence a reader meets, with a heading and the one line saying what to do next: the gap is a
+// fact about layers against an account, not a mistake somebody made.
+export function driftNote({ lang, drift, style = '' }) {
+  if (!drift || !drift.material) return '';
   const title = L(lang, 'طبقات التكلفة مش مطابقة لحساب المخزون', 'Cost layers and the inventory account do not match');
   // The account is right and the layers are incomplete - that order, in both languages, because the
   // difference between an accountant investigating and an accountant panicking is whether the screen
   // tells them the books are wrong. They are not.
-  const body = L(lang,
-    `الطبقات ماسكة ${layers} وحساب المخزون فيه ${account}. الحساب صح والطبقات ناقصة: مخزون على الرف من غير طبقة وراه بيتكلّف بسعر الصنف بدل سعر الطبقة.`,
-    `The layers hold ${layers} and the inventory account holds ${account}. The account is right and the layers are incomplete: stock on the shelf with no layer behind it is costed at the item's price rather than a layer's cost.`);
+  const body = driftSentence({ lang, drift });
   const next = L(lang, 'شوف تكلفة المخزون والخطوة اللي تناسبك', 'Open stock costing for the step that fits');
-  return `<div class="q-alert q-alert-warn" role="status" style="${style}">
+  return `<div class="q-alert q-alert-warn q-drift" role="status" style="${style}">
       <b>${esc(title)}</b>
       <span>${esc(body)}</span>
       <a href="/fifo">${esc(next)}</a>
