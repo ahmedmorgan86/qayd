@@ -852,7 +852,7 @@ export function notificationsBody({ lang, rows, prefs = null }) {
 // the article, the link and the day it was read sit under the table, so a figure on this screen can
 // be traced back to the paragraph it came from. The monthly charge is computed from the asset's own
 // history, not typed in: a declining asset is charged on what is left, a straight-line one on cost.
-export function assetsBody({ lang, assets, runs, accounts, period, source, groups }) {
+export function assetsBody({ lang, assets, runs, accounts, period, source, groups, orphans = [] }) {
   const postable = accounts.filter((a) => a.postable);
   const accOpts = (placeholder) => `<option value="">${esc(placeholder)}</option>` + postable.map((a) =>
     `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('');
@@ -947,6 +947,59 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
     : `<p class="small muted">${esc(L(lang, 'مفيش شهر مرحّل بعد. أول شهر ترحّله بيظهر هنا بقيده.',
         'No month posted yet. The first month you post shows up here with its entry.'))}</p>`;
 
+  // A posted charge with no asset on it is left out of the accumulated figure in silence, and the
+  // figure on this screen is what somebody plans around. So the screen carries the list, and an
+  // answer per line: link it to the asset it belongs to, or say it belongs to none. Both answers are
+  // kept; a line that stays unread keeps asking until somebody answers.
+  // scroll-margin-top: the answer redirects back to #orphans, and the header is sticky, so without it
+  // the section lands with its own title under the header.
+  const orphanBlock = `<div class="card" style="margin-top:var(--gap);scroll-margin-top:88px" id="orphans">
+      <div class="actions">
+        <h2>${esc(L(lang, 'سطور إهلاك مالها أصل', 'Depreciation lines with no asset'))}</h2>
+        <span class="muted small">${esc(count(lang, orphans.length, COUNT.line))}</span>
+      </div>
+      ${orphans.length
+    ? `<p class="small muted">${esc(L(lang,
+      'السطور دي مرحّلة، ومكتوب في وصفها كود أصل مش موجود في السجل، فمجمع الإهلاك بيتخطاها. اربطها بالأصل اللي بتخصّه، أو استبعدها بسبب لو مش بتاعة أصل عندك.',
+      'These lines are posted and their description names a code that is not in the register, so the accumulated figure walks past them. Link one to the asset it belongs to, or exclude it with a reason if it belongs to no asset of yours.'))}</p>
+        <div class="tscroll"><table class="stack"><thead><tr>
+          <th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
+          <th>${esc(L(lang, 'الكود', 'Code'))}</th>
+          <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th>
+          <th>${esc(L(lang, 'القرار', 'Answer'))}</th>
+        </tr></thead><tbody>
+        ${orphans.map((o) => `<tr>
+          <td class="mono stack-title">${esc(o.entry_date)}
+            <div class="small muted">${esc(L(lang, 'قيد', 'Entry'))} <a href="/entries/${esc(o.entry_id)}" class="mono">#${esc(o.entry_no || o.entry_id)}</a></div></td>
+          <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(o.code || '—')}</td>
+          <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(o.amount_cents)}</td>
+          <td data-label="${esc(L(lang, 'القرار', 'Answer'))}">
+            ${o.candidates.length
+      ? `<form method="post" action="/assets/orphans" style="margin:0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center">
+              <input type="hidden" name="line_id" value="${esc(o.line_id)}">
+              <input type="hidden" name="action" value="link">
+              <select name="asset_id" style="min-width:0;max-width:180px">
+                ${o.candidates.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}
+              </select>
+              <button class="btn sm" style="white-space:nowrap">${esc(L(lang, 'اربطه', 'Link'))}</button>
+            </form>`
+      : `<p class="small muted" style="margin:0">${esc(L(lang, 'مفيش أصل بالكود ده في السجل.', 'No asset carries that code.'))}</p>`}
+            <form method="post" action="/assets/orphans" style="margin:var(--s1) 0 0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center;max-width:320px">
+              <input type="hidden" name="line_id" value="${esc(o.line_id)}">
+              <input type="hidden" name="action" value="exclude">
+              <!-- On a phone the cell is about two hundred pixels wide: a fixed 170px field beside a
+                   button leaves the placeholder one letter per line. The field takes a line of its
+                   own and the button sits under it. -->
+              <input name="reason" maxlength="200" required placeholder="${esc(L(lang, 'سبب الاستبعاد', 'Why it is excluded'))}" style="flex:1 1 140px;min-width:0;width:auto">
+              <button class="btn ghost sm" style="white-space:nowrap">${esc(L(lang, 'استبعده', 'Exclude'))}</button>
+            </form>
+          </td>
+        </tr>`).join('')}
+        </tbody></table></div>`
+    : `<p class="small muted">${esc(L(lang, 'كل سطر إهلاك مرحّل مربوط بأصل. مفيش حاجة مستخبية في المجموع.',
+      'Every posted depreciation line names its asset. Nothing is hidden inside the total.'))}</p>`}
+    </div>`;
+
   return `<div class="card">
       <div class="actions">
         <h2>${esc(L(lang, 'الأصول الثابتة', 'Fixed assets'))}</h2>
@@ -961,6 +1014,7 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
         <a href="${esc(source.url)}" target="_blank" rel="noopener" class="mono">${esc(L(lang, 'المصدر', 'Source'))}</a>
         <span class="mono">${esc(source.consulted_at)}</span></p>
     </div>
+    ${orphanBlock}
     <div class="two" style="margin-top:var(--gap)">
       <div class="card">
         <h2>${esc(L(lang, 'ترحيل إهلاك شهر', 'Post a month'))}</h2>

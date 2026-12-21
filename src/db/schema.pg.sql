@@ -1154,6 +1154,20 @@ CREATE TABLE IF NOT EXISTS payment_tokens (
   PRIMARY KEY (company_id, token)
 );
 CREATE INDEX IF NOT EXISTS ix_payment_tokens_payment ON payment_tokens (payment_id);
+
+-- A depreciation line with no asset on it, and the accountant's answer about it: linked (a column on
+-- the line) or excluded with a reason, so it does not ask the same question every month. The report
+-- function lists the orphans; this table is where the answer is kept. See migrations/020.
+CREATE TABLE IF NOT EXISTS depreciation_line_answers (
+  company_id  INTEGER NOT NULL,
+  line_id     BIGINT  NOT NULL,
+  kind        TEXT    NOT NULL,
+  asset_id    BIGINT,
+  reason      TEXT,
+  answered_by TEXT    NOT NULL,
+  answered_at TEXT    NOT NULL,
+  PRIMARY KEY (company_id, line_id)
+);
 UPDATE payments SET branch_id = d.branch_id FROM documents d
   WHERE payments.document_id = d.id AND payments.branch_id IS NULL;
 

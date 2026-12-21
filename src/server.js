@@ -3071,8 +3071,31 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'الأصول الثابتة', 'Fixed assets'),
       t(lang, 'الأصل وإهلاكه، بنسب القانون', 'Each asset and its depreciation, at the rates the law sets'),
       C.assetsBody({ lang, assets: rows, runs: await A.listRuns(db, companyId),
-        accounts: await L.listAccounts(db, companyId), period, source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS })
+        accounts: await L.listAccounts(db, companyId), period, source: A.ASSET_SOURCE, groups: A.ASSET_GROUPS,
+        // The posted charges whose description names no asset in the register: they are left out of the
+        // accumulated figure above, so the screen has to show them and ask what they are.
+        orphans: await A.orphanDepreciationLines(db, companyId) })
         + importPanel({ lang, entity: 'fixed-assets', title: 'fixed-assets' }), flash);
+    return;
+  }
+  // The answer about one orphan depreciation line: it belongs to this asset, or it belongs to none and
+  // here is why. Both write a record; neither edits a posted amount.
+  if (url.pathname === '/assets/orphans' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      if (body.action === 'link') {
+        await A.linkDepreciationLine(db, companyId, Number(body.line_id), Number(body.asset_id), ctx.user.role);
+        redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تم ربط السطر بالأصل', 'The line now names its asset')) + '#orphans');
+      } else if (body.action === 'exclude') {
+        await A.excludeDepreciationLine(db, companyId, Number(body.line_id), body.reason, ctx.user.role);
+        redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تم استبعاد السطر بسبب', 'The line is excluded, with its reason')) + '#orphans');
+      } else {
+        redirect(res, '/assets?err=' + encodeURIComponent(t(lang, 'مفيش إجراء محدد', 'No action was named')) + '#orphans');
+      }
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'الإجراء ما اتنفذش', 'That answer did not go through');
+      redirect(res, '/assets?err=' + encodeURIComponent(msg) + '#orphans');
+    }
     return;
   }
   if (url.pathname === '/assets' && req.method === 'POST') {

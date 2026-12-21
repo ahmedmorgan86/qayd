@@ -230,6 +230,7 @@ export const COUNT = {
   member: { one: 'مستخدم', two: 'مستخدمان', few: 'مستخدمين', many: 'مستخدمًا', enOne: 'user', en: 'users' },
   asset: { one: 'أصل', two: 'أصلان', few: 'أصول', many: 'أصلًا', enOne: 'asset', en: 'assets' },
   request: { one: 'طلب', two: 'طلبان', few: 'طلبات', many: 'طلبًا', enOne: 'request', en: 'requests' },
+  line: { one: 'سطر', two: 'سطران', few: 'سطور', many: 'سطرًا', enOne: 'line', en: 'lines' },
 };
 
 // A document kind is written by the program, so it is read in the language of the screen.

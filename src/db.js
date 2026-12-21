@@ -51,6 +51,7 @@ export const TENANT_TABLES = [
   'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
+  'depreciation_line_answers',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
   // function companyByCallbackToken calls on Postgres, and it returns the id alone.
@@ -313,6 +314,20 @@ CREATE TABLE IF NOT EXISTS payment_tokens (
   payment_id INTEGER,
   created_at TEXT NOT NULL,
   PRIMARY KEY (company_id, token)
+);
+
+-- A depreciation line that belongs to no asset, and the answer the accountant gave: either it was
+-- linked to its asset (a column on the line, not a row here) or it was excluded with a reason, so it
+-- stops asking the same question every month.
+CREATE TABLE IF NOT EXISTS depreciation_line_answers (
+  company_id  INTEGER NOT NULL,
+  line_id     INTEGER NOT NULL,
+  kind        TEXT    NOT NULL,
+  asset_id    INTEGER,
+  reason      TEXT,
+  answered_by TEXT    NOT NULL,
+  answered_at TEXT    NOT NULL,
+  PRIMARY KEY (company_id, line_id)
 );
 
 CREATE TABLE IF NOT EXISTS payments (

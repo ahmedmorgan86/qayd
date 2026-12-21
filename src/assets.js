@@ -9,7 +9,7 @@
 // Article 26's book value. Nothing here is a rate someone remembered: the article, the link and the
 // day it was read are beside the numbers, and a test checks they are there.
 import { setTenant, tx } from './db.js';
-import { DomainError, ensurePeriodOpen, nowIso, periodOf, postEntry } from './ledger.js';
+import { DomainError, audit, ensurePeriodOpen, nowIso, periodOf, postEntry } from './ledger.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
 
@@ -52,7 +52,18 @@ export async function accumulatedFor(db, companyId, asset) {
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
       AND l.fixed_asset_id = ?`)
     .get(asset.accumulated_code, asset.id);
-  if (Number(byId.n) > 0) return Number(byId.acc);
+  // A line an accountant answered "this belongs to that asset" is that asset's, whatever its
+  // description says. The answer is a row of its own because a posted line cannot be edited: the
+  // ledger trigger refuses an UPDATE that would set fixed_asset_id on one.
+  // A charge is two lines - the expense and the accumulated - and the answer names one of them, so the
+  // match is on the entry: every line of an entry an accountant linked to this asset is this asset's.
+  const linked = await db.prepare(`SELECT count(*) AS n, COALESCE(SUM(l.credit_cents), 0) - COALESCE(SUM(l.debit_cents), 0) AS acc
+    FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+    WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
+      AND EXISTS (SELECT 1 FROM depreciation_line_answers x JOIN journal_lines l2 ON l2.id = x.line_id
+                   WHERE l2.entry_id = e.id AND x.company_id = ? AND x.kind = 'link' AND x.asset_id = ?)`)
+    .get(asset.accumulated_code, companyId, asset.id);
+  if (Number(byId.n) > 0 || Number(linked.n) > 0) return Number(byId.acc) + Number(linked.acc);
   // Nothing carries this asset's id, so it is either new or its history was written before the column
   // existed. Only the second case may read the marker, and only lines with no id may match it: a line
   // that names an asset is that asset's, whatever its description ends with.
@@ -61,12 +72,14 @@ export async function accumulatedFor(db, companyId, asset) {
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
       AND l.fixed_asset_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM depreciation_line_answers x JOIN journal_lines l2 ON l2.id = x.line_id
+                       WHERE l2.entry_id = e.id AND x.company_id = ?)
       AND substr(l.description, length(l.description) - ? + 1) = ?
       -- The charge has to be from the asset's own life. Without this, a line written for an asset that
       -- was deleted (and is still NULL after the backfill) is read as the new asset's: measured on 21
       -- Dec, a new asset of 2,400,000 inherited 50,000 and its month came out 97,917 instead of 100,000.
       AND e.entry_date >= ?`)
-    .get(asset.accumulated_code, marker.length, marker, String(asset.acquired_on || '0000-01-01').slice(0, 10));
+    .get(asset.accumulated_code, companyId, marker.length, marker, String(asset.acquired_on || '0000-01-01').slice(0, 10));
   return Number(row.acc);
 }
 
@@ -154,4 +167,104 @@ export async function postDepreciation(db, companyId, period, actor = 'owner') {
 
 export async function assetPeriodOf(date) {
   return periodOf(date);
+}
+
+// ---------- orphan depreciation lines ----------
+// A posted depreciation line with no asset on it. The backfill (migrations/017) fills only what it can
+// prove, so a line whose description ends in a code that matches no asset, or matches two, stays NULL
+// for good. Every report that reads depreciation then walks past it in silence: the accumulated figure
+// is short by a charge somebody made, and nothing on any screen says so.
+//
+// The reader below is plain SQL on both engines, and the candidate matching is done here rather than in
+// the query: Postgres has the report function for this, SQLite does not, and two implementations of
+// "which asset does this description name" would drift apart the first time one of them changed.
+export async function orphanDepreciationLines(db, companyId) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare(`SELECT l.id AS line_id, l.entry_id, l.account_code, l.debit_cents, l.credit_cents,
+      l.description, e.entry_date, e.entry_no, e.period, e.memo
+    FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+    WHERE l.fixed_asset_id IS NULL
+      AND e.source = 'depreciation'
+      AND e.status = 'posted'
+      AND l.description LIKE '%— %'
+      -- One row per charge, not two: a charge is the debit line, and the credit line beside it is the
+      -- same charge seen from the accumulated account.
+      AND l.debit_cents > 0
+      AND NOT EXISTS (SELECT 1 FROM depreciation_line_answers x JOIN journal_lines l2 ON l2.id = x.line_id
+                       WHERE l2.entry_id = e.id AND x.company_id = ?)
+    ORDER BY e.entry_date, l.id`).all(companyId);
+  if (!rows.length) return [];
+  const assets = await db.prepare('SELECT id, code, name_ar, name_en, acquired_on FROM fixed_assets ORDER BY code').all();
+  const out = [];
+  for (const row of rows) {
+    const description = String(row.description || '');
+    // The marker is the code at the end of the description, the same rule the backfill uses and the
+    // same rule the reader falls back to. A charge can only belong to an asset that already existed.
+    const candidates = assets.filter((a) => description.endsWith(`— ${a.code}`)
+      && String(a.acquired_on || '0000-01-01').slice(0, 10) <= String(row.entry_date || ''));
+    const code = description.includes('— ') ? description.slice(description.lastIndexOf('— ') + 2).trim() : '';
+    out.push({
+      line_id: Number(row.line_id),
+      entry_id: Number(row.entry_id),
+      entry_no: row.entry_no,
+      entry_date: String(row.entry_date || '').slice(0, 10),
+      period: row.period,
+      code,
+      amount_cents: Number(row.debit_cents) || Number(row.credit_cents) || 0,
+      description,
+      candidates: candidates.map((a) => ({ id: Number(a.id), code: a.code, name_ar: a.name_ar, name_en: a.name_en })),
+    });
+  }
+  return out;
+}
+
+// Linking is the answer the accountant gives: this charge belongs to this asset. It writes the same
+// column the backfill writes, so the reader stops guessing from the description, and it says so in the
+// audit log - a posted line's amount does not change, but what it is attached to does.
+export async function linkDepreciationLine(db, companyId, lineId, assetId, actor = 'owner') {
+  await setTenant(db, companyId);
+  const line = await db.prepare(`SELECT l.id, l.fixed_asset_id, l.account_code FROM v_journal_lines l
+    WHERE l.id = ?`).get(Number(lineId));
+  if (!line) throw fail('line_missing', 'السطر غير موجود', 'Line not found');
+  const asset = await db.prepare('SELECT id, code FROM fixed_assets WHERE id = ?').get(Number(assetId));
+  if (!asset) throw fail('asset_missing', 'الأصل غير موجود', 'Asset not found');
+  if (line.fixed_asset_id != null) {
+    throw fail('line_already_linked', 'السطر مربوط بأصل بالفعل', 'That line already names an asset');
+  }
+  const answered = await db.prepare('SELECT kind FROM depreciation_line_answers WHERE company_id = ? AND line_id = ?')
+    .get(companyId, Number(lineId));
+  if (answered) throw fail('already_answered', 'السطر ده اتجاوب عليه قبل كده', 'That line already has an answer');
+  // A posted journal line cannot be edited - the ledger trigger refuses it - so the answer is a row of
+  // its own, and the accumulated figure reads it.
+  await db.prepare(`INSERT INTO depreciation_line_answers (company_id, line_id, kind, asset_id, reason, answered_by, answered_at)
+                    VALUES (?, ?, 'link', ?, NULL, ?, ?)`)
+    .run(companyId, Number(lineId), Number(assetId), actor, await nowIso());
+  await audit(db, companyId, 'journal_line', lineId, 'link_asset', actor,
+    { asset_id: Number(assetId), asset_code: asset.code });
+  return { line_id: Number(lineId), asset_id: Number(assetId) };
+}
+
+// Excluding says the line belongs to no asset in the register - the asset was deleted, or the line came
+// from somewhere the register never knew. The reason is required: "excluded" with no reason is the same
+// silence in a different place, and the row is what stops the line coming back every month.
+export async function excludeDepreciationLine(db, companyId, lineId, reason, actor = 'owner') {
+  await setTenant(db, companyId);
+  const why = String(reason || '').trim();
+  if (why.length < 3) {
+    throw fail('reason_required', 'اكتب سبب الاستبعاد', 'Say why the line is being excluded');
+  }
+  const line = await db.prepare('SELECT id, fixed_asset_id FROM v_journal_lines WHERE id = ?').get(Number(lineId));
+  if (!line) throw fail('line_missing', 'السطر غير موجود', 'Line not found');
+  if (line.fixed_asset_id != null) {
+    throw fail('line_already_linked', 'السطر مربوط بأصل، فمش محتاج استبعاد', 'That line already names an asset');
+  }
+  const ts = await nowIso();
+  const exists = await db.prepare('SELECT kind FROM depreciation_line_answers WHERE company_id = ? AND line_id = ?')
+    .get(companyId, Number(lineId));
+  if (exists) throw fail('already_answered', 'السطر ده اتجاوب عليه قبل كده', 'That line already has an answer');
+  await db.prepare(`INSERT INTO depreciation_line_answers (company_id, line_id, kind, asset_id, reason, answered_by, answered_at)
+                    VALUES (?, ?, 'exclude', NULL, ?, ?, ?)`)
+    .run(companyId, Number(lineId), why.slice(0, 500), actor, ts);
+  await audit(db, companyId, 'journal_line', lineId, 'exclude', actor, { reason: why.slice(0, 500) });
+  return { line_id: Number(lineId), excluded: true };
 }
