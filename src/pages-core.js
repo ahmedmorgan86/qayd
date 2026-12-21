@@ -973,25 +973,25 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
             <div class="small muted">${esc(L(lang, 'قيد', 'Entry'))} <a href="/entries/${esc(o.entry_id)}" class="mono">#${esc(o.entry_no || o.entry_id)}</a></div></td>
           <td class="mono" data-label="${esc(L(lang, 'الكود', 'Code'))}">${esc(o.code || '—')}</td>
           <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(o.amount_cents)}</td>
-          <td data-label="${esc(L(lang, 'القرار', 'Answer'))}">
+          <td class="stack-wide" data-label="${esc(L(lang, 'القرار', 'Answer'))}">
             ${o.candidates.length
-      ? `<form method="post" action="/assets/orphans" style="margin:0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center">
+      ? `<form method="post" action="/assets/orphans" style="margin:0;display:flex;flex-direction:column;gap:var(--s1);align-items:stretch;max-width:240px;width:100%">
               <input type="hidden" name="line_id" value="${esc(o.line_id)}">
               <input type="hidden" name="action" value="link">
-              <select name="asset_id" style="min-width:0;max-width:180px">
+              <!-- A field and a button side by side in a phone-width cell overflow it: the select came out
+                   cut to "…-14" and the reason box hung off the card. One control per line, full width,
+                   at every width, so nothing is squeezed and nothing hangs. -->
+              <select name="asset_id" style="min-width:0;width:100%">
                 ${o.candidates.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}
               </select>
-              <button class="btn sm" style="white-space:nowrap">${esc(L(lang, 'اربطه', 'Link'))}</button>
+              <button class="btn sm" style="white-space:nowrap;align-self:flex-start">${esc(L(lang, 'اربطه', 'Link'))}</button>
             </form>`
       : `<p class="small muted" style="margin:0">${esc(L(lang, 'مفيش أصل بالكود ده في السجل.', 'No asset carries that code.'))}</p>`}
-            <form method="post" action="/assets/orphans" style="margin:var(--s1) 0 0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center;max-width:320px">
+            <form method="post" action="/assets/orphans" style="margin:var(--s1) 0 0;display:flex;flex-direction:column;gap:var(--s1);align-items:stretch;max-width:240px;width:100%">
               <input type="hidden" name="line_id" value="${esc(o.line_id)}">
               <input type="hidden" name="action" value="exclude">
-              <!-- On a phone the cell is about two hundred pixels wide: a fixed 170px field beside a
-                   button leaves the placeholder one letter per line. The field takes a line of its
-                   own and the button sits under it. -->
-              <input name="reason" maxlength="200" required placeholder="${esc(L(lang, 'سبب الاستبعاد', 'Why it is excluded'))}" style="flex:1 1 140px;min-width:0;width:auto">
-              <button class="btn ghost sm" style="white-space:nowrap">${esc(L(lang, 'استبعده', 'Exclude'))}</button>
+              <input name="reason" maxlength="200" required placeholder="${esc(L(lang, 'سبب الاستبعاد', 'Why it is excluded'))}" style="min-width:0;width:100%">
+              <button class="btn ghost sm" style="white-space:nowrap;align-self:flex-start">${esc(L(lang, 'استبعده', 'Exclude'))}</button>
             </form>
           </td>
         </tr>`).join('')}
