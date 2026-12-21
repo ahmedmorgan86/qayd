@@ -2630,10 +2630,15 @@ document.getElementById('f').addEventListener('load', function () {
     const rows = await db.prepare(`SELECT l.*, i.code AS item_code, i.name_ar, i.name_en, b.code AS branch_code
         FROM v_stock_layers l JOIN v_items i ON i.id = l.item_id LEFT JOIN v_branches b ON b.id = l.branch_id
        WHERE l.remaining_milli > 0 ORDER BY l.moved_on, l.id`).all();
-    const totalValue = rows.reduce((sum, l) => sum + Math.round((Number(l.remaining_milli) * Number(l.unit_cost_cents)) / 1000), 0);
+    // The layers are the stock subledger and the inventory account is what the books say. Each figure
+    // comes from one place - fifo.stockValue for the layers, the ledger for the account - so a
+    // difference on this screen is real drift rather than two ways of adding up the same rows.
+    const totalValue = await FI.stockValue(db, companyId);
+    const account = await db.prepare(`SELECT COALESCE(SUM(debit_cents - credit_cents), 0) AS bal
+                                        FROM v_journal_lines WHERE account_code = ?`).get(ACCOUNTS.inventory);
     page(res, ctx, t(lang, 'تكلفة المخزون', 'Stock costing'),
       t(lang, 'الطريقة اللي بتحسب بيها تكلفة الصرف، والطبقات اللي ماسكة القيمة', 'The method that costs an issue, and the layers holding the value'),
-      fifoBody({ lang, method, rows, totalValue }), flash);
+      fifoBody({ lang, method, rows, totalValue, accountValue: Number(account && account.bal) || 0 }), flash);
     return;
   }
   if (url.pathname === '/fifo/method' && req.method === 'POST') {

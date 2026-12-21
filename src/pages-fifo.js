@@ -4,8 +4,9 @@
 import { L, fmtDayFirst } from './i18n.js';
 import { esc, money, pill } from './ui.js';
 
-export function fifoBody({ lang, method, rows, totalValue }) {
+export function fifoBody({ lang, method, rows, totalValue, accountValue = 0 }) {
   const isFifo = method === 'fifo';
+  const drift = Number(accountValue) - Number(totalValue);
   return `<div class="card">
     <div class="actions">
       <h2>${esc(L(lang, 'تكلفة المخزون', 'Stock costing'))}</h2>
@@ -25,6 +26,21 @@ export function fifoBody({ lang, method, rows, totalValue }) {
     <div class="small muted" style="margin-block:var(--s1)">
       ${esc(L(lang, 'قيمة المخزون بالطبقات', 'Stock value in layers'))}: <b>${money(totalValue)}</b>
     </div>
+    ${isFifo ? `<div class="small" style="margin-block:var(--s1)">
+      ${esc(L(lang, 'القيمة في حساب المخزون', 'Value in the inventory account'))}: <b>${money(accountValue)}</b>
+      ${drift === 0
+        ? pill(L(lang, 'الطبقات مطابقة للحساب', 'The layers agree with the account'), 'ok')
+        : pill(L(lang, 'الطبقات والحساب مش متساويين', 'The layers and the account disagree'), 'bad')}
+      ${drift === 0 ? '' : `<div class="muted" style="margin-block-start:var(--s1)">
+        ${esc(L(lang, 'الفرق', 'The difference is'))} ${money(Math.abs(drift))} ${esc(L(lang,
+          drift > 0
+            ? 'أكثر في الحساب: مخزون اتحرك والشركة لسه على المتوسط فمفيش له طبقة، أو حركة اتسجلت من غير طبقة. راجع حركات المخزون.'
+            : 'أكثر في الطبقات: حركة سيبت طبقة من غير قيد، أو تكلفة اتحسبت مرتين. راجع حركات المخزون.',
+          drift > 0
+            ? 'more in the account: stock moved while the company was on average costing, so it has no layer, or a movement was recorded without one. Check the stock movements.'
+            : 'more in the layers: a movement left a layer behind without its entry, or a cost was counted twice. Check the stock movements.'))}
+      </div>`}
+    </div>` : ''}
     ${rows.length ? `<div class="tscroll"><table class="stack" style="min-width:44rem"><thead><tr>
       <th>${esc(L(lang, 'الصنف', 'Item'))}</th><th>${esc(L(lang, 'الفرع', 'Branch'))}</th>
       <th>${esc(L(lang, 'تاريخ الطبقة', 'Layer date'))}</th><th class="num">${esc(L(lang, 'المتبقي', 'Remaining'))}</th>

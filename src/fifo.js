@@ -39,14 +39,28 @@ export async function addLayer(db, companyId, { item_id, branch_id, movement_id 
   return { id: Number(info.lastInsertRowid) };
 }
 
+// A lookup is per item and per branch, and both are required. A caller that passes the keys under
+// another name - `item_id` where this wants `itemId` - used to be read as "this item has no layers",
+// which quietly valued the issue at the caller's fallback cost and left the layers holding units the
+// books had already written off. Refusing here turns that mistake into an error at the call site.
 export async function layers(db, companyId, { itemId, branchId }) {
   await setTenant(db, companyId);
+  const item = Number(itemId);
+  const branch = Number(branchId);
+  if (!(item > 0) || !(branch > 0)) {
+    throw fail('layer_bad_key', 'قراءة الطبقات محتاجة صنف وفرع صحيحين', 'A layer lookup needs a real item and branch');
+  }
   return await db.prepare(`SELECT * FROM v_stock_layers WHERE item_id = ? AND branch_id = ? AND remaining_milli > 0
-                           ORDER BY moved_on, id`).all(Number(itemId), Number(branchId));
+                           ORDER BY moved_on, id`).all(item, branch);
 }
 
 export async function stockValue(db, companyId, { itemId = null, branchId = null } = {}) {
   await setTenant(db, companyId);
+  // One of the two is not a narrower question, it is a different one: the value of an item everywhere
+  // is not the value of that item in a branch. Refuse rather than answer something else.
+  if ((itemId === null) !== (branchId === null)) {
+    throw fail('layer_bad_key', 'قيمة الطبقات محتاجة الصنف والفرع مع بعض', 'Stock value needs the item and the branch together, or neither');
+  }
   const rows = itemId && branchId
     ? await layers(db, companyId, { itemId, branchId })
     : await db.prepare('SELECT * FROM v_stock_layers WHERE remaining_milli > 0').all();

@@ -109,19 +109,25 @@ export async function postCount(db, companyId, countId, actor = 'owner') {
     // like any other issue, so its value is what those layers cost rather than the figure frozen on
     // the sheet; units with no layer behind them are valued at the sheet's own cost, the same way an
     // issue is when a company switched to FIFO with stock already on hand.
+    // The keys below are the ones the layer engine asks for. They were once the sheet's own column
+    // names, so every shortage read as "no layers for this item": the count wrote stock off and left
+    // the layers holding it, and the subledger stopped agreeing with the inventory account by exactly
+    // the shortage. The guard in fifo.layers() now refuses that shape instead of costing it at zero.
     const costed = [];
     for (const l of differences) {
       const delta = diffMilli(l);
       const qty = Math.abs(delta);
-      let cost = Math.max(0, Math.round(Number(l.unit_cost_cents) || 0));
+      const sheetCost = Math.max(0, Math.round(Number(l.unit_cost_cents) || 0));
+      let value = Math.round((qty * sheetCost) / 1000);
       if (method === 'fifo' && delta < 0 && qty) {
         const taken = await takeFromLayers(db, companyId, {
-          item_id: Number(l.item_id), branch_id: branchId, quantity_milli: qty, allowShort: true,
+          itemId: Number(l.item_id), branchId, quantity_milli: qty, allowShort: true,
         });
-        const total = Number(taken.cost_cents) + Math.round((Number(taken.short_milli) * cost) / 1000);
-        cost = Math.round((total * 1000) / qty);
+        value = Number(taken.cost_cents) + Math.round((Number(taken.short_milli) * sheetCost) / 1000);
       }
-      costed.push({ line: l, delta, qty, cost, value: Math.round((qty * cost) / 1000) });
+      // The movement's value is the figure the entry moves, to the piastre; the unit cost is carried
+      // for the record, derived from it, so the two can never round apart.
+      costed.push({ line: l, delta, qty, value, cost: qty > 0 ? Math.round((value * 1000) / qty) : sheetCost });
     }
     // A shortage takes value out of inventory and puts it in the difference expense; a surplus does
     // the opposite. One net figure keeps the entry to two lines, and the sheet keeps the detail.
