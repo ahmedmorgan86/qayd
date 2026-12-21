@@ -12,7 +12,7 @@
 // of the document rather than posting a second one.
 import { todayIsoCairo } from './i18n.js';
 import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
-import { postEntry, nowIso } from './ledger.js';
+import { postEntry, nowIso, audit } from './ledger.js';
 import { addLayer, costMethod, takeFromLayers } from './fifo.js';
 
 import { ACCOUNTS } from './accounts.js';
@@ -186,6 +186,12 @@ export async function recordMovement(db, companyId, input, actor) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, itemId, branchId, date, kind, refType, null, qty, movementCost, value, entryId, String(input.note || '') || null, await nowIso());
     const movementId = Number(info.lastInsertRowid);
+    // A stock movement moves money as well as goods: it posts an entry when it carries a value. The
+    // audit trail is where an auditor asks who took the goods out, and a movement with no row there
+    // was a gap between the ledger and the log that nothing else filled.
+    await audit(db, companyId, 'stock_movement', movementId, kind === 'in' ? 'receive' : 'issue',
+      actor || 'system', { item_id: itemId, branch_id: branchId, quantity_milli: qty, value_cents: value,
+        journal_entry_id: entryId });
     if (kind === 'in' && method === 'fifo') {
       await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
         moved_on: date, quantity_milli: qty, unit_cost_cents: movementCost });

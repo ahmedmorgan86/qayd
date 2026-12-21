@@ -1971,6 +1971,11 @@ export async function recordPayment(db, companyId, input, actor) {
       lines,
     }, actor || 'system');
     await db.prepare('UPDATE payments SET journal_entry_id = ? WHERE id = ?').run(entry.id, paymentId);
+    // Money in or money out is the first thing an auditor reads the log for, and the payment path
+    // wrote no row: the entry said a payment happened, the log did not say who took it.
+    await audit(db, companyId, 'payment', paymentId, 'pay', actor || 'system',
+      { document_id: docId, doc_no: doc.doc_no || null, amount_cents: amount, method, account_code: account,
+        journal_entry_id: entry.id });
     return { id: paymentId, journal_entry_id: entry.id, amount_cents: amount, method, account_code: account };
   });
 }

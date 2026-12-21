@@ -25,6 +25,7 @@ const VERB_AR = {
   merge_flat_codes: ['دمج أكواد الشجرة القديمة', 'merged the old chart codes'],
   activate: ['تفعيل', 'activated'], deactivate: ['إيقاف', 'deactivated'],
   cancel_draft: ['إلغاء مسودة', 'cancelled a draft'], eta: ['إرسال للمصلحة', 'sent to the ETA'],
+  receive: ['إضافة مخزون', 'received stock'], issue: ['صرف مخزون', 'issued stock'],
   accept: ['قبول', 'accepted'], reject: ['رفض', 'rejected'],
   open: ['فتح وردية', 'opened a shift'], close: ['إقفال وردية', 'closed a shift'],
 };
