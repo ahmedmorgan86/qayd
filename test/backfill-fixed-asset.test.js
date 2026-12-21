@@ -64,9 +64,16 @@ test('the backfill fills what is certain and leaves the rest alone', { timeout: 
   );
   const reported = await db.prepare('SELECT count(*) AS n FROM qayd_depreciation_backfill_report()').get();
   assert.ok(Number(reported.n) >= 1, 'the ambiguous lines are not reported');
+  // Two fences and one answer: the grant is gone (migrations/021), so the application is stopped
+  // before the table and never reaches the trigger. Either refusal is the same guarantee - the line
+  // cannot be changed - and which one speaks first depends on the role, not on the product.
   await assert.rejects(
     () => db.prepare('UPDATE journal_lines SET debit_cents = debit_cents + 1 WHERE entry_id = ?').run(legacy),
-    /IMMUTABLE/,
+    (err) => {
+      assert.match(String(err.message), /IMMUTABLE|permission denied/i,
+        `a posted line accepted an edit to its amount: ${err.message}`);
+      return true;
+    },
     'a posted line accepted an edit to its amount',
   );
 

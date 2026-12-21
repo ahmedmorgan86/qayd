@@ -241,6 +241,10 @@ export async function writeGrants(query) {
 // Tables the product appends to and never changes. Each one is REVOKEd from the application role in
 // roles.pg.sql and, for a database that already exists, in a numbered migration; the test below holds
 // this list to the REVOKE lines, so a third append-only table cannot be added without landing here.
+//
+// journal_lines belongs here even though its DELETE grant stays: the product never deletes a line, and
+// the grant is only there because a whole-company delete issues a DELETE statement against every
+// tenant table and the privilege is checked before any row is read. The trigger refuses the rows.
 export const READ_ONLY_FOR_APP = new Set(['audit_log', 'journal_lines']);
 
 // The storage layer can be the fence itself. journal_lines carries a BEFORE UPDATE and a BEFORE DELETE

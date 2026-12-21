@@ -25,8 +25,13 @@ REVOKE UPDATE, DELETE ON audit_log FROM qayd_app;
 
 -- journal_lines is written once and never changed: the application inserts the lines of a draft and
 -- nothing else (the only UPDATE in the codebase is the fixed-asset backfill in migration 017, which
--- runs as the owner). The blanket grant above hands out UPDATE and DELETE anyway, so they are taken
--- back here too, for the same reason as audit_log: the trigger in schema.pg.sql is the fence that
--- also holds against the owner, and this is the fence that stops the application role first.
--- journal_entries keeps UPDATE on purpose: posting flips status from 'draft' to 'posted'.
-REVOKE UPDATE, DELETE ON journal_lines FROM qayd_app;
+-- runs as the owner). The blanket grant above hands out UPDATE anyway, so it is taken back here, for
+-- the same reason as audit_log: the trigger in schema.pg.sql is the fence that also holds against the
+-- owner, and this is the fence that stops the application role first.
+--
+-- DELETE stays. Deleting a whole company issues one DELETE against every tenant table, journal_lines
+-- included, and the privilege is checked when the statement is prepared - so revoking it stopped an
+-- empty company from being deleted at all ("permission denied for table journal_lines", caught by
+-- test/company-delete.test.js). The trigger refuses every actual row, which is the promise that
+-- matters. journal_entries keeps UPDATE too: posting flips status from 'draft' to 'posted'.
+REVOKE UPDATE ON journal_lines FROM qayd_app;

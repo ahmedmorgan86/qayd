@@ -47,7 +47,7 @@ async function aCompanyWithAPostedEntry() {
   return { companyId, entryId: Number(posted.id) };
 }
 
-test('the application role cannot update or delete a journal line', { timeout: 60000 }, async (t) => {
+test('the application role cannot update a journal line, and cannot delete one either', { timeout: 60000 }, async (t) => {
   if (db.driver !== 'postgres') { t.skip('grants are a Postgres question; SQLite has none'); return; }
   const { companyId, entryId } = await aCompanyWithAPostedEntry();
 
@@ -68,10 +68,13 @@ test('the application role cannot update or delete a journal line', { timeout: 6
   assert.match(String(changed.code || changed.message), /42501|permission denied/i,
     `the update was refused, but not by the grant: ${changed.code} ${changed.message}`);
 
+  // DELETE is a different case on purpose: the privilege stays granted, because deleting a whole
+  // company issues one DELETE against every tenant table and the check happens when the statement is
+  // prepared - without it an empty company could not be deleted at all. The trigger refuses the row.
   const deleted = await attempt('DELETE FROM journal_lines WHERE entry_id = ?', [entryId]);
   assert.ok(deleted, 'the application role deleted a journal line');
-  assert.match(String(deleted.code || deleted.message), /42501|permission denied/i,
-    `the delete was refused, but not by the grant: ${deleted.code} ${deleted.message}`);
+  assert.match(String(deleted.code || deleted.message), /IMMUTABLE|P0001/i,
+    `the delete was refused, but not by the trigger: ${deleted.code} ${deleted.message}`);
 
   // The lines are still what they were, and the books still balance.
   const after = await withConnection(db, async () => {

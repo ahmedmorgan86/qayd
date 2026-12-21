@@ -112,7 +112,11 @@ export async function alreadyPresent(q, expectations) {
   // and the database kept the old body while the log said "nothing to apply". A migration that
   // replaces something has to run, which means the owner runs it before the deploy.
   if (expectations.replaces && expectations.replaces.length) return false;
-  const { tables, columns, views } = expectations;
+  // A caller may hand in only the kinds it cares about; a missing list means "nothing of that kind",
+  // not a crash in the middle of a boot.
+  const tables = expectations.tables || [];
+  const columns = expectations.columns || [];
+  const views = expectations.views || [];
   const functions = expectations.functions || [];
   const triggers = expectations.triggers || [];
   const policies = expectations.policies || [];

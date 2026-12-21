@@ -103,8 +103,13 @@ test('an unbalanced entry is refused and nothing is written', async () => {
 
 test('a posted entry cannot be changed or deleted, at the database level', async () => {
   const entry = await db.prepare('SELECT * FROM v_journal_entries ORDER BY id LIMIT 1').get();
-  await assert.rejects(async () => db.prepare('UPDATE journal_lines SET debit_cents = 1 WHERE entry_id = ?').run(entry.id), /IMMUTABLE/);
-  await assert.rejects(async () => db.prepare('DELETE FROM journal_entries WHERE id = ?').run(entry.id), /IMMUTABLE/);
+  // Two fences, one guarantee: the trigger refuses every role, and since migrations/021 the grant
+  // refuses the application before it reaches the table. Which one speaks first depends on the role,
+  // so both are accepted - what must not happen is the write landing.
+  await assert.rejects(async () => db.prepare('UPDATE journal_lines SET debit_cents = 1 WHERE entry_id = ?').run(entry.id),
+    /IMMUTABLE|permission denied/i);
+  await assert.rejects(async () => db.prepare('DELETE FROM journal_entries WHERE id = ?').run(entry.id),
+    /IMMUTABLE|permission denied/i);
 });
 
 test('an invoice computes VAT per line and posts a balanced entry', async () => {
