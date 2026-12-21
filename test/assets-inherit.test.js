@@ -69,3 +69,35 @@ test('a line written before the column existed still reads through the marker', 
   const acc = await A.accumulatedFor(db, company, await db.prepare('SELECT * FROM v_fixed_assets WHERE id = ?').get(legacy.id));
   assert.equal(acc, 100000, `an old line with no asset id is no longer read (${db.driver})`);
 });
+
+test('a charge from before the asset existed is not the asset\'s', { timeout: 30000 }, async () => {
+  // A line written for an asset that was deleted, still with no id (the backfill leaves it alone), and
+  // a new asset created later with the same code. The charge belongs to a life that ended before this
+  // asset began, so it must not count: measured on 21 Dec, a 2,400,000 asset read 50,000 of someone
+  // else's depreciation and its month came out 97,917 instead of 100,000.
+  const old = await A.addAsset(db, company, {
+    code: 'OLD-9', name_ar: 'أصل', name_en: 'Asset', grp: 'computers', cost_cents: 1200000, acquired_on: '2025-11-01',
+    account_code: '120201', accumulated_code: '120502', expense_code: '530404',
+  });
+  // Its charge, written the way an old database has it: a posted line with no asset id.
+  const ts = new Date().toISOString();
+  await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, status, source, created_at, posted_at, created_by)
+                    VALUES (?, 9200, 2025, '2025-11-30', '2025-11', 'إهلاك', 'draft', 'depreciation', ?, ?, 'owner')`)
+    .run(company, ts, ts);
+  const entry = Number((await db.prepare('SELECT id FROM journal_entries WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(company)).id);
+  await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
+                    VALUES (?, ?, 1, '530404', 50000, 0, ?), (?, ?, 2, '120502', 0, 50000, ?)`)
+    .run(company, entry, 'إهلاك 2025-11 — OLD-9', company, entry, 'إهلاك 2025-11 — OLD-9');
+  await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE company_id = ? AND id = ?").run(company, entry);
+  // The asset is gone; its line stays, with no id, because the backfill only fills what it can prove.
+  await db.prepare('DELETE FROM fixed_assets WHERE company_id = ? AND id = ?').run(company, old.id);
+
+  const fresh = await A.addAsset(db, company, {
+    code: 'OLD-9', name_ar: 'أصل', name_en: 'Asset', grp: 'computers', cost_cents: 2400000, acquired_on: '2026-06-01',
+    account_code: '120201', accumulated_code: '120502', expense_code: '530404',
+  });
+  const acc = await A.accumulatedFor(db, company, await db.prepare('SELECT * FROM v_fixed_assets WHERE id = ?').get(fresh.id));
+  assert.equal(acc, 0, `the new asset inherited a charge from before it existed (${db.driver})`);
+  const charge = A.monthlyDepreciation(await db.prepare('SELECT * FROM v_fixed_assets WHERE id = ?').get(fresh.id), acc);
+  assert.equal(charge, 100000, `its month came out ${charge}, not 100,000 (${db.driver})`);
+});

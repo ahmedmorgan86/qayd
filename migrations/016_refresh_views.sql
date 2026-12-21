@@ -12,12 +12,6 @@
 -- of statements: adding a column to a table whose view is not in this list is the same defect again.
 -- test/views-current.test.js fails when a view and its table disagree, so the next one is caught
 -- before a deploy rather than by /api/health on a live installation.
--- One statement is written out rather than left to the loop: the migration runner decides whether a
--- refused migration is already applied by looking for the objects its text creates, and a loop that
--- builds names with format() creates nothing it can see. v_journal_lines is the view this migration
--- exists for, so it is the one named here.
-CREATE OR REPLACE VIEW v_journal_lines WITH (security_invoker = true) AS SELECT * FROM journal_lines;
-
 DO $$
 DECLARE
   t TEXT;

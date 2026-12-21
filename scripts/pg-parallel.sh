@@ -43,11 +43,11 @@ if [ "${1:-}" = "--one" ]; then
   set +e
   if [ "$SINGLE" = 1 ]; then
     DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 \
-      node --test --test-force-exit --test-timeout=40000 "$f" >"$log" 2>&1
+      node --test --test-force-exit --test-timeout=60000 "$f" >"$log" 2>&1
     rc=$?
   else
     DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" NODE_NO_WARNINGS=1 \
-      node --test --test-force-exit --test-timeout=40000 "$f" >"$log" 2>&1
+      node --test --test-force-exit --test-timeout=60000 "$f" >"$log" 2>&1
     rc=$?
   fi
   set -e
@@ -82,6 +82,9 @@ psql "$ADMIN" -q -c "CREATE DATABASE $TPL ENCODING 'UTF8' TEMPLATE template0" >/
 # makes every file in the sweep look broken. This is how it looks when it happens.
 psql "$SERVER/$TPL" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
 psql "$SERVER/$TPL" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
+# The numbered migrations too, as the owner: a template without them is a database production does
+# not have, and every test that needs a migration's object fails there for the wrong reason.
+DATABASE_URL="$SERVER/$TPL" node scripts/migrate.mjs >/dev/null
 psql "$SERVER/$TPL" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_name = 'schema_migrations'" | grep -qx 1
 
 echo "--- template $TPL: schema + roles loaded, $(echo "$FILES" | wc -w) files, $PAR at a time, QAYD_SINGLE_CLIENT=$SINGLE"

@@ -37,6 +37,12 @@ for f in $FILES; do
   psql "$ADMIN" -q -c "CREATE DATABASE $db ENCODING 'UTF8' TEMPLATE template0" >/dev/null
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
+  # And the numbered migrations, as the owner, the way production is built. Without this a test
+  # database has the schema file and nothing from migrations/ - so a migration that adds a function,
+  # a view refresh or a column is invisible here and the test that needs it fails for a reason that
+  # has nothing to do with the product. Found on 21 Dec: 016 and 017 were on main and the suite's
+  # databases had never seen either.
+  DATABASE_URL="$ADMIN_SERVER/$db" node scripts/migrate.mjs >/dev/null
   RAN=$((RAN + 1))
   # --test-force-exit: nothing closes the pool, so on Postgres a file whose assertions all passed
   # still sits there on the pool's idle sockets until the twenty second timeout, and the job reports

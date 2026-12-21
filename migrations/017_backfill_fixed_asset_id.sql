@@ -45,10 +45,10 @@ CREATE OR REPLACE FUNCTION qayd_depreciation_backfill_report() RETURNS TABLE (
   SELECT l.id,
          l.company_id,
          e.entry_date,
-         split_part(l.description, '— ', 2),
+         substr(l.description, length(l.description) - length(split_part(l.description, '— ', 2)) + 1),
          (SELECT count(*)::integer FROM fixed_assets a
            WHERE a.company_id = l.company_id
-             AND substr(l.description, length(l.description) - length(a.code) - 1) = '— ' || a.code
+             AND l.description LIKE '%— ' || a.code
              AND a.acquired_on <= e.entry_date)
   FROM journal_lines l
   JOIN journal_entries e ON e.id = l.entry_id AND e.company_id = l.company_id
@@ -57,7 +57,7 @@ CREATE OR REPLACE FUNCTION qayd_depreciation_backfill_report() RETURNS TABLE (
     AND l.description LIKE '%— %'
     AND (SELECT count(*) FROM fixed_assets a
           WHERE a.company_id = l.company_id
-            AND substr(l.description, length(l.description) - length(a.code) - 1) = '— ' || a.code
+            AND l.description LIKE '%— ' || a.code
             AND a.acquired_on <= e.entry_date) <> 1
 $$;
 REVOKE ALL ON FUNCTION qayd_depreciation_backfill_report() FROM PUBLIC;
