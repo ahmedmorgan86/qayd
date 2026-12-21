@@ -58,15 +58,33 @@ test('a bank account added on the screen appears with the book balance beside it
 });
 
 test('a difference with no written reason is refused on the screen, and kept with one', async () => {
-  const row = await db.prepare('SELECT id FROM bank_accounts LIMIT 1').get();
+  const row = await db.prepare('SELECT id, company_id FROM bank_accounts LIMIT 1').get();
   const period = new Date().toISOString().slice(0, 7);
-  const refused = await post('/banks/reconcile', { bank_account_id: String(row.id), period, statement: '100.00' });
+  const L = await import('../src/ledger.js');
+  const { ACCOUNTS } = await import('../src/accounts.js');
+  // A deposit the bank has not credited yet: the books hold 100.00 and the statement holds nothing,
+  // which is a difference the outstanding movements do explain.
+  await L.postEntry(db, Number(row.company_id), {
+    date: `${period}-05`, memo: 'إيداع في الطريق',
+    lines: [
+      { account_code: '110201', debit_cents: 10000 },
+      { account_code: ACCOUNTS.sales, credit_cents: 10000 },
+    ],
+  }, 'test');
+
+  // The statement the bridge points at, with nothing written down: refused for the missing reason.
+  const refused = await post('/banks/reconcile', { bank_account_id: String(row.id), period, statement: '0.00' });
   assert.equal(refused.status, 302);
   const msg = flashOf(refused);
   assert.match(msg, /%D8%A7%D9%84%D9%81%D8%B1%D9%82|الفرق/, 'the refusal should name the difference');
   assert.match(msg, /سبب/, 'the refusal should ask for a reason');
 
-  const kept = await post('/banks/reconcile', { bank_account_id: String(row.id), period, statement: '100.00', note: 'شيك تحت التحصيل' });
+  // The statement the books say, ignoring the deposit: a sentence does not sign this off any more.
+  const off = await post('/banks/reconcile', { bank_account_id: String(row.id), period, statement: '100.00', note: 'مصاريف' });
+  assert.match(flashOf(off), /الباقي|Left over/, 'the bridge refusal should say how much is left over');
+  assert.ok(!/تم اعتماد/.test(flashOf(off)), 'the impossible statement was signed off anyway');
+
+  const kept = await post('/banks/reconcile', { bank_account_id: String(row.id), period, statement: '0.00', note: 'شيك تحت التحصيل' });
   assert.match(flashOf(kept), /تم اعتماد تسوية/);
   const html = await (await get('/banks')).text();
   assert.match(html, /شيك تحت التحصيل/, 'the reason is not shown on the reconciliation row');

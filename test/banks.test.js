@@ -64,32 +64,61 @@ test('the book balance comes from posted entries up to the month end, not from a
   assert.equal(await BK.bookBalance(db, A, BANK_ACCOUNT, '2026-11-09'), 0);
 });
 
-test('a difference with no written reason is refused, and the same figure with a reason is kept', async () => {
+test('a difference has to be the movements the bank has not seen, and a note alone no longer signs it off', async () => {
   const accounts = await BK.listBankAccounts(db, A);
   const bank = accounts.find((a) => a.code === 'CIB-1');
   assert.ok(bank, 'the bank account is missing');
+  // The deposit is on the statement, so it is ticked. The payment is a cheque the bank has not
+  // seen yet: the books have spent the money and the statement still shows it.
+  const deposit = (await BK.reconMovements(db, A, bank.id, period)).lines.find((l) => l.debit > 0);
+  await BK.tickItem(db, A, { bank_account_id: bank.id, period, entry_id: deposit.entry_id, line_no: deposit.line_no, ticked: true }, 'test');
+  await L.postEntry(db, A, {
+    date: '2026-11-20', memo: 'شيك إيجار',
+    lines: [
+      { account_code: ACCOUNTS.admin, debit_cents: 50000 },
+      { account_code: BANK_ACCOUNT, credit_cents: 50000 },
+    ],
+  }, 'test');
+  const out = await BK.outstandingItems(db, A, bank.id, period);
+  assert.equal(out.book, 450000);
+  assert.equal(out.outTotal, 50000);
+  assert.equal(out.expectedStatement, 500000, 'the bridge does not come back to the statement balance');
+
+  // The books and the statement differ by the cheque, and the cheque is the reason: refused until
+  // it is written down.
   await assert.rejects(
-    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 495000 }),
+    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000 }),
     /bank_difference_unexplained/,
   );
+  // A sentence used to sign off any figure. It does not any more: 460000 is 400.00 the outstanding
+  // movements do not explain, and the refusal says how much is left over.
+  await assert.rejects(
+    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 460000, note: 'فرق بسيط' }),
+    (err) => err.code === 'bank_bridge_off' && /400\.00/.test(err.en || err.message),
+  );
   const signed = await BK.reconcile(db, A, {
-    bank_account_id: bank.id, period, statement_cents: 495000, note: 'شيك تحت التحصيل 500.00',
+    bank_account_id: bank.id, period, statement_cents: 500000, note: 'شيك 500.00 لسه ما اتحصّلش',
   });
-  assert.equal(signed.book_cents, 500000);
-  assert.equal(signed.difference_cents, -5000);
-  assert.equal(signed.note, 'شيك تحت التحصيل 500.00');
+  assert.equal(signed.book_cents, 450000);
+  assert.equal(signed.difference_cents, 50000);
+  assert.equal(signed.outstanding_out_cents, 50000);
+  assert.equal(signed.note, 'شيك 500.00 لسه ما اتحصّلش');
   const rows = await BK.listReconciliations(db, A, bank.id);
   assert.equal(rows.length, 1, 'the reconciliation was not stored');
-  assert.equal(Number(rows[0].difference_cents), -5000);
+  assert.equal(Number(rows[0].difference_cents), 50000);
+  assert.equal(rows[0].stale, false, 'a month that has not moved is flagged as changed');
 });
 
 test('a month that agrees needs no note, and signing the same month again updates it', async () => {
   const accounts = await BK.listBankAccounts(db, A);
   const bank = accounts.find((a) => a.code === 'CIB-1');
-  const same = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000 });
+  // The cheque turns up on the statement, so it is ticked and nothing is outstanding any more.
+  const cheque = (await BK.reconMovements(db, A, bank.id, period)).lines.find((l) => l.credit > 0);
+  await BK.tickItem(db, A, { bank_account_id: bank.id, period, entry_id: cheque.entry_id, line_no: cheque.line_no, ticked: true }, 'test');
+  const same = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 450000 });
   assert.equal(same.difference_cents, 0);
   assert.equal(same.note, null);
-  const again = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000, note: 'مراجعة' });
+  const again = await BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 450000, note: 'مراجعة' });
   assert.equal(again.difference_cents, 0);
   const rows = await BK.listReconciliations(db, A, bank.id);
   assert.equal(rows.length, 1, 'a second sign-off of the same month created a second row');
@@ -100,7 +129,7 @@ test('a closed month cannot be reconciled, and another company sees none of it',
   const bank = accounts.find((a) => a.code === 'CIB-1');
   await L.closePeriod(db, A, period, 'test');
   await assert.rejects(
-    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 500000 }),
+    () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 450000 }),
     /period_closed|closed/i,
   );
   await L.reopenPeriod(db, A, period, 'test');

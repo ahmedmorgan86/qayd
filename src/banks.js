@@ -55,7 +55,69 @@ export async function listReconciliations(db, companyId, bankAccountId) {
   const rows = bankAccountId
     ? await db.prepare('SELECT * FROM v_bank_reconciliations WHERE bank_account_id = ? ORDER BY period DESC').all(bankAccountId)
     : await db.prepare('SELECT * FROM v_bank_reconciliations ORDER BY period DESC').all();
-  return rows;
+  // What the books say at that month end *now*, beside the figure stored at sign-off. A posting
+  // dated back into a month that was already signed off changes the first and not the second, and a
+  // reconciliation that quietly stopped agreeing with the ledger is the number someone finds later.
+  const accounts = await db.prepare('SELECT * FROM v_bank_accounts').all();
+  const byId = new Map(accounts.map((a) => [String(a.id), a]));
+  const out = [];
+  for (const r of rows) {
+    const a = byId.get(String(r.bank_account_id));
+    const now = a ? await bookBalance(db, companyId, a.account_code, endOfPeriod(r.period)) : null;
+    out.push({ ...r, book_now_cents: now, stale: now !== null && Number(now) !== Number(r.book_cents) });
+  }
+  return out;
+}
+
+// The movements the books have and the bank statement does not, at a month end: every line on the
+// bank account dated on or before that day which nobody has ticked in any month. That is the
+// arithmetic a reconciliation is. A cheque written in November and cleared in December is
+// outstanding at the end of November and cleared at the end of December, which is what the tick in
+// either month records, so the list is read from every month's ticks rather than one month's.
+export async function outstandingItems(db, companyId, bankAccountId, period) {
+  await setTenant(db, companyId);
+  const account = await db.prepare('SELECT * FROM v_bank_accounts WHERE id = ?').get(bankAccountId);
+  if (!account) throw fail('bank_not_found', 'الحساب البنكي مش موجود', 'That bank account is not here');
+  const p = String(period || '');
+  if (!/^\d{4}-\d{2}$/.test(p)) throw fail('bad_period', 'الشهر غير صحيح', 'Invalid month');
+  const through = endOfPeriod(p);
+  // A tick dated after this month end does not clear the movement for this month: on the 31st the
+  // bank had still not seen it, which is exactly what this list is for. Only a tick in this month or
+  // an earlier one clears it.
+  const rows = await db.prepare(`SELECT e.id AS entry_id, e.entry_no, e.year, e.entry_date, e.memo,
+        l.line_no, l.description, l.debit_cents, l.credit_cents
+      FROM v_journal_lines l
+      JOIN v_journal_entries e ON e.id = l.entry_id
+      LEFT JOIN v_bank_recon_items i
+        ON i.bank_account_id = ? AND i.entry_id = l.entry_id AND i.line_no = l.line_no AND i.period <= ?
+      WHERE l.account_code = ? AND e.status = 'posted' AND e.entry_date <= ? AND i.id IS NULL
+      ORDER BY e.entry_date, e.id, l.line_no`).all(bankAccountId, p, account.account_code, through);
+  let inTotal = 0;
+  let outTotal = 0;
+  let inCount = 0;
+  let outCount = 0;
+  const items = rows.map((r) => {
+    const debit = Number(r.debit_cents);
+    const credit = Number(r.credit_cents);
+    inTotal += debit;
+    outTotal += credit;
+    if (debit) inCount += 1;
+    if (credit) outCount += 1;
+    return {
+      entry_id: Number(r.entry_id), entry_no: Number(r.entry_no), year: Number(r.year),
+      date: String(r.entry_date).slice(0, 10), line_no: Number(r.line_no),
+      description: r.description || r.memo || '', debit, credit,
+    };
+  });
+  const book = await bookBalance(db, companyId, account.account_code, through);
+  return {
+    account, period: p, through, book, items, count: items.length, inTotal, outTotal, inCount, outCount,
+    // What the statement has to say for the difference to be the outstanding items and nothing else.
+    // The book balance already holds every posted line, ticked or not, so what the bank has not seen
+    // yet comes *out* of it: a deposit in transit is money the books have and the statement does not,
+    // and a cheque not presented is money the statement still shows and the books have spent.
+    expectedStatement: book - inTotal + outTotal,
+  };
 }
 
 // Signing off a month. The book balance is read at the moment of the act, not taken from the screen,
@@ -72,6 +134,17 @@ export async function reconcile(db, companyId, { bank_account_id, period, statem
   const book = await bookBalance(db, companyId, account.account_code, endOfPeriod(p));
   const difference = statement - book;
   const why = note ? String(note).trim() : '';
+  // The difference has to be the movements that are in the books and not yet on the statement.
+  // Until now a sentence was enough to sign off any figure, and a sentence is not a proof: the
+  // number is now held to the arithmetic, and what is left over is named.
+  const outstanding = await outstandingItems(db, companyId, bank_account_id, p);
+  const residual = statement - outstanding.expectedStatement;
+  if (residual !== 0) {
+    const say = (cents) => `${cents < 0 ? '-' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+    throw fail('bank_bridge_off',
+      `الفرق مش متفسّر بحركات لسه ما اتعلّمش عليها: الدفاتر ${say(book)} − معلّق داخل ${say(outstanding.inTotal)} + معلّق خارج ${say(outstanding.outTotal)} = ${say(outstanding.expectedStatement)}، والكشف ${say(statement)}. الباقي ${say(residual)}. علّم على الحركة اللي في الكشف، أو سجّل الحركة الناقصة في الدفاتر`,
+      `The difference is not explained by the movements not yet ticked: books ${say(book)} - outstanding in ${say(outstanding.inTotal)} + outstanding out ${say(outstanding.outTotal)} = ${say(outstanding.expectedStatement)}, statement ${say(statement)}. Left over ${say(residual)}. Tick the movement you found on the statement, or post the one the books are missing`);
+  }
   if (difference !== 0 && !why) {
     throw fail('bank_difference_unexplained',
       `الفرق ${(difference / 100).toFixed(2)} جنيه ومفيش سبب مكتوب. اكتب السبب قبل الاعتماد`,
@@ -90,7 +163,8 @@ export async function reconcile(db, companyId, { bank_account_id, period, statem
   await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                     VALUES (?, 'bank_reconciliations', ?, 'reconcile', ?, ?, ?)`)
     .run(companyId, bank_account_id, actor, at, JSON.stringify({ period: p, statement_cents: statement, book_cents: book, difference_cents: difference }));
-  return { period: p, statement_cents: statement, book_cents: book, difference_cents: difference, note: why || null };
+  return { period: p, statement_cents: statement, book_cents: book, difference_cents: difference, note: why || null,
+    outstanding_in_cents: outstanding.inTotal, outstanding_out_cents: outstanding.outTotal, outstanding_count: outstanding.count };
 }
 
 export async function bookBalanceForPeriod(db, companyId, accountCode, period) {
@@ -153,6 +227,9 @@ export async function reconMovements(db, companyId, bankAccountId, period) {
     untickedIn: inTotal - tickedIn,
     untickedOut: outTotal - tickedOut,
     tickedCount: lines.filter((l) => l.ticked).length,
+    // The bridge the sign-off is held to, over every month up to this one: closing + outstanding in
+    // - outstanding out is the statement balance that would agree with the books.
+    outstanding: await outstandingItems(db, companyId, bankAccountId, p),
   };
 }
 
@@ -171,9 +248,13 @@ export async function tickItem(db, companyId, { bank_account_id, period, entry_i
   if (!line || String(line.account_code) !== String(account.account_code)) {
     throw fail('recon_line_not_bank', 'السطر ده مش على الحساب البنكي', 'That line is not on this bank account');
   }
+  // A movement is ticked in the month the bank showed it, which is not always the month it was
+  // written: a cheque dated in May can clear in June. What cannot happen is the other way round, a
+  // movement dated after the month being reconciled, because the statement for May cannot show it.
   const day = String(line.entry_date).slice(0, 10);
-  if (day < from || day > to) {
-    throw fail('recon_line_other_month', `السطر ده بتاريخ ${day}، مش في ${p}`, `That line is dated ${day}, not in ${p}`);
+  if (day > to) {
+    throw fail('recon_line_other_month', `السطر ده بتاريخ ${day}، بعد ${p}، فمش ممكن يكون في كشفه`,
+      `That line is dated ${day}, after ${p}, so it cannot be on that statement`);
   }
   const at = await nowIso();
   const existing = await db.prepare(`SELECT id FROM v_bank_recon_items

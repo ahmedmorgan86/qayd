@@ -10,14 +10,44 @@ const monthName = (period, lang) => {
   return y && m ? `${fmtMonthShort(`${y}-${m}`, lang)} ${y}` : String(period || '');
 };
 
+// The arithmetic the sign-off is held to, on the screen rather than only in the refusal: what the
+// books say at the month end, the movements the bank has not seen, and the statement balance that
+// follows. A person who can read this before typing the statement does not have to be told twice.
+function bridgeBlock(movements, lang, money2) {
+  const o = movements.outstanding;
+  if (!o) return '';
+  // The sign belongs to the figure, and in a right-to-left page a bare "-" in front of a number
+  // lands on the wrong side of it: the cell is pinned left-to-right so "− 0.00" reads as written.
+  const line = (label, cents, sign = '') => `<tr>
+      <td>${esc(label)}</td>
+      <td class="num"><span dir="ltr">${sign}${money2(Math.abs(Number(cents || 0)))}</span></td>
+    </tr>`;
+  return `<div style="margin:0 0 var(--s2)">
+    <h3 style="margin-top:0">${esc(L(lang, 'مطابقة رصيد الكشف', 'What the statement balance should be'))}</h3>
+    <div class="tscroll"><table class="stack" style="min-width:32rem"><tbody>
+      ${line(L(lang, 'رصيد الدفاتر آخر الشهر', 'Book balance at the month end'), o.book)}
+      ${line(L(lang, `معلّق داخل (${o.inCount})`, `Outstanding in (${o.inCount})`), o.inTotal, '− ')}
+      ${line(L(lang, `معلّق خارج (${o.outCount})`, `Outstanding out (${o.outCount})`), o.outTotal, '+ ')}
+      <tr><td><strong>${esc(L(lang, 'رصيد الكشف المطلوب', 'Statement balance that agrees'))}</strong></td>
+        <td class="num"><strong>${money2(o.expectedStatement)}</strong></td></tr>
+    </tbody></table></div>
+    <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+      'لو الكشف مش مطابق للرقم ده، فيه حركة ناقصة في الدفاتر أو علامة ناقصة على حركة. علّم على اللي في الكشف أو سجّل الناقص، وبعدها اعتمد.',
+      'If the statement is not this number, a movement is missing from the books or a tick is missing on one. Tick what you found on the statement or post what is missing, then sign off.'))}</p>
+  </div>`;
+}
+
 export function banksBody({ lang, accounts, reconciliations, assets, period, today, movements = null }) {
   const money2 = (cents) => money(Number(cents || 0));
   const acctName = (a) => (lang === 'en' ? a.name_en || a.name_ar : a.name_ar);
   const byId = new Map(accounts.map((a) => [String(a.id), a]));
   const diffCell = (r) => {
     const d = Number(r.difference_cents || 0);
-    if (d === 0) return pill(L(lang, 'مطابق', 'Agrees'), 'ok');
-    return `${money2(d)} ` + (r.note ? pill(L(lang, 'مفسَّر', 'Explained'), 'warn') : pill(L(lang, 'غير مفسَّر', 'Unexplained'), 'bad'));
+    // A signed-off month whose book balance has moved since: a posting was dated back into it. The
+    // stored figure is what was agreed; the pill is the warning that the ledger no longer says it.
+    const moved = r.stale ? ' ' + pill(L(lang, 'الدفاتر اتغيرت بعده', 'Books changed since'), 'bad') : '';
+    if (d === 0) return pill(L(lang, 'مطابق', 'Agrees'), 'ok') + moved;
+    return `${money2(d)} ` + (r.note ? pill(L(lang, 'مفسَّر', 'Explained'), 'warn') : pill(L(lang, 'غير مفسَّر', 'Unexplained'), 'bad')) + moved;
   };
   const periodOpts = (() => {
     const [y, m] = String(period || '').split('-').map(Number);
@@ -90,8 +120,8 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
           <input name="note" maxlength="200"></div>
         <button class="btn">${esc(L(lang, 'اعتمد التسوية', 'Sign off'))}</button>
         <p class="small muted">${esc(L(lang,
-          'الاعتماد بيقرا رصيد الدفاتر من القيود المرحّلة في لحظة الاعتماد. لو فيه فرق ومفيش سبب مكتوب، التسوية بتترفض.',
-          'The book balance is read from posted entries at the moment of signing off. A difference without a written reason is refused.'))}</p>
+          'الاعتماد بيقرا رصيد الدفاتر من القيود المرحّلة في لحظة الاعتماد. والفرق لازم يساوي الحركات اللي لسه ما اتعلّمش عليها: الدفاتر − معلّق داخل + معلّق خارج = رصيد الكشف. لو الباقي مش صفر، التسوية بتترفض ويقولك الباقي كام.',
+          'The book balance is read from posted entries at the moment of signing off. The difference has to be the movements not yet ticked: books - outstanding in + outstanding out = the statement balance. Anything left over refuses the sign-off and names the amount.'))}</p>
       </form>` : `<p class="muted">${esc(L(lang, 'أضف حسابًا بنكيًا الأول.', 'Add a bank account first.'))}</p>`}
     </div>
 
@@ -116,6 +146,7 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
         ${`<div class="kpi"><div class="k">${esc(L(lang, 'لسه ما اتعلّمش', 'Not ticked yet'))}</div><div class="v">${money2(movements.untickedIn - movements.untickedOut)}</div><div class="n">${esc(L(lang, `داخل ${fmtMoney(movements.untickedIn)} وخارج ${fmtMoney(movements.untickedOut)}`, `in ${fmtMoney(movements.untickedIn)} and out ${fmtMoney(movements.untickedOut)}`))}</div></div>`}
         ${`<div class="kpi"><div class="k">${esc(L(lang, 'رصيد آخر الشهر', 'Closing'))}</div><div class="v">${money2(movements.closing)}</div></div>`}
       </div>
+      ${bridgeBlock(movements, lang, money2)}
       ${movements.lines.length ? `<div class="tscroll"><table class="stack" style="min-width:48rem"><thead><tr>
         <th>${esc(L(lang, 'معلَّم', 'Ticked'))}</th>
         <th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
