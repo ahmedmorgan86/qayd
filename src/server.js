@@ -135,7 +135,16 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     SCHEMA_WARNINGS.push(...prepared.warnings);
     SCHEMA_FILE_APPLIED = prepared.applied;
   } catch (err) {
-    console.error(`migrations: ${err && err.message ? err.message : err}`);
+    // The runner's message already starts with its own name, and prefixing it again produced
+    // "migrations: migrations: 006 ... changed after being applied" in the log.
+    const why = String((err && err.message) || err).replace(/^migrations:\s*/, '');
+    console.error(`migrations: ${why}`);
+    // What this means for the deploy, in the same breath: a boot that stops leaves the previous
+    // instance serving, so the site is not down - it is running last night's code. Without this line
+    // the log reads exactly like a crash, which is how three deploys tonight looked like build
+    // failures rather than a database that is behind.
+    console.error('migrations: this process stopped before serving. The previous instance keeps serving; '
+      + 'nothing from this deploy is live until the migration runs.');
     process.exit(1);
   }
 }

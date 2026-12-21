@@ -50,6 +50,59 @@ export function planMigrations(migrations, applied) {
   return { pending, changed };
 }
 
+// What a migration expects to exist afterwards, so a failure that is only about privilege can be
+// judged against the database instead of assumed. A role that may not CREATE can still be looking at
+// a database the owner has already brought up to date, and that must not fail forever: CREATE TABLE
+// IF NOT EXISTS checks the schema privilege before it checks whether the table exists, so the
+// statement can never succeed as the app role even when the table is already there.
+//
+// Comments are stripped first: the word "CREATE TABLE IF NOT EXISTS" inside a comment is not a table,
+// and reading it as one is how the first version of this probe reported a table called "if".
+export function migrationExpectations(sql) {
+  const text = String(sql).replace(/--[^\n]*/g, ' ');
+  const out = { tables: [], columns: [], views: [] };
+  for (const m of text.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)/gi)) out.tables.push(m[1].toLowerCase());
+  for (const m of text.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)) out.views.push(m[1].toLowerCase());
+  for (const m of text.matchAll(/ALTER\s+TABLE\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)/gi)) {
+    out.columns.push({ table: m[1].toLowerCase(), column: m[2].toLowerCase() });
+  }
+  // Functions and triggers count too: a migration that only installs a fence creates neither a table
+  // nor a column, and judging it by tables alone said "not there" about a trigger that was.
+  out.functions = [...text.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)].map((m) => m[1].toLowerCase());
+  out.triggers = [...text.matchAll(/CREATE\s+TRIGGER\s+([a-z_][a-z0-9_]*)/gi)].map((m) => m[1].toLowerCase());
+  return out;
+}
+
+// True when everything the migration would create is already there, which is the only honest reason
+// to record a migration as applied without running it.
+export async function alreadyPresent(q, expectations) {
+  const { tables, columns, views } = expectations;
+  const functions = expectations.functions || [];
+  const triggers = expectations.triggers || [];
+  if (!tables.length && !columns.length && !views.length && !functions.length && !triggers.length) return false;
+  const names = [...new Set([...tables, ...views, ...columns.map((c) => c.table)])];
+  const rows = await q(`SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                         WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [names]);
+  const rel = new Map(rows.map((r) => [String(r.relname), String(r.relkind)]));
+  for (const t of tables) if (rel.get(t) !== 'r' && rel.get(t) !== 'p') return false;
+  for (const v of views) if (rel.get(v) !== 'v') return false;
+  for (const c of columns) {
+    const present = await q(`SELECT 1 AS x FROM information_schema.columns
+                              WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, [c.table, c.column]);
+    if (!present.length) return false;
+  }
+  for (const f of functions) {
+    const present = await q(`SELECT 1 AS x FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                              WHERE n.nspname = 'public' AND p.proname = $1`, [f]);
+    if (!present.length) return false;
+  }
+  for (const t of triggers) {
+    const present = await q('SELECT 1 AS x FROM pg_trigger WHERE tgname = $1 AND NOT tgisinternal', [t]);
+    if (!present.length) return false;
+  }
+  return true;
+}
+
 // Runs against a pg Client (one connection for the whole run, because the lock is session-level).
 export async function runMigrations(client, { dir = MIGRATIONS_DIR, log = () => {} } = {}) {
   const q = (sql, params) => client.query(sql, params).then((r) => r.rows);
@@ -89,7 +142,24 @@ export async function runMigrations(client, { dir = MIGRATIONS_DIR, log = () => 
         await q('COMMIT');
       } catch (err) {
         try { await q('ROLLBACK'); } catch { /* the transaction is already gone */ }
-        throw new Error(`migration ${m.version} failed: ${err && err.message ? err.message : err}`);
+        const why = String((err && err.message) || err);
+        // A privilege refusal is judged against the database, not assumed: if every table the file
+        // creates is already there, the migration has nothing left to do and is recorded as applied.
+        // If any is missing, the database really is behind and the run stops with that reason.
+        if (/permission denied|must be owner/i.test(why)) {
+          const expectations = migrationExpectations(m.sql);
+          if (await alreadyPresent(q, expectations)) {
+            await q('INSERT INTO schema_migrations (version, applied_at, checksum) VALUES ($1, $2, $3) ON CONFLICT (version) DO NOTHING',
+              [m.version, new Date().toISOString(), m.checksum]);
+            log(`migrations: ${m.version} is already in the database; recorded as applied without running it `
+              + '(this role may not change the schema)');
+            done.push(m.version);
+            continue;
+          }
+          throw new Error(`migration ${m.version} cannot run as this role (${why}) and its objects are not in `
+            + 'the database yet. Run npm run migrate as the role that owns the tables.');
+        }
+        throw new Error(`migration ${m.version} failed: ${why}`);
       }
       done.push(m.version);
       log(`migrations: applied ${m.version}`);

@@ -34,6 +34,20 @@ try {
   console.warn('the app will connect as the database owner; isolation still holds because RLS is FORCED');
 }
 
+// The numbered migrations, through the same runner the boot uses. Without this the one command an
+// operator is told to run applies the schema and the roles and leaves the numbered files unapplied,
+// so the database is half up to date and every boot retries them: npm run migrate has to end in the
+// state a successful boot would produce, or it is not a migration command.
+const { runMigrations } = await import('../src/migrations.js');
+try {
+  const out = await runMigrations(client, { log: (m) => console.log(m) });
+  console.log(`numbered migrations: ${out.applied.length ? out.applied.join(', ') : 'nothing to apply'}`);
+} catch (err) {
+  console.error(`migrate: numbered migrations failed: ${err && err.message ? err.message : err}`);
+  await client.end();
+  process.exit(1);
+}
+
 const stat = async (sql) => (await client.query(sql)).rows[0].n;
 const tables = await stat(`SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind = 'r'`);
