@@ -66,6 +66,16 @@ export async function createUser(db, { email, password, name }) {
   return await db.prepare('SELECT * FROM users WHERE id = ?').get(res.lastInsertRowid);
 }
 
+// A password is replaced by a slow hash of the new one and nothing else: the old hash is
+// overwritten, so there is never a moment when two passwords open the same account. Sessions are
+// revoked by the caller, because a change made by the person and a reset made by an owner differ
+// in whose session survives.
+export async function setPassword(db, userId, password) {
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
+  await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), Number(userId));
+}
+
 export async function findUserByEmail(db, email) {
   return await db.prepare('SELECT * FROM users WHERE email = ?').get(normaliseEmail(email));
 }

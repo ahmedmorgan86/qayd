@@ -60,10 +60,10 @@ import { validateInvoicePayload, explainCheck } from './eta-schema.js';
 import { todayIsoCairo, L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
-import { REASONS, MIN_PASSWORD } from './password-rule.js';
+import { REASONS, MIN_PASSWORD, passwordProblem } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
-import { layout, esc, authPage, platformBody, platformNewBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList } from './ui.js';
+import { layout, esc, authPage, platformBody, platformNewBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList, passwordBody } from './ui.js';
 import * as C from './pages-core.js';
 import { shellPage } from './shell.js';
 import * as D from './pages-docs.js';
@@ -2036,6 +2036,84 @@ document.getElementById('f').addEventListener('load', function () {
     redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang, 'تم إنهاء الجلسة', 'That session was ended')));
     return;
   }
+  if (url.pathname === '/account/password' && req.method === 'GET') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    page(res, ctx, t(lang, 'تغيير كلمة المرور', 'Change your password'),
+      t(lang, 'كلمة مرورك أنت، مش كلمة مرور حد تاني', 'Your own password, not anyone else'),
+      passwordBody({ lang, err: url.searchParams.get('err') || '' }), flash);
+    return;
+  }
+  if (url.pathname === '/account/password' && req.method === 'POST') {
+    if (!session || !session.user) { redirect(res, '/signin'); return; }
+    const body = await readBody(req);
+    const current = String(body.current || '');
+    const next = String(body.password || '');
+    const confirm = String(body.confirm || '');
+    const back = (msg) => redirect(res, '/account/password?err=' + encodeURIComponent(msg));
+    const me = await withConnection(db, () => Auth.getUser(db, session.user.id));
+    if (!me) { redirect(res, '/signin'); return; }
+    // The current password is asked for even though the session already says who this is: a
+    // laptop left open must not hand the account to whoever walks past it.
+    if (!Auth.verifyPassword(current, me.password_hash)) {
+      back(t(lang, 'كلمة المرور الحالية مش صح.', 'That is not the current password.'));
+      return;
+    }
+    if (next !== confirm) {
+      back(t(lang, 'كلمتا المرور الجديدتان مش زي بعض.', 'The two new passwords are not the same.'));
+      return;
+    }
+    const problem = passwordProblem(next);
+    if (problem) {
+      back(t(lang, REASONS[problem].ar, REASONS[problem].en));
+      return;
+    }
+    await withConnection(db, () => Auth.setPassword(db, me.id, next));
+    // Every other device signs out, and this one gets a fresh session: a password change is the
+    // moment someone believes their account was opened by somebody else.
+    await withConnection(db, () => Auth.revokeAllSessions(db, me.id));
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || '');
+    const userAgent = String(req.headers['user-agent'] || '');
+    const fresh = await withConnection(db, () => Auth.createSession(db, me.id, { ip, userAgent }));
+    const maxAge = Math.max(60, Math.floor((new Date(fresh.expiresAt).getTime() - Date.now()) / 1000));
+    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'users', ?, 'password_change', ?, ?, ?)`)
+      .run(companyId || null, me.id, me.id, new Date().toISOString(), JSON.stringify({ by: 'self' }));
+    redirect(res, '/account/password?ok=' + encodeURIComponent(t(lang, 'اتغيرت كلمة المرور', 'Your password was changed')), [sessionCookie(fresh.token, maxAge)]);
+    return;
+  }
+
+  if (url.pathname === '/people/password' && req.method === 'POST') {
+    // The owner resets a member's password from the members list, because there is no other way
+    // back in for that member today, and the lockout screen sends them here.
+    if (!session || !session.user || !companyId) { redirect(res, '/people'); return; }
+    const body = await readBody(req);
+    const targetId = Number(body.user_id);
+    const fail = (msg) => redirect(res, '/people?err=' + encodeURIComponent(msg));
+    if (role !== 'owner' && !platformOwner) {
+      fail(t(lang, 'تعيين كلمة مرور عضو من صلاحيات صاحب الشركة.', 'Setting a member password is the company owner job.'));
+      return;
+    }
+    const theirs = await withConnection(db, () => Auth.memberRole(db, targetId, companyId));
+    if (!theirs) {
+      fail(t(lang, 'العضو ده مش في الشركة دي.', 'That person is not a member of this company.'));
+      return;
+    }
+    const password = String(body.password || '');
+    const problem = passwordProblem(password);
+    if (problem) {
+      fail(t(lang, REASONS[problem].ar, REASONS[problem].en));
+      return;
+    }
+    await withConnection(db, () => Auth.setPassword(db, targetId, password));
+    // Their other devices sign out: a reset exists because the person could not get in.
+    await withConnection(db, () => Auth.revokeAllSessions(db, targetId));
+    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'users', ?, 'password_reset_by_owner', ?, ?, ?)`)
+      .run(companyId, targetId, session.user.id, new Date().toISOString(), JSON.stringify({ by: 'owner' }));
+    redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'اتعيّنت كلمة مرور مؤقتة، والمفروض العضو يغيّرها.', 'A temporary password is set; the member should change it.')));
+    return;
+  }
+
   if (url.pathname === '/account/sessions/revoke-others' && req.method === 'POST') {
     if (!session || !session.user) { redirect(res, '/account/sessions'); return; }
     const ended = await revokeOtherSessions(db, session.user.id, cookies.qayd_session || '');

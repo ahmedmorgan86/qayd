@@ -1477,6 +1477,26 @@ export const THEME_CSS = themeCssFrom(`${CSS}${COMPONENT_CSS}`);
 
 // Who can get into this company. Owner-only: the route refuses everybody else before it
 // gets here, so this page never has to hide anything.
+// Changing your own password. The current one is asked for even though the session already proves
+// who this is: a laptop left open should not hand the account to the next person who walks past.
+export function passwordBody({ lang, err = '' }) {
+  return `
+  <div class="card" style="max-width:34rem">
+    <h2 class="h2">${esc(L(lang, 'تغيير كلمة المرور', 'Change your password'))}</h2>
+    <p class="muted">${esc(L(lang, RULE.ar + '. كل الأجهزة التانية هتخرج، والجهاز ده هيفضل داخل.', RULE.en + '. Every other device signs out; this one stays in.'))}</p>
+    ${err ? `<div class="q-note q-note-bad">${esc(err)}</div>` : ''}
+    <form method="post" action="/account/password" class="q-stack">
+      <label class="field">${esc(L(lang, 'كلمة المرور الحالية', 'Current password'))}
+        <input type="password" name="current" autocomplete="current-password" required dir="ltr"></label>
+      <label class="field">${esc(L(lang, 'كلمة المرور الجديدة', 'New password'))}
+        <input type="password" name="password" autocomplete="new-password" required minlength="10" dir="ltr"></label>
+      <label class="field">${esc(L(lang, 'تأكيد كلمة المرور الجديدة', 'Confirm the new password'))}
+        <input type="password" name="confirm" autocomplete="new-password" required minlength="10" dir="ltr"></label>
+      <div><button class="btn" type="submit">${esc(L(lang, 'غيّر كلمة المرور', 'Change the password'))}</button></div>
+    </form>
+  </div>`;
+}
+
 export function peopleBody({ lang, members, me }) {
   const ROLES = { owner: [L(lang, 'مالك', 'Owner')], accountant: [L(lang, 'محاسب', 'Accountant')], viewer: [L(lang, 'مطالع', 'Viewer')] };
   const rows = members.map((m) => `
@@ -1485,9 +1505,16 @@ export function peopleBody({ lang, members, me }) {
       <td dir="ltr" class="mono">${esc(m.email)}</td>
       <td>${esc((ROLES[m.role] || [m.role])[0])}</td>
       <td>${Number(m.user_id) === Number(me) ? `<span class="muted">${esc(L(lang, 'أنت', 'You'))}</span>`
-        : `<form method="post" action="/people/remove">
+        : `<form method="post" action="/people/remove" class="q-inline-form">
              <input type="hidden" name="user_id" value="${Number(m.user_id)}">
              <button class="btn ghost sm" type="submit">${esc(L(lang, 'إزالة', 'Remove'))}</button>
+           </form>
+           <form method="post" action="/people/password" class="q-inline-form">
+             <input type="hidden" name="user_id" value="${Number(m.user_id)}">
+             <input type="password" name="password" minlength="10" required dir="ltr" autocomplete="new-password"
+                    aria-label="${esc(L(lang, 'كلمة مرور مؤقتة', 'A temporary password'))}"
+                    placeholder="${esc(L(lang, 'كلمة مرور مؤقتة', 'A temporary password'))}" style="max-width:11rem">
+             <button class="btn ghost sm" type="submit">${esc(L(lang, 'عيّن كلمة مرور', 'Set a password'))}</button>
            </form>`}</td>
     </tr>`).join('');
   return `
