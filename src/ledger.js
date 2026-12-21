@@ -1831,17 +1831,17 @@ export async function recordPayment(db, companyId, input, actor) {
     // and cannot ALTER it: the column never reached production, and every payment answered 500.
     let guardHeld = false;
     if (token) {
-      // The guard row and the payment row are one unit, and a failure in the guard must not abort
-      // the payment transaction: on Postgres a failed statement leaves the transaction aborted and
-      // every later statement answers 25P02, which turned every collection into a 500 when the guard
-      // table was missing. The savepoint is what makes the fallback below possible at all.
-      await db.prepare('SAVEPOINT qayd_payment_guard').run();
+      // The guard insert gets its own nested tx(), which is a savepoint: tx() rolls back to it when
+      // the insert fails, so the outer transaction stays usable. Without that, a guard that cannot
+      // exist leaves the transaction aborted and the payment INSERT behind it answers 25P02 - which
+      // is how every collection turned into a 500 on a database with no guard table.
       try {
-        await db.prepare('INSERT INTO payment_tokens (company_id, token, payment_id, created_at) VALUES (?, ?, NULL, ?)')
-          .run(companyId, token, ts);
+        await tx(db, async () => {
+          await db.prepare('INSERT INTO payment_tokens (company_id, token, payment_id, created_at) VALUES (?, ?, NULL, ?)')
+            .run(companyId, token, ts);
+        });
         guardHeld = true;
       } catch (err) {
-        await db.prepare('ROLLBACK TO SAVEPOINT qayd_payment_guard').run();
         const why = String((err && err.message) || '');
         if (/unique|duplicate key/i.test(why)) {
           throw new DomainError('already_recorded',
@@ -1858,9 +1858,8 @@ export async function recordPayment(db, companyId, input, actor) {
     // No token, or no guard table: the only duplicate check left that needs no new object is the
     // payment itself, read under the document lock taken above - same document, amount, day and
     // method. It is weaker than a token: two genuine identical collections on one day would be
-    // refused, and a cart clicked twice with a different amount each time would not be caught. It is
-    // a fallback for a database whose role cannot create the guard table, and it says so here rather
-    // than pretending to be the same guarantee.
+    // refused. It is a fallback for a database whose role cannot create the guard table, and it
+    // says so here rather than pretending to be the same guarantee.
     if (!guardHeld) {
       const dup = await db.prepare(`SELECT id FROM payments
           WHERE company_id = ? AND document_id = ? AND amount_cents = ? AND paid_on = ? AND method = ?`)
@@ -1876,9 +1875,11 @@ export async function recordPayment(db, companyId, input, actor) {
       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
       .run(companyId, docId, branch, date, method, account, amount, note, ts);
     const paymentId = Number(info.lastInsertRowid);
-    if (token) {
+    if (guardHeld) {
       // The guard row learns which payment it guarded, in the same transaction, so a row that
-      // refused a replay can still be traced to the payment that landed.
+      // refused a replay can still be traced to the payment that landed. Only when the guard row
+      // exists: on a database without the table this statement would fail the same way the insert
+      // did and take the payment with it.
       await db.prepare('UPDATE payment_tokens SET payment_id = ? WHERE company_id = ? AND token = ?')
         .run(paymentId, companyId, token);
     }
