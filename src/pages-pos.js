@@ -10,7 +10,7 @@ import { fmtMoney } from './money.js';
 const egp = (cents, ar) => fmtMoney(cents, ar ? 'ar' : 'en');
 const METHOD_AR = { cash: 'نقدي', card: 'بطاقة', wallet: 'محفظة', bank: 'تحويل بنكي' };
 
-export function posBody({ lang, items, branches, partners, taxCodes, today, lastSale }) {
+export function posBody({ lang, items, branches, partners, taxCodes, today, lastSale, token }) {
   const ar = lang !== 'en';
   const tracked = items.filter((i) => Number(i.track_stock) !== 0 || String(i.track_stock) === 'true');
   const grid = items.map((i) => `<button type="button" class="pos-item" data-id="${i.id}" data-name="${esc(ar ? i.name_ar : i.name_en)}"
@@ -34,6 +34,7 @@ export function posBody({ lang, items, branches, partners, taxCodes, today, last
       <h2 style="margin-top:0">${esc(L(lang, 'السلة', 'Cart'))}</h2>
       <form method="post" action="/pos/sell" id="pos-form">
         <input type="hidden" name="payload" id="pos-payload">
+        <input type="hidden" name="cart_token" value="${esc(token || '')}">
         <div class="row2">
           <div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label>
             <select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(ar ? b.name_ar : b.name_en)}</option>`).join('')}</select></div>

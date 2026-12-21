@@ -758,6 +758,7 @@ CREATE TABLE IF NOT EXISTS documents (
   -- Withholding tax (خصم وإضافة) kept off the document: the supplier is paid the net, and the tax
   -- sits in 110802 until it is paid with the monthly 41.
   withheld_cents INTEGER NOT NULL DEFAULT 0,
+  client_token TEXT,
   created_at    TEXT NOT NULL,
   issued_at     TEXT,
   UNIQUE (company_id, doc_type, year, seq),
@@ -979,6 +980,7 @@ WHEN EXISTS (SELECT 1 FROM accounts WHERE company_id = OLD.id)
 BEGIN SELECT RAISE(ABORT, 'GUARDED: company has accounts, documents or entries and cannot be deleted'); END;
 
 CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_client_token ON documents (company_id, client_token);
 CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);
 CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);
 CREATE INDEX IF NOT EXISTS ix_jlines_company_account ON journal_lines (company_id, account_code);
@@ -1030,6 +1032,7 @@ function addMissingColumns(raw) {
     ['payroll_runs', 'employer_insurance_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['companies', 'archived_at', 'TEXT'],
     ['journal_entries', 'client_token', 'TEXT'],
+    ['documents', 'client_token', 'TEXT'],
   ];
   const widened = new Set();
   for (const [table, column, type] of wanted) {

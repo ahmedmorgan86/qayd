@@ -956,12 +956,13 @@ export async function createDocument(db, companyId, input, actor) {
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO documents
       (company_id, doc_type, issue_datetime, partner_id, currency, fx_rate, subtotal_cents, discount_cents, net_cents, tax_cents, total_cents,
-       status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id, withheld_cents)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?, ?, ?)`)
+       status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id, withheld_cents, client_token)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'not_submitted', ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(companyId, docType, issueDatetime, partner.id, input.currency || 'EGP', Number(input.fx_rate) || 1,
            subtotal, discount, net, tax, total, randomUUID(), reference ? reference.id : null,
            input.notes || null, input.external_no ? String(input.external_no).trim().slice(0, 60) : null, ts,
-           Number(input.branch_id) || (await branchForDocument(db, companyId, null)), withheldCents);
+           Number(input.branch_id) || (await branchForDocument(db, companyId, null)), withheldCents,
+           input.client_token ? String(input.client_token).slice(0, 64) : null);
     const docId = Number(info.lastInsertRowid);
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i];
@@ -1947,7 +1948,42 @@ export async function posSale(db, companyId, input, actor) {
   // One unit of work. The invoice, its issue and the payment either all happen or none do:
   // a counter sale that half-succeeded would leave an issued invoice with no money against
   // it and goods gone from the shelf.
-  return await tx(db, () => posSaleInner(db, companyId, input, actor));
+  //
+  // The cart carries a token, one per cart, made when the page opens. A cashier who taps pay
+  // twice, or a phone that retries a slow request, sends the same token twice: that is one sale,
+  // and the person is sent to the invoice that already exists. Before this, two taps were two
+  // invoices and two payments - the verifier measured 2 sales for 2 clicks and 4 for two
+  // concurrent ones.
+  const token = input.client_token ? String(input.client_token).slice(0, 64) : null;
+  if (token) {
+    const done = await db.prepare('SELECT id FROM v_documents WHERE client_token = ?').get(token);
+    if (done) return await saleSummary(db, Number(done.id), true);
+  }
+  try {
+    return await tx(db, () => posSaleInner(db, companyId, input, actor));
+  } catch (err) {
+    // The concurrent pair: both requests pass the read above, one insert wins on the unique index,
+    // and the loser reads back the sale the winner wrote instead of answering 500.
+    // The lookup decides, not the error text: a constraint message differs between the two engines.
+    if (token) {
+      const done = await db.prepare('SELECT id FROM v_documents WHERE client_token = ?').get(token);
+      if (done) return await saleSummary(db, Number(done.id), true);
+    }
+    throw err;
+  }
+}
+
+// What a sale looks like to whoever asked for it, whether it was just written or already existed.
+async function saleSummary(db, docId, replayed) {
+  const doc = await db.prepare('SELECT id, doc_no, total_cents, journal_entry_id FROM v_documents WHERE id = ?').get(docId);
+  const pay = await db.prepare('SELECT id, journal_entry_id FROM v_payments WHERE document_id = ? ORDER BY id LIMIT 1').get(docId);
+  return {
+    document_id: Number(doc.id), doc_no: doc.doc_no, total_cents: Number(doc.total_cents),
+    invoice_entry_id: doc.journal_entry_id == null ? null : Number(doc.journal_entry_id),
+    payment_id: pay ? Number(pay.id) : null,
+    payment_entry_id: pay && pay.journal_entry_id != null ? Number(pay.journal_entry_id) : null,
+    replayed,
+  };
 }
 
 async function posSaleInner(db, companyId, input, actor) {
@@ -1978,6 +2014,7 @@ async function posSaleInner(db, companyId, input, actor) {
     issue_datetime: input.issue_datetime || await nowIso(),
     branch_id: input.branch_id,
     notes: input.notes || 'نقطة بيع',
+    client_token: input.client_token,
     lines,
   }, actor);
   const issued = await issueDocument(db, companyId, docId, actor);

@@ -55,6 +55,7 @@ import { getSession as waGetSession, listMessages as waListMessages, startSessio
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
+import { randomUUID } from 'node:crypto';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
@@ -2615,6 +2616,9 @@ document.getElementById('f').addEventListener('load', function () {
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),
         lastSale,
+        // One token per cart, made when the page opens: two taps on pay carry the same one and are
+        // one sale. A new cart is a new page and a new token.
+        token: randomUUID(),
       }), flash);
     return;
   }
@@ -2628,9 +2632,13 @@ document.getElementById('f').addEventListener('load', function () {
         branch_id: Number(body.branch_id),
         method: body.method,
         issue_datetime: body.issue_date ? `${dayOrThrow(body.issue_date)}T09:00:00.000Z` : cairoInstant(todayIso()),
+        client_token: body.cart_token,
         lines: payload,
       }, 'owner');
-      redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
+      const done = sale.replayed
+        ? t(lang, 'البيعة دي اتسجلت قبل كده، ودي نفس الفاتورة', 'This sale was already recorded; here is the same invoice')
+        : t(lang, 'تم البيع والتحصيل', 'Sold and paid');
+      redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(done));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : (err && err.message === 'empty' ? t(lang, 'السلة فاضية', 'The cart is empty') : t(lang, 'لم يتم البيع', 'That sale did not go through'));
       // An empty cart belongs to the cart, so the message sits on it rather than only at the top.

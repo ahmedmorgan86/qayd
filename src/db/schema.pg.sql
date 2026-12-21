@@ -596,6 +596,9 @@ CREATE TABLE IF NOT EXISTS documents (
   -- Withholding tax (خصم وإضافة) kept off the document: the supplier is paid the net, and the tax
   -- goes to 110802 until it is paid to the authority with the monthly 41.
   withheld_cents INTEGER NOT NULL DEFAULT 0,
+  -- The token of the form that created the document. A counter sale carries the cart's, so two taps
+  -- on pay are one invoice; see posSale. A manual entry carries its own, on journal_entries.
+  client_token  TEXT,
   created_at    TEXT NOT NULL,
   issued_at     TEXT,
   UNIQUE (company_id, doc_type, year, seq),
@@ -665,6 +668,7 @@ DROP TRIGGER IF EXISTS immut_audit_log ON audit_log;
 CREATE TRIGGER immut_audit_log BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION qayd_audit_immutable();
 CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_client_token ON documents (company_id, client_token);
 CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);;
 CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);;
 CREATE INDEX IF NOT EXISTS ix_jlines_company_account ON journal_lines (company_id, account_code);;
