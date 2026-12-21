@@ -1823,14 +1823,14 @@ export async function recordPayment(db, companyId, input, actor) {
         `That is more than is left on the invoice: ${(Math.max(0, remaining) / 100).toFixed(2)} remaining`, 422);
     }
     const ts = await nowIso();
-    const args = [companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount];
+    const branch = doc.branch_id == null ? null : Number(doc.branch_id);
     const note = String(input.note || '') || null;
     let info;
     try {
       info = await db.prepare(`INSERT INTO payments
         (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, token, note, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
-        .run(...args, token, note, ts);
+        .run(companyId, docId, branch, date, method, account, amount, token, note, ts);
     } catch (err) {
       const why = String((err && err.message) || '');
       // A database whose payments table has no token column answers this insert with
@@ -1843,7 +1843,7 @@ export async function recordPayment(db, companyId, input, actor) {
         info = await db.prepare(`INSERT INTO payments
           (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-          .run(...args, note, ts);
+          .run(companyId, docId, branch, date, method, account, amount, note, ts);
       } else if (/unique|duplicate key/i.test(why)) {
         // The index spoke. The person pressed the button twice, or the page was resubmitted; either
         // way the money is already recorded and this attempt is not a second payment.
