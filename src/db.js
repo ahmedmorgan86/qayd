@@ -916,7 +916,6 @@ CREATE TRIGGER IF NOT EXISTS immut_line_upd BEFORE UPDATE ON journal_lines
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be changed'); END;
 CREATE TRIGGER IF NOT EXISTS immut_line_del BEFORE DELETE ON journal_lines
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: posted journal line cannot be deleted'); END;
-
 CREATE TRIGGER IF NOT EXISTS immut_doc_upd BEFORE UPDATE ON documents
 WHEN OLD.status <> 'draft' AND (
      NEW.doc_no IS NOT OLD.doc_no

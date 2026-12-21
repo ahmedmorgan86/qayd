@@ -2141,7 +2141,7 @@ ${HEAD_ICONS}
 .so-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .so-brand img{display:block;width:32px;height:32px}
 .so .btn{width:100%;margin-top:var(--s2)}
-.so-back{display:block;text-align:center;margin-top:var(--s2);font-size:var(--fs-sm)}
+.so-back{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;margin-top:var(--s2);font-size:var(--fs-sm)}
 </style>
 </head>
 <body class="${th}"><main class="so">

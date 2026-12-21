@@ -988,7 +988,7 @@ async function handle(req, res) {
           'الشركة اللي كان حسابك مربوط بيها مش متاحة دلوقتي، فمفيش دفاتر تفتحها. الحساب خرج من الأجهزة، ولو الشركة رجعت هتقدر تدخل تاني.',
           'The company your account belonged to is not available now, so there are no books to open. The account is signed out on every device, and you can sign in again if it comes back.'),
         },
-      }), [sessionCookie('', 0)]);
+      }), { 'Set-Cookie': sessionCookie('', 0) });
       return;
     }
   } else {

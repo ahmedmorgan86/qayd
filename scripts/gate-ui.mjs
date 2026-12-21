@@ -1212,6 +1212,13 @@ for (const lang of LANGS) {
   for (const w of [390, 768, 1280]) await checkLanding(lang, w);
 }
 
+// The sign-out page is not in PAGE_ROUTES because asking for it ends the session, and it is served
+// at whatever URL the person asked for. That is why nothing walked it - and it is the only page a
+// person whose company was deleted ever sees, with one link that was 21px tall.
+for (const lang of LANGS) {
+  for (const width of WIDTHS) await check('/signout', lang, THEMES[0], width);
+}
+
 // The customer portal is a page we ship to people who have no account here, and nothing above walks
 // it: the routes are signed and dynamic, so they are not in PAGE_ROUTES. A cut or an unreadable line
 // there reaches a customer, not us, which is the worst place for it to land.
