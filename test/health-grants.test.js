@@ -63,3 +63,52 @@ test('on a migrated database the grant check reports no gap', { timeout: 40000 }
   assert.deepEqual(after, [], `the health answer would still say blocking "work": ${after.join(' | ')}`);
   try { mod.server.close(); } catch { /* already closed */ }
 });
+
+// A change in the database that lands one deploy before the code that knows about it must not turn
+// the health answer red. On 21 Dec the owner revoked UPDATE and DELETE on journal_lines while the
+// deployed code still expected them, and production went red for a database that was correct.
+//
+// So a missing privilege is forgiven when the table's own trigger refuses that write for every role.
+// The engine is asked, not a list in the code - and journal_entries is the case that keeps the rule
+// honest: its UPDATE trigger carries a WHEN clause (the posting transition), its DELETE trigger does
+// not.
+test('a missing privilege is forgiven only where the table itself refuses the write', () => {
+  const rows = [
+    { name: 'journal_lines', can_insert: true, can_update: false, can_delete: false },
+    { name: 'journal_entries', can_insert: true, can_update: true, can_delete: false },
+    { name: 'partners', can_insert: true, can_update: false, can_delete: false },
+  ];
+  // journal_lines: both writes are refused by its own triggers, so no gap.
+  // journal_entries: DELETE is refused by a trigger, UPDATE is not - and it has it anyway.
+  // partners: the product updates and deletes partners, and nothing refuses it - a real gap.
+  const guarded = new Map([['journal_lines', new Set(['UPDATE', 'DELETE'])], ['journal_entries', new Set(['DELETE'])]]);
+  const gaps = SB.grantGaps(rows, { readOnly: SB.READ_ONLY_FOR_APP, guarded });
+  assert.deepEqual(gaps, ['table partners: the connected role has no UPDATE, DELETE'],
+    `the fenced tables were reported as gaps, or the real one was not: ${gaps.join(' | ')}`);
+
+  // And the fence has to be for that operation: a trigger that refuses DELETE says nothing about UPDATE.
+  const updateOnly = SB.grantGaps(
+    [{ name: 'journal_entries', can_insert: true, can_update: false, can_delete: false }],
+    { guarded: new Map([['journal_entries', new Set(['DELETE'])]]) },
+  );
+  assert.match(updateOnly.join(' '), /no UPDATE/, 'a missing UPDATE on journal_entries was forgiven by a DELETE fence');
+});
+
+test('the fence alone keeps the answer green, with the old list and no deploy in between', { timeout: 40000 }, async (t) => {
+  if (!/^postgres/.test(String(process.env.DATABASE_URL || ''))) { t.skip('grants and triggers are a Postgres question'); return; }
+  const mod = await import('../src/server.js');
+  const client = mod.db.client();
+  const q = (sql) => client.query(sql).then((r) => r.rows);
+  try {
+    const guarded = await SB.guardedWrites(q);
+    // The list as it was deployed on 0ed9b04: journal_lines is not on it, and the privilege is gone.
+    const asDeployed = SB.grantGaps(await SB.writeGrants(q), { readOnly: new Set(['audit_log']), guarded });
+    assert.deepEqual(asDeployed, [],
+      `the check still reports blocking "work" with the old list, so the fence did not cover the window: ${asDeployed.join(' | ')}`);
+    // And the fence has to come from the engine: if journal_lines is not read as fenced, this is luck.
+    assert.ok(guarded.get('journal_lines') && guarded.get('journal_lines').has('UPDATE'),
+      'journal_lines is not read as fenced on UPDATE, so the green answer above came from somewhere else');
+  } finally {
+    try { mod.server.close(); } catch { /* already closed */ }
+  }
+});

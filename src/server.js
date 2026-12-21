@@ -4393,7 +4393,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
   // both fail as a plain 500 on one page and nowhere else.
   try {
-    const { idTableGaps, writeGrants, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
+    const { idTableGaps, writeGrants, guardedWrites, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
     const { default: pg } = await import('pg');
     const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift', connectionTimeoutMillis: 8000, statement_timeout: 15000 });
     await client.connect();
@@ -4493,7 +4493,11 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
         const why = String((err && err.message) || err).slice(0, 200);
         DRIFT_UNCHECKED.push(`functions: the function body check could not run: ${why}`);
       }
-      const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP });
+      // A missing privilege on a table whose own trigger refuses that write is not a gap: the storage
+      // layer is the fence, and both states are the same database. Read from the engine, so a change
+      // that lands one deploy before the code that knows about it cannot turn this answer red.
+      const guarded = await guardedWrites(q);
+      const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP, guarded });
       if (grants.length) {
         SCHEMA_DRIFT.push(...grants.map((g) => `grants: ${g}`));
         console.error(`schema: ${grants.length} table(s) the connected role cannot write: ${grants.join('; ')}`);

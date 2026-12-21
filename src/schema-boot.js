@@ -243,7 +243,39 @@ export async function writeGrants(query) {
 // this list to the REVOKE lines, so a third append-only table cannot be added without landing here.
 export const READ_ONLY_FOR_APP = new Set(['audit_log', 'journal_lines']);
 
-export function grantGaps(rows, { readOnly = new Set() } = {}) {
+// The storage layer can be the fence itself. journal_lines carries a BEFORE UPDATE and a BEFORE DELETE
+// trigger that raise for every role, so a missing grant there changes nothing the product could do:
+// both states are the same database. On 21 Dec the owner revoked the privilege before the code that
+// knew it was deliberate had deployed, and /api/health went red on a database that was correct - the
+// alarm fired on a change arriving one deploy early, which is the ordering nobody can control.
+//
+// So a missing privilege is forgiven when the table itself refuses that operation unconditionally, and
+// the check reads that from the engine rather than from a list in the code: a trigger for that event
+// with no WHEN clause, on a function that raises. journal_entries is the case that keeps this honest -
+// its UPDATE trigger has a WHEN clause (the posting transition) and its DELETE trigger does not, so a
+// missing DELETE is forgiven there and a missing UPDATE is still a defect.
+export async function guardedWrites(query) {
+  const rows = await query(`SELECT c.relname AS name,
+      bool_or(g.tgtype & 16 <> 0) AS guards_update,
+      bool_or(g.tgtype & 8 <> 0) AS guards_delete
+    FROM pg_trigger g
+    JOIN pg_class c ON c.oid = g.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_proc p ON p.oid = g.tgfoid
+   WHERE n.nspname = 'public' AND NOT g.tgisinternal AND g.tgqual IS NULL
+     AND pg_get_functiondef(p.oid) ~* 'RAISE'
+   GROUP BY c.relname`);
+  const out = new Map();
+  for (const r of rows) {
+    const ops = new Set();
+    if (r.guards_update === true || r.guards_update === 't') ops.add('UPDATE');
+    if (r.guards_delete === true || r.guards_delete === 't') ops.add('DELETE');
+    if (ops.size) out.set(String(r.name), ops);
+  }
+  return out;
+}
+
+export function grantGaps(rows, { readOnly = new Set(), guarded = new Map() } = {}) {
   const gaps = [];
   for (const r of rows) {
     const name = String(r.name);
@@ -254,10 +286,11 @@ export function grantGaps(rows, { readOnly = new Set() } = {}) {
       if (!r.can_insert) gaps.push(`table ${name}: the connected role has no INSERT`);
       continue;
     }
+    const fenced = guarded.get(name) || new Set();
     const missing = [];
     if (!r.can_insert) missing.push('INSERT');
-    if (!r.can_update) missing.push('UPDATE');
-    if (!r.can_delete) missing.push('DELETE');
+    if (!r.can_update && !fenced.has('UPDATE')) missing.push('UPDATE');
+    if (!r.can_delete && !fenced.has('DELETE')) missing.push('DELETE');
     if (missing.length) gaps.push(`table ${name}: the connected role has no ${missing.join(', ')}`);
   }
   return gaps.sort();
