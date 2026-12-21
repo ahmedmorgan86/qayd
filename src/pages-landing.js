@@ -97,7 +97,7 @@ const PREVIEW_NAV = [
   { icon: 'q-settings', ar: 'الإعدادات', en: 'Settings' },
 ];
 
-export function landingPage({ lang, theme = 'console-light' }) {
+export function landingPage({ lang, theme = 'console-light', origin = '' }) {
   const ar = lang === 'ar';
   const d = dir(lang);
   const L10 = (a, b) => esc(ar ? a : b);
@@ -149,6 +149,21 @@ ${HEAD_ICONS}
 <meta property="og:site_name" content="QAYD">
 <meta property="og:title" content="${L10('قيد — أعمالك أوضح', 'Qayd — finance, made clear')}">
 <meta property="og:description" content="${L10('نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Accounting and e-invoicing for Egyptian businesses.')}">
+<!-- A link preview is read at about five hundred pixels wide, so the picture is the landing page itself
+     with its tagline, not the dashboard: real figures shrink to unreadable, and a picture of figures
+     gets taken for someone's real books. The image is a screenshot of this page at 1200x630, taken with
+     the demo books and stored as public/static/qayd-og-1200x630.png. The URL is absolute because
+     several previewers ignore a relative one. -->
+<meta property="og:image" content="${esc(origin)}/static/qayd-og-1200x630.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${L10('صفحة قيد الأولى: أعمالك أوضح. وأرقامك تحت السيطرة.', 'The Qayd landing page: finance, made clear.')}">
+<meta property="og:url" content="${esc(origin)}/landing">
+<meta property="og:locale" content="${lang === 'en' ? 'en_US' : 'ar_EG'}">
+<meta property="og:locale:alternate" content="${lang === 'en' ? 'ar_EG' : 'en_US'}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${esc(origin)}/static/qayd-og-1200x630.png">
 <link rel="canonical" href="/landing">
 <style>${PUBLIC_CSS}${PUBLIC_THEME_CSS}
 /* The figure under the hero, drawn quietly: it is context, not a headline. */

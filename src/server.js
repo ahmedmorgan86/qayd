@@ -451,6 +451,16 @@ const STATIC_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
 };
 
+// The origin a previewer will fetch the image from. Behind Render the request arrives as http on an
+// internal host, so the forwarded headers are what the outside world sees; the environment variable
+// wins when it is set, which is how a custom domain can be named without a code change.
+function publicOrigin(req) {
+  if (process.env.QAYD_PUBLIC_ORIGIN) return String(process.env.QAYD_PUBLIC_ORIGIN).replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return host ? `${proto}://${host}` : '';
+}
+
 function serveStatic(url, res) {
   if (!url.pathname.startsWith('/static/')) return false;
   const name = url.pathname.slice('/static/'.length);
@@ -601,7 +611,7 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
   // The front door, at its own address as well: it is the page to send someone a link to, and it
   // answers whether or not accounts are switched on.
   if (req.method === 'GET' && url.pathname === '/landing') {
-    send(res, 200, landingPage({ lang, theme: authTheme }));
+    send(res, 200, landingPage({ lang, theme: authTheme, origin: publicOrigin(req) }));
     return true;
   }
   // The customer portal. The signed link is the permission, so these two routes answer before
@@ -1096,7 +1106,7 @@ async function handle(req, res) {
     // unauthenticated visitor to sign in.
     if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
       const pubTheme = THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console';
-      send(res, 200, landingPage({ lang, theme: pubTheme }));
+      send(res, 200, landingPage({ lang, theme: pubTheme, origin: publicOrigin(req) }));
       return;
     }
     if (req.method === 'GET' || req.method === 'HEAD') { redirect(res, '/signin?next=' + encodeURIComponent(url.pathname + url.search)); return; }
