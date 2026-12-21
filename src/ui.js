@@ -2033,6 +2033,22 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
         <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
           <button class="btn">${esc(ar ? 'افتح الشركة' : 'Open the company')}</button></form>
         <details class="co-act">
+          <summary class="btn ghost">${esc(ar ? 'حذف الشركة' : 'Delete the company')}</summary>
+          <form method="post" action="/platform/company/delete" class="co-act-form">
+            <input type="hidden" name="company_id" value="${esc(c.id)}">
+            <label class="small muted" for="del-${esc(c.id)}">${esc(ar
+              ? `اكتب اسم الشركة زي ما هو: ${ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar)}`
+              : `Type the company's name as it is: ${ar ? (c.name_ar || c.name_en) : (c.name_en || c.name_ar)}`)}</label>
+            <input id="del-${esc(c.id)}" name="confirm_name" type="text" autocomplete="off" required>
+            <label class="small muted" style="display:flex;gap:var(--s1);align-items:center">
+              <input type="checkbox" name="force" value="1"> ${esc(ar
+                ? 'امسحها حتى لو فيها مستندات أو قيود'
+                : 'Delete it even if it has documents or entries')}
+            </label>
+            <button class="btn ghost" type="submit">${esc(ar ? 'احذف نهائيًا' : 'Delete for good')}</button>
+          </form>
+        </details>
+        <details class="co-act">
           <summary class="btn ghost">${esc(ar ? 'تفعيل الاشتراك' : 'Activate the subscription')}</summary>
           <form method="post" action="/platform/subscribe" class="co-act-form">
             <input type="hidden" name="company_id" value="${esc(c.id)}">

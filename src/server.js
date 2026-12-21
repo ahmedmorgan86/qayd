@@ -45,7 +45,7 @@ import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import * as L from './ledger.js';
-import { archiveCompany, unarchiveCompany, isArchived } from './company.js';
+import { archiveCompany, unarchiveCompany, isArchived, deleteCompany } from './company.js';
 import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
@@ -1130,6 +1130,66 @@ async function handle(req, res) {
           href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
         }),
       }));
+      return;
+    }
+    if (url.pathname === '/platform/company/delete' && req.method === 'POST') {
+      // The platform owner alone, behind the guard above, and only after typing the company's own
+      // name: a company created by mistake needs a way out, and a company with books needs a wall.
+      const body = await readBody(req);
+      const target = Number(body.company_id);
+      const row = await withConnection(db, () => db.prepare('SELECT id, name_ar, name_en FROM companies WHERE id = ?').get(target));
+      if (!row) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة مش موجودة.', 'That company is not there.')));
+        return;
+      }
+      const typed = String(body.confirm_name || '').trim();
+      const wanted = String(row.name_ar || row.name_en || '').trim();
+      const also = String(row.name_en || row.name_ar || '').trim();
+      if (typed !== wanted && typed !== also) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          'الاسم المكتوب مش مطابق لاسم الشركة، فمفيش حاجة اتحذفت.',
+          'The name typed does not match the company, so nothing was deleted.')));
+        return;
+      }
+      // The counts are read here rather than taken off the thrown error: a refusal that cannot say
+      // what is inside is a refusal the operator cannot act on.
+      const inside = await withConnection(db, async () => {
+        await setTenant(db, target);
+        const e = await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE company_id = ?').get(target);
+        const d = await db.prepare('SELECT count(*) AS n FROM documents WHERE company_id = ?').get(target);
+        const posted = await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE company_id = ? AND status = 'posted'").get(target);
+        return { entries: Number(e.n), documents: Number(d.n), posted: Number(posted.n) };
+      });
+      // A posted entry cannot be deleted by anything, and that is the promise the books rest on.
+      // So a company with posted books is archived, never deleted, whatever box is ticked.
+      if (inside.posted > 0) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          `الشركة فيها ${inside.posted} قيد مرحّل، والقيد المرحّل مايتحذفش. أرشفها بدل ما تحذفها.`,
+          `The company holds ${inside.posted} posted entries, and a posted entry is never deleted. Archive it instead.`)));
+        return;
+      }
+      const forced = String(body.force || '') === '1';
+      if (!forced && (inside.entries > 0 || inside.documents > 0)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          `الشركة فيها ${inside.documents} مستند و${inside.entries} قيد، فمفيش حذف. لو متأكد، علّم على الخيار اللي بيسمح بالحذف.`,
+          `The company holds ${inside.documents} documents and ${inside.entries} entries, so nothing was deleted. Tick the box that allows it if you are sure.`)));
+        return;
+      }
+      try {
+        const removed = await withConnection(db, () => deleteCompany(db, target, { force: forced }));
+        await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                          VALUES (?, 'companies', ?, 'delete', ?, ?, ?)`)
+          .run(target, target, session.user.id, new Date().toISOString(), JSON.stringify({ rows: removed })));
+        redirect(res, '/platform?ok=' + encodeURIComponent(t(lang, 'اتحذفت الشركة.', 'The company was deleted.')));
+      } catch (error) {
+        console.error('platform: delete company failed', error && (error.stack || error.message || String(error)));
+        const code = error && error.message === 'company_not_empty'
+          ? t(lang,
+            `الشركة فيها ${error.documents} مستند و${error.entries} قيد، فمفيش حذف. لو متأكد، علّم على الخيار اللي بيسمح بالحذف.`,
+            `The company holds ${error.documents} documents and ${error.entries} entries, so nothing was deleted. Tick the box that allows it if you are sure.`)
+          : t(lang, 'مقدرتش أحذف الشركة.', 'The company could not be deleted.');
+        redirect(res, '/platform?err=' + encodeURIComponent(code));
+      }
       return;
     }
     if (url.pathname === '/platform' && req.method === 'GET') {

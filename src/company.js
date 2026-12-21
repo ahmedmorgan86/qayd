@@ -9,13 +9,32 @@
 // so the screen can say it in the owner's words instead of showing the driver's sentence.
 import { tx, setTenant, TENANT_TABLES } from './db.js';
 
-export async function deleteCompany(db, companyId) {
+export async function deleteCompany(db, companyId, { force = false } = {}) {
   const id = Number(companyId);
   if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');
   return tx(db, async () => {
     await setTenant(db, id);
+    // Rows are deleted table by table, and the order of that list is the order of the export, not
+    // the order a foreign key needs. Deferring the checks to the end of the transaction lets the
+    // delete run to completion and still refuse if anything is left pointing at a missing row.
+    try {
+      await db.exec(db.driver === 'postgres' ? 'SET CONSTRAINTS ALL DEFERRED' : 'PRAGMA defer_foreign_keys = ON');
+    } catch { /* a driver without deferrable checks: the ordering has to be enough */ }
+    // A company created by mistake is empty; a company with books is somebody's records. Deleting
+    // it takes every row with it, so the count comes back with the refusal and the caller has to
+    // say force, in so many words, after a person typed the company's name.
+    const entries = await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE company_id = ?').get(id);
+    const documents = await db.prepare('SELECT count(*) AS n FROM documents WHERE company_id = ?').get(id);
     const posted = await db.prepare(`SELECT count(*) AS n FROM journal_entries WHERE company_id = ? AND status = 'posted'`).get(id);
+    // Posted books are refused first, and by their own name: that refusal is the books' promise,
+    // and no box ticked later in the flow is allowed to change its wording.
     if (Number(posted.n) > 0) throw new Error('company_has_posted_entries');
+    if (!force && (Number(entries.n) > 0 || Number(documents.n) > 0)) {
+      const error = new Error('company_not_empty');
+      error.entries = Number(entries.n);
+      error.documents = Number(documents.n);
+      throw error;
+    }
     const removed = {};
     for (const table of TENANT_TABLES) {
       const r = await db.prepare(`DELETE FROM ${table} WHERE company_id = ?`).run(id);
