@@ -46,8 +46,12 @@ test('a drift check that cannot run is a failure, not a green light', async () =
   // report green, so the router now records the failure as drift.
   const fs = await import('node:fs');
   const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
-  assert.match(server, /SCHEMA_DRIFT\.push\(`missing_object: the drift check could not run: \$\{why\}`\)/,
+  // A check that could not run is recorded in its own list: it must be answered, and it must not be
+  // mistaken for drift, which would close writing on a schema that is fine.
+  assert.match(server, /DRIFT_UNCHECKED\.push\(`missing_object: the drift check could not run: \$\{why\}`\)/,
     'the boot code must record a check that could not run');
+  assert.match(server, /unverified: DRIFT_UNCHECKED\.slice\(\)/,
+    'a check that could not run must be answered, in its own field');
 });
 
 test('a view the schema builds in a loop is expected, not invisible', () => {
