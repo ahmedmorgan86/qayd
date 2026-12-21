@@ -2640,7 +2640,22 @@ document.getElementById('f').addEventListener('load', function () {
     const drift = await stockDrift(db, companyId);
     page(res, ctx, t(lang, 'تكلفة المخزون', 'Stock costing'),
       t(lang, 'الطريقة اللي بتحسب بيها تكلفة الصرف، والطبقات اللي ماسكة القيمة', 'The method that costs an issue, and the layers holding the value'),
-      fifoBody({ lang, method, rows, totalValue: drift.layers_cents, accountValue: drift.account_cents }), flash);
+      fifoBody({ lang, method, rows, totalValue: drift.layers_cents, accountValue: drift.account_cents,
+        carry: await FI.carryPreview(db, companyId) }), flash);
+    return;
+  }
+  if (url.pathname === '/fifo/carry' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const r = await FI.carryInto(db, companyId, { confirm: String(body.confirm) === '1' },
+        session && session.user ? session.user.email : 'owner');
+      redirect(res, '/fifo?ok=' + encodeURIComponent(t(lang,
+        `اتكتبت ${r.wrote} طبقة بقيمة ${(r.total_cents / 100).toFixed(2)}`,
+        `${r.wrote} layers written, worth ${(r.total_cents / 100).toFixed(2)}`)));
+    } catch (err) {
+      const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'الطبقات ما اتكتبتش', 'The layers were not written');
+      redirect(res, '/fifo?err=' + encodeURIComponent(msg));
+    }
     return;
   }
   if (url.pathname === '/fifo/method' && req.method === 'POST') {

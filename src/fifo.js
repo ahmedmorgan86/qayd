@@ -122,3 +122,91 @@ export async function layerForReceipt(db, companyId, { method, kind, itemId, bra
   return await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
     moved_on: date, quantity_milli, unit_cost_cents: unitCostCents });
 }
+
+// ---- carrying stock on hand into layers
+//
+// A company that starts on Qayd with stock already on the shelf has opening stock and no layers, so
+// FIFO has nothing to cost an issue from and falls back to the item's own price. Every new company
+// that imports opening stock meets this, so it is an onboarding step rather than a repair: one
+// deliberate action, run by the owner, that writes an opening layer for each item that has stock with
+// no layer behind it, at the item's carried cost.
+//
+// It writes layers only. No entry, no balance moves: the stock is already in the account - what is
+// missing is the record of what it cost. And it refuses rather than guesses: if the layers it would
+// write do not make the subledger equal the account, the difference is a question about the item
+// costs, and the owner is told so instead of being handed a tidier-looking set of books.
+export async function carryPreview(db, companyId) {
+  await setTenant(db, companyId);
+  const method = await costMethod(db, companyId);
+  const onHand = await db.prepare(`SELECT m.item_id, m.branch_id,
+      SUM(CASE WHEN m.kind = 'in' THEN m.quantity_milli ELSE -m.quantity_milli END) AS quantity_milli
+    FROM v_stock_movements m GROUP BY m.item_id, m.branch_id`).all();
+  const covered = await db.prepare(`SELECT item_id, branch_id, SUM(remaining_milli) AS quantity_milli
+    FROM v_stock_layers WHERE remaining_milli > 0 GROUP BY item_id, branch_id`).all();
+  const have = new Map(covered.map((r) => [`${r.item_id}:${r.branch_id}`, Number(r.quantity_milli)]));
+  const lines = [];
+  for (const row of onHand) {
+    const open = have.get(`${row.item_id}:${row.branch_id}`) || 0;
+    const missing = Number(row.quantity_milli) - open;
+    if (missing <= 0) continue;
+    const item = await db.prepare('SELECT code, name_ar, name_en, unit_cost_cents FROM v_items WHERE id = ?').get(row.item_id);
+    if (!item) continue;
+    const unit = Math.max(0, Math.round(Number(item.unit_cost_cents) || 0));
+    lines.push({
+      item_id: Number(row.item_id), branch_id: Number(row.branch_id),
+      code: String(item.code), name_ar: String(item.name_ar), name_en: String(item.name_en),
+      quantity_milli: missing, unit_cost_cents: unit,
+      value_cents: Math.round((missing * unit) / 1000),
+    });
+  }
+  const total = lines.reduce((s, l) => s + l.value_cents, 0);
+  const layers = await stockValue(db, companyId);
+  const accountRow = await db.prepare(`SELECT COALESCE(SUM(debit_cents - credit_cents), 0) AS bal
+                                          FROM v_journal_lines WHERE account_code = ?`).get('110509');
+  const account = Number(accountRow && accountRow.bal) || 0;
+  const after = layers + total;
+  return {
+    method, lines, total_cents: total,
+    layers_cents: layers, account_cents: account, after_cents: after,
+    // Nothing to write, or the account is what the layers would become.
+    reconciles: lines.length > 0 && after === account,
+    already: lines.length === 0,
+  };
+}
+
+export async function carryInto(db, companyId, { confirm } = {}, actor = 'owner') {
+  await setTenant(db, companyId);
+  if (confirm !== true) {
+    throw fail('carry_confirm', 'لازم تأكيد قبل ما تتكتب الطبقات', 'The layers are written only after an explicit confirmation');
+  }
+  const preview = await carryPreview(db, companyId);
+  if (preview.method !== 'fifo') {
+    throw fail('carry_not_fifo', 'الطبقات بتتكوّن للشركات اللي بتكلّف بالوارد أولًا', 'Layers are for a company that costs first in, first out');
+  }
+  if (preview.already) {
+    throw fail('carry_nothing', 'مفيش مخزون من غير طبقة، فمفيش حاجة تتكتب', 'No stock is missing a layer, so there is nothing to write');
+  }
+  if (!preview.reconciles) {
+    const diff = preview.account_cents - preview.after_cents;
+    throw fail('carry_does_not_reconcile',
+      `الطبقات اللي هتتكتب بتخلي الإجمالي ${preview.after_cents / 100} وحساب المخزون ${preview.account_cents / 100}: الفرق ${Math.abs(diff) / 100}. التكلفة المسجلة على الأصناف مش مطابقة للحساب، فراجع تكاليف الأصناف الأول.`,
+      `The layers this would write leave the total at ${preview.after_cents / 100} against an account of ${preview.account_cents / 100}: a difference of ${Math.abs(diff) / 100}. The costs carried on the items do not match the account, so the item costs need to be looked at first.`);
+  }
+  const date = String(await nowIso()).slice(0, 10);
+  const written = await tx(db, async () => {
+    const rows = [];
+    for (const line of preview.lines) {
+      const made = await addLayer(db, companyId, {
+        item_id: line.item_id, branch_id: line.branch_id, movement_id: null,
+        moved_on: date, quantity_milli: line.quantity_milli, unit_cost_cents: line.unit_cost_cents,
+      });
+      rows.push({ ...line, layer_id: made.id });
+    }
+    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'stock_layers', ?, 'carry_on_hand', ?, ?, ?)`)
+      .run(companyId, String(preview.total_cents), String(actor || 'owner'), await nowIso(),
+        JSON.stringify({ lines: rows.map((r) => ({ item_id: r.item_id, branch_id: r.branch_id, quantity_milli: r.quantity_milli, unit_cost_cents: r.unit_cost_cents, value_cents: r.value_cents, layer_id: r.layer_id })), total_cents: preview.total_cents }));
+    return rows;
+  });
+  return { wrote: written.length, total_cents: preview.total_cents, lines: written, account_cents: preview.account_cents };
+}
