@@ -50,9 +50,10 @@ test('the payment takes the document row before it reads the balance', { timeout
   await L.issueDocument(db, companyId, docId, 'owner');
 
   // The statements the payment issues, in order. The lock has to come first and the balance read
-  // after it; that ordering is what makes the read and the write one unit. A blocking test with a
-  // second process was written first and did not block in this harness - the payment completed
-  // while the row was held - so this pins the invariant instead of pretending to pin the race.
+  // after it; that ordering is what makes the read and the write one unit. The blocking version is
+  // the second test below: the first attempt at it held nothing, because the holding connection had
+  // no tenant and the row policy made its SELECT match zero rows (test/pg-lock-control.test.js is
+  // the control that caught that).
   const seen = [];
   const realPrepare = db.prepare.bind(db);
   db.prepare = (sql) => { seen.push(String(sql)); return realPrepare(sql); };
@@ -72,4 +73,47 @@ test('the payment takes the document row before it reads the balance', { timeout
   assert.ok(insertAt > balanceAt, `the payment was written before the balance was read (balance ${balanceAt}, insert ${insertAt})`);
   const after = Number((await db.prepare('SELECT count(*) AS n FROM payments WHERE document_id = ?').get(docId)).n);
   assert.equal(after, 1, 'the payment did not record');
+});
+
+test('a payment really waits on a held document row', { timeout: 60000 }, async (t) => {
+  if (db.driver !== 'postgres') { t.skip('the row lock only exists on Postgres'); return; }
+  const owner = await post('/signup', { name: 'أحمد', company: 'شركة الانتظار', email: 'wait@qayd.example', password: 'wait-password-1' });
+  assert.equal(owner.status, 302);
+  const session = cookieOf(owner);
+  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  await setTenant(db, companyId);
+  const customerId = await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل الانتظار' }, 'owner');
+  const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
+  const docId = Number(await L.createDocument(db, companyId, {
+    doc_type: 'invoice', partner_id: Number(customerId), issue_datetime: '2027-12-13T10:00:00',
+    lines: [{ description: 'خدمة', quantity_milli: 1000, unit_price_cents: 100000, tax_code_id: tax.id }],
+  }, 'owner'));
+  await L.issueDocument(db, companyId, docId, 'owner');
+
+  const holder = await db.pool.connect();
+  const watcher = await db.pool.connect();
+  try {
+    await holder.query('BEGIN');
+    await holder.query('SELECT set_config($1, $2, true)', ['qayd.company_id', String(companyId)]);
+    const held = await holder.query('SELECT id FROM documents WHERE id = $1 AND company_id = $2 FOR UPDATE', [docId, companyId]);
+    assert.equal(held.rowCount, 1, 'the holder matched no row, so it holds nothing and this test would measure nothing');
+    await watcher.query('SELECT set_config($1, $2, false)', ['qayd.company_id', String(companyId)]);
+
+    let settled = false;
+    const paying = post(`/documents/${docId}/pay`, { amount: '1140.00', method: 'cash', token: 'tok-wait-1' }, session)
+      .then((r) => { settled = true; return r; }, (e) => { settled = true; throw e; });
+    await sleep(700);
+    assert.equal(settled, false, 'the payment finished while another transaction held the document row');
+    const during = await watcher.query('SELECT count(*)::int AS n FROM payments WHERE document_id = $1', [docId]);
+    assert.equal(during.rows[0].n, 0, 'a payment row was written while the document row was held');
+
+    await holder.query('COMMIT');
+    const res = await paying;
+    assert.ok(res.status === 302 || res.status === 200, `the payment answered ${res.status} after the lock was released`);
+    const after = await watcher.query('SELECT count(*)::int AS n FROM payments WHERE document_id = $1', [docId]);
+    assert.equal(after.rows[0].n, 1, 'the payment did not land after the lock was released');
+  } finally {
+    try { await holder.query('ROLLBACK'); } catch { /* committed */ }
+    holder.release(); watcher.release();
+  }
 });
