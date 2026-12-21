@@ -1829,11 +1829,19 @@ export async function recordPayment(db, companyId, input, actor) {
     // and the primary key on (company_id, token) refuses the second one before a second payment
     // exists. It is a table and not a column on payments because this role does not own payments
     // and cannot ALTER it: the column never reached production, and every payment answered 500.
+    let guardHeld = false;
     if (token) {
+      // The guard row and the payment row are one unit, and a failure in the guard must not abort
+      // the payment transaction: on Postgres a failed statement leaves the transaction aborted and
+      // every later statement answers 25P02, which turned every collection into a 500 when the guard
+      // table was missing. The savepoint is what makes the fallback below possible at all.
+      await db.prepare('SAVEPOINT qayd_payment_guard').run();
       try {
         await db.prepare('INSERT INTO payment_tokens (company_id, token, payment_id, created_at) VALUES (?, ?, NULL, ?)')
           .run(companyId, token, ts);
+        guardHeld = true;
       } catch (err) {
+        await db.prepare('ROLLBACK TO SAVEPOINT qayd_payment_guard').run();
         const why = String((err && err.message) || '');
         if (/unique|duplicate key/i.test(why)) {
           throw new DomainError('already_recorded',
@@ -1845,6 +1853,22 @@ export async function recordPayment(db, companyId, input, actor) {
         } else {
           throw err;
         }
+      }
+    }
+    // No token, or no guard table: the only duplicate check left that needs no new object is the
+    // payment itself, read under the document lock taken above - same document, amount, day and
+    // method. It is weaker than a token: two genuine identical collections on one day would be
+    // refused, and a cart clicked twice with a different amount each time would not be caught. It is
+    // a fallback for a database whose role cannot create the guard table, and it says so here rather
+    // than pretending to be the same guarantee.
+    if (!guardHeld) {
+      const dup = await db.prepare(`SELECT id FROM payments
+          WHERE company_id = ? AND document_id = ? AND amount_cents = ? AND paid_on = ? AND method = ?`)
+        .get(companyId, docId, amount, date, method);
+      if (dup) {
+        throw new DomainError('already_recorded',
+          'التحصيل ده متسجل بالفعل - نفس المبلغ والطريقة والتاريخ على نفس الفاتورة',
+          'This payment is already recorded: the same amount, method and day on the same invoice', 409);
       }
     }
     const info = await db.prepare(`INSERT INTO payments

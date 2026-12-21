@@ -1214,14 +1214,28 @@ export async function assertIsolation(db) {
       `SELECT c.relname, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [TENANT_TABLES])).rows;
-    const missing = TENANT_TABLES.filter((t) => {
+    const absent = [];
+    const unprotected = [];
+    for (const t of TENANT_TABLES) {
       const r = rows.find((x) => x.relname === t);
-      return !r || !r.enabled || !r.forced;
-    });
-    if (missing.length) {
-      throw new Error(`isolation check: row level security is not enabled and forced on ${missing.join(', ')}. Run src/db/schema.pg.sql first.`);
+      if (!r) { absent.push(t); continue; }
+      if (!r.enabled) unprotected.push(`${t} (row level security is not enabled)`);
+      else if (!r.forced) unprotected.push(`${t} (row level security is not forced, so the owner bypasses it)`);
     }
-    return { driver: 'postgres', role: who.role, tables: TENANT_TABLES.length };
+    // A table that has not been created yet holds no rows, so it cannot leak any. Failing on it made
+    // a first boot on an empty database report the same thing as an unprotected one; it is reported
+    // and the boot goes on. A table that exists without its fence is the failure.
+    if (absent.length) {
+      console.warn(`isolation: ${absent.length} tenant table(s) do not exist yet, so there is nothing to `
+        + `isolate: ${absent.join(', ')}`);
+    }
+    if (unprotected.length) {
+      throw new Error(`isolation check: ${unprotected.join('; ')}. The fence is ALTER TABLE ... ENABLE `
+        + 'ROW LEVEL SECURITY plus FORCE, and the tenant_isolation policy. Base tables get it in '
+        + 'src/db/schema.pg.sql; a table added later gets it in its own file in migrations/, so the '
+        + 'file to run is the one that creates that table, and the role has to own it.');
+    }
+    return { driver: 'postgres', role: who.role, tables: TENANT_TABLES.length, absent: absent.length };
   } finally {
     client.release();
   }

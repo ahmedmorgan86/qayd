@@ -113,6 +113,34 @@ try {
 }
 const db = await openDb(DB_FILE);
 
+const bootFailure = (err, what) => {
+  for (const line of bootFailureLines(err, what)) console.error(line);
+  process.exit(1);
+};
+
+// The schema and the numbered migrations run before anything asserts the shape of the database.
+// They used to run at the end of this file, after the isolation assert: on 21 Dec the assert asked
+// for row level security on a table the migration had not created yet, and the boot refused to
+// serve a database that was one statement away from being right.
+const SCHEMA_WARNINGS = [];
+// Whether schema.pg.sql applied cleanly. A file that failed AND left objects missing is a failed
+// start, not a warning: the app would serve 500s from the first request that needs the missing
+// object, which is what production did for twenty minutes on 21 Dec.
+let SCHEMA_FILE_APPLIED = true;
+if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
+  const { prepareSchema } = await import('./schema-prepare.js');
+  const schemaUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+  try {
+    const prepared = await prepareSchema(schemaUrl);
+    SCHEMA_WARNINGS.push(...prepared.warnings);
+    SCHEMA_FILE_APPLIED = prepared.applied;
+  } catch (err) {
+    console.error(`migrations: ${err && err.message ? err.message : err}`);
+    process.exit(1);
+  }
+}
+
+
 // Demo companies belong to the local demo. A hosted database is a company's real books,
 // so the seed runs only when it is asked for by name.
 if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
@@ -127,11 +155,6 @@ if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
 // apply the schema left the tables uncreated, and the process died inside the chart mount with
 // 'relation "companies" does not exist' and a stack trace - the deploy looked like a random
 // failure instead of a database that had never been migrated.
-const bootFailure = (err, what) => {
-  for (const line of bootFailureLines(err, what)) console.error(line);
-  process.exit(1);
-};
-
 // The chart of accounts from the HANDS workbook is mounted on every company that exists,
 // including the ones created before it was written. It adds accounts and renames them; it
 // never moves a code, a posting or a balance, and it runs once per company.
@@ -3983,6 +4006,16 @@ export function createRequestHandler() {
     .catch((error) => {
       const lang = (parseCookies(req.headers.cookie).qayd_lang === 'en') ? 'en' : 'ar';
       if (error instanceof DomainError) {
+        // A caller that asked for JSON gets the status the error carries. A browser form gets a
+        // redirect back with the sentence, because a person needs the page, not a status code - but
+        // the status is what a test, a script or the POS reads, and answering every refusal with 302
+        // to a success page told them the payment had gone through when it had not.
+        if (/application\/json/.test(String(req.headers.accept || ''))) {
+          send(res, error.status || 400, JSON.stringify({
+            error: error.code || 'error', message: error.messageFor('en'), message_ar: error.messageFor('ar'),
+          }), 'application/json; charset=utf-8');
+          return;
+        }
         const pathOnly = String(req.url || '').split('?')[0];
         const back = req.headers.referer || FORM_BACK[pathOnly] || '/';
         const sep = back.includes('?') ? '&' : '?';
@@ -4011,55 +4044,11 @@ const COLUMN_EXTRA = [];
 // live proof.
 let VIEWS_CHECKED = 0;
 if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
-  const { applySchema, checkDrift } = await import('./schema-boot.js');
+  const { checkDrift } = await import('./schema-boot.js');
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
-  // A migration that reports an error on a schema that is already complete is a wart in the file,
-  // not a reason to take the site down: the drift check below is the judge. An error with objects
-  // still missing is a failed start, and the process stops with the reason in the log.
-  let migrated = true;
-  try {
-    await applySchema(url);
-    console.log('schema: applied schema.pg.sql');
-  } catch (err) {
-    const why = String(err && err.message ? err.message : err);
-    // The app connects as its own role, which is not allowed to change the schema on a managed
-    // database. That is the normal case in production, not a failure: the file is applied by a
-    // person or by npm run migrate, and the drift check below is what decides whether this
-    // process can serve.
-    if (/permission denied for schema|must be owner/i.test(why)) {
-      console.log(`schema: this role cannot change the schema (${why}); the drift check is the gate`);
-    } else {
-      migrated = false;
-      console.error(`schema: applying schema.pg.sql reported: ${why}`);
-    }
-  }
-  // Numbered migrations, after the schema file and before anything reads a column. A file that has
-  // already run is never run again; a file that changed after it ran stops the boot, because two
-  // databases would otherwise disagree about what "the same migration" means.
-  try {
-    const { runMigrations } = await import('./migrations.js');
-    const { default: pg } = await import('pg');
-    const client = new pg.Client({ connectionString: url, application_name: 'qayd-migrations' });
-    await client.connect();
-    try {
-      const out = await runMigrations(client, { log: (m) => console.log(m) });
-      if (!out.applied.length) console.log('migrations: nothing to apply');
-    } finally {
-      await client.end();
-    }
-  } catch (err) {
-    const why = String(err && err.message ? err.message : err);
-    // The app connects as its own role, which on a managed database may not own the tables. That is
-    // the normal case, and it is drift to report, not a reason to take the site down; a migration
-    // that genuinely failed is a reason to stop.
-    if (/permission denied|must be owner/i.test(why)) {
-      SCHEMA_DRIFT.push(`migrations: could not run as this role: ${why.slice(0, 160)}`);
-      console.error(`migrations: this role cannot change the schema (${why}); the drift check is the gate`);
-    } else {
-      console.error(`migrations: ${why}`);
-      process.exit(1);
-    }
-  }
+  // The schema file and the numbered migrations already ran, before the isolation assert; their
+  // warnings land here so /api/health can answer them.
+  for (const w of SCHEMA_WARNINGS) SCHEMA_DRIFT.push(w);
   // The columns, not just the names: the two lists that decide how a write is spoken to
   // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
   // both fail as a plain 500 on one page and nowhere else.
@@ -4159,7 +4148,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   }
   try {
     const { missing } = await checkDrift(url);
-    if (!migrated && missing.length) {
+    if (!SCHEMA_FILE_APPLIED && missing.length) {
       console.error(`schema: the migration failed and ${missing.length} object(s) are missing, so the server will not start: ${missing.join(', ')}`);
       process.exit(1);
     }
