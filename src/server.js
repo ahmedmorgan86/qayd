@@ -1154,6 +1154,12 @@ async function handle(req, res) {
       // name: a company created by mistake needs a way out, and a company with books needs a wall.
       const body = await readBody(req);
       const target = Number(body.company_id);
+      // A value that is not an id names no company; it is refused before the SELECT, which used to
+      // answer 500 on Postgres instead of "that company is not there".
+      if (!Auth.isId(target)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة مش موجودة.', 'That company is not there.')));
+        return;
+      }
       const row = await withConnection(db, () => db.prepare('SELECT id, name_ar, name_en FROM companies WHERE id = ?').get(target));
       if (!row) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة مش موجودة.', 'That company is not there.')));
@@ -1317,6 +1323,10 @@ async function handle(req, res) {
     if (url.pathname === '/platform/subscribe' && req.method === 'POST') {
       const body = await readBody(req);
       const id = Number(body.company_id);
+      if (!Auth.isId(id)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
+        return;
+      }
       const until = readDate(body.paid_until);
       const exists = await withConnection(db, () => L.getCompany(db, id));
       if (!exists) {
@@ -1344,6 +1354,10 @@ async function handle(req, res) {
     if (url.pathname === '/platform/enter' && req.method === 'POST') {
       const body = await readBody(req);
       const id = Number(body.company_id);
+      if (!Auth.isId(id)) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
+        return;
+      }
       const exists = await withConnection(db, () => L.getCompany(db, id));
       if (!exists) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang, 'الشركة غير موجودة', 'Company not found')));
@@ -1849,6 +1863,12 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/purchases/credit' && req.method === 'POST') {
     const body = await readBody(req);
+    // Both ids are written into the document rows. A value that is not an id is refused before the
+    // insert: Postgres answers 22P02 for it, and the request used to die with a 500 there.
+    if (!Auth.isId(Number(body.partner_id)) || !Auth.isId(Number(body.reference_document_id))) {
+      redirect(res, '/purchases/new?err=' + encodeURIComponent(t(lang, 'اختر المورد والفاتورة الأصلية أولًا', 'Choose the supplier and the original invoice first')));
+      return;
+    }
     const date = dayOrThrow(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
@@ -1866,6 +1886,11 @@ document.getElementById('f').addEventListener('load', function () {
 
   if (url.pathname === '/invoices/credit' && req.method === 'POST') {
     const body = await readBody(req);
+    // Same rule as the supplier credit note: the two ids reach the insert, so they are checked here.
+    if (!Auth.isId(Number(body.partner_id)) || !Auth.isId(Number(body.reference_document_id))) {
+      redirect(res, '/invoices/new?err=' + encodeURIComponent(t(lang, 'اختر العميل والفاتورة الأصلية أولًا', 'Choose the customer and the original invoice first')));
+      return;
+    }
     const date = dayOrThrow(body.issue_date);
     const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
@@ -3151,6 +3176,11 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/manufacturing/bom' && req.method === 'POST') {
     const body = await readBody(req);
     const itemId = Number(body.item_id);
+    // A NaN here was not a crash, but it was printed at the person in the redirect they land on.
+    if (!Auth.isId(itemId)) {
+      redirect(res, '/manufacturing?err=' + encodeURIComponent(t(lang, 'اختر الصنف أولًا', 'Choose the item first')));
+      return;
+    }
     const lines = [];
     if (Number(body.component_id)) lines.push({ component_item_id: Number(body.component_id), quantity: body.component_qty });
     if (Number(body.component_id2)) lines.push({ component_item_id: Number(body.component_id2), quantity: body.component_qty2 });
@@ -3166,6 +3196,10 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/manufacturing/complete' && req.method === 'POST') {
     const body = await readBody(req);
     const orderId = Number(body.order_id);
+    if (!Auth.isId(orderId)) {
+      redirect(res, '/manufacturing?err=' + encodeURIComponent(t(lang, 'اختر أمر التشغيل أولًا', 'Choose the production order first')));
+      return;
+    }
     try {
       const r = await MF.completeOrder(db, companyId, orderId, 'owner');
       redirect(res, '/manufacturing?ok=' + encodeURIComponent(t(lang,
@@ -3384,7 +3418,13 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/people/perm' && req.method === 'POST') {
     const body = await readBody(req);
+    // The id is read here and handed to two queries below; a value that is not one is not a person,
+    // and it is refused before the first of them rather than crashing inside it.
     const userId = Number(body.user_id);
+    if (!Auth.isId(userId)) {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'الشخص غير موجود', 'That person is not in this company')));
+      return;
+    }
     const member = await withConnection(db, () => db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?')
       .get(userId, companyId));
     if (!member) { redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'الشخص غير موجود', 'That person is not in this company'))); return; }
@@ -3730,7 +3770,10 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/notifications/read' && req.method === 'POST') {
     const body = await readBody(req);
-    await N.markRead(db, companyId, session && session.user ? session.user.id : 0, Number(body.id));
+    // Marking read takes an id; anything else marks nothing. A no-op is the honest answer here,
+    // and it is not a crash: the id went into the UPDATE as NaN and Postgres refused it.
+    const noteId = Number(body.id);
+    if (Auth.isId(noteId)) await N.markRead(db, companyId, session && session.user ? session.user.id : 0, noteId);
     redirect(res, '/notifications');
     return;
   }
