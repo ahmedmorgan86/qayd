@@ -190,6 +190,17 @@ try {
 if (db.driver === 'postgres') {
   console.log(`isolation: ${isolation.tables} tenant tables forced, role ${isolation.role}`);
 }
+// A database with no accounts lets every page through: that is the first-run state, and it is the
+// right one on a fresh install. It is not the right state for a database that has books in it, so it
+// says so on every boot instead of passing quietly.
+try {
+  if (!(await authConfigured())) {
+    console.warn('auth: no accounts in this database, so every page is open until the first sign-up. '
+      + 'That is the first-run state; if this database has books in it, someone must sign up now.');
+  }
+} catch (err) {
+  console.warn(`auth: could not tell whether accounts exist (${err && err.message ? err.message : err})`);
+}
 
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -249,6 +260,33 @@ function readJsonBody(req) {
 
 const todayIso = () => todayIsoCairo();
 const currentPeriod = () => todayIso().slice(0, 7);
+
+// Headers that cost nothing and close a class of attacks the pages cannot close themselves: no frame
+// (so no clickjacking on an owner's buttons), no type sniffing, no referer to other origins, and no
+// device permissions the product never asks for.
+//
+// The CSP is Report-Only on purpose. Every page here is built with inline styles and inline scripts,
+// and turning enforcement on before the report is empty would break screens in production to prove a
+// point. The report endpoint takes what the browser sends, logs it, and answers 204.
+const CSP_REPORT_ONLY = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+  + "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; "
+  + "base-uri 'self'; form-action 'self'; object-src 'none'; report-uri /csp-report";
+
+function securityHeaders(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const https = proto === 'https' || Boolean(req.socket && req.socket.encrypted);
+  const headers = {
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  };
+  // HSTS is hard to take back: a browser that has seen it refuses plain http to this host until it
+  // expires. It starts at five minutes and goes up once a week of https-only traffic has gone by.
+  if (https) headers['Strict-Transport-Security'] = 'max-age=300';
+  return headers;
+}
 
 // A small JSON answer for the callback routes, which never render a page.
 function sendJson(res, status, obj) {
@@ -720,6 +758,12 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     const user = await withConnection(db, () => Auth.findUserByEmail(db, email));
     if (!user || !Auth.verifyPassword(password, user.password_hash)) {
       const failure = await recordFailure(db, email);
+      // A failed sign-in is a security event, and it left no trace: the counter in login_attempts is
+      // deleted when its window passes, so an attack showed up only as a lock and then as nothing.
+      // One line per attempt, with the id when the address belongs to somebody, so the log answers
+      // "who tried, from where, and did it lock" after the fact.
+      console.error(`signin: failed email=${email.slice(0, 120)} user=${user ? user.id : 'unknown'} `
+        + `ip=${ip.slice(0, 60)} locked=${failure.locked ? 'yes' : 'no'} agent=${userAgent.slice(0, 120)}`);
       if (failure.locked) {
         send(res, 429, lockedPage({ lang, minutes: failure.minutesLeft }));
         return true;
@@ -879,6 +923,18 @@ async function handle(req, res) {
   // JSON answer has no <head> to declare anything. The file is the same icon set.
   // Which build is serving. Render sets the commit on every deploy, so a plain GET answers
   // "is what I pushed the thing people are using" without opening a dashboard.
+  // What a browser sends when the Report-Only policy above is violated. It is a report, not a page:
+  // it is logged so the policy can be tightened on evidence, and answered 204 so the browser stops
+  // retrying. Nothing is stored per visitor.
+  if (url.pathname === '/csp-report' && req.method === 'POST') {
+    const report = await readJsonBody(req);
+    const body = (report && (report['csp-report'] || report)) || {};
+    const line = String(body['violated-directive'] || body.effectiveDirective || 'unknown');
+    const where = String(body['document-uri'] || body.documentURL || '').slice(0, 200);
+    console.error(`csp: ${line} at ${where}`);
+    send(res, 204, '');
+    return;
+  }
   // A health answer a monitor can trust: the process is up and the schema it needs is there. A
   // database missing an object is a 500 here and nowhere else, with the names in the body.
   if (url.pathname === '/api/health') {
@@ -4068,6 +4124,16 @@ export function createRequestHandler() {
     realWriteHead(out.status, out.headers);
     realEnd(out.body);
   };
+  // Every response leaves with these, whatever route answered it.
+  for (const [name, value] of Object.entries(securityHeaders(req))) res.setHeader(name, value);
+  // A preflight is a question, not a request. Answering it with a 500 told a browser the route was
+  // broken; 204 with the methods this server takes is the answer.
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { Allow: 'GET, HEAD, POST', 'Content-Length': '0' });
+    res.end('');
+    flush();
+    return;
+  }
   Promise.resolve()
     .then(() => withConnection(db, () => handle(req, res)))
     .then(flush)
