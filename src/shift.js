@@ -61,17 +61,17 @@ export async function shiftTotals(db, companyId, shift) {
   await setTenant(db, companyId);
   const rows = await db.prepare(`SELECT p.method, p.account_code, COALESCE(SUM(p.amount_cents), 0) AS total, COUNT(*) AS n
                                    FROM v_payments p
-                                  WHERE p.created_at >= ? AND (? IS NULL OR p.created_at <= ?)
-                                  GROUP BY p.method, p.account_code`).all(shift.opened_at, shift.closed_at, shift.closed_at);
+                                  WHERE p.created_at >= ? AND COALESCE(p.created_at <= ?, true)
+                                  GROUP BY p.method, p.account_code`).all(shift.opened_at, shift.closed_at);
   const isCashAccount = (code) => String(code || '') === ACCOUNTS.cash || String(code || '').startsWith(`${ACCOUNTS.cash}-`)
     || String(code || '').startsWith(ACCOUNTS.cash) && String(code || '').length > ACCOUNTS.cash.length;
   const cashIn = rows.filter((r) => isCashAccount(r.account_code)).reduce((s, r) => s + Number(r.total), 0);
   const otherIn = rows.filter((r) => !isCashAccount(r.account_code)).reduce((s, r) => s + Number(r.total), 0);
   const movements = await db.prepare(`SELECT p.id, p.paid_on, p.method, p.amount_cents, p.document_id, d.doc_no
                                         FROM v_payments p LEFT JOIN v_documents d ON d.id = p.document_id
-                                       WHERE p.created_at >= ? AND (? IS NULL OR p.created_at <= ?)
+                                       WHERE p.created_at >= ? AND COALESCE(p.created_at <= ?, true)
                                        ORDER BY p.created_at, p.id`)
-    .all(shift.opened_at, shift.closed_at, shift.closed_at);
+    .all(shift.opened_at, shift.closed_at);
   return {
     cashIn,
     otherIn,

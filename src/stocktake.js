@@ -105,6 +105,13 @@ export async function postCount(db, companyId, countId, actor = 'owner') {
   const method = await costMethod(db, companyId);
   const ts = await nowIso();
   return await tx(db, async () => {
+    // The status change is the claim, and it happens before anything is written to the books. A read
+    // decides nothing: two requests both read 'draft' and both posted, and the count sheet showed one
+    // document pointing at one entry while the books held two - stock and the count-difference
+    // expense both doubled. The same shape as src/manufacturing.js, on purpose.
+    const claim = await db.prepare("UPDATE stock_counts SET status = 'posted', posted_at = ? WHERE id = ? AND status <> 'posted'")
+      .run(ts, countId);
+    if (!claim.changes) throw fail('count_already_posted', 'المحضر مرحّل بالفعل', 'That count is already posted');
     // What each difference is worth, before anything is written. Under FIFO a shortage eats layers
     // like any other issue, so its value is what those layers cost rather than the figure frozen on
     // the sheet; units with no layer behind them are valued at the sheet's own cost, the same way an
@@ -162,7 +169,7 @@ export async function postCount(db, companyId, countId, actor = 'owner') {
         });
       }
     }
-    await db.prepare("UPDATE stock_counts SET status = 'posted', journal_entry_id = ?, posted_at = ? WHERE id = ?").run(entry.id, ts, countId);
+    await db.prepare('UPDATE stock_counts SET journal_entry_id = ? WHERE id = ?').run(entry.id, countId);
     return { count_id: countId, entry_no: entry.entry_no, entry_id: entry.id, value_cents: valueCents, differences: differences.length };
   });
 }
