@@ -12,6 +12,7 @@
 //    A backup taken on SQLite can be read by the Postgres restore script and the other
 //    way round, which is what makes it a backup and not a snapshot of a host.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { scryptSync } from 'node:crypto';
@@ -425,19 +426,100 @@ export async function pruneBackups(db, config = backupConfig()) {
 // writes its own file on top: two operators pressing the button, or one pressing it twice, leave books
 // nobody can explain. The guard is in this function rather than in the route because the scheduler and
 // the scripts call it too.
-let RESTORE_IN_FLIGHT = false;
+//
+// The marker is a file in the backup directory, not a flag in memory. Two reasons, both about the
+// process that is not this one. Memory is per process, so a second worker, or the owner's CLI, sees a
+// clean flag and restores over a restore that is running. And a process killed in the middle of a
+// restore takes its flag with it, so the next request cannot tell a finished restore from one that
+// died - the books are rolled back by the transaction, but the rescue snapshot and the index still
+// show an attempt that never reported. The file outlives the process and carries an expiry, so a
+// killed restore does not close the door for good: the next one takes the stale marker over, and its
+// result says the previous restore never finished. It is not a row in the database because the first
+// thing a restore does is delete every row, so the lock would delete itself exactly when it is needed.
+export const RESTORE_LOCK_TTL_MS = 30 * 60 * 1000;
+
+function restoreLockFile(config) {
+  return path.join(config.dir, '.restore.lock');
+}
+
+function readLock(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function lockBody(startedAt, expiresAt) {
+  return JSON.stringify({ pid: process.pid, host: os.hostname(), started_at: startedAt, expires_at: expiresAt });
+}
+
+function acquireRestoreLock(config, now) {
+  fs.mkdirSync(config.dir, { recursive: true });
+  const file = restoreLockFile(config);
+  const startedAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + RESTORE_LOCK_TTL_MS).toISOString();
+  let previous = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      // 'wx' is the atomic part: the file is created or the call fails, with no window between
+      // looking and taking in which a second restore could slip through.
+      const fd = fs.openSync(file, 'wx');
+      fs.writeSync(fd, lockBody(startedAt, expiresAt));
+      fs.closeSync(fd);
+      return { file, startedAt, previous };
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      const held = readLock(file);
+      const expires = held ? Date.parse(held.expires_at) : NaN;
+      // A marker with no readable expiry counts as live. Refusing a restore costs somebody a wait;
+      // letting one through over books another restore is writing costs the books.
+      if (!(Number.isFinite(expires) && expires <= now.getTime())) {
+        throw new BackupError('restore_in_progress',
+          'فيه استعادة شغالة دلوقتي. استنى لما تخلص، وبعدها جرّب تاني.',
+          'A restore is already running. Wait for it to finish, then try again');
+      }
+      // Stale: the restore that wrote it was killed. Take it over once. If another request gets
+      // there first, the retry meets its fresh marker and refuses, so only one of them goes on.
+      if (attempt === 0) {
+        previous = held;
+        try { fs.unlinkSync(file); } catch { /* another request took it */ }
+      }
+    }
+  }
+  throw new BackupError('restore_in_progress',
+    'فيه استعادة شغالة دلوقتي. استنى لما تخلص، وبعدها جرّب تاني.',
+    'A restore is already running. Wait for it to finish, then try again');
+}
+
+// A restore of a big book can outlast the expiry, and an expired marker is a door somebody else may
+// open. The holder pushes the expiry forward while it is still working.
+function refreshRestoreLock(file) {
+  const held = readLock(file);
+  if (!held || held.pid !== process.pid) return;
+  fs.writeFileSync(file, lockBody(held.started_at, new Date(Date.now() + RESTORE_LOCK_TTL_MS).toISOString()));
+}
+
+function releaseRestoreLock(lock) {
+  const held = readLock(lock.file);
+  // Only remove the marker while it is still ours: if it expired and another restore took it over,
+  // deleting it would hand a third one the door while the second is loading.
+  if (!held || (held.pid === process.pid && held.started_at === lock.startedAt)) {
+    try { fs.unlinkSync(lock.file); } catch { /* already gone */ }
+  }
+}
 
 export async function restoreBackup(db, options = {}) {
-  if (RESTORE_IN_FLIGHT) {
-    throw new BackupError('restore_in_progress',
-      'فيه استعادة شغالة دلوقتي. استنى لما تخلص، وبعدها جرّب تاني.',
-      'A restore is already running. Wait for it to finish, then try again');
-  }
-  RESTORE_IN_FLIGHT = true;
+  const config = options.config || backupConfig();
+  const now = options.now || new Date();
+  const lock = acquireRestoreLock(config, now);
+  const beat = setInterval(() => {
+    try { refreshRestoreLock(lock.file); } catch { /* the expiry is a backstop, not the guard */ }
+  }, Math.floor(RESTORE_LOCK_TTL_MS / 3));
+  if (typeof beat.unref === 'function') beat.unref();
   try {
-    return await restoreBackupNow(db, options);
+    const result = await restoreBackupNow(db, { ...options, config, now });
+    if (lock.previous) result.previous_restore_unfinished = lock.previous;
+    return result;
   } finally {
-    RESTORE_IN_FLIGHT = false;
+    clearInterval(beat);
+    releaseRestoreLock(lock);
   }
 }
 

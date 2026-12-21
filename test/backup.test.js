@@ -92,6 +92,38 @@ test('a second restore started while one is running is refused', async () => {
   assert.equal(after.rows > 0, true);
 });
 
+test('a marker left behind by a restore that was killed is taken over, and the result says so', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  const lock = path.join(dir, '.restore.lock');
+  // What a process killed in the middle of a restore leaves: a marker whose expiry has passed.
+  fs.writeFileSync(lock, JSON.stringify({
+    pid: 999999, host: 'the-box-that-died',
+    started_at: new Date(Date.now() - 3_600_000).toISOString(),
+    expires_at: new Date(Date.now() - 1_800_000).toISOString(),
+  }));
+  const res = await B.restoreBackup(db, { id: made.id, config });
+  assert.equal(res.rows > 0, true);
+  assert.ok(res.previous_restore_unfinished, 'the result says the last restore never finished');
+  assert.equal(fs.existsSync(lock), false, 'the marker is gone once the restore is done');
+});
+
+test('a marker from a restore running in another process refuses a second one', async () => {
+  const lock = path.join(dir, '.restore.lock');
+  // A live marker written by another process: memory in this one says nothing about it, which is
+  // the whole point of putting the marker on disk.
+  fs.writeFileSync(lock, JSON.stringify({
+    pid: 999999, host: 'another-box',
+    started_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+  }));
+  try {
+    await assert.rejects(() => B.restoreBackup(db, { id: 1, config }),
+      (err) => err.code === 'restore_in_progress', 'a live marker in another process was ignored');
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+});
+
 test('a restore brings the books back and keeps a rescue copy of what was there', async () => {
   const made = await B.createBackup(db, { kind: 'manual', config });
   await db.prepare(`UPDATE companies SET name_en = ? WHERE id = 1`).run('Changed by mistake');
