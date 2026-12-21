@@ -855,8 +855,24 @@ END $$;
 CREATE OR REPLACE TRIGGER immut_entry_upd BEFORE UPDATE OR DELETE ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION qayd_entry_immutable();
 
+-- One change is allowed, and only one: fixed_asset_id going from NULL to a value while migration 017's
+-- backfill function has set its flag for its own transaction. That function is not granted to the
+-- application role, so a posted line is still untouchable from a request. Everything else, always, is
+-- refused - including the same column going back to NULL, and any change to an amount.
 CREATE OR REPLACE FUNCTION qayd_line_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'UPDATE'
+     AND current_setting('qayd.line_backfill', true) = 'on'
+     AND OLD.fixed_asset_id IS NULL AND NEW.fixed_asset_id IS NOT NULL
+     AND NEW.id = OLD.id AND NEW.company_id = OLD.company_id AND NEW.entry_id = OLD.entry_id
+     AND NEW.line_no = OLD.line_no AND NEW.account_code = OLD.account_code
+     AND NEW.debit_cents = OLD.debit_cents AND NEW.credit_cents = OLD.credit_cents
+     AND NEW.description IS NOT DISTINCT FROM OLD.description
+     AND NEW.cost_center IS NOT DISTINCT FROM OLD.cost_center
+     AND NEW.partner_id IS NOT DISTINCT FROM OLD.partner_id
+     AND NEW.tax_code_id IS NOT DISTINCT FROM OLD.tax_code_id THEN
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'IMMUTABLE: posted journal lines cannot be changed or deleted';
 END $$;
 
