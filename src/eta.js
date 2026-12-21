@@ -127,7 +127,11 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
       total: etaDecimal(egp(l.total_cents)),
       netTotal: etaDecimal(egp(l.net_cents)),
       totalTaxableFees: 0,
-      itemsDiscount: etaDecimal(egp(l.discount_cents)),
+      // The discount is a commercial discount: it reduces the line's net, and the tax is charged on what
+      // is left. It goes in ONE field. Sending it as an item discount as well meant the authority took
+      // it off twice - once to get netSale (rule 13) and again off the total (rule 17) - and the
+      // document it validated was the line's value short of the discount against our own books.
+      itemsDiscount: 0,
       discount: { amount: etaDecimal(egp(l.discount_cents)) },
       taxableItems,
       internalCode: l.item_code || String(l.item_id || '0000'),
@@ -160,7 +164,9 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
     totalDiscountAmount: etaDecimal(egp(lines.reduce((s, l) => s + l.discount_cents, 0))),
     netAmount: etaDecimal(doc.net_cents),
     taxTotals: [...taxTotals.values()].map((t) => ({ taxType: t.taxType, amount: etaDecimal(t.amount) })),
-    totalItemsDiscountAmount: etaDecimal(lines.reduce((s, l) => s + l.discount_cents, 0)),
+    // Item discounts are the ones that come off the total after tax; a commercial discount is already
+    // inside netAmount, so this is the sum of the item discounts and nothing else.
+    totalItemsDiscountAmount: 0,
     totalAmount: etaDecimal(egp(doc.total_cents)),
     signatures: [],
   };
