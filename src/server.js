@@ -981,7 +981,7 @@ async function handle(req, res) {
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
       blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
-      reasons: { ...reasons, unverified: DRIFT_UNCHECKED.slice() },
+      reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice() },
       unverified: DRIFT_UNCHECKED.slice(),
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
       // Zero here on Postgres means the view check did not run, which is a failure above, not a
@@ -4308,6 +4308,9 @@ let SCHEMA_DRIFT = [];
 // reporting blocking: work on a schema that is fine, which is how a database blip becomes a restart
 // loop when the monitor reacts to a 500.
 let DRIFT_UNCHECKED = [];
+// A function whose body in the database is not the one the files describe. Reported, not blocking: it
+// is a fix to make, not an outage, and closing writing over it would stop the product for a comment.
+let FUNCTION_STALE = [];
 const COLUMN_EXTRA = [];
 // How many views the drift check actually compared. A view check that compared nothing would look
 // exactly like a view check that passed, so the count is answered by /api/health and read by the
@@ -4320,6 +4323,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   if (db.driver !== 'postgres' || process.env.QAYD_SKIP_BOOT_MIGRATE === '1') return;
   SCHEMA_DRIFT = [];
   DRIFT_UNCHECKED = [];
+  FUNCTION_STALE = [];
   COLUMN_EXTRA.length = 0;
   VIEWS_CHECKED = 0;
   const { checkDrift } = await import('./schema-boot.js');
@@ -4408,6 +4412,28 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
         const why = String(err && err.message ? err.message : err).slice(0, 200);
         DRIFT_UNCHECKED.push(`views: the view check could not run: ${why}`);
         console.error(`schema: the view check itself failed: ${why}`);
+      }
+      // Function bodies: a name in the catalog is not the function the files describe. This is reported
+      // and does not close writing - a body that is behind is a fix to make, not an outage.
+      try {
+        const { functionDefinitions, functionBodyGaps } = await import('./schema-boot.js');
+        const fsMod = await import('node:fs');
+        const dir = new URL('./../migrations/', import.meta.url);
+        const definitions = [];
+        for (const f of fsMod.readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) {
+          definitions.push(...functionDefinitions(fsMod.readFileSync(new URL(f, dir), 'utf8')));
+        }
+        const rows = await q(`SELECT p.proname AS name, pg_get_functiondef(p.oid) AS def
+                                FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                               WHERE n.nspname = 'public'`);
+        const gaps = functionBodyGaps(definitions, rows);
+        if (gaps.length) {
+          FUNCTION_STALE.push(...gaps);
+          console.error(`schema: ${gaps.length} function body(ies) differ from the migration files: ${gaps.join('; ')}`);
+        }
+      } catch (err) {
+        const why = String((err && err.message) || err).slice(0, 200);
+        DRIFT_UNCHECKED.push(`functions: the function body check could not run: ${why}`);
       }
       const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP });
       if (grants.length) {

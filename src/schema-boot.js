@@ -259,3 +259,45 @@ export function grantGaps(rows, { readOnly = new Set() } = {}) {
   }
   return gaps.sort();
 }
+
+// ---- function bodies
+// A function's name says nothing about its body. 018 was recorded as applied without running, the name
+// was there, and the database kept the old body all evening. The runner no longer allows that, but a
+// hand-run session can still leave a body behind, so the health answer compares what is in the database
+// with what the migration files say it should be.
+export function functionDefinitions(sqlText) {
+  const out = [];
+  const text = String(sqlText).replace(/--[^\n]*/g, ' ');
+  const re = /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)\s*\([^)]*\)[\s\S]*?AS\s+\$([a-z_]*)\$([\s\S]*?)\$\2\$/gi;
+  for (const m of text.matchAll(re)) out.push({ name: m[1].toLowerCase(), body: normalizeBody(m[3]) });
+  return out;
+}
+
+// Whitespace, comments and case are not the function. What it does is.
+export function normalizeBody(text) {
+  return String(text)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+// The names whose body in the database is not the body the files describe.
+export function functionBodyGaps(definitions, rows) {
+  const inDb = new Map(rows.map((r) => [String(r.name).toLowerCase(), String(r.def || '')]));
+  // The last definition wins: a later migration replaces an earlier one on purpose (014 gave the audit
+  // fence its one exception), and comparing the database against the older body would report every
+  // replaced function as stale for ever.
+  const latest = new Map();
+  for (const d of definitions) latest.set(d.name, d);
+  const gaps = [];
+  for (const d of latest.values()) {
+    const def = inDb.get(d.name);
+    if (!def) continue; // a missing function is already drift
+    const m = def.match(/AS\s+\$([a-z_]*)\$([\s\S]*?)\$\1\$/i);
+    const body = m ? normalizeBody(m[2]) : normalizeBody(def);
+    if (body !== d.body) gaps.push(`${d.name}: the body in the database is not the one in the migration file`);
+  }
+  return gaps;
+}
