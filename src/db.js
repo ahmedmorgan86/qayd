@@ -1124,6 +1124,21 @@ async function openPostgres(url) {
   // request, so two requests cannot swap tenants under each other.
   let single = null;
   if (process.env.QAYD_SINGLE_CLIENT === '1') single = await pool.connect();
+  // In single-client mode everything shares one connection, which is what a script or a test wants.
+  // Two units of work on that one connection interleave their statements — that is how an entry came
+  // to be written with debits and no credits — so in this mode a unit of work takes a lock and runs
+  // alone. The server never sets this mode: it takes a connection per request from the pool, so a
+  // request and the scheduled worker can never share one. The lock is re-entrant through the
+  // async-local store, because a unit of work calls other units of work.
+  let lockChain = Promise.resolve();
+  const alone = (fn) => {
+    const store = als.getStore();
+    if (!single || (store && store.aloneHeld)) return fn();
+    const run = lockChain.then(() => als.run({ client: null, aloneHeld: true }, fn),
+      () => als.run({ client: null, aloneHeld: true }, fn));
+    lockChain = run.then(() => {}, () => {});
+    return run;
+  };
   const clientOf = () => {
     const store = als.getStore();
     if (store && store.client) return store.client;
@@ -1133,6 +1148,7 @@ async function openPostgres(url) {
   const handle = {
     driver: 'postgres',
     pool,
+    alone,
     client: clientOf,
     prepare: (sql) => {
       const text = toPg(sql);
@@ -1249,6 +1265,7 @@ export async function withConnection(db, fn) {
     }
     return await fn();
   }
+  return await db.alone(async () => {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
@@ -1261,6 +1278,7 @@ export async function withConnection(db, fn) {
   } finally {
     client.release();
   }
+  });
 }
 
 // A true/false column is BOOLEAN in Postgres and INTEGER in SQLite, and neither driver
@@ -1316,6 +1334,10 @@ export async function tx(db, fn) {
     // the first one's work, so the rollback that was meant to undo a preview undid nothing and the
     // preview wrote to the books. The depth lives on the connection the outermost call took: the
     // first call owns the transaction, every nested call is a savepoint on it.
+    // The outermost unit of work outside a request takes the connection lock when everything shares
+    // one connection, so two units cannot interleave their statements. Nested calls are already
+    // inside it (the async-local store says so) and run straight through.
+    return await db.alone(async () => {
     if (!db.txClient) db.txClient = db.client();
     const client = db.txClient;
     const depth = (db.txDepth = (db.txDepth || 0) + 1);
@@ -1336,6 +1358,7 @@ export async function tx(db, fn) {
       db.txDepth = depth - 1;
       if (depth === 1) db.txClient = null;
     }
+    });
   }
   // SQLite: the outermost call owns the transaction, a nested one is a savepoint. Without
   // this a unit of work that calls another unit of work (a stock movement that posts an

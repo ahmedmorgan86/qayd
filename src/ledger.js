@@ -553,6 +553,27 @@ export async function reopenPeriod(db, companyId, period, actor) {
 
 // ---------- journal ----------
 
+// The line-level invariant, on its own so a test can hold a deliberately broken entry to it. It
+// reads the rows that carry this entry's id and refuses when they are not the lines that were meant
+// for it, or when they do not balance. Called inside the writing transaction, so a refusal rolls the
+// whole entry back.
+export async function assertEntryBalanced(db, companyId, entryId, expectedLines, expectedDebit) {
+  const row = await db.prepare(`SELECT COUNT(*) AS n,
+      COALESCE(SUM(debit_cents), 0) AS dr, COALESCE(SUM(credit_cents), 0) AS cr
+    FROM journal_lines WHERE company_id = ? AND entry_id = ?`).get(companyId, entryId);
+  const n = Number(row.n);
+  const dr = Number(row.dr);
+  const cr = Number(row.cr);
+  const wantLines = expectedLines === undefined ? n : Number(expectedLines);
+  const wantDebit = expectedDebit === undefined ? dr : Number(expectedDebit);
+  if (n !== wantLines || dr !== cr || dr !== wantDebit) {
+    throw new DomainError('entry_unbalanced',
+      `القيد ${entryId} مش مظبوط: ${n} سطر (المتوقع ${wantLines})، مدين ${(dr / 100).toFixed(2)} ودائن ${(cr / 100).toFixed(2)}. اترفض واترجع كله`,
+      `Entry ${entryId} does not hold: ${n} lines (expected ${wantLines}), debits ${(dr / 100).toFixed(2)} and credits ${(cr / 100).toFixed(2)}. Refused, and the whole entry rolled back`, 500);
+  }
+  return { lines: n, debit: dr };
+}
+
 export async function postEntry(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const date = String(input.date || '').slice(0, 10);
@@ -605,6 +626,13 @@ export async function postEntry(db, companyId, input, actor) {
         .run(companyId, entryId, i + 1, l.account_code, Number(l.debit_cents) || 0, Number(l.credit_cents) || 0,
              l.description || null, l.cost_center || null, l.partner_id || null, l.tax_code_id || null);
     }
+    // The invariant, checked inside this transaction and before it commits. Every journal entry the
+    // product writes goes through here, so a path neither of us has thought of still cannot leave an
+    // unbalanced entry in the books: the lines that carry this entry's id are the lines that were
+    // meant for it, all of them, and they balance. It was a concurrent write on one connection that
+    // produced "UNBALANCED: entry 12 has debits 250000 and credits 0", and a refusal here would have
+    // stopped that entry from ever reaching the ledger.
+    await assertEntryBalanced(db, companyId, entryId, lines.length, debit);
     await audit(db, companyId, 'journal_entry', entryId, 'post', actor, { entryNo, debit });
     return { id: entryId, entry_no: entryNo, year };
   });
