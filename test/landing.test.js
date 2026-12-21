@@ -171,10 +171,15 @@ test('the payroll card says what a run does, and names the rate table separately
   // The module is built and posts its entry. What is unsettled is the rate table itself, so the
   // card says that in its own sentence rather than badging the module as absent.
   const { html } = await get('/landing');
+  // 21 Dec: the card is marked coming and says so in its own words. A card that describes a
+  // working module under a caveat still reads as shipped, and payroll is not shipped.
   assert.match(html, /مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر/, 'the module says what a run does');
-  assert.match(html, /جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل الترحيل/, 'and names the rate table as the thing being verified');
+  assert.match(html, /جدول الضريبة والتأمينات/, 'and names the rate table');
+  assert.match(html, /الرواتب — قادم/, 'the card is marked as coming');
+  assert.match(html, /مش شغّال على الموقع دلوقتي/, 'and says plainly that it is not live');
   const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();
-  assert.match(en, /A monthly payroll run posts one entry[^<]*tax and insurance tables are being confirmed/i, 'the same in English');
+  assert.match(en, /Payroll — coming/i, 'the same in English');
+  assert.match(en, /not live on the site today/i, 'and the English says it is not live too');
   // Payroll is built but its rate table is not confirmed, so it is not sold: the pricing page
   // names it under "coming" with the reason, and the landing card says the same thing.
   const pricing = (await get('/pricing')).html;
@@ -222,8 +227,11 @@ test('a built module never carries a coming badge, and the unbuilt ones say why 
 
 test('the authority link reads as an option, never as a requirement', async () => {
   const { html } = await get('/landing');
-  assert.match(html, /الإرسال المباشر للمصلحة اختياري/, 'the e-invoice card says it is optional');
-  assert.match(html, /والفاتورة شغّالة من غيره/, 'and that the invoice works without it');
+  // 21 Dec: "switch it on when the credentials are ready" read as a working switch. There are no
+  // credentials and no real run against the authority, so the card says that instead.
+  assert.match(html, /الفاتورة شغّالة من غير أي ربط بالمصلحة/, 'the e-invoice card says the invoice works without the link');
+  assert.match(html, /الإرسال المباشر لسه مش شغّال/, 'and that direct submission is not working yet');
+  assert.match(html, /محتاج بيانات اعتماد من المصلحة/, 'naming what it needs first');
   // 18 Dec: the link is not sold at all until it has been run against the authority, so the
   // plan list does not carry it. What must still hold is that nothing claims it is required.
   const pricing = (await get('/pricing')).html;

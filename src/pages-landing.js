@@ -20,8 +20,8 @@ const FEATURES = [
     icon: 'q-doc',
     ar: 'فاتورة إلكترونية للمصلحة',
     en: 'E-invoicing to the authority',
-    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو PDF من المتصفح. الإرسال المباشر للمصلحة اختياري: تشغّله من الإعدادات لما تكون بيانات اعتماد المصلحة جاهزة، والفاتورة شغّالة من غيره.',
-    bodyEn: 'An invoice with VAT, items and discount in the authority’s own structure, printed on paper or as a PDF from the browser. Submitting it directly to the authority is optional: switch it on in settings once the authority’s credentials are in place, and the invoice works without it.',
+    bodyAr: 'فاتورة بضريبة وصنف وخصم بمواصفات المصلحة، تتطبع ورقية أو PDF من المتصفح. الفاتورة شغّالة من غير أي ربط بالمصلحة. الإرسال المباشر لسه مش شغّال: محتاج بيانات اعتماد من المصلحة، ومحدش جرّبه على النظام الحقيقي لحد الآن.',
+    bodyEn: 'An invoice with VAT, items and a discount in the authority’s own structure, printed on paper or as a PDF from the browser. The invoice works with no authority link at all. Direct submission is not working yet: it needs credentials from the authority, and it has not been run against the real system.',
   },
   {
     icon: 'q-box',
@@ -53,13 +53,13 @@ const FEATURES = [
   },
   {
     icon: 'q-wallet',
-    ar: 'الرواتب والربط الضريبي',
-    en: 'Payroll and the authority link',
+    ar: 'الرواتب — قادم',
+    en: 'Payroll — coming',
     // The module is built: a run posts one entry to the books. What is not settled is the rate
     // table itself - income tax and insurance are law, and the table has not been read from an
     // official source yet, so a run is refused until it is. That is a sentence about the table.
-    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل الترحيل.',
-    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance. The tax and insurance tables are being confirmed from an official source before a run posts.',
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات — والكود موجود. اللي ناقص إن جدول الضريبة والتأمينات لسه بيتأكد من مصدر رسمي، والمسيّر مرفوض لحد ما يتأكد. يعني مش شغّال على الموقع دلوقتي.',
+    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance, and that code exists. What is missing is the tax and insurance table, still being confirmed from an official source; a run is refused until it is. So it is not live on the site today.',
   },
 ];
 
