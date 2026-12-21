@@ -959,6 +959,52 @@ export async function issueDocument(db, companyId, id, actor) {
   const period = await periodOf(date);
   await ensurePeriodOpen(db, companyId, period);
 
+  // The rate this document is converted at, read once, before anything is written: the approval
+  // rule is checked against the EGP figure, and the entry below is built from the same rate.
+  const docCurrency = String(doc.currency || 'EGP').toUpperCase();
+  const { rateOn, convertMinor } = await import('./fx.js');
+  const onRate = docCurrency === 'EGP' ? { rate: 1, decimals: 2 } : await rateOn(db, companyId, docCurrency, date);
+  const fxRate = Number(onRate.rate);
+  const fxDecimals = Number(onRate.decimals ?? 2);
+  const controlMinor = doc.doc_type === 'purchase_invoice'
+    ? Number(doc.total_cents) - Number(doc.withheld_cents || 0)
+    : Number(doc.total_cents);
+  const egpTotal = convertMinor(controlMinor, fxRate, fxDecimals);
+
+  // An approval rule is a control, not a decoration. A document at or above the rule's amount is
+  // issued only after somebody with the right role has decided it: issuing raises the request the
+  // first time and refuses until it is approved. Before this, a company could set "invoices over
+  // 1,000 need the manager" and every invoice went through, because nothing in the issue path ever
+  // asked. The request is raised OUTSIDE the transaction below on purpose: a refusal that rolls
+  // back would take the request it just raised with it, and the person would be told to ask for an
+  // approval that does not exist.
+  {
+    const AP = await import('./approvals.js');
+    const check = await AP.needsApproval(db, companyId, doc.doc_type, egpTotal);
+    if (check.needed) {
+      const found = (await AP.history(db, companyId, doc.doc_type, id))[0];
+      if (!found) {
+        await AP.requestApproval(db, companyId, { doc_type: doc.doc_type, doc_id: id, amount_cents: egpTotal }, actor || 'owner');
+        throw new DomainError('approval_required',
+          `المستند ده محتاج اعتماد ${check.rule.approver_role} قبل الإصدار — الطلب اتعمل واستنى القرار`,
+          `This document needs approval before it is issued — the request was raised and is waiting`);
+      }
+      if (found.status === 'rejected') {
+        throw new DomainError('approval_rejected', 'طلب الاعتماد مرفوض، فالمستند مش هيتصدر', 'The approval was refused, so this document is not issued');
+      }
+      if (found.status !== 'approved') {
+        throw new DomainError('approval_pending', 'طلب الاعتماد لسه مستني قرار', 'The approval request is still waiting for a decision');
+      }
+      // The decision was taken on a figure. If the document has changed since, the decision is
+      // about a different document and does not carry over.
+      if (Number(found.amount_cents) !== Number(egpTotal)) {
+        throw new DomainError('approval_amount_changed',
+          `الاعتماد كان على ${(Number(found.amount_cents) / 100).toFixed(2)} والمستند بقى ${(egpTotal / 100).toFixed(2)} — اطلب اعتماد تاني`,
+          `The approval was for ${(Number(found.amount_cents) / 100).toFixed(2)} and the document is now ${(egpTotal / 100).toFixed(2)} — raise a new one`);
+      }
+    }
+  }
+
   return await tx(db, async () => {
     const year = Number(date.slice(0, 4));
     const seq = await nextNumber(db, companyId, doc.doc_type, year);
@@ -1011,19 +1057,13 @@ export async function issueDocument(db, companyId, id, actor) {
     // realised exchange difference, and it stays in the control account until a company actually
     // holds a foreign balance and the owner decides which accounts it should post to. Deliberately
     // not a silent row in every company's chart.
-    const docCurrency = String(doc.currency || 'EGP').toUpperCase();
-    let fxRate = 1;
     if (docCurrency !== 'EGP') {
-      const { rateOn, convertMinor } = await import('./fx.js');
-      const on = await rateOn(db, companyId, docCurrency, date);
-      fxRate = Number(on.rate);
-      const decimals = Number(on.decimals ?? 2);
       // The row keeps the rate the books were actually converted at, so the document and its entry
       // can never disagree about what the sale was worth in EGP.
       await db.prepare('UPDATE documents SET fx_rate = ? WHERE id = ?').run(fxRate, id);
       for (const l of jlines) {
-        l.debit_cents = convertMinor(l.debit_cents, fxRate, decimals);
-        l.credit_cents = convertMinor(l.credit_cents, fxRate, decimals);
+        l.debit_cents = convertMinor(l.debit_cents, fxRate, fxDecimals);
+        l.credit_cents = convertMinor(l.credit_cents, fxRate, fxDecimals);
       }
       // Converting each line on its own can leave a piastre between the two sides. The control
       // account takes it: the revenue and the tax stay exactly what the document says they are.
