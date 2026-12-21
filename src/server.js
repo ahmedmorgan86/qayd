@@ -402,6 +402,13 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
   }));
 }
 
+
+// Who acted, for the audit log. The log stores the id and the database turns it into the name the
+// person had at that moment (migrations/012), so a rename does not rewrite history. Without a session
+// there is no id: 'owner' names the role that acted, which is honest, and no user row is invented for
+// it. Every route that writes an audit row goes through this.
+const auditActor = (ctx) => (ctx && ctx.me && ctx.me.id ? ctx.me.id : 'owner');
+
 function listLines(body) {
   const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
   const items = arr(body.item_id);
@@ -1592,7 +1599,10 @@ async function handle(req, res) {
   const canManagePeople = !!session && role === 'owner';
   // The bar names who is signed in, so it needs the person as well as the company.
   const ctx = { lang, theme, company: company ? { ...company, archived: companies.some((c) => Number(c.id) === Number(company.id) && c.archived) } : company, companies, path: url.pathname, people: canManagePeople, platform: platformOwner,
-    me: session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null };
+    // The id as well as the name: the audit log stores the id and the database writes the name
+    // beside it at the moment of the act (migrations/012). Without it here, every route fell back to
+    // the word 'owner' and the log never named a person.
+    me: session && session.user ? { id: session.user.id, name: session.user.name || '', email: session.user.email || '' } : null };
   // One count for the bell, on every page, so the number is the same everywhere it shows.
   // It is the unread notification records of this person, not a figure worked out again here.
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
@@ -1779,7 +1789,7 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/accounts' && req.method === 'POST') {
     const body = await readBody(req);
-    await L.createAccount(db, companyId, body, 'owner');
+    await L.createAccount(db, companyId, body, auditActor(ctx));
     redirect(res, '/accounts?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الحساب', 'Account added')));
     return;
   }
@@ -1829,7 +1839,7 @@ document.getElementById('f').addEventListener('load', function () {
       });
       return;
     }
-    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines, client_token: clientToken }, 'owner');
+    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines, client_token: clientToken }, auditActor(ctx));
     // A replay is not a second posting: the person who clicked twice is sent to the entry that
     // already exists, with a sentence that says so, instead of a duplicate entry nobody asked for.
     const done = result.replayed
@@ -1973,7 +1983,7 @@ document.getElementById('f').addEventListener('load', function () {
       // Withholding tax is typed in pounds and stored in piastres, and only on a purchase.
       withheld_cents: docType === 'purchase_invoice' ? Math.round((Number(String(body.withheld || '').replace(/,/g, '')) || 0) * 100) : 0,
       lines: listLines(body),
-    }, 'owner');
+    }, auditActor(ctx));
     // The event is the draft itself: it exists in the database, so the notification names it.
     const made = await withConnection(db, () => db.prepare('SELECT doc_no, total_cents, doc_type FROM documents WHERE id = ?').get(id));
     await N.notify(db, companyId, {
@@ -2046,7 +2056,7 @@ document.getElementById('f').addEventListener('load', function () {
       notes: body.notes,
       branch_id: body.branch_id,
       lines: listLines(body),
-    }, 'owner');
+    }, auditActor(ctx));
     redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ إشعار الخصم كمسودة', 'Supplier credit note saved as draft')));
     return;
   }
@@ -2068,7 +2078,7 @@ document.getElementById('f').addEventListener('load', function () {
       notes: body.notes,
       branch_id: body.branch_id,
       lines: listLines(body),
-    }, 'owner');
+    }, auditActor(ctx));
     redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(t(lang, 'تم حفظ الإشعار كمسودة', 'Credit note saved as draft')));
     return;
   }
@@ -2152,7 +2162,7 @@ document.getElementById('f').addEventListener('load', function () {
   }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
   if (m && req.method === 'POST') {
-    const result = await L.issueDocument(db, companyId, Number(m[1]), 'owner');
+    const result = await L.issueDocument(db, companyId, Number(m[1]), auditActor(ctx));
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `تم الإصدار برقم ${result.doc_no} وترحيل القيد`, `Issued as ${result.doc_no} and posted to the ledger`)));
     return;
   }
@@ -2735,7 +2745,7 @@ document.getElementById('f').addEventListener('load', function () {
         issue_datetime: body.issue_date ? `${dayOrThrow(body.issue_date)}T09:00:00.000Z` : cairoInstant(todayIso()),
         client_token: body.cart_token,
         lines: payload,
-      }, 'owner');
+      }, auditActor(ctx));
       const done = sale.replayed
         ? t(lang, 'البيعة دي اتسجلت قبل كده، ودي نفس الفاتورة', 'This sale was already recorded; here is the same invoice')
         : t(lang, 'تم البيع والتحصيل', 'Sold and paid');
@@ -2790,7 +2800,7 @@ document.getElementById('f').addEventListener('load', function () {
         hired_on: body.hired_on ? dayOrThrow(body.hired_on) : null,
         gross_cents: Math.round(Number(String(body.gross || '0').replace(/,/g, '')) * 100),
         insured: body.insured ? true : false,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/payroll?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الموظف', 'Employee added')));
     } catch (err) {
       const msgs = {
@@ -2828,7 +2838,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/payroll/run' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const out = await Pay.runPayroll(db, companyId, body.period, 'owner');
+      const out = await Pay.runPayroll(db, companyId, body.period, auditActor(ctx));
       redirect(res, '/payroll?ok=' + encodeURIComponent(t(lang,
         `تم ترحيل مرتب ${body.period}: قيد رقم ${out.entry_no}`, `Payroll ${body.period} posted: entry ${out.entry_no}`)) + '&entry=' + out.entry_id);
     } catch (err) {
@@ -2896,7 +2906,7 @@ document.getElementById('f').addEventListener('load', function () {
         tax_code: body.tax_code, unit_price_cents: Math.round(Number(String(body.price || '0').replace(/,/g, '')) * 100),
         unit_cost_cents: Math.round(Number(String(body.cost || '0').replace(/,/g, '')) * 100),
         track_stock: body.track_stock ? true : false,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/items?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الصنف', 'Item added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الصنف', 'That item was not added');
@@ -2927,7 +2937,7 @@ document.getElementById('f').addEventListener('load', function () {
         unit_cost_cents: Math.round(Number(String(body.unit_cost || '0').replace(/,/g, '')) * 100),
         moved_on: dayOrThrow(body.moved_on),
         note: body.note,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تم تسجيل الحركة', 'Movement recorded')) + (out.journal_entry_id ? '&entry=' + out.journal_entry_id : ''));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل الحركة', 'That movement did not go through');
@@ -2944,14 +2954,14 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/cost-centers' && req.method === 'POST') {
     const body = await readBody(req);
-    await L.addCostCenter(db, companyId, body, 'owner');
+    await L.addCostCenter(db, companyId, body, auditActor(ctx));
     redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تمت إضافة مركز التكلفة', 'Cost centre added')));
     return;
   }
   const ccToggle = url.pathname.match(/^\/cost-centers\/([A-Za-z0-9-]+)\/toggle$/);
   if (ccToggle && req.method === 'POST') {
     const row = (await L.listCostCenters(db, companyId)).find((c) => c.code === ccToggle[1]);
-    await L.setCostCenterActive(db, companyId, ccToggle[1], !(row && row.active), 'owner');
+    await L.setCostCenterActive(db, companyId, ccToggle[1], !(row && row.active), auditActor(ctx));
     redirect(res, '/cost-centers?ok=' + encodeURIComponent(t(lang, 'تم تحديث مركز التكلفة', 'Cost centre updated')));
     return;
   }
@@ -3073,7 +3083,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/fifo/method' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const r = await FI.setCostMethod(db, companyId, body.method, 'owner');
+      const r = await FI.setCostMethod(db, companyId, body.method, auditActor(ctx));
       redirect(res, '/fifo?ok=' + encodeURIComponent(t(lang,
         `طريقة التكلفة بقت ${r.method === 'fifo' ? 'الوارد أولًا يصرف أولًا' : 'المتوسط المرجّح'}`,
         `Costing method is now ${r.method === 'fifo' ? 'first in, first out' : 'weighted average'}`)));
@@ -3107,7 +3117,7 @@ document.getElementById('f').addEventListener('load', function () {
           account_code: c, side: sides[i] || 'debit',
           amount_cents: Math.round(Number(String(amounts[i] || '0').replace(/,/g, '')) * 100),
         })).filter((l) => l.account_code),
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/recurring?ok=' + encodeURIComponent(t(lang, `تم إنشاء القالب ${made.code}`, `Template ${made.code} created`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إنشاء القالب', 'That template was not created');
@@ -3118,7 +3128,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/recurring/post' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const posted = await RC.postDue(db, companyId, dayOrThrow(body.on_date), 'owner');
+      const posted = await RC.postDue(db, companyId, dayOrThrow(body.on_date), auditActor(ctx));
       redirect(res, '/recurring?ok=' + encodeURIComponent(posted.length
         ? t(lang, `تم ترحيل ${posted.length} قالب: ${posted.map((p) => `${p.code} #${p.entry_no}`).join(' · ')}`,
           `Posted ${posted.length} template(s): ${posted.map((p) => `${p.code} #${p.entry_no}`).join(' · ')}`)
@@ -3152,7 +3162,7 @@ document.getElementById('f').addEventListener('load', function () {
     try {
       const made = await ST.openCount(db, companyId, {
         code: body.code, branch_id: Number(body.branch_id), counted_on: dayOrThrow(body.counted_on),
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, `/stocktake/${made.id}?ok=` + encodeURIComponent(t(lang,
         `اتفتح المحضر ${made.code} بـ${made.lines} صنف`, `Count ${made.code} opened with ${made.lines} items`)));
     } catch (err) {
@@ -3189,7 +3199,7 @@ document.getElementById('f').addEventListener('load', function () {
     }
     if (action === '/post' && req.method === 'POST') {
       try {
-        const r = await ST.postCount(db, companyId, countId, 'owner');
+        const r = await ST.postCount(db, companyId, countId, auditActor(ctx));
         redirect(res, '/stocktake?ok=' + encodeURIComponent(t(lang,
           `تم ترحيل فرق الجرد: ${r.differences} سطر بقيد #${r.entry_no}`, `Posted the count difference: ${r.differences} lines on entry #${r.entry_no}`)));
       } catch (err) {
@@ -3229,7 +3239,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/banks' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      await BK.addBankAccount(db, companyId, body, 'owner');
+      await BK.addBankAccount(db, companyId, body, auditActor(ctx));
       redirect(res, '/banks?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الحساب البنكي', 'Bank account added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الحساب البنكي', 'That bank account was not added');
@@ -3263,7 +3273,7 @@ document.getElementById('f').addEventListener('load', function () {
         period: String(body.period || ''),
         statement_cents: Math.round(Number(String(body.statement || '0').replace(/,/g, '')) * 100),
         note: body.note,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/banks?period=' + encodeURIComponent(r.period) + '&ok=' + encodeURIComponent(t(lang,
         `تم اعتماد تسوية ${r.period}: كشف البنك ${(r.statement_cents / 100).toFixed(2)} والدفاتر ${(r.book_cents / 100).toFixed(2)} والفرق ${(r.difference_cents / 100).toFixed(2)}`,
         `Reconciled ${r.period}: statement ${(r.statement_cents / 100).toFixed(2)}, books ${(r.book_cents / 100).toFixed(2)}, difference ${(r.difference_cents / 100).toFixed(2)}`)));
@@ -3314,7 +3324,7 @@ document.getElementById('f').addEventListener('load', function () {
         code: body.code, name_ar: body.name_ar, name_en: body.name_en,
         decimals: Number(body.decimals == null || body.decimals === '' ? 2 : body.decimals),
         is_base: Boolean(body.is_base),
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/currencies?ok=' + encodeURIComponent(t(lang, `تم تسجيل ${r.code}`, `${r.code} was added`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر تسجيل العملة', 'That currency was not added');
@@ -3328,7 +3338,7 @@ document.getElementById('f').addEventListener('load', function () {
       const r = await FX.setRate(db, companyId, {
         currency_code: body.currency_code, rate_date: body.rate_date,
         rate_to_egp: String(body.rate_to_egp || '').replace(/,/g, ''), source: body.source,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/currencies?ok=' + encodeURIComponent(t(lang,
         `تم تسجيل سعر ${r.currency_code} بتاريخ ${r.rate_date}: ${r.rate_to_egp}`,
         `${r.currency_code} rate recorded for ${r.rate_date}: ${r.rate_to_egp}`)));
@@ -3366,7 +3376,7 @@ document.getElementById('f').addEventListener('load', function () {
       const r = await MF.createOrder(db, companyId, {
         code: body.code, item_id: Number(body.item_id), quantity: body.quantity,
         branch_id: Number(body.branch_id), produced_on: body.produced_on,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/manufacturing?ok=' + encodeURIComponent(t(lang, `تم إنشاء أمر التشغيل ${r.code}`, `Production order ${r.code} created`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إنشاء أمر التشغيل', 'That order was not created');
@@ -3386,7 +3396,7 @@ document.getElementById('f').addEventListener('load', function () {
     if (Number(body.component_id)) lines.push({ component_item_id: Number(body.component_id), quantity: body.component_qty });
     if (Number(body.component_id2)) lines.push({ component_item_id: Number(body.component_id2), quantity: body.component_qty2 });
     try {
-      const r = await MF.setBom(db, companyId, itemId, lines, 'owner');
+      const r = await MF.setBom(db, companyId, itemId, lines, auditActor(ctx));
       redirect(res, `/manufacturing?item=${itemId}&ok=` + encodeURIComponent(t(lang, `تم حفظ ${r.lines} مكوّن`, `${r.lines} component(s) saved`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر حفظ قائمة المكونات', 'That bill of materials was not saved');
@@ -3402,7 +3412,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     try {
-      const r = await MF.completeOrder(db, companyId, orderId, 'owner');
+      const r = await MF.completeOrder(db, companyId, orderId, auditActor(ctx));
       redirect(res, '/manufacturing?ok=' + encodeURIComponent(t(lang,
         `تم إتمام ${r.code}: تكلفة ${(r.cost_cents / 100).toFixed(2)} وتكلفة الوحدة ${(r.unit_cost_cents / 100).toFixed(2)}`,
         `${r.code} completed: cost ${(r.cost_cents / 100).toFixed(2)}, unit cost ${(r.unit_cost_cents / 100).toFixed(2)}`)));
@@ -3431,7 +3441,7 @@ document.getElementById('f').addEventListener('load', function () {
         code: body.code, name_ar: body.name_ar, name_en: body.name_en, cost_center: body.cost_center,
         budget_cents: Math.round(Number(String(body.budget || '0').replace(/,/g, '')) * 100),
         starts_on: body.starts_on, ends_on: body.ends_on,
-      }, 'owner');
+      }, auditActor(ctx));
       redirect(res, '/projects?ok=' + encodeURIComponent(t(lang, `تم إضافة المشروع ${r.code}`, `Project ${r.code} added`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة المشروع', 'That project was not added');
@@ -3458,7 +3468,7 @@ document.getElementById('f').addEventListener('load', function () {
       // one period string; both shapes end up as the same period.
       const period = body.period || (body.year && body.month
         ? `${body.year}-${String(body.month).padStart(2, '0')}` : '');
-      const r = await A.postDepreciation(db, companyId, period, 'owner');
+      const r = await A.postDepreciation(db, companyId, period, auditActor(ctx));
       redirect(res, '/assets?period=' + encodeURIComponent(r.period) + '&ok=' + encodeURIComponent(
         t(lang, `تم ترحيل إهلاك ${r.period}: ${r.assets} أصل بقيد #${r.entry_no}`,
           `Posted ${r.period} depreciation: ${r.assets} assets on entry #${r.entry_no}`)));
@@ -3472,7 +3482,7 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- periods
   if (url.pathname === '/periods/close' && req.method === 'POST') {
     const body = await readBody(req);
-    const r = await L.closePeriod(db, companyId, body.period, 'owner');
+    const r = await L.closePeriod(db, companyId, body.period, auditActor(ctx));
     redirect(res, `/reports/vat?period=${encodeURIComponent(body.period)}&ok=` + encodeURIComponent(t(lang,
       `تم إقفال الفترة${r.unsubmitted ? ` (${r.unsubmitted} فاتورة لم تُرسل للمصلحة)` : ''}`,
       `Period closed${r.unsubmitted ? ` (${r.unsubmitted} invoice(s) not submitted to ETA)` : ''}`)));
@@ -3480,7 +3490,7 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/periods/reopen' && req.method === 'POST') {
     const body = await readBody(req);
-    await L.reopenPeriod(db, companyId, body.period, 'owner');
+    await L.reopenPeriod(db, companyId, body.period, auditActor(ctx));
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تمت إعادة فتح الفترة', 'Period reopened')));
     return;
   }
@@ -4080,7 +4090,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/partners' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const partnerId = await L.createPartner(db, companyId, body, 'owner');
+      const partnerId = await L.createPartner(db, companyId, body, auditActor(ctx));
       const p = await withConnection(db, () => db.prepare('SELECT name_ar, kind FROM partners WHERE id = ?').get(partnerId));
       await N.notify(db, companyId, {
         kind: 'partner',

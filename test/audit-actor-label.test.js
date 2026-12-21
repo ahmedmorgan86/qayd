@@ -66,3 +66,42 @@ test('an audit row keeps the name the actor had when they acted', { timeout: 400
   assert.ok(page.includes('سارة حسن'), 'the audit screen did not show the label');
   assert.ok(!page.includes('سارة عبد الله') || page.includes('سارة حسن'), 'the audit screen showed only the new name');
 });
+
+// The routes passed the literal word 'owner' as the actor, so the log said "owner" for nearly
+// everything and there was nothing to turn into a name. A signed-in request now passes the user's id
+// and the trigger writes the name beside it; a request with no session still says 'owner', which
+// names the role that acted instead of inventing a user.
+test('a row written by a route names the signed-in user, not the word owner', { timeout: 40000 }, async (t) => {
+  if (db.driver !== 'postgres') { t.skip('the label is written by a Postgres trigger'); return; }
+  const res = await fetch(`${base()}/signup`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
+    body: new URLSearchParams({ name: 'منى فؤاد', company: 'شركة المسار', email: 'route-actor@qayd.example', password: 'route-pass-1' }).toString(),
+  });
+  assert.equal(res.status, 302);
+  const cookie = res.headers.getSetCookie().map((c) => String(c).split(';')[0]).join('; ');
+  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const userId = Number((await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get('route-actor@qayd.example'))).id);
+
+  const made = await fetch(`${base()}/partners`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie },
+    body: new URLSearchParams({ kind: 'customer', name_ar: 'عميل المسار' }).toString(),
+  });
+  assert.equal(made.status, 302);
+
+  // The actor is read on its own first: on the old code the label column does not exist, and a query
+  // naming it would fail for the missing column instead of for the thing this test is about.
+  const actorRow = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    return db.prepare("SELECT actor FROM audit_log WHERE entity = 'partner' ORDER BY id DESC LIMIT 1").get();
+  });
+  assert.equal(String(actorRow.actor), String(userId), `the row recorded "${actorRow.actor}" instead of the user's id`);
+  const row = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    return db.prepare("SELECT actor_label FROM audit_log WHERE entity = 'partner' ORDER BY id DESC LIMIT 1").get();
+  });
+  assert.equal(row.actor_label, 'منى فؤاد', `the row carried no name: ${JSON.stringify(row)}`);
+
+  const page = await (await fetch(`${base()}/audit`, { headers: { Cookie: cookie } })).text();
+  assert.ok(page.includes('منى فؤاد'), 'the audit screen did not show the name');
+});
