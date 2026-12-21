@@ -138,6 +138,35 @@ export function todayIsoCairo(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+// The instant to store for a document dated `date` in Cairo, when that date is today. `date` is a
+// Cairo calendar day; `new Date().toISOString()` is a UTC instant, and between 00:00 and 02:00 Cairo
+// the two disagree about which day it is: at 00:30 on 1 January the UTC instant is 31 December, so
+// the document took last year's number, posted into December's period and landed in the wrong VAT
+// return. This returns a UTC instant whose Cairo date is exactly `date`, keeping the current Cairo
+// time of day. The offset is read from the time zone itself rather than assumed, because Egypt moves
+// between +02 and +03.
+export function cairoInstant(date, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: APP_TIME_ZONE, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(now).reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {});
+  const hh = String(parts.hour === '24' ? '00' : parts.hour).padStart(2, '0');
+  const wall = `${date}T${hh}:${parts.minute}:${parts.second}`;
+  // The Cairo wall clock the same instant shows, read as if it were UTC, is the offset between the
+  // two. Subtract it from the wall clock we want and the result is the instant that shows it.
+  const shownAsUtc = Date.parse(`${parts.year}-${parts.month}-${parts.day}T${hh}:${parts.minute}:${parts.second}Z`);
+  const offsetMs = shownAsUtc - now.getTime();
+  if (!Number.isFinite(offsetMs)) return `${date}T09:00:00.000Z`;
+  // The value carries its offset rather than being reduced to UTC: every reader in this product takes
+  // the first ten characters as the business date, and a UTC instant for 00:30 Cairo is the previous
+  // day. With the offset on it, the first ten characters are the Cairo date and `new Date()` still
+  // reads the true moment.
+  const sign = offsetMs < 0 ? '-' : '+';
+  const mins = Math.abs(Math.round(offsetMs / 60000));
+  const off = `${sign}${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  return `${wall}${off}`;
+}
+
 export function fmtDayFirst(iso) {
   if (!iso) return '';
   const s = String(iso).trim();

@@ -57,7 +57,7 @@ import { HEAD_ICONS } from './ui.js';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
-import { todayIsoCairo, L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { todayIsoCairo, cairoInstant, L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD, passwordProblem } from './password-rule.js';
@@ -1799,7 +1799,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     const date = dayOrThrow(body.issue_date);
-    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const issueDatetime = date === todayIso() ? cairoInstant(date) : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: docType,
       partner_id: partnerId,
@@ -1873,7 +1873,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     const date = dayOrThrow(body.issue_date);
-    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const issueDatetime = date === todayIso() ? cairoInstant(date) : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: 'purchase_credit_note',
       partner_id: Number(body.partner_id),
@@ -1895,7 +1895,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     const date = dayOrThrow(body.issue_date);
-    const issueDatetime = date === todayIso() ? new Date().toISOString() : `${date}T09:00:00.000Z`;
+    const issueDatetime = date === todayIso() ? cairoInstant(date) : `${date}T09:00:00.000Z`;
     const id = await L.createDocument(db, companyId, {
       doc_type: 'credit_note',
       partner_id: Number(body.partner_id),
@@ -2538,7 +2538,7 @@ document.getElementById('f').addEventListener('load', function () {
         partner_id: Number(body.partner_id),
         branch_id: Number(body.branch_id),
         method: body.method,
-        issue_datetime: body.issue_date ? `${dayOrThrow(body.issue_date)}T09:00:00.000Z` : new Date().toISOString(),
+        issue_datetime: body.issue_date ? `${dayOrThrow(body.issue_date)}T09:00:00.000Z` : cairoInstant(todayIso()),
         lines: payload,
       }, 'owner');
       redirect(res, `/pos?doc=${sale.document_id}&ok=` + encodeURIComponent(t(lang, 'تم البيع والتحصيل', 'Sold and paid')));
