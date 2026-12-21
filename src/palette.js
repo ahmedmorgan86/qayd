@@ -195,9 +195,15 @@ export function buildTheme(base, accent, mode) {
       .map((k) => base[k]).filter(isHex);
     let weight = mode === 'dark' ? 0.22 : 0.12;
     let soft = t['--brand-soft'];
+    // `accent` is the colour entry, not the hex inside it. Thinning the tint with the entry handed
+    // a hex parser an object, and every channel it could not read came out as NaN: the soft tokens
+    // shipped as "#NaNe4fd" in the stylesheet, so a selected row, an active tab and a ghost button's
+    // hover painted nothing at all. Only themes whose first tint failed an ink test reached this
+    // line, which is why the tokens looked fine in the file and broken on the page.
+    const accentHex = accent && accent.accent ? accent.accent : accent;
     while (weight > 0.02 && inks.some((ink) => contrast(ink, soft) < 4.5)) {
       weight -= 0.01;
-      soft = tint(accent, MODE_BASE[mode].surface, weight);
+      soft = tint(accentHex, MODE_BASE[mode].surface, weight);
     }
     t['--brand-soft'] = soft;
   }

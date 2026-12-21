@@ -121,3 +121,28 @@ test('no theme gave up on its accent and went black or white', () => {
   const lightBrands = new Set(THEME_KEYS.filter((k) => k.endsWith('-light')).map((k) => tokensFor(k)['--brand']));
   assert.ok(lightBrands.size >= 10, `only ${lightBrands.size} distinct light brands`);
 });
+
+test('every token the stylesheet emits is a real CSS value, not NaN', () => {
+  // The soft tint is thinned with the accent entry rather than the hex inside it in one branch, and
+  // every channel the hex parser could not read came out as NaN: --brand-soft shipped as "#NaNe4fd"
+  // in the themes that reached that branch, so a selected row, an active tab and a ghost button's
+  // hover painted nothing. Every token name was still present, which is why "every theme defines
+  // every token" stayed green while the page was wrong.
+  const bad = [];
+  for (const key of THEME_KEYS) {
+    const at = FULL.indexOf(`[data-theme="${key}"]{`);
+    assert.ok(at >= 0, `${key} is missing from the stylesheet`);
+    const block = FULL.slice(at + `[data-theme="${key}"]{`.length);
+    for (const decl of block.slice(0, block.indexOf('}')).split(';')) {
+      const [k, v] = decl.split(':');
+      if (!k) continue;
+      if (/NaN|undefined/i.test(String(v || ''))) bad.push(`${key} ${k}=${v}`);
+    }
+    // And the soft grounds a chip or a selected row paints with are colours, not fallbacks.
+    for (const token of ['--brand-soft', '--c-brand-soft']) {
+      const m = block.slice(0, block.indexOf('}')).match(new RegExp(`${token}:([^;]+)`));
+      if (m) assert.match(m[1], /^#[0-9a-f]{6}$/i, `${key} ${token} is ${m[1]}`);
+    }
+  }
+  assert.deepEqual(bad, [], `tokens that are not values: ${bad.join(', ')}`);
+});

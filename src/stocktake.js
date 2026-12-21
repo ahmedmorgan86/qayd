@@ -5,6 +5,7 @@
 import { setTenant, tx } from './db.js';
 import { DomainError, ensurePeriodOpen, nowIso, postEntry, periodOf } from './ledger.js';
 import { stockOnHand } from './inventory.js';
+import { costMethod, addLayer, takeFromLayers } from './fifo.js';
 import { ACCOUNTS } from './accounts.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
@@ -81,6 +82,12 @@ export async function countSummary(db, companyId, countId) {
 
 // Posting: the difference is valued at each line's own unit cost, one entry for the whole sheet.
 // A sheet with nothing counted, or with nothing different, posts nothing and says why.
+//
+// The entry is the accounting, and the stock ledger has to move with it. Posting used to write the
+// entry and stop there: the count said eight units while the stock ledger still said fifteen, the
+// next count found a phantom difference, and the inventory subledger stopped agreeing with the
+// account it feeds. Each difference now writes its own movement, pointing at this entry instead of
+// posting a second one.
 export async function postCount(db, companyId, countId, actor = 'owner') {
   await setTenant(db, companyId);
   const count = await db.prepare('SELECT * FROM v_stock_counts WHERE id = ?').get(countId);
@@ -94,26 +101,62 @@ export async function postCount(db, companyId, countId, actor = 'owner') {
   const differences = counted.filter((l) => diffMilli(l) !== 0);
   if (!differences.length) throw fail('count_no_difference', 'الجرد مطابق للدفاتر، مفيش قيد', 'The count matches the books, so there is no entry');
 
-  // A shortage takes value out of inventory and puts it in the difference expense; a surplus does
-  // the opposite. One net figure keeps the entry to two lines, and the sheet keeps the detail.
-  let valueCents = 0;
-  for (const l of differences) valueCents += Math.round((diffMilli(l) * Number(l.unit_cost_cents)) / 1000);
+  const branchId = Number(count.branch_id);
+  const method = await costMethod(db, companyId);
   const ts = await nowIso();
-  const entry = await postEntry(db, companyId, {
-    date: count.counted_on,
-    memo: `تسوية جرد ${count.code}`,
-    source: 'stock_count',
-    source_id: countId,
-    lines: valueCents >= 0
-      ? [
-        { account_code: ACCOUNTS.inventory, debit_cents: valueCents, description: `زيادة جرد ${count.code}` },
-        { account_code: ACCOUNTS.stockAdjustment, credit_cents: valueCents, description: `فروق جرد ${count.code}` },
-      ]
-      : [
-        { account_code: ACCOUNTS.stockAdjustment, debit_cents: -valueCents, description: `فروق جرد ${count.code}` },
-        { account_code: ACCOUNTS.inventory, credit_cents: -valueCents, description: `عجز جرد ${count.code}` },
-      ],
-  }, actor);
-  await db.prepare("UPDATE stock_counts SET status = 'posted', journal_entry_id = ?, posted_at = ? WHERE id = ?").run(entry.id, ts, countId);
-  return { count_id: countId, entry_no: entry.entry_no, entry_id: entry.id, value_cents: valueCents, differences: differences.length };
+  return await tx(db, async () => {
+    // What each difference is worth, before anything is written. Under FIFO a shortage eats layers
+    // like any other issue, so its value is what those layers cost rather than the figure frozen on
+    // the sheet; units with no layer behind them are valued at the sheet's own cost, the same way an
+    // issue is when a company switched to FIFO with stock already on hand.
+    const costed = [];
+    for (const l of differences) {
+      const delta = diffMilli(l);
+      const qty = Math.abs(delta);
+      let cost = Math.max(0, Math.round(Number(l.unit_cost_cents) || 0));
+      if (method === 'fifo' && delta < 0 && qty) {
+        const taken = await takeFromLayers(db, companyId, {
+          item_id: Number(l.item_id), branch_id: branchId, quantity_milli: qty, allowShort: true,
+        });
+        const total = Number(taken.cost_cents) + Math.round((Number(taken.short_milli) * cost) / 1000);
+        cost = Math.round((total * 1000) / qty);
+      }
+      costed.push({ line: l, delta, qty, cost, value: Math.round((qty * cost) / 1000) });
+    }
+    // A shortage takes value out of inventory and puts it in the difference expense; a surplus does
+    // the opposite. One net figure keeps the entry to two lines, and the sheet keeps the detail.
+    let valueCents = 0;
+    for (const c of costed) valueCents += c.delta > 0 ? c.value : -c.value;
+    const entry = await postEntry(db, companyId, {
+      date: count.counted_on,
+      memo: `تسوية جرد ${count.code}`,
+      source: 'stock_count',
+      source_id: countId,
+      lines: valueCents >= 0
+        ? [
+          { account_code: ACCOUNTS.inventory, debit_cents: valueCents, description: `زيادة جرد ${count.code}` },
+          { account_code: ACCOUNTS.stockAdjustment, credit_cents: valueCents, description: `فروق جرد ${count.code}` },
+        ]
+        : [
+          { account_code: ACCOUNTS.stockAdjustment, debit_cents: -valueCents, description: `فروق جرد ${count.code}` },
+          { account_code: ACCOUNTS.inventory, credit_cents: -valueCents, description: `عجز جرد ${count.code}` },
+        ],
+    }, actor);
+    for (const c of costed) {
+      const kind = c.delta > 0 ? 'in' : 'out';
+      const info = await db.prepare(`INSERT INTO stock_movements
+        (company_id, item_id, branch_id, moved_on, kind, ref_type, ref_id, quantity_milli, unit_cost_cents, value_cents, journal_entry_id, note, created_at)
+        VALUES (?, ?, ?, ?, ?, 'adjustment', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(companyId, Number(c.line.item_id), branchId, String(count.counted_on).slice(0, 10), kind, countId,
+          c.qty, c.cost, c.value, entry.id, `جرد ${count.code}`, ts);
+      if (method === 'fifo' && kind === 'in') {
+        await addLayer(db, companyId, {
+          item_id: Number(c.line.item_id), branch_id: branchId, movement_id: Number(info.lastInsertRowid),
+          moved_on: String(count.counted_on).slice(0, 10), quantity_milli: c.qty, unit_cost_cents: c.cost,
+        });
+      }
+    }
+    await db.prepare("UPDATE stock_counts SET status = 'posted', journal_entry_id = ?, posted_at = ? WHERE id = ?").run(entry.id, ts, countId);
+    return { count_id: countId, entry_no: entry.entry_no, entry_id: entry.id, value_cents: valueCents, differences: differences.length };
+  });
 }
