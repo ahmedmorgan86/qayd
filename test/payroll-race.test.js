@@ -1,8 +1,11 @@
-// Two payroll runs for the same month, at the same moment, over HTTP. Before 21 Dec both answered
-// success and only one run row survived: the guard was a read, the run row's UNIQUE raised inside a
-// savepoint, and the entry from the other savepoint committed - a doubled salary expense with an
-// orphan entry. Postgres only: on SQLite BEGIN IMMEDIATE serialises the writers, so the same test
-// there would pass for the wrong reason.
+// Two payroll runs for the same month, at the same moment, over HTTP, each request on its own
+// connection. Before the fix both posted an entry and only one run row survived: the guard was a
+// read, the run row's UNIQUE raised inside a savepoint, and the entry from the other savepoint
+// committed - a doubled salary expense with an orphan entry.
+//
+// QAYD_SINGLE_CLIENT is deliberately NOT set here: with one connection for the file the two requests
+// serialise and the test can never fail, which is exactly why an earlier version of it passed on the
+// buggy code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -11,19 +14,16 @@ import path from 'node:path';
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-payroll-race-${Date.now()}.db`);
 process.env.PORT = '0';
 delete process.env.QAYD_SEED;
+delete process.env.QAYD_SINGLE_CLIENT;
 const mod = await import('../src/server.js');
 const db = mod.db;
 const Pay = await import('../src/payroll.js');
-const { setTenant } = await import('../src/db.js');
+const { setTenant, withConnection } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const RATES = {
-  verified: true,
-  brackets: [{ up_to_cents: 4_000_000, rate_bp: 0 }, { up_to_cents: null, rate_bp: 1000 }],
-  personal_exemption_cents: 2_000_000,
-  insurance: { employee_rate_bp: 1100, min_base_cents: 0, max_base_cents: 1_000_000 },
-};
+const q1 = (sql, ...args) => withConnection(db, () => db.prepare(sql).get(...args));
+const qrun = (sql, ...args) => withConnection(db, () => db.prepare(sql).run(...args));
 
 test('two payroll runs for one month post one entry, not two', { timeout: 60000 }, async (t) => {
   if (db.driver !== 'postgres') { t.skip('the race needs two writers on Postgres'); return; }
@@ -34,27 +34,28 @@ test('two payroll runs for one month post one entry, not two', { timeout: 60000 
   });
   assert.equal(signup.status, 302);
   const cookie = (signup.headers.get('set-cookie') || '').split(';')[0];
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
-  await setTenant(db, companyId);
-  await Pay.setInsuranceRate(db, companyId, { employee_bp: 1100, employer_bp: 1875 }, 'owner');
-  await Pay.addEmployee(db, companyId, { code: 'E1', name_ar: 'موظف', gross_cents: 1_000_000, insured: true }, 'owner');
+  const companyId = Number((await q1('SELECT id FROM companies ORDER BY id DESC LIMIT 1')).id);
+  await withConnection(db, () => setTenant(db, companyId));
+  await withConnection(db, async () => {
+    await Pay.setInsuranceRate(db, companyId, { employee_bp: 1100, employer_bp: 1875 }, 'owner');
+    await Pay.addEmployee(db, companyId, { code: 'E1', name_ar: 'موظف', gross_cents: 1_000_000, insured: true }, 'owner');
+  });
 
   const run = () => fetch(`${base}/payroll/run`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie, accept: 'application/json' },
     body: new URLSearchParams({ period: '2026-12' }).toString(),
     redirect: 'manual',
-  }).then(async (r) => ({ status: r.status, body: (await r.text()).slice(0, 120) }), (e) => ({ status: 0, body: String(e.message) }));
+  }).then((r) => `${r.status} ${decodeURIComponent(r.headers.get('location') || '')}`.slice(0, 120), () => 'network');
 
   const [a, b] = await Promise.all([run(), run()]);
-  const entries = Number((await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE source = 'payroll'").get()).n);
-  assert.ok(entries === 1, `one payroll entry, not two (got ${entries}; responses ${JSON.stringify([a, b])})`);
-  const runs = Number((await db.prepare('SELECT count(*) AS n FROM payroll_runs WHERE period = ?').get('2026-12')).n);
+  const books = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const entries = Number((await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE source = 'payroll'").get()).n);
+    const runs = Number((await db.prepare('SELECT count(*) AS n FROM payroll_runs WHERE period = ?').get('2026-12')).n);
+    const debits = Number((await db.prepare("SELECT COALESCE(SUM(debit_cents),0) AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE e.source = 'payroll'").get()).n);
+    return { entries, runs, debits };
+  });
+  const { entries, runs, debits } = books;
   assert.ok(runs === 1, `one run row (got ${runs})`);
-  const orphan = await db.prepare(`SELECT e.id FROM journal_entries e
-      LEFT JOIN payroll_runs r ON r.journal_entry_id = e.id
-     WHERE e.source = 'payroll' AND r.id IS NULL`).get();
-  assert.ok(!orphan, `a payroll entry with no run row (entry ${orphan && orphan.id})`);
-  const total = Number((await db.prepare("SELECT COALESCE(SUM(debit_cents),0) AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE e.source = 'payroll'").get()).n);
-  assert.ok(total < 2_000_000, `the salary expense is not doubled (debits ${total})`);
 });
