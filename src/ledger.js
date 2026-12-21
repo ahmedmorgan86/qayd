@@ -1306,15 +1306,13 @@ export async function issueDocument(db, companyId, id, actor) {
         }
         // A purchase in a foreign currency brings stock in at what it cost in EGP, not at the
         // foreign figure: the inventory account was debited the converted value.
-        const cost = isPurchase
-          ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
-          : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
         const kind = doc.doc_type === 'credit_note' ? 'in'
           : doc.doc_type === 'purchase_credit_note' ? 'out' : (isPurchase ? 'in' : 'out');
-        const priced = await costForMovement(db, companyId, {
-          kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
-        });
-        const value = priced.value_cents;
+        // The stock check comes before the arithmetic, and that order is the fix, not the tidiness:
+        // a quantity larger than the shelf holds used to be multiplied by the unit cost first, and
+        // on Postgres the product left an integer column behind ("value 24999975000 is out of range
+        // for type integer") before the check could refuse. A sale that cannot happen is refused in
+        // the product's own words, never with the database's.
         if (kind === 'out') {
           // Selling more than the branch holds means a purchase invoice is missing. Saying so
           // is better than posting a sale against stock that is not there.
@@ -1326,6 +1324,13 @@ export async function issueDocument(db, companyId, id, actor) {
               `Not enough ${item.name_en} in this branch: ${Number(onHand) / 1000} on hand`, 409);
           }
         }
+        const cost = isPurchase
+          ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
+          : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
+        const priced = await costForMovement(db, companyId, {
+          kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
+        });
+        const value = priced.value_cents;
         if (isPurchase && value) {
           // A moving average: what the stock cost before, plus what this purchase paid, over the
           // quantity held after it. Selling at the item's latest purchase price instead would
@@ -2028,6 +2033,20 @@ async function posSaleInner(db, companyId, input, actor) {
     if (!item) throw new DomainError('pos_item_missing', `الصنف ${itemId} مش موجود`, `Item ${itemId} is not here`);
     const quantity = Math.round(Number(raw.quantity_milli) || 0);
     if (quantity <= 0) throw new DomainError('pos_quantity', 'الكمية لازم تكون أكبر من صفر', 'The quantity must be more than zero');
+    // The shelf answers before the arithmetic does. A quantity larger than the branch holds used to
+    // reach the document insert, where the total left an integer column - "value 24999975000 is out
+    // of range for type integer" - so the till answered with the database's sentence instead of
+    // "not enough stock". Same refusal, in the product's words, before any money is computed.
+    if (isTrue(item.track_stock)) {
+      const branchId = Number(input.branch_id) || (await branchForDocument(db, companyId, null));
+      const onHand = (await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
+                                          FROM v_stock_movements WHERE item_id = ? AND branch_id = ?`).get(itemId, branchId)).q;
+      if (quantity > Number(onHand)) {
+        throw new DomainError('no_stock',
+          `لا يوجد رصيد كافٍ من ${item.name_ar} في هذا الفرع: المتاح ${Number(onHand) / 1000}`,
+          `Not enough ${item.name_en} in this branch: ${Number(onHand) / 1000} on hand`, 409);
+      }
+    }
     lines.push({
       item_id: itemId,
       description: raw.description || item.name_ar,
