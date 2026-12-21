@@ -97,8 +97,23 @@ export function validateInvoicePayload(payload) {
       rejected.push({ path: 'issuer.address.country', why: why('must be EG for a business in Egypt', 'يجب أن يكون EG لشركة في مصر') });
     }
   }
+  // The registration numbers have shapes the authority checks before anything else, and a rejection
+  // there costs a round trip and reads as a structure error rather than "your tax number is short".
+  // Rules 1-3 on https://sdk.invoicing.eta.gov.eg/main-calculations/ (read 21 December 2026):
+  // seller.rin is 9 digits; a business buyer's id is 9; a person buyer's id, when given, is 14.
+  const digitsOf = (v) => String(v == null ? '' : v).trim();
+  if (payload && payload.issuer && !blank(payload.issuer.id) && !/^\d{9}$/.test(digitsOf(payload.issuer.id))) {
+    rejected.push({ path: 'issuer.id', why: why('must be the 9 digits of the registration number', 'يجب أن يكون 9 أرقام من الرقم الضريبي') });
+  }
   if (payload && payload.receiver) {
     need(payload.receiver, REQUIRED_RECEIVER, 'receiver');
+    const rid = digitsOf(payload.receiver.id);
+    if (!blank(rid) && payload.receiver.type === 'B' && !/^\d{9}$/.test(rid)) {
+      rejected.push({ path: 'receiver.id', why: why('a business buyer needs 9 digits', 'العميل المسجّل يحتاج 9 أرقام') });
+    }
+    if (!blank(rid) && payload.receiver.type === 'P' && !/^\d{14}$/.test(rid)) {
+      rejected.push({ path: 'receiver.id', why: why('a person buyer needs 14 digits when the id is given', 'العميل الفرد يحتاج 14 رقمًا عند إدخال الرقم') });
+    }
     need(payload.receiver.address, REQUIRED_RECEIVER_ADDRESS, 'receiver.address');
     if (!blank(payload.receiver.type) && !['B', 'P', 'F'].includes(payload.receiver.type)) {
       rejected.push({ path: 'receiver.type', why: why(`must be B, P or F, got ${payload.receiver.type}`, `يجب أن يكون B أو P أو F، والموجود ${payload.receiver.type}`) });
@@ -128,6 +143,25 @@ export function validateInvoicePayload(payload) {
             rejected.push({ path: `invoiceLines[${i}].taxableItems[${j}].rate`, why: why('must be between 0 and 999', 'يجب أن يكون بين 0 و999') });
           }
         });
+      }
+      // Rules 5-7 and 11: five decimals at most on quantity and price, a price that is not negative, and
+      // a line total that is exactly what the authority multiplies out. The last one is the check that
+      // would have caught a rounded salesTotal before a document went out.
+      const decimals = (v) => { const t = String(v == null ? '' : v); const i = t.indexOf('.'); return i < 0 ? 0 : t.length - i - 1; };
+      if (!blank(line.quantity) && decimals(line.quantity) > 5) {
+        rejected.push({ path: `invoiceLines[${i}].quantity`, why: why('has more than 5 decimals', 'فيه أكثر من 5 خانات عشرية') });
+      }
+      const price = line.unitValue ? line.unitValue.amountEGP : null;
+      if (!blank(price)) {
+        if (decimals(price) > 5) rejected.push({ path: `invoiceLines[${i}].unitValue.amountEGP`, why: why('has more than 5 decimals', 'فيه أكثر من 5 خانات عشرية') });
+        if (Number(price) < 0) rejected.push({ path: `invoiceLines[${i}].unitValue.amountEGP`, why: why('cannot be negative', 'لا يمكن أن يكون سالبًا') });
+        if (!blank(line.quantity) && !blank(line.salesTotal)) {
+          const want = Math.round(Number(line.quantity) * 1000) * Math.round(Number(price) * 100);
+          const got = Math.round(Number(line.salesTotal) * 100000);
+          if (want !== got) {
+            rejected.push({ path: `invoiceLines[${i}].salesTotal`, why: why(`is ${line.salesTotal}, and quantity × unit price is ${want / 100000}`, `المسجّل ${line.salesTotal}، وحاصل الكمية × السعر ${want / 100000}`) });
+          }
+        }
       }
       if (line.discount && !blank(line.discount.rate) && (Number(line.discount.rate) < 0 || Number(line.discount.rate) > 100)) {
         rejected.push({ path: `invoiceLines[${i}].discount.rate`, why: why('must be between 0 and 100', 'يجب أن يكون بين 0 و100') });
