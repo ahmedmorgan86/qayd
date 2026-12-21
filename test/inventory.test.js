@@ -185,24 +185,26 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
   }, 'test');
 
   assert.match(sale.doc_no, /^INV-\d{4}-\d{4}$/, 'the sale has a real invoice number');
-  assert.equal(sale.total_cents, 10260, 'ninety plus fourteen percent');
+  // The cart says 9,000 and the item sells for 25,000: the sale is the item's price. The payload
+  // below is the one a tampered client sends.
+  assert.equal(sale.total_cents, 28500, 'twenty-five thousand plus fourteen percent, not the cart price');
   assert.equal(await stockOf(seeded.id, main.id), before - 1000, 'the shelf lost one');
 
   const invoice = await L.getEntry(db, COMPANY, sale.invoice_entry_id);
   const inv = Object.fromEntries(invoice.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
-  assert.deepEqual(inv[ACCOUNTS.ar], [10260, 0], 'receivable from the customer');
-  assert.deepEqual(inv[ACCOUNTS.sales], [0, 9000], 'revenue');
-  assert.deepEqual(inv[ACCOUNTS.vatOutput], [0, 1260], 'VAT out');
+  assert.deepEqual(inv[ACCOUNTS.ar], [28500, 0], 'receivable from the customer');
+  assert.deepEqual(inv[ACCOUNTS.sales], [0, 25000], 'revenue at the item price');
+  assert.deepEqual(inv[ACCOUNTS.vatOutput], [0, 3500], 'VAT out');
   assert.deepEqual(inv[ACCOUNTS.cogs], [4000, 0], 'cost of the goods sold');
   assert.deepEqual(inv[ACCOUNTS.inventory], [0, 4000], 'out of inventory');
 
   const pay = await L.getEntry(db, COMPANY, sale.payment_entry_id);
   const pm = Object.fromEntries(pay.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
-  assert.deepEqual(pm[ACCOUNTS.cash], [10260, 0], 'cash in the drawer');
-  assert.deepEqual(pm[ACCOUNTS.ar], [0, 10260], 'the receivable is cleared');
+  assert.deepEqual(pm[ACCOUNTS.cash], [28500, 0], 'cash in the drawer');
+  assert.deepEqual(pm[ACCOUNTS.ar], [0, 28500], 'the receivable is cleared');
 
   const row = await db.prepare('SELECT * FROM v_payments WHERE document_id = ?').get(sale.document_id);
-  assert.equal(Number(row.amount_cents), 10260);
+  assert.equal(Number(row.amount_cents), 28500);
   assert.equal(row.method, 'cash');
   assert.equal(Number(row.journal_entry_id), sale.payment_entry_id);
 });
@@ -247,13 +249,15 @@ test('a counter sale that fails leaves no invoice and no stock movement', async 
   const before = await stockOf(seeded.id, main.id);
   const docsBefore = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
 
-  // A tax code that does not exist makes the sale fail after it has started writing. The
-  // whole sale is one unit of work, so nothing of it may survive.
+  // More than the shelf holds makes the sale fail after it has started writing: the invoice row
+  // exists by then and the issue step is what refuses. The whole sale is one unit of work, so
+  // nothing of it may survive. A bad tax code is no longer a late failure, because the tax code
+  // comes from the item record and not from the cart.
   await assert.rejects(() => L.posSale(db, COMPANY, {
     partner_id: partner.id, branch_id: main.id, method: 'cash',
     issue_datetime: '2026-12-17T09:00:00.000Z',
-    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: 999999, account_code: ACCOUNTS.sales }],
-  }, 'test'));
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 999999000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
+  }, 'test'), /no_stock/);
 
   const docsAfter = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
   assert.equal(docsAfter, docsBefore, 'no invoice was left behind');
