@@ -77,29 +77,30 @@ export const PLANS = [
       'عشر شركات ومستخدمون بلا حد',
       'نقطة البيع',
       'المساعد داخل التطبيق',
+      'الرواتب ومسير الرواتب',
     ],
     featuresEn: [
       'Everything in Growth',
       'Ten companies and unlimited users',
       'Point of sale',
       'The in-app assistant',
+      'Payroll and payslips',
     ],
-    // Payroll and the authority link are built and are part of this plan. Payroll waits on one
-    // thing that is not a feature: the tax and insurance rate table, which has to be read from
-    // an official source before a run posts. The authority link is optional - a customer can
-    // issue, print and export invoices without ever switching it on.
-    // Not sold yet, and each line says what it is waiting for. Payroll is built; its rate table
-    // is not confirmed from an official source, so a run would not post. The customer portal
-    // needs a link secret the installation has not been given. WhatsApp needs a provider and a
-    // number the owner has not chosen.
+    // Payroll is sold on this plan as of 21 Dec: the tax table is read from Law 7 of 2024 and the
+    // insurance shares from Law 148 of 2019 Article 19 (src/payroll.js, PAYROLL_RATES.verified),
+    // and a run posts one balanced entry once the company confirms its own insurance rate. That
+    // confirmation is a step a customer takes, not a module waiting to exist, so payroll reads as
+    // included with the condition printed under the grid. The authority link stays optional: a
+    // customer can issue, print and export invoices without ever switching it on.
+    // Not sold yet, and each line says what it is waiting for. The customer portal needs a link
+    // secret the installation has not been given. WhatsApp needs a provider and a number the
+    // owner has not chosen.
     comingAr: [
-      'الرواتب — جدول الضريبة والتأمينات بيتأكد من مصدر رسمي قبل ما يترحّل أي مسيّر',
       'بوابة العميل — محتاجة مفتاح روابط (QAYD_LINK_SECRET) يتظبط على السيرفر',
       'رسائل واتساب — محتاجة مزوّد ورقم مرسل معتمد من صاحب الحساب',
       'الإرسال المباشر للمصلحة — الكود بيبعت فعلاً (POST على documentsubmissions) بس مفيش اعتماد ولا تجربة حقيقية على بيئة المصلحة بعد',
     ],
     comingEn: [
-      'Payroll — the tax and insurance tables are being confirmed from an official source before a run posts',
       'Customer portal — needs a link secret (QAYD_LINK_SECRET) set on the server',
       'WhatsApp messages — needs a provider and a sending number the account owner approves',
       'Direct submission to the authority — the code really posts to documentsubmissions, but there are no credentials and no real run against the authority yet',
@@ -109,14 +110,21 @@ export const PLANS = [
 
 export const TRIAL_DAYS = 14;
 
-// What a seat beyond the plan costs, and what a year costs against twelve months of it.
+// What a seat beyond the plan costs, and what a year costs against twelve months of it. The owner
+// set both on 18 December: a seat is 150 EGP a month, and a year is ten months of the monthly
+// price, so the two months it leaves out are the saving the page prints beside the number.
 export const EXTRA_USER_EGP = 150;
 export const YEAR_PAYS_MONTHS = 10;
+
+// The year's price and the two months it saves, computed from the monthly price so no page can
+// carry a total that disagrees with the plan.
+export const annualEgp = (plan) => (Number(plan.egpPerMonth) || 0) * YEAR_PAYS_MONTHS;
+export const yearlySavingEgp = (plan) => (Number(plan.egpPerMonth) || 0) * (12 - YEAR_PAYS_MONTHS);
 
 export const planByCode = (code) => PLANS.find((p) => p.code === code) || null;
 export const defaultPlan = () => PLANS[0];
 
-// What a visitor is told about money, in the owner's words (2026-12-18): a 30-day trial, no
+// What a visitor is told about money, in the owner's words (2026-12-18): a 14-day trial, no
 // subscription and no payment details at signup, the first payment after the trial with a notice
 // before it, and an account that goes read-only rather than dark if the trial ends unpaid.
 export const subscriptionTerms = (lang) => lang === 'en'
@@ -128,3 +136,19 @@ export const subscriptionTerms = (lang) => lang === 'en'
 export const priceLabel = (plan, lang) => (plan.priceConfirmed
   ? `${plan.egpPerMonth.toLocaleString('en-US')} ${lang === 'en' ? 'EGP / month' : 'جنيه / شهر'}`
   : (lang === 'en' ? 'Price not set yet' : 'السعر لم يُحدَّد بعد'));
+
+// The year beside the month: what it costs, that it is ten months and not twelve, and what the
+// two missing months are worth. A plan whose price is not set gets no year either.
+export const annualLabel = (plan, lang) => {
+  if (!plan.priceConfirmed) return '';
+  const year = annualEgp(plan).toLocaleString('en-US');
+  const saving = yearlySavingEgp(plan).toLocaleString('en-US');
+  return lang === 'en'
+    ? `or ${year} EGP a year, ${YEAR_PAYS_MONTHS} months instead of 12 (${saving} saved)`
+    : `أو ${year} جنيه في السنة، ${YEAR_PAYS_MONTHS} شهور بدل 12 (توفير ${saving} جنيه)`;
+};
+
+// A seat past the plan's own limit. Pro has no user limit, so its card never needs this line.
+export const seatLabel = (lang) => (lang === 'en'
+  ? `A user beyond the plan's limit: ${EXTRA_USER_EGP} EGP a month.`
+  : `مستخدم إضافي بعد حد الباقة: ${EXTRA_USER_EGP} جنيه في الشهر.`);

@@ -47,6 +47,14 @@ test('the pricing page is public and shows every plan and price', async () => {
     else assert.ok(html.includes('السعر لم يُحدَّد بعد'), `${p.code} says the price is not set yet`);
     assert.ok(html.includes(`/signup?plan=${p.code}`), `${p.code} links to its own signup`);
   }
+  // The year and the seat are on the page beside the month: ten months instead of twelve, the
+  // saving that leaves, and 150 EGP for a user past the plan's limit.
+  for (const [monthly, year] of [[450, '4,500'], [950, '9,500'], [1900, '19,000']]) {
+    assert.ok(html.includes(year), `the year for ${monthly} is printed`);
+  }
+  assert.match(html, /مستخدم إضافي بعد حد الباقة: 150 جنيه في الشهر/, 'the seat price is printed');
+  assert.match(html, /10 شهور بدل 12/, 'the year is ten months, said on the page');
+  assert.match(html, /الرواتب ومسير الرواتب/, 'payroll is sold, not listed as coming');
   assert.match(html, /لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع/, 'signup charges nothing');
   assert.match(html, /يفضل للقراءة وبياناته تفضل موجودة/, 'an unpaid trial leaves the account readable');
 });
@@ -92,13 +100,13 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
 // What a plan sells is what works on the site today. A feature that has not shipped yet can
 // only appear under the page's own "coming" label, never inside a card's feature list, so the
 // page cannot promise a customer something the site will not do.
-// Stock, branches and the point of sale are built and are sold as included now. What is still not
-// finished end to end: payroll refuses to run until the tax and insurance rates are confirmed, and
-// the authority link has never been through a real submission. Those two stay in this list.
-// What a plan must never sell. On 18 Dec the owner moved payroll, the customer portal and
-// WhatsApp off the sold lists and under a heading of their own, each with the reason it waits.
+// Stock, branches, the point of sale and payroll are built and are sold as included now: payroll
+// posts a balanced entry once the company confirms its own insurance rate, and the rate table is
+// read from Law 7 of 2024 and Law 148 of 2019 (src/payroll.js, PAYROLL_RATES.verified).
+// What a plan must never sell: the customer portal (no link secret on the installation), WhatsApp
+// (no provider and no approved sending number) and the authority link (never through a real
+// submission). Each one sits under the page's own coming heading with its reason.
 const UNBUILT = [
-  { ar: 'الرواتب', en: 'payroll' },
   { ar: 'بوابة العميل', en: 'customer portal' },
   { ar: 'واتساب', en: 'whatsapp' },
 ];
@@ -115,10 +123,12 @@ test('no plan card sells a feature that is not built yet', async () => {
     }
   }
   const html = await (await fetch(base + '/pricing')).text();
-  // Three things are genuinely not sellable today (18 Dec), so the block exists and names each
-  // one with its reason; nothing that works is in it.
+  // Three things are genuinely not sellable today, so the block exists and names each one with
+  // its reason; nothing that works is in it, and payroll is no longer one of them.
   assert.match(html, /قادم/, 'the coming block is there');
-  assert.match(html, /جدول الضريبة والتأمينات/, 'and payroll is in it with the rate table as the reason');
+  assert.match(html, /بوابة العميل/, 'the portal is in it with the link secret as the reason');
+  assert.match(html, /الإرسال المباشر للمصلحة/, 'and the authority link with the missing credentials');
+  assert.doesNotMatch(html, /الرواتب — جدول الضريبة/, 'payroll is not in the coming block any more');
   // Compare the markup, not the stylesheet: both class names appear in the CSS too. The page
   // was rebuilt on the public design system, so the card is .price now.
   const lastCard = html.lastIndexOf('<article class="price');

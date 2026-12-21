@@ -4,7 +4,7 @@
 // What a card lists is what works on the site today. Anything not built sits under its own
 // "coming" heading below the grid, with the plan it will land in, so nothing on this page
 // reads as part of what a plan buys.
-import { PLANS, subscriptionTerms, priceLabel } from './plans.js';
+import { PLANS, subscriptionTerms, priceLabel, annualLabel, seatLabel } from './plans.js';
 import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
 import { esc, HEAD_ICONS } from './ui.js';
 
@@ -16,11 +16,13 @@ export function pricingPage({ lang, theme = 'console-light' }) {
   const plans = PLANS.map((p) => {
     const feats = (ar ? p.featuresAr : p.featuresEn).map((x) => `<li>${esc(x)}</li>`).join('');
     const hot = p.code === 'growth';
+    const annual = annualLabel(p, lang);
     return `<article class="price${hot ? ' highlight' : ''}">
           ${hot ? `<span class="tag">${L('للشركات النامية', 'For growing companies')}</span>` : ''}
           <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
           <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
           <div class="amount">${esc(priceLabel(p, lang))}</div>
+          ${annual ? `<div class="annual">${esc(annual)}</div>` : ''}
           <ul>${feats}</ul>
           <a class="btn${hot ? '' : ' light'}" href="/signup?plan=${esc(p.code)}">${L('ابدأ الآن', 'Start now')}</a>
         </article>`;
@@ -46,10 +48,16 @@ ${HEAD_ICONS}
 <meta name="description" content="${L('ثلاث خطط شهرية بالجنيه المصري لنظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Three monthly plans in Egyptian pounds for accounting and e-invoicing in Egypt.')}">
 <link rel="canonical" href="/pricing">
 <style>${PUBLIC_CSS}${PUBLIC_THEME_CSS}
-.pub-hero{padding:var(--sp-10) 0 var(--sp-6);text-align:center}
+/* .wrap is named too: on this page the bare .pub-hero rule did not survive the stylesheet the
+   theme is concatenated into, so the hero carried no vertical padding at all. */
+.wrap.pub-hero{padding:var(--sp-10) 38px var(--sp-8);text-align:center}
+.wrap.pub-hero .pub-note{margin:var(--sp-5) auto 0}
 .pub-hero h1{margin:0 0 var(--sp-2);font-size:var(--t-35);font-weight:700;letter-spacing:-.02em;color:var(--ink)}
-.pub-hero p{margin:0 auto;max-width:56ch;color:var(--muted);font-size:var(--t-15)}
+/* The terms note under the hero is a .pub-note and keeps its own size and gap: the hero rule
+   used to match it too, which set its margin to zero and ran its last line into the cards. */
+.pub-hero>p:not(.pub-note){margin:0 auto;max-width:56ch;color:var(--muted);font-size:var(--t-15)}
 .pub-note{max-width:64ch;margin:var(--sp-5) auto 0;color:var(--muted);font-size:var(--t-13);text-align:center}
+.price-note{max-width:64ch;margin:var(--sp-3) auto 0;color:var(--muted);font-size:var(--t-13);text-align:center}
 .coming-block{margin-top:var(--sp-8)}
 .coming-block h2{font-size:var(--t-20);margin:0 0 var(--sp-2);color:var(--ink)}
 .coming-block p{margin:0 0 var(--sp-3);color:var(--muted);font-size:var(--t-14);max-width:64ch}
@@ -92,6 +100,8 @@ ${BRAND_SPRITE}
         ${plans}
     </div>
     <p class="pub-note">${L('ما يظهر داخل كل خطة هو ما يعمل على الموقع اليوم.', 'What each plan lists is what works on the site today.')}</p>
+    <p class="price-note">${esc(seatLabel(lang))}</p>
+    <p class="price-note">${L('مسير الرواتب بيترحّل بعد ما الشركة تأكد نسبة التأمينات بتاعتها.', 'A payroll run posts after the company confirms its own insurance rate.')}</p>
   </section>
   ${comingList}
 </main>

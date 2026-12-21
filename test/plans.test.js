@@ -3,7 +3,7 @@
 // underselling is a smaller fault than a customer finding it missing after paying.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLANS } from '../src/plans.js';
+import { PLANS, annualEgp, yearlySavingEgp, annualLabel, seatLabel, EXTRA_USER_EGP, YEAR_PAYS_MONTHS } from '../src/plans.js';
 
 const byCode = (code) => PLANS.find((p) => p.code === code);
 const has = (list, word) => list.some((x) => x.includes(word));
@@ -14,16 +14,15 @@ test('stock and branches are included, not coming', () => {
   assert.ok(!has(growth.comingAr, 'المخزون') && !has(growth.comingEn, 'Stock'), 'and no longer as coming');
 });
 
-test('the point of sale is included; payroll and the authority link are not sold yet', () => {
+test('the point of sale and payroll are included; the authority link is not sold yet', () => {
   const pro = byCode('pro');
   assert.ok(has(pro.featuresAr, 'نقطة البيع') && has(pro.featuresEn, 'Point of sale'), 'the till is built and reads as included');
-  // The owner corrected this: payroll is built and the authority link is built. Neither is a
-  // module waiting to exist. What payroll waits on is the rate table, which is a fact about the
-  // table, and the authority link is optional rather than a step the product needs.
-  // Decision of 18 Dec: payroll is not sold until its rate table is confirmed from an official
-  // source, so it reads as coming with that reason beside it, never as something a plan buys.
-  assert.ok(!has(pro.featuresAr, 'الرواتب') && !has(pro.featuresEn, 'Payroll'), 'payroll is not sold');
-  assert.ok(has(pro.comingAr, 'الرواتب') && has(pro.comingEn, 'Payroll'), 'and it is named as coming');
+  // 21 Dec: the condition the 18 Dec decision set is met. The tax table is read from Law 7 of
+  // 2024 and the insurance shares from Law 148 of 2019 Article 19 (src/payroll.js,
+  // PAYROLL_RATES.verified), and a run posts a balanced entry once the company confirms its own
+  // insurance rate, so payroll reads as included and the condition prints under the grid.
+  assert.ok(has(pro.featuresAr, 'الرواتب') && has(pro.featuresEn, 'Payroll'), 'payroll is sold');
+  assert.ok(!has(pro.comingAr, 'الرواتب') && !has(pro.comingEn, 'Payroll'), 'and no longer as coming');
   // 18 Dec: the authority link is a real POST in the code, but it has never run against the
   // authority (no credentials, no sandbox run), so it is not sold either.
   assert.ok(!has(pro.featuresAr, 'المصلحة'), 'the authority link is not sold');
@@ -38,6 +37,18 @@ test('nothing is both included and coming in the same plan', () => {
     const overlapEn = plan.featuresEn.filter((f) => plan.comingEn.includes(f));
     assert.deepEqual(overlapEn, [], `${plan.code} lists a feature twice in English`);
   }
+});
+
+test('a year is ten months, and a seat past the limit is 150', () => {
+  // The owner's numbers (18 Dec): a year costs ten months of the monthly price, so two months are
+  // the saving; a seat beyond the plan's limit is 150 EGP a month.
+  assert.deepEqual(PLANS.map((p) => annualEgp(p)), [4500, 9500, 19000]);
+  assert.deepEqual(PLANS.map((p) => yearlySavingEgp(p)), [900, 1900, 3800]);
+  assert.equal(EXTRA_USER_EGP, 150);
+  assert.equal(YEAR_PAYS_MONTHS, 10);
+  assert.match(annualLabel(byCode('growth'), 'ar'), /9,500/);
+  assert.match(annualLabel(byCode('growth'), 'en'), /10 months instead of 12/);
+  assert.match(seatLabel('en'), /150 EGP a month/);
 });
 
 test('the price, the name and the limits are untouched by the truthfulness fix', () => {

@@ -294,6 +294,8 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 .amount{font-size:var(--t-35);font-weight:700;line-height:var(--lh-5);letter-spacing:-1px;
   font-variant-numeric:tabular-nums;color:var(--ink)}
 .amount small{font-size:var(--t-sm);color:var(--muted);font-weight:400;letter-spacing:0}
+/* The year beside the month: smaller than the price, and it wraps rather than pushing the card. */
+.price .annual{font-size:var(--t-13);color:var(--muted);line-height:1.5;margin:0 0 var(--sp-2)}
 .price ul{padding:0;list-style:none;margin:var(--sp-5) 0 var(--sp-7);flex:1;font-size:var(--t-14);color:var(--muted)}
 .price li{padding:5px 0}
 .price li::before{content:'';display:inline-block;width:11px;height:6px;vertical-align:middle;
@@ -448,4 +450,4 @@ ${themeCssFromBase(parseBlock(PUBLIC_CSS, ':root'))}
   --nav-ink:var(--muted);--dark:var(--brand-strong);--dark-2:var(--brand-strong);
   --dark-line:var(--brand-strong);--dark-muted:var(--brand-ink);--dark-overline:var(--brand-ink);
   --ok:var(--success);--warn:var(--warning);--soon:var(--warning);--ring:var(--brand);
-  --ok-bg:var(--surface-2);--warn-bg:var(--surface-2);--soon-bg:var(--surface-2)}}`;
+  --ok-bg:var(--surface-2);--warn-bg:var(--surface-2);--soon-bg:var(--surface-2)}`;

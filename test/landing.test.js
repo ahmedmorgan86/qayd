@@ -167,24 +167,22 @@ test('the lead does not claim payroll posts, because a payroll run refuses to po
   assert.match(html, /الفواتير والمخزون/, 'invoices and stock are the ones that do post');
 });
 
-test('the payroll card says what a run does, and names the rate table separately', async () => {
-  // The module is built and posts its entry. What is unsettled is the rate table itself, so the
-  // card says that in its own sentence rather than badging the module as absent.
+test('the payroll card says what a run does, and names the rates it reads from the law', async () => {
+  // 21 Dec: PAYROLL_RATES.verified is true and the brackets are filled from Law 7 of 2024, with
+  // the insurance shares from Law 148 of 2019. A run posts one balanced entry once the company
+  // confirms its own rate, so the card describes a module that ships and names that step.
   const { html } = await get('/landing');
-  // 21 Dec: the card is marked coming and says so in its own words. A card that describes a
-  // working module under a caveat still reads as shipped, and payroll is not shipped.
   assert.match(html, /مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر/, 'the module says what a run does');
-  assert.match(html, /جدول الضريبة والتأمينات/, 'and names the rate table');
-  assert.match(html, /الرواتب — قادم/, 'the card is marked as coming');
-  assert.match(html, /مش شغّال على الموقع دلوقتي/, 'and says plainly that it is not live');
+  assert.match(html, /قانون 7 لسنة 2024/, 'and names the tax table it reads');
+  assert.match(html, /الرواتب ومسير الرواتب/, 'the card is not marked as coming');
+  assert.doesNotMatch(html, /الرواتب — قادم/, 'payroll no longer reads as coming');
   const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();
-  assert.match(en, /Payroll — coming/i, 'the same in English');
-  assert.match(en, /not live on the site today/i, 'and the English says it is not live too');
-  // Payroll is built but its rate table is not confirmed, so it is not sold: the pricing page
-  // names it under "coming" with the reason, and the landing card says the same thing.
+  assert.match(en, /Payroll and payslips/i, 'the same in English');
+  assert.doesNotMatch(en, /Payroll — coming/i, 'and not as coming');
+  // The pricing page sells it on Pro, and the condition is printed under the grid.
   const pricing = (await get('/pricing')).html;
-  assert.match(pricing, /الرواتب/, 'payroll is named on the pricing page');
-  assert.match(pricing, /جدول الضريبة والتأمينات/, 'and it is there with the rate table as the reason, not as something a plan buys');
+  assert.match(pricing, /الرواتب ومسير الرواتب/, 'payroll is sold on the pricing page');
+  assert.match(pricing, /مسير الرواتب بيترحّل بعد ما الشركة تأكد نسبة التأمينات بتاعتها/, 'with the step it waits for, in the open');
 });
 
 test('a statutory rate is never counted up', async () => {
@@ -219,10 +217,20 @@ test('a built module never carries a coming badge, and the unbuilt ones say why 
   }
   for (const route of ['/pricing', '/landing']) {
     const page = await (await fetch(url(route))).text();
-    for (const why of [/جدول الضريبة والتأمينات/, /QAYD_LINK_SECRET/, /مزوّد/]) {
+    // Payroll left this list on 21 Dec (its rates are read from the law now); the three that
+    // remain each still name what they wait for.
+    for (const why of [/بوابة العميل/, /QAYD_LINK_SECRET/, /مزوّد/]) {
       assert.match(page, why, `${route}: every coming line names what it is waiting for`);
     }
   }
+});
+
+test('the share preview names the brand in Latin letters, not in Arabic', async () => {
+  // The English site is Latin everywhere a visitor can see, and the first thing a club sees of a
+  // shared link is this line. 21 Dec: the owner asked for QAYD alone.
+  const html = (await get('/landing')).html;
+  assert.match(html, /<meta property="og:site_name" content="QAYD">/, 'og:site_name is QAYD');
+  assert.doesNotMatch(html, /og:site_name" content="[^"]*[\u0600-\u06FF]/, 'no Arabic in the share preview name');
 });
 
 test('the authority link reads as an option, never as a requirement', async () => {

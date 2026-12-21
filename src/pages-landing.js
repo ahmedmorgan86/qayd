@@ -6,7 +6,7 @@
 // script runs; the one figure in the hero is a rate from the law, printed not counted; and
 // nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
 // no feature sold as working when the plans call it coming.
-import { PLANS, priceLabel } from './plans.js';
+import { PLANS, priceLabel, annualLabel } from './plans.js';
 import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
 import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
@@ -53,13 +53,14 @@ const FEATURES = [
   },
   {
     icon: 'q-wallet',
-    ar: 'الرواتب — قادم',
-    en: 'Payroll — coming',
-    // The module is built: a run posts one entry to the books. What is not settled is the rate
-    // table itself - income tax and insurance are law, and the table has not been read from an
-    // official source yet, so a run is refused until it is. That is a sentence about the table.
-    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات — والكود موجود. اللي ناقص إن جدول الضريبة والتأمينات لسه بيتأكد من مصدر رسمي، والمسيّر مرفوض لحد ما يتأكد. يعني مش شغّال على الموقع دلوقتي.',
-    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance, and that code exists. What is missing is the tax and insurance table, still being confirmed from an official source; a run is refused until it is. So it is not live on the site today.',
+    ar: 'الرواتب ومسير الرواتب',
+    en: 'Payroll and payslips',
+    // The module is built and its rates are read from the law: income tax from Law 7 of 2024 and
+    // the insurance shares from Law 148 of 2019 Article 19 (src/payroll.js, PAYROLL_RATES). A run
+    // posts one balanced entry once the company confirms its own insurance rate, which is a step
+    // on the payroll screen, so the card says that step and nothing about waiting.
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. جدول الضريبة من قانون 7 لسنة 2024، وحصة التأمينات من قانون 148 لسنة 2019، والمسيّر بيترحّل بعد ما الشركة تأكد نسبتها في شاشة الرواتب.',
+    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance. The tax table is read from Law 7 of 2024 and the insurance shares from Law 148 of 2019, and a run posts once the company confirms its own rate on the payroll screen.',
   },
 ];
 
@@ -125,6 +126,7 @@ export function landingPage({ lang, theme = 'console-light' }) {
           <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
           <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
           <div class="amount">${esc(priceLabel(p, lang))}</div>
+          ${annualLabel(p, lang) ? `<div class="annual">${esc(annualLabel(p, lang))}</div>` : ''}
           <ul>${feats}${coming}</ul>
           <a class="btn ${hot ? '' : 'light'}" href="/pricing">${L10('تفاصيل الخطة', 'Plan details')}</a>
         </article>`;
@@ -144,7 +146,7 @@ ${HEAD_ICONS}
     'قيد نظام محاسبة وERP للمنشآت المصرية: دليل حسابات وقيود، فواتير بضريبة، مخزون على الفروع، عملاء وموردون، إقرار ضريبي وقوائم مالية من نفس القيود.',
     'Qayd is an accounting and ERP system for Egyptian businesses: chart of accounts and entries, invoices with VAT, stock across branches, customers and suppliers, the VAT return and financial statements, all from the same entries.')}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Qayd · قيد">
+<meta property="og:site_name" content="QAYD">
 <meta property="og:title" content="${L10('قيد — أعمالك أوضح', 'Qayd — finance, made clear')}">
 <meta property="og:description" content="${L10('نظام محاسبة وفاتورة إلكترونية للمنشآت المصرية.', 'Accounting and e-invoicing for Egyptian businesses.')}">
 <link rel="canonical" href="/landing">
