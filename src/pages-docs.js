@@ -168,10 +168,6 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
         <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
       </aside>
       </div>
-      <div class="doc-save-mobile">
-        <button class="btn form-primary">${esc(saveLabel)}</button>
-        <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
-      </div>
     </form>
   </div>
   <script>
