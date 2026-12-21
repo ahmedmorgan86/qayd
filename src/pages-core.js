@@ -78,11 +78,19 @@ const DASH_CSS = `
 .q-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--c-muted);margin-top:8px}
 .q-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:8px;vertical-align:-1px;background:var(--c-brand)}
 .q-legend i.b{opacity:.34}
-/* Five actions stacked are five rows of height the chart could have used. Two columns of 44
-   keep the thumb's floor and take three rows instead of five; the icon stays beside its word. */
-.q-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.q-quick a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border-radius:8px;
-  min-height:44px;color:var(--c-ink);text-decoration:none;font-size:14px;font-weight:500}
+/* Five actions stacked were a column as tall as the chart beside them, and a dashboard that
+   spends its right half on buttons has less room for the numbers. They are one strip of 44
+   controls above the panels: the chart keeps its width, and the ETA card takes the rail. */
+.q-quick-bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+.q-quick-bar a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;
+  border:1px solid var(--c-border);border-radius:var(--r-in,16px);background:var(--c-surface);
+  color:var(--c-ink);font-size:14px;font-weight:500;text-decoration:none}
+.q-quick-bar a:hover{background:var(--c-surface-2);text-decoration:none}
+.q-quick-bar svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
+.q-dash .q-wide{grid-column:1 / -1}
+.q-quick{display:flex;flex-direction:column;gap:8px}
+.q-quick a{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px;border-radius:8px;
+  color:var(--c-ink);text-decoration:none;font-size:14px;font-weight:500}
 .q-quick a:hover{background:var(--c-surface-2)}
 .q-quick a svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
 .q-delta{font-weight:600;color:var(--c-ok)}
@@ -246,6 +254,7 @@ export function dashboardBody({ lang, data, company, me, eta, drift = null }) {
     </form>
   </div>
   <div class="q-kpi-row">${kpiRow}</div>
+  <div class="q-quick-bar">${quick.map(([href, ic, text]) => `<a href="${href}"><span>${esc(text)}</span>${qicon(ic)}</a>`).join('')}</div>
   ${driftNote({ lang, drift, style: 'margin-block:var(--s2);' })}
   <div class="q-dash">
     ${C.card({
@@ -258,12 +267,8 @@ export function dashboardBody({ lang, data, company, me, eta, drift = null }) {
           ${pct == null ? '' : `<span class="q-delta${pct < 0 ? ' down' : ''}"><bdi dir="ltr">${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct).toFixed(1)}%</bdi> ${esc(L(lang, 'عن الشهر السابق', 'vs last month'))}</span>`}
         </div>`,
     })}
-    ${C.card({
-      title: L(lang, 'إجراءات سريعة', 'Quick actions'),
-      body: `<div class="q-quick">${quick.map(([href, ic, text]) => `<a href="${href}"><span>${esc(text)}</span>${qicon(ic)}</a>`).join('')}</div>`,
-    })}
-    ${docsCard}
     ${etaCard}
+    <div class="q-wide">${docsCard}</div>
   </div>`;
 }
 
