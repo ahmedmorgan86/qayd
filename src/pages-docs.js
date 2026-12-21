@@ -54,11 +54,17 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
     </form>
   </details>`;
   const title = isPurchase ? L(lang, 'فواتير الشراء', 'Purchase invoices') : L(lang, 'فواتير البيع', 'Sales invoices');
+  // A dense row earns its columns: the net and the VAT are what a person reconciles against the
+  // return, and both sat one click away behind the total. They are figures, so they are right
+  // aligned and tabular and the column lines up on the decimal point, while the total stays the
+  // one bold number on the row.
   const rows = docs.map((d) => [
     `<a href="/invoices/${d.id}"><span class="q-num">${esc(d.doc_no || L(lang, 'مسودة', 'Draft'))}</span></a>`,
-    `<span class="q-muted">${esc(fmtDate(d.issue_datetime, lang))}</span>`,
+    `<span class="q-muted q-num">${esc(fmtDate(d.issue_datetime, lang))}</span>`,
     esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar),
-    `<span class="q-num">${esc(fmtMoney(d.total_cents))}</span>`,
+    `<span class="q-num q-muted">${esc(fmtMoney(d.net_cents))}</span>`,
+    `<span class="q-num q-muted">${esc(fmtMoney(d.tax_cents))}</span>`,
+    `<span class="q-num"><b>${esc(fmtMoney(d.total_cents))}</b></span>`,
     d.status === 'draft'
       ? C.badge({ label: label(STATUS_LABEL, 'draft', lang), tone: 'warn' })
       : C.badge({ label: label(ETA_STATE_LABEL, d.eta_state, lang), tone: d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'neutral' }),
@@ -78,6 +84,8 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
         { label: L(lang, 'رقم المستند', 'Document') },
         { label: L(lang, 'التاريخ', 'Date') },
         { label: L(lang, 'الطرف', 'Party') },
+        { label: L(lang, 'الصافي', 'Net'), num: true },
+        { label: L(lang, 'الضريبة', 'VAT'), num: true },
         { label: L(lang, 'الإجمالي', 'Total'), num: true },
         { label: L(lang, 'الحالة', 'Status') },
       ],
