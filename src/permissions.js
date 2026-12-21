@@ -142,6 +142,11 @@ export function summarise(perms, role, lang) {
 // before /pos. A path not listed is an ordinary read and needs only a session.
 const ROUTE_RULES = [
   ['/people', 'people'],
+  ['/account', 'people'],
+  ['/password', 'people'],
+  ['/security', 'people'],
+  ['/two-factor', 'people'],
+  ['/platform', 'people'],
   ['/audit', 'people'],
   ['/settings', 'settings'],
   ['/payroll', 'payroll'],
@@ -163,9 +168,34 @@ const ROUTE_RULES = [
   ['/cost-centers', 'accounts'],
   ['/periods', 'accounts'],
   ['/reports', 'reports'],
+  // These screens were built after the matrix and never added here, so a viewer reached them: a path
+  // with no area was allowed, which made every unlisted screen open to every role. Each has an area
+  // now, and an area nobody listed is a denial.
+  ['/manufacturing', 'stock'],
+  ['/stocktake', 'stock'],
+  ['/fifo', 'stock'],
+  ['/assets', 'accounts'],
+  ['/projects', 'accounts'],
+  ['/recurring', 'accounts'],
+  ['/approvals', 'invoices'],
+  ['/banks', 'cash'],
+  ['/currencies', 'settings'],
+  ['/import', 'settings'],
+  ['/export', 'reports'],
 ];
 
-export function areaFor(pathname) {
+// Paths that need a session and nothing more: the door, the dashboard, the static files, the health
+// answer. Everything else has to belong to an area, and a path that matches neither is refused. An
+// allowlist that fails closed is the only version of this that stays true when the tenth screen is
+// built; the fifteen prefixes that used to allow everything else is how a viewer created a bank
+// account, a currency and a fixed asset on 21 Dec.
+const SESSION_ONLY = ['/signin', '/signout', '/signup', '/lang', '/theme', '/notifications', '/assistant',
+  '/help', '/about', '/switch', '/api', '/static', '/fonts'];
+
+export function areaFor(rawPathname) {
+  // An export carries the area of the screen it exports: /audit.csv belongs to /audit, and a path
+  // that differs only by its extension must not fall through to "no area".
+  const pathname = String(rawPathname || '').replace(/\.(csv|xlsx|pdf|json)$/i, '');
   let best = null;
   for (const [prefix, area] of ROUTE_RULES) {
     if (pathname === prefix || pathname.startsWith(prefix + '/')) {
@@ -187,8 +217,11 @@ export function actionFor(method, pathname) {
 // The decision the server makes before a route runs.
 export function check(perms, pathname, method) {
   const area = areaFor(pathname);
-  if (!area) return { allowed: true, area: null };
   const action = actionFor(method, pathname);
+  if (!area) {
+    const open = pathname === '/' || SESSION_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    return { allowed: open, area: null, action };
+  }
   return { allowed: can(perms, area, action), area, action };
 }
 
