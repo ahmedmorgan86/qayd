@@ -25,8 +25,9 @@ export function projectsBody({ lang, projects, centres, today }) {
         <td>${p.status !== 'active' ? pill(L(lang, 'مقفول', 'Closed'), '')
           : p.over_budget ? pill(L(lang, 'تجاوز الميزانية', 'Over budget'), 'bad')
           : pill(L(lang, 'شغال', 'Active'), 'ok')}</td>
-        <td>${p.status === 'active' ? `<form method="post" action="/projects/close">
+        <td>${p.status === 'active' ? `<form method="post" action="/projects/close" class="actions" style="margin:0">
           <input type="hidden" name="code" value="${esc(p.code)}">
+          <input name="note" maxlength="200" placeholder="${esc(L(lang, 'سبب الإقفال لو صرف بلا إيراد', 'Why, if it spent and billed nothing'))}" style="min-width:12rem">
           <button type="submit" class="btn ghost sm">${esc(L(lang, 'اقفل المشروع', 'Close'))}</button></form>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>`
     : emptyState({ icon: 'chart', title: L(lang, 'مفيش مشاريع بعد', 'No projects yet'),

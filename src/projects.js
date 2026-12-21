@@ -2,7 +2,7 @@
 // journal lines that carry that cost centre, never typed in. Closing a project is a status change, and
 // a closed project refuses new work through assertOpen.
 import { setTenant } from './db.js';
-import { DomainError, nowIso } from './ledger.js';
+import { DomainError, nowIso, audit } from './ledger.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
 
@@ -68,16 +68,55 @@ export async function budgetVsActual(db, companyId) {
   return out;
 }
 
-// Callers use this before tagging new work to a project.
+// A closed project takes no new work, and this is where that is decided rather than described: the
+// ledger asks closedProjectsFor() before it posts a line to a cost centre. Before this, assertOpen
+// existed and nothing called it, so a closed project kept collecting costs through every screen that
+// can pick a cost centre.
+export async function closedProjectsFor(db, companyId, costCenters) {
+  await setTenant(db, companyId);
+  const wanted = [...new Set((costCenters || []).filter(Boolean).map(String))];
+  if (!wanted.length) return [];
+  const rows = await db.prepare("SELECT code, cost_center FROM v_projects WHERE status <> 'active'").all();
+  const closed = new Map(rows.map((r) => [String(r.cost_center), String(r.code)]));
+  return wanted.filter((cc) => closed.has(cc)).map((cc) => ({ cost_center: cc, project: closed.get(cc) }));
+}
+
 export async function assertOpen(db, companyId, code) {
   const project = await getProject(db, companyId, code);
   if (project.status !== 'active') throw fail('project_closed', 'المشروع مقفول ومش بياخد شغل جديد', 'That project is closed and takes no new work');
   return project;
 }
 
-export async function closeProject(db, companyId, code, actor = 'owner') {
+// What a project has earned as well as what it has cost. Closing a project that has spent money and
+// billed nothing is allowed, but not silently: the reason is written down and kept with the figures,
+// because "closed" with an unbilled balance is the number someone asks about a year later.
+export async function projectFigures(db, companyId, code) {
+  const project = await getProject(db, companyId, code);
+  const row = await db.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN a.type = 'expense' THEN l.debit_cents - l.credit_cents ELSE 0 END), 0) AS spent,
+      COALESCE(SUM(CASE WHEN a.type = 'revenue' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS billed
+    FROM v_journal_lines l
+    JOIN v_journal_entries e ON e.id = l.entry_id
+    JOIN v_accounts a ON a.code = l.account_code
+    WHERE l.cost_center = ? AND e.status = 'posted'`).get(project.cost_center);
+  return { project, spent_cents: Number(row.spent), billed_cents: Number(row.billed) };
+}
+
+export async function closeProject(db, companyId, code, actor = 'owner', { note } = {}) {
   const project = await getProject(db, companyId, code);
   if (project.status === 'closed') throw fail('project_already_closed', 'المشروع مقفول بالفعل', 'That project is already closed');
+  const figures = await projectFigures(db, companyId, code);
+  const unbilled = figures.spent_cents !== 0 && figures.billed_cents === 0;
+  const why = note ? String(note).trim() : '';
+  if (unbilled && !why) {
+    throw fail('project_unbilled_cost',
+      `المشروع صرف ${(figures.spent_cents / 100).toFixed(2)} ومفيش إيراد مسجل عليه. اكتب سبب الإقفال قبل ما تقفله`,
+      `The project has spent ${(figures.spent_cents / 100).toFixed(2)} and has no revenue against it. Write why before closing it`);
+  }
   await db.prepare("UPDATE projects SET status = 'closed' WHERE id = ?").run(project.id);
-  return { code: project.code, status: 'closed' };
+  await audit(db, companyId, 'project', project.id, 'close', actor, {
+    code: project.code, cost_center: project.cost_center,
+    spent_cents: figures.spent_cents, billed_cents: figures.billed_cents, note: why || null,
+  });
+  return { code: project.code, status: 'closed', spent_cents: figures.spent_cents, billed_cents: figures.billed_cents, note: why || null };
 }

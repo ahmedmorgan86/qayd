@@ -99,7 +99,7 @@ test('a project over its budget says so', async () => {
 });
 
 test('closing a project is a status change and it refuses new work', async () => {
-  const res = await post('/projects/close', { code: 'PRJ-1' });
+  const res = await post('/projects/close', { code: 'PRJ-1', note: 'مفيش إيراد، اتقفل بالخسارة' });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /تم إقفال PRJ-1/, 'the screen says it closed');
   const row = await db.prepare("SELECT status FROM v_projects WHERE code = 'PRJ-1'").get();

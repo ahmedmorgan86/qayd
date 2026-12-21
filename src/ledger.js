@@ -43,7 +43,7 @@ export async function periodOf(dateStr) {
   return String(dateStr).slice(0, 7);
 }
 
-async function audit(db, companyId, entity, entityId, action, actor, details) {
+export async function audit(db, companyId, entity, entityId, action, actor, details) {
   await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
               VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run(companyId, entity, String(entityId), action, actor || 'system', await nowIso(),
@@ -603,6 +603,18 @@ export async function postEntry(db, companyId, input, actor) {
   if (debit === 0) throw new DomainError('zero', 'القيد بقيمة صفر', 'Entry amount is zero');
 
   await ensurePeriodOpen(db, companyId, period);
+  // A closed project takes no new work. The check is here, in the one place every posting passes
+  // through, so it holds for invoices, bills, journal entries and payroll alike.
+  {
+    const { closedProjectsFor } = await import('./projects.js');
+    const closed = await closedProjectsFor(db, companyId, lines.map((l) => l.cost_center));
+    if (closed.length) {
+      const one = closed[0];
+      throw new DomainError('project_closed',
+        `مركز التكلفة ${one.cost_center} بتاع المشروع ${one.project} وهو مقفول، فمش بياخد قيود جديدة`,
+        `Cost centre ${one.cost_center} belongs to project ${one.project}, which is closed and takes no new postings`);
+    }
+  }
   for (const l of lines) {
     const acc = await db.prepare('SELECT * FROM v_accounts WHERE code = ?').get(l.account_code);
     if (!acc) throw new DomainError('no_account', `الحساب ${l.account_code} غير موجود`, `Account ${l.account_code} not found`);

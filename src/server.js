@@ -2999,7 +2999,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/projects/close' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const r = await PR.closeProject(db, companyId, String(body.code || ''), 'owner');
+      const r = await PR.closeProject(db, companyId, String(body.code || ''), 'owner', { note: body.note });
       redirect(res, '/projects?ok=' + encodeURIComponent(t(lang, `تم إقفال ${r.code}`, `${r.code} closed`)));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إقفال المشروع', 'That project was not closed');
