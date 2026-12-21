@@ -134,6 +134,21 @@ export async function alreadyPresent(q, expectations) {
   return true;
 }
 
+// The order the two halves of the schema run in, decided with no database in it so a test can hold
+// it to account.
+//
+// An empty database needs the baseline first: the numbered files change tables the baseline creates.
+// A database that already has a schema needs the opposite. The baseline is written with CREATE TABLE
+// IF NOT EXISTS, which is right for a fresh database and does nothing at all to a table that is
+// already there, so it cannot add the column a numbered migration introduced; and its indexes over
+// those columns fail outright on the old table. On 21 Dec that made npm run migrate fail on
+// production with `column "client_token" does not exist` before a single numbered file ran, which is
+// a command that can only ever work once per database. The numbered files go first there, they add
+// the columns, and the baseline then confirms a schema that is already complete.
+export function migrateSteps({ existing }) {
+  return existing ? ['numbered', 'schema', 'roles'] : ['schema', 'roles', 'numbered'];
+}
+
 // Runs against a pg Client (one connection for the whole run, because the lock is session-level).
 export async function runMigrations(client, { dir = MIGRATIONS_DIR, log = () => {} } = {}) {
   const q = (sql, params) => client.query(sql, params).then((r) => r.rows);

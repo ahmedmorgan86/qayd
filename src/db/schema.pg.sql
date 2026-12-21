@@ -404,7 +404,19 @@ CREATE TABLE IF NOT EXISTS journal_entries (
 -- POST and a phone that retries a slow request all send the same token, so they are one entry and
 -- not two. A concurrent pair is the case the index decides: the second insert loses and the caller
 -- reads the entry the first one wrote.
-CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
+-- Guarded, because on a database that already has journal_entries this file leaves the old table
+-- alone: CREATE TABLE IF NOT EXISTS never adds a column, so on such a database client_token is not
+-- there until migration 009 runs, and an unguarded CREATE INDEX here fails the whole file and stops
+-- npm run migrate before the numbered migrations get their turn. On a fresh database the column is
+-- in the table above, so the guard passes.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'journal_entries'
+                AND column_name = 'client_token') THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
+  END IF;
+END $$;
 -- Cost centres: a company's own list, so a line can say which part of the business it
 -- belongs to. The code is unique per company and is what journal lines carry, the same way
 -- account codes work, so a report by cost centre is a join and not a lookup table.
@@ -693,7 +705,16 @@ DROP TRIGGER IF EXISTS immut_audit_log ON audit_log;
 CREATE TRIGGER immut_audit_log BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION qayd_audit_immutable();
 CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_client_token ON documents (company_id, client_token);
+-- Same guard as ux_entries_client_token: documents.client_token arrives in migration 011 on a
+-- database that already has the table.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'documents'
+                AND column_name = 'client_token') THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_client_token ON documents (company_id, client_token);
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);;
 CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);;
 CREATE INDEX IF NOT EXISTS ix_jlines_company_account ON journal_lines (company_id, account_code);;
