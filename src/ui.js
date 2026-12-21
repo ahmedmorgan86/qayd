@@ -372,22 +372,18 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .doc-save-mobile{display:none}
 @media (max-width:1100px){
   .doc-grid{grid-template-columns:minmax(0,1fr)}
-  /* A phone keeps the total on the screen while the lines scroll. A sticky rail cannot travel
-     in a one-column grid - its row is exactly its own height - so on a phone the total is a bar
-     pinned above the tab bar: one figure and the save button, and the form keeps room under it
-     so the last line is never behind the bar. */
-  .doc-totals{position:fixed;top:auto;inset-inline:var(--s2);bottom:var(--nav-clear,0);z-index:6;
-    flex-direction:row;align-items:center;gap:var(--s1);padding:var(--s1);
-    box-shadow:var(--shadow)}
-  .doc-totals .tot-line{display:none}
-  .doc-totals .tot-line.tot-grand{display:flex;flex:1;border:0;padding:0;align-items:center;gap:var(--s1)}
-  .doc-totals p,.doc-totals>span.small{display:none}
-  /* The bar carries the figure only: a full-width save button beside it would not fit, so the
-     button stays in the form, full width, and the bar answers "what have I typed so far". */
-  .doc-totals .btn{display:none}
-  .doc-save-mobile{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s2)}
-  .doc-save-mobile .btn{width:100%}
-  .doc-form{padding-bottom:var(--bar-clear)}
+  /* A phone stacks them, and the total is a block of its own right under the last row rather than
+     a bar pinned over the screen. Two things are already pinned at the foot of a phone: the tab
+     bar, and the form's own primary button (.form-primary). A third pinned layer covers one of
+     them - measured on a 390x844 viewport the bar landed at 738-780 with the tab bar starting at
+     760, so half of it was behind the bar - and a total that hides the button that sends the
+     invoice is worse than a total one scroll away. */
+  .doc-totals{position:static;flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:var(--s2)}
+  .doc-totals .tot-line{flex:0 0 auto}
+  .doc-totals .tot-line.tot-grand{flex:1 0 100%;border-top:1px solid var(--line);padding-top:var(--s1)}
+  .doc-totals p,.doc-totals>span.small{flex:1 0 100%;margin:0}
+  .doc-totals .btn{width:100%}
+}
 }
 .hr{height:1px;background:var(--line);margin:var(--s2) 0}
 
