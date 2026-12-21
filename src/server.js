@@ -957,6 +957,7 @@ async function handle(req, res) {
     // A red answer has to say which kind of red it is. This process is answering the request, so it
     // is serving: everything listed is work to do, not an outage. A monitor can tell the two apart
     // from `blocking` without reading the message text, and `reasons` says what to fix.
+    await refreshDrift();
     const reasons = { migrations: [], columns_missing: [], columns_extra: COLUMN_EXTRA.slice(),
       id_tables_mismatch: [], missing_objects: [], views_stale: [], grants: [], other: [] };
     for (const line of SCHEMA_DRIFT) {
@@ -985,7 +986,7 @@ async function handle(req, res) {
       // Zero here on Postgres means the view check did not run, which is a failure above, not a
       // pass: SQLite has no views and answers zero honestly.
       views_checked: VIEWS_CHECKED,
-      checked_at: BOOTED_AT,
+      checked_at: new Date().toISOString(),
       missing_schema_objects: SCHEMA_DRIFT,
       // The free instance has a hard memory ceiling and no metrics page, so the process reports its
       // own footprint here: a monitor can watch it without a paid dashboard.
@@ -4301,13 +4302,20 @@ export function createRequestHandler() {
 // Before a single request: on Postgres the schema file is applied (every statement in it is
 // IF NOT EXISTS, so a second boot is a no-op) and then checked. A failed migration stops the
 // boot with the reason in the log; a missing object is recorded and answered by /api/health.
-const SCHEMA_DRIFT = [];
+let SCHEMA_DRIFT = [];
 const COLUMN_EXTRA = [];
 // How many views the drift check actually compared. A view check that compared nothing would look
 // exactly like a view check that passed, so the count is answered by /api/health and read by the
 // live proof.
 let VIEWS_CHECKED = 0;
-if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
+// The drift is computed here, and again whenever /api/health asks: an answer built once at boot went
+// stale the moment a migration fixed the database, and production spent an evening reporting
+// blocking: work - with a checked_at from the boot - about a database that was already correct.
+async function computeSchemaDrift({ atBoot = false } = {}) {
+  if (db.driver !== 'postgres' || process.env.QAYD_SKIP_BOOT_MIGRATE === '1') return;
+  SCHEMA_DRIFT = [];
+  COLUMN_EXTRA.length = 0;
+  VIEWS_CHECKED = 0;
   const { checkDrift } = await import('./schema-boot.js');
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
   // The schema file and the numbered migrations already ran, before the isolation assert; their
@@ -4412,7 +4420,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   }
   try {
     const { missing } = await checkDrift(url);
-    if (!SCHEMA_FILE_APPLIED && missing.length) {
+    if (atBoot && !SCHEMA_FILE_APPLIED && missing.length) {
       console.error(`schema: the migration failed and ${missing.length} object(s) are missing, so the server will not start: ${missing.join(', ')}`);
       process.exit(1);
     }
@@ -4430,6 +4438,17 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
     SCHEMA_DRIFT.push(`missing_object: the drift check could not run: ${why}`);
     console.error(`schema: the drift check itself failed: ${why}`);
   }
+}
+
+await computeSchemaDrift({ atBoot: true });
+
+// A health answer is about now. The check is cheap - one connection, a few catalog queries - but it
+// is not free, so an answer inside the same two seconds reuses the last one.
+let DRIFT_AT = 0;
+async function refreshDrift() {
+  if (Date.now() - DRIFT_AT < 2000) return;
+  await computeSchemaDrift();
+  DRIFT_AT = Date.now();
 }
 
 const handler = createRequestHandler();
