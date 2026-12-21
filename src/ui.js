@@ -2067,8 +2067,8 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
             <input id="del-${esc(c.id)}" name="confirm_name" type="text" autocomplete="off" required>
             <label class="small muted" style="display:flex;gap:var(--s1);align-items:center">
               <input type="checkbox" name="force" value="1"> ${esc(ar
-                ? 'امسحها حتى لو فيها مستندات أو قيود'
-                : 'Delete it even if it has documents or entries')}
+                ? 'امسحها حتى لو فيها مسودات مستندات'
+                : 'Delete it even if it holds draft documents')}
             </label>
             <button class="btn ghost" type="submit">${esc(ar ? 'احذف نهائيًا' : 'Delete for good')}</button>
           </form>

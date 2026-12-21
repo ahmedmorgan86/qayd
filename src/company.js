@@ -29,6 +29,23 @@ export async function deleteCompany(db, companyId, { force = false } = {}) {
     // Posted books are refused first, and by their own name: that refusal is the books' promise,
     // and no box ticked later in the flow is allowed to change its wording.
     if (Number(posted.n) > 0) throw new Error('company_has_posted_entries');
+    // A company that holds any entry at all is refused, not just one with posted books: the database
+    // refuses to delete a journal entry or a journal line, draft or posted (migration 023), so the
+    // delete would stop in the middle with the driver's sentence and the screen would say "the
+    // company could not be deleted" - a message that names neither the cause nor the way out.
+    if (Number(entries.n) > 0) {
+      const error = new Error('company_has_journal_lines');
+      error.entries = Number(entries.n);
+      throw error;
+    }
+    // And the same for a document that has been issued: an issued document is never deleted, so a
+    // company holding one cannot be taken apart either.
+    const issued = await db.prepare(`SELECT count(*) AS n FROM documents WHERE company_id = ? AND status <> 'draft'`).get(id);
+    if (Number(issued.n) > 0) {
+      const error = new Error('company_has_issued_documents');
+      error.documents = Number(issued.n);
+      throw error;
+    }
     if (!force && (Number(entries.n) > 0 || Number(documents.n) > 0)) {
       const error = new Error('company_not_empty');
       error.entries = Number(entries.n);

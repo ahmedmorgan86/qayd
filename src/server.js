@@ -1384,7 +1384,8 @@ async function sequentially(list, fn) {
         const e = await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE company_id = ?').get(target);
         const d = await db.prepare('SELECT count(*) AS n FROM documents WHERE company_id = ?').get(target);
         const posted = await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE company_id = ? AND status = 'posted'").get(target);
-        return { entries: Number(e.n), documents: Number(d.n), posted: Number(posted.n) };
+        const issued = await db.prepare("SELECT count(*) AS n FROM documents WHERE company_id = ? AND status <> 'draft'").get(target);
+        return { entries: Number(e.n), documents: Number(d.n), posted: Number(posted.n), issued: Number(issued.n) };
       });
       // A posted entry cannot be deleted by anything, and that is the promise the books rest on.
       // So a company with posted books is archived, never deleted, whatever box is ticked.
@@ -1392,6 +1393,21 @@ async function sequentially(list, fn) {
         redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
           `الشركة فيها ${inside.posted} قيد مرحّل، والقيد المرحّل مايتحذفش. أرشفها بدل ما تحذفها.`,
           `The company holds ${inside.posted} posted entries, and a posted entry is never deleted. Archive it instead.`)));
+        return;
+      }
+      // Any entry at all, not only a posted one: the database refuses to delete a journal entry or a
+      // line, so the delete would stop halfway and the operator would read a driver's sentence. The
+      // refusal says what is inside and where the way out is - the company's own settings page.
+      if (inside.entries > 0) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          `الشركة فيها ${inside.entries} قيد، وسطور القيود مايتحذفوش. مفيش حذف — صاحب الشركة يقدر يأرشفها من إعداداتها.`,
+          `The company holds ${inside.entries} entries, and a journal line is never deleted. Nothing was deleted; the company's owner can archive it from its settings.`)));
+        return;
+      }
+      if (inside.issued > 0) {
+        redirect(res, '/platform?err=' + encodeURIComponent(t(lang,
+          `الشركة فيها ${inside.issued} مستند صادر، والمستند الصادر مايتحذفش. مفيش حذف — صاحب الشركة يقدر يأرشفها من إعداداتها.`,
+          `The company holds ${inside.issued} issued documents, and an issued document is never deleted. Nothing was deleted; the company's owner can archive it from its settings.`)));
         return;
       }
       const forced = String(body.force || '') === '1';
@@ -1415,6 +1431,11 @@ async function sequentially(list, fn) {
           ? t(lang,
             `الشركة فيها ${error.documents} مستند و${error.entries} قيد، فمفيش حذف. لو متأكد، علّم على الخيار اللي بيسمح بالحذف.`,
             `The company holds ${error.documents} documents and ${error.entries} entries, so nothing was deleted. Tick the box that allows it if you are sure.`)
+          : error && (error.message === 'company_has_journal_lines' || error.message === 'company_has_issued_documents'
+            || error.message === 'company_has_posted_entries')
+            ? t(lang,
+              'الشركة فيها قيود أو مستندات صادرة مايتحذفوش. مفيش حذف — أرشفها من إعداداتها.',
+              'The company holds entries or issued documents that are never deleted. Nothing was deleted; archive it from its settings.')
           : t(lang, 'مقدرتش أحذف الشركة.', 'The company could not be deleted.');
         redirect(res, '/platform?err=' + encodeURIComponent(code));
       }

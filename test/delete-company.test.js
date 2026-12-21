@@ -72,6 +72,33 @@ test('a company with posted books is refused outright, and told to archive inste
   assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id), 'the company went anyway');
 });
 
+test('a company holding only a draft entry is refused with what is inside it, not the driver sentence', async () => {
+  // The fence refuses every journal line, draft or posted, so a draft entry stops the delete just as
+  // hard as a posted one. The screen used to answer "the company could not be deleted", which names
+  // neither the entry nor the way out.
+  const { ACCOUNTS } = await import('../src/accounts.js');
+  const { tx } = await import('../src/db.js');
+  await setTenant(db, Number(qayd.id));
+  const now = new Date().toISOString();
+  await tx(db, async () => {
+    const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, source, status, created_at, posted_at)
+                                    VALUES (?, 900, 2026, '2026-12-20', '2026-12', 'مسودة', 'manual', 'draft', ?, ?)`)
+      .run(Number(qayd.id), now, now);
+    const id = Number(entry.lastInsertRowid);
+    for (const [n, code, dr, cr] of [[1, ACCOUNTS.bankCharges, 7000, 0], [2, ACCOUNTS.banks, 0, 7000]]) {
+      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description)
+                        VALUES (?,?,?,?,?,?, 'مسودة')`).run(Number(qayd.id), id, n, code, dr, cr);
+    }
+  });
+  const res = await post('/platform/company/delete', { company_id: String(qayd.id), confirm_name: String(qayd.name_ar), force: '1' }, opCookie);
+  const landed = where(res);
+  assert.match(landed, /err=/, 'a company with a draft entry was deleted: ' + landed);
+  assert.doesNotMatch(landed, /مقدرتش أحذف الشركة|could not be deleted/, 'the refusal is the generic one: ' + landed);
+  assert.match(landed, /قيد|entr/, 'the refusal does not say the company holds an entry: ' + landed);
+  assert.match(landed, /أرشف|Archive/, 'the refusal does not point at archiving: ' + landed);
+  assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(qayd.id), 'the company went anyway');
+});
+
 test('an empty company goes, and nothing of it is left behind', async () => {
   // The company made by mistake: created, never used, no entries and no documents.
   const made = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)

@@ -96,6 +96,17 @@ export const SHELL_CSS = `
    and the pair cost the first 120px of a screen that had rows to show. When the page draws its
    own heading the bar keeps only the controls; a page without one keeps its title in the bar. */
 @media (max-width:717px){body:has(main .q-page-head) .q-top h1{display:none}}
+/* Under 900px the sidebar is off the page, and the mark lived in it - so the phone had no mark at
+   all: a header with a bell and nothing that says whose app it is. It rides in the top bar there, at
+   the size the sidebar uses, and stays out of the way on a screen that still shows the sidebar. */
+.q-top-mark{display:none;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-in);
+  background:var(--c-brand);color:var(--c-brand-ink);text-decoration:none}
+.q-top-mark:hover{text-decoration:none}
+.q-top-mark .m{display:grid;place-items:center;width:20px;height:20px}
+.q-top-mark .m::before{content:'';width:20px;height:20px;background:currentColor;
+  -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;
+  mask:url('/static/qayd-mark.svg') center/contain no-repeat}
+@media (max-width:900px){.q-top-mark{display:grid}}
 .q-top .sub{color:var(--c-muted);font-size:12px}
 .q-top .grow{flex:1 1 auto}
 .q-co{display:flex;align-items:center;gap:16px;padding:8px 16px;border:1px solid var(--c-border);border-radius:var(--r-in);
@@ -299,6 +310,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
   </aside>
   <div class="q-shell-main">
     <header class="q-top">
+      <a class="q-top-mark" href="/" aria-label="${esc(L('قيد', 'QAYD'))}"><span class="m" aria-hidden="true"></span></a>
       <div class="q-top-t"><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div>
       <div class="grow"></div>
       ${company && showsSearch(active) ? search : ''}
