@@ -5,6 +5,7 @@ import { L, fmtDate, fmtDayFirst, count, COUNT, refText } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { isTrue } from './db.js';
 import { fmtMoney } from './money.js';
+import { driftNote } from './stock-drift.js';
 
 const qty = (milli) => {
   const n = Number(milli) || 0;
@@ -13,7 +14,7 @@ const qty = (milli) => {
   return rest ? `${whole}.${String(rest).padStart(3, '0').replace(/0+$/, '')}` : String(whole);
 };
 
-export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today }) {
+export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today, drift = null }) {
   const ar = lang !== 'en';
   const byItem = new Map();
   for (const s of stock) {
@@ -62,7 +63,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       <td class="mono small muted" data-label="${esc(L(lang, 'القيد', 'Entry'))}">${m.journal_entry_id ? '#' + esc(String(m.journal_entry_id)) : '—'}</td>
     </tr>`).join('');
 
-  return `<div class="card">
+  return `${driftNote({ lang, drift, style: 'margin-bottom:var(--s2);' })}<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <h2 style="margin:0">${esc(L(lang, 'المخزون', 'Stock'))}</h2>
       <span class="small muted">${esc(count(lang, items.length, COUNT.item))} · ${esc(count(lang, branches.length, COUNT.branch))}</span>

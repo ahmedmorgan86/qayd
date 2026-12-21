@@ -25,6 +25,7 @@ import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
 import * as FI from './fifo.js';
 import { fifoBody } from './pages-fifo.js';
+import { stockDrift, driftNote } from './stock-drift.js';
 import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
@@ -1422,6 +1423,9 @@ document.getElementById('f').addEventListener('load', function () {
     ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
     const period = url.searchParams.get('period') || (await L.defaultPeriod(db, companyId));
     const data = await L.dashboard(db, companyId, period);
+    // The layers against the account, so a gap is met on the screen a person opens first rather
+    // than only on the costing screen they may never visit.
+    const drift = await stockDrift(db, companyId);
     // The integration card states the configuration that actually exists: which credentials
     // are saved and which are missing. It never claims a connection nobody has made.
     const cfg = await etaConfig(db, companyId);
@@ -1450,7 +1454,7 @@ document.getElementById('f').addEventListener('load', function () {
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       sub: ctx.sub,
       flash: flashHtml,
-      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, eta: { configured: missing.length === 0, missing, env: cfg.env },
+      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, drift, eta: { configured: missing.length === 0, missing, env: cfg.env },
         demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),
     }));
     return;
@@ -2438,9 +2442,10 @@ document.getElementById('f').addEventListener('load', function () {
     const units = await Inv.listUnits(db, companyId);
     const stock = await Inv.stockOnHand(db, companyId, {});
     const movements = await Inv.listMovements(db, companyId, { limit: 40 });
+    const drift = await stockDrift(db, companyId);
     page(res, ctx, t(lang, 'المخزون', 'Stock'),
       t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
-      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso() })
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift })
         + importPanel({ lang, entity: 'branches', title: 'branches' })
         + importPanel({ lang, entity: 'opening-stock', title: 'opening-stock' }), flash);
     return;
@@ -2630,15 +2635,12 @@ document.getElementById('f').addEventListener('load', function () {
     const rows = await db.prepare(`SELECT l.*, i.code AS item_code, i.name_ar, i.name_en, b.code AS branch_code
         FROM v_stock_layers l JOIN v_items i ON i.id = l.item_id LEFT JOIN v_branches b ON b.id = l.branch_id
        WHERE l.remaining_milli > 0 ORDER BY l.moved_on, l.id`).all();
-    // The layers are the stock subledger and the inventory account is what the books say. Each figure
-    // comes from one place - fifo.stockValue for the layers, the ledger for the account - so a
-    // difference on this screen is real drift rather than two ways of adding up the same rows.
-    const totalValue = await FI.stockValue(db, companyId);
-    const account = await db.prepare(`SELECT COALESCE(SUM(debit_cents - credit_cents), 0) AS bal
-                                        FROM v_journal_lines WHERE account_code = ?`).get(ACCOUNTS.inventory);
+    // The layers are the stock subledger and the inventory account is what the books say. Both come
+    // from stock-drift, the one place that computes them, so every screen shows the same two figures.
+    const drift = await stockDrift(db, companyId);
     page(res, ctx, t(lang, 'تكلفة المخزون', 'Stock costing'),
       t(lang, 'الطريقة اللي بتحسب بيها تكلفة الصرف، والطبقات اللي ماسكة القيمة', 'The method that costs an issue, and the layers holding the value'),
-      fifoBody({ lang, method, rows, totalValue, accountValue: Number(account && account.bal) || 0 }), flash);
+      fifoBody({ lang, method, rows, totalValue: drift.layers_cents, accountValue: drift.account_cents }), flash);
     return;
   }
   if (url.pathname === '/fifo/method' && req.method === 'POST') {

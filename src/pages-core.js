@@ -4,6 +4,7 @@ import { esc, money, pill, docList, emptyState } from './ui.js';
 import * as C from './components.js';
 import { fmtMoney } from './money.js';
 import { unbalancedParts, unbalancedText } from './ledger.js';
+import { driftNote } from './stock-drift.js';
 
 // ---------- dashboard ----------
 // One screen, read top to bottom: who you are, the four figures that matter this month,
@@ -146,7 +147,7 @@ const qicon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 // latest documents. Every figure on it is a query result; nothing here is a placeholder.
 // It is drawn inside the application shell on the component library, so it carries no
 // stylesheet of its own beyond the chart's geometry.
-export function dashboardBody({ lang, data, company, demo, me, eta }) {
+export function dashboardBody({ lang, data, company, demo, me, eta, drift = null }) {
   const { vat, docs, series } = data;
   const recent = docs.slice(0, 6);
   const revNow = series && series.length ? series[series.length - 1].revenue : 0;
@@ -248,6 +249,7 @@ export function dashboardBody({ lang, data, company, demo, me, eta }) {
     </form>
   </div>
   <div class="q-kpi-row">${kpiRow}</div>
+  ${driftNote({ lang, drift, style: 'margin-block:var(--s2);' })}
   <div class="q-dash">
     ${C.card({
       title: L(lang, 'الإيرادات والضريبة', 'Revenue and VAT'),
