@@ -108,6 +108,37 @@ export const PLANS = [
   },
 ];
 
+// What each plan switches on, as the product reads it. The cards above sell these in words; this is
+// the list the screens are held to, so a page cannot promise a module the gate does not enforce. A
+// feature belongs to the cheapest plan that includes it, and every plan above that includes it too.
+export const FEATURES = {
+  cost_centres: { ar: 'مراكز التكلفة', en: 'Cost centres', plan: 'growth' },
+  period_close: { ar: 'إغلاق الفترات', en: 'Period close', plan: 'growth' },
+  stock: { ar: 'المخزون والفروع', en: 'Stock and branches', plan: 'growth' },
+  cash_drawer: { ar: 'الخزينة والورديات', en: 'Cash drawer and shifts', plan: 'growth' },
+  pos: { ar: 'نقطة البيع', en: 'Point of sale', plan: 'pro' },
+  assistant: { ar: 'المساعد داخل التطبيق', en: 'The in-app assistant', plan: 'pro' },
+  payroll: { ar: 'الرواتب ومسير الرواتب', en: 'Payroll and payslips', plan: 'pro' },
+};
+
+const PLAN_RANK = { starter: 0, growth: 1, pro: 2 };
+
+// The features a plan opens. A plan code the product does not know - and a company with no plan at
+// all, which is every company created before plans were enforced - gets everything, because taking a
+// module away from a company that is using it is worse than giving one away.
+export const featuresFor = (planCode) => {
+  const known = Object.prototype.hasOwnProperty.call(PLAN_RANK, String(planCode));
+  const rank = known ? PLAN_RANK[String(planCode)] : PLAN_RANK.pro;
+  const out = new Set();
+  for (const [key, f] of Object.entries(FEATURES)) {
+    if (PLAN_RANK[f.plan] <= rank) out.add(key);
+  }
+  return out;
+};
+
+// The plan that includes a feature, so a locked screen can name what to buy instead of saying no.
+export const planForFeature = (key) => planByCode((FEATURES[key] && FEATURES[key].plan) || 'pro');
+
 export const TRIAL_DAYS = 14;
 
 // What a seat beyond the plan costs, and what a year costs against twelve months of it. The owner

@@ -74,6 +74,7 @@ import * as Auth from './auth.js';
 import * as N from './notifications.js';
 import { PLANS, TRIAL_DAYS, planByCode, defaultPlan } from './plans.js';
 import * as Sub from './subscription.js';
+import * as Feat from './features.js';
 import { landingPage } from './pages-landing.js';
 import { inventoryBody, itemsBody, itemsList, itemDetailBody } from './pages-inventory.js';
 import { payrollBody } from './pages-payroll.js';
@@ -1619,6 +1620,27 @@ async function handle(req, res) {
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
   // The subscription state every page reads, computed once per request.
   ctx.sub = company ? await Sub.state(db, companyId) : null;
+  // What this company's plan opens. Computed once per request, like the subscription state, so a
+  // page cannot read one answer in its menu and another in its gate.
+  ctx.features = company ? await Feat.companyFeatures(db, companyId) : null;
+  // A module outside the plan is shown, not hidden: the person sees what the product does and what
+  // it costs, which is how the owner sells an upgrade (his rule from the gym project: keep it visible
+  // and say what turning it on needs). Entering it is refused; reading what was already recorded in
+  // it is not, and that is the next thing to build on top of this.
+  const lockedModule = (key) => (ctx.features && Feat.locked(ctx.features, key) ? ctx.features : null);
+  const refuseLocked = (key) => {
+    send(res, 403, layout({
+      lang, theme, company: ctx.company, companies, active: url.pathname, path: url.pathname,
+      title: t(lang, 'مش ضمن باقتك', 'Not in your plan'), subtitle: null,
+      me: ctx.me, notif: ctx.notif || 0, sub: ctx.sub,
+      body: refusalBody({
+        lang,
+        title: t(lang, 'الميزة دي مش ضمن باقتك', 'This module is not part of your plan'),
+        body: Feat.lockedText(ctx.features, key, lang),
+        href: '/pricing', cta: t(lang, 'شوف الباقات', 'See the plans'),
+      }),
+    }));
+  };
   const ok = url.searchParams.get('ok');
   const err = url.searchParams.get('err');
   const errField = url.searchParams.get('errf');
@@ -2221,6 +2243,7 @@ document.getElementById('f').addEventListener('load', function () {
 
   // ---- the assistant: answers from the guide and from the company's own numbers
   if (url.pathname === '/assistant' && req.method === 'GET') {
+    if (lockedModule('assistant')) { refuseLocked('assistant'); return; }
     const question = String(url.searchParams.get('q') || '').trim();
     const result = await ask(db, companyId, { question, lang, role });
     page(res, ctx, t(lang, 'المساعد', 'Assistant'),
@@ -2714,6 +2737,7 @@ document.getElementById('f').addEventListener('load', function () {
   // ---- cost centres
   // ---- point of sale
   if (url.pathname === '/pos' && req.method === 'GET') {
+    if (lockedModule('pos')) { refuseLocked('pos'); return; }
     const branches = await Inv.ensureInventory(db, companyId);
     const partners = await L.listPartners(db, companyId, 'customer');
     const lastId = Number(url.searchParams.get('doc')) || 0;
@@ -2735,6 +2759,9 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
   if (url.pathname === '/pos/sell' && req.method === 'POST') {
+    // The till is refused before the body is read: a sale that was never going to be recorded must
+    // not touch stock, a document or the drawer on its way to the refusal.
+    if (lockedModule('pos')) { refuseLocked('pos'); return; }
     const body = await readBody(req);
     // Every sale carries the cart's token. A request without one did not come from the till, and a
     // till sale with no token is a sale nothing stops from happening twice.
