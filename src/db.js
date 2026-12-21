@@ -327,11 +327,6 @@ CREATE TABLE IF NOT EXISTS payments (
   account_code     TEXT NOT NULL,
   amount_cents     INTEGER NOT NULL CHECK (amount_cents > 0),
   journal_entry_id INTEGER,
-  -- The token the payment form carried. A double submit carries the same token twice, and the
-  -- unique index below is what refuses the second one - the balance check cannot, because both
-  -- requests can read the balance before either writes. Nullable on purpose: rows written by any
-  -- other path (imports, tests, older data) carry no token and must not collide with each other.
-  token            TEXT,
   note             TEXT,
   created_at       TEXT NOT NULL
 );
@@ -997,7 +992,6 @@ function addMissingColumns(raw) {
     ['documents', 'branch_id', 'INTEGER'],
     ['documents', 'external_no', 'TEXT'],
     ['payments', 'branch_id', 'INTEGER'],
-    ['payments', 'token', 'TEXT'],
     ['memberships', 'perms', 'TEXT'],
     ['sessions', 'ip', 'TEXT'],
     ['sessions', 'user_agent', 'TEXT'],
@@ -1033,11 +1027,6 @@ function openSqlite(file) {
   raw.exec('PRAGMA journal_mode = WAL;');
   raw.exec(SCHEMA);
   addMissingColumns(raw);
-  // One payment per token, per company. It is created here rather than inside the schema because a
-  // database made before the token column existed would fail the index before the column is added.
-  // A NULL token is not a payment without one; it is a row from another path, and the partial index
-  // leaves those alone.
-  raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_payments_token ON payments (company_id, token) WHERE token IS NOT NULL;');
   // A payment made before the column existed takes its branch from the document it pays, once.
   raw.exec(`UPDATE payments SET branch_id = (SELECT d.branch_id FROM documents d WHERE d.id = payments.document_id)
              WHERE branch_id IS NULL`);
