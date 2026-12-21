@@ -175,18 +175,32 @@ export function fmtDayFirst(iso) {
   return s;
 }
 
+// A date that does not exist is not a date. "Day <= 31 and month <= 12" accepts 31 February, and
+// that posted an entry dated 2026-02-31 into period 2026-02 while the payload sent to the authority
+// carried 2026-03-03, because the Date constructor rolls the day over instead of refusing it. The
+// check is the round trip: a real date comes back through UTC as itself.
+function isRealDate(y, mo, d) {
+  const year = Number(y);
+  const month = Number(mo);
+  const day = Number(d);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const back = new Date(Date.UTC(year, month - 1, day));
+  return back.getUTCFullYear() === year && back.getUTCMonth() + 1 === month && back.getUTCDate() === day;
+}
+
 export function parseDayFirst(value, todayIsoValue) {
   const raw = String(value == null ? '' : value).trim();
   if (!raw) return todayIsoValue || todayIsoCairo();
   let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) {
+    if (!isRealDate(m[1], m[2], m[3])) throw new Error('invalid date: ' + raw);
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  }
   m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
     const d = m[1].padStart(2, '0');
     const mo = m[2].padStart(2, '0');
-    const day = Number(d);
-    const month = Number(mo);
-    if (month < 1 || month > 12 || day < 1 || day > 31) throw new Error('invalid date: ' + raw);
+    if (!isRealDate(m[3], mo, d)) throw new Error('invalid date: ' + raw);
     return `${m[3]}-${mo}-${d}`;
   }
   throw new Error('invalid date: ' + raw);
