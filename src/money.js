@@ -61,3 +61,29 @@ export function etaDecimal(cents) {
 export function etaDecimalFromQty(milli) {
   return Number((milli / 1000).toFixed(5));
 }
+
+// The ETA checks its own arithmetic: "itemData[*].totalSale = itemData[*].quantity * itemData[*].unitPrice"
+// (https://sdk.invoicing.eta.gov.eg/main-calculations/, rule 11, read 21 December 2026), at up to five
+// decimals. Our quantity carries three decimals and our price two, so the product is exact at five and
+// rounding it to the piastre first is what makes the document fail: 1.005 at 1.00 is 1.005, and a
+// salesTotal of 1.01 is a number the authority computes differently from us. The books still hold
+// piastres - this is the figure on the document, built from the integers so nothing is lost to a float.
+export function etaProduct(qtyMilli, unitEgp) {
+  const unitCents = Math.round(Number(unitEgp) * 100);
+  return exactFromInts(Math.round(Number(qtyMilli)) * unitCents);
+}
+
+// The same figure for a sum of lines: the integer numerators are added first, so a thousand exact lines
+// do not drift.
+export function etaProductSum(parts) {
+  return exactFromInts(parts.reduce((s, [qtyMilli, unitEgp]) => s + Math.round(Number(qtyMilli)) * Math.round(Number(unitEgp) * 100), 0));
+}
+
+// numerator is in hundred-thousandths of a pound: 3 decimals of quantity times 2 of price.
+function exactFromInts(n) {
+  const sign = n < 0 ? '-' : '';
+  const a = Math.abs(n);
+  const whole = Math.floor(a / 100000);
+  const frac = String(a % 100000).padStart(5, '0').replace(/0+$/, '');
+  return Number(`${sign}${whole}${frac ? `.${frac}` : ''}`);
+}

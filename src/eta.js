@@ -14,7 +14,7 @@
 // representative at the issuance date. So the signer runs on the customer's side;
 // this module calls it and refuses to submit anything unsigned.
 
-import { etaDecimal, etaDecimalFromQty } from './money.js';
+import { etaDecimal, etaDecimalFromQty, etaProduct, etaProductSum } from './money.js';
 import { getCompany, getSetting, markEtaState, nowIso } from './ledger.js';
 import { DomainError } from './ledger.js';
 
@@ -122,7 +122,8 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
       // EGP value of it. Sending the foreign figure as amountEGP told the authority a number that
       // was not true, and on a USD invoice it understated the sale by the whole exchange rate.
       unitValue: { currencySold: doc.currency || 'EGP', amountEGP: etaDecimal(egp(l.unit_price_cents)) },
-      salesTotal: etaDecimal(egp(l.quantity_milli ? Math.round((l.quantity_milli * l.unit_price_cents) / 1000) : 0)),
+      // The authority multiplies the two figures it is given and compares: this is that product, exact.
+      salesTotal: etaProduct(l.quantity_milli, etaDecimal(egp(l.unit_price_cents))),
       total: etaDecimal(egp(l.total_cents)),
       netTotal: etaDecimal(egp(l.net_cents)),
       totalTaxableFees: 0,
@@ -155,7 +156,7 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
     taxpayerActivityCode: company.activity_code,
     internalId: doc.doc_no,
     invoiceLines,
-    totalSalesAmount: etaDecimal(egp(lines.reduce((s, l) => s + Math.round((l.quantity_milli * l.unit_price_cents) / 1000), 0))),
+    totalSalesAmount: etaProductSum(lines.map((l) => [l.quantity_milli, etaDecimal(egp(l.unit_price_cents))])),
     totalDiscountAmount: etaDecimal(egp(lines.reduce((s, l) => s + l.discount_cents, 0))),
     netAmount: etaDecimal(doc.net_cents),
     taxTotals: [...taxTotals.values()].map((t) => ({ taxType: t.taxType, amount: etaDecimal(t.amount) })),
