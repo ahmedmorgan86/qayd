@@ -15,11 +15,11 @@ export function importPanel({ lang, entity, title, kind }) {
         <span class="q-import-step" aria-hidden="true">1</span>
         <div class="q-import-cell">
           <div class="q-import-title">${esc(L(lang, 'نزّل القالب وعبّيه', 'Download the template and fill it in'))}</div>
-          <div class="q-import-links">
-            <a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=ar" download>${esc(L(lang, 'قالب عربي', 'Arabic template'))}</a>
-            <a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=en" download>${esc(L(lang, 'قالب إنجليزي', 'English template'))}</a>
-            <a class="q-import-link" href="/export/${esc(entity)}.xlsx" download>${esc(L(lang, 'نزّل الموجود دلوقتي', 'Download what is there now'))}</a>
-          </div>
+          <ul class="q-import-links">
+            <li><a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=ar" download>${esc(L(lang, 'قالب عربي', 'Arabic template'))}</a></li>
+            <li><a class="q-import-link" href="/import/${esc(entity)}/template.xlsx?lang=en" download>${esc(L(lang, 'قالب إنجليزي', 'English template'))}</a></li>
+            <li><a class="q-import-link" href="/export/${esc(entity)}.xlsx" download>${esc(L(lang, 'نزّل الموجود دلوقتي', 'Download what is there now'))}</a></li>
+          </ul>
         </div>
       </div>
       <div class="q-import-row">
@@ -47,7 +47,7 @@ export function importPanel({ lang, entity, title, kind }) {
             <label><input type="radio" name="q-mode-${esc(entity)}" value="skip" checked> ${esc(L(lang, 'اتخطّاه', 'Skip it'))}</label>
             <label><input type="radio" name="q-mode-${esc(entity)}" value="update"> ${esc(L(lang, 'حدّث بياناته', 'Update it'))}</label>
           </fieldset>
-          <button class="btn" type="button" data-act="preview">${esc(L(lang, 'معاينة قبل الحفظ', 'Preview before saving'))}</button>
+          <button class="q-btn q-btn-sm" type="button" data-act="preview">${esc(L(lang, 'معاينة قبل الحفظ', 'Preview before saving'))}</button>
         </div>
       </div>
       <div class="q-import-out" role="status" aria-live="polite"></div>
@@ -62,8 +62,11 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-step{width:1.75rem;height:1.75rem;flex:none;border-radius:999px;background:var(--c-surface-2,var(--surface-2));color:var(--c-ink,var(--ink));display:grid;place-items:center;font-weight:700;font-size:.85rem}
     .q-import-cell{min-width:0;flex:1}
     .q-import-title{font-weight:600;display:block;margin-block-end:var(--s1)}
-    .q-import-links{display:flex;gap:var(--s2);flex-wrap:wrap}
-    .q-import-link{font-size:.9rem}
+    .q-import-links{display:flex;gap:var(--s2);flex-wrap:wrap;list-style:none;margin:0;padding:0}
+    .q-import-link{font-size:.9rem;display:inline-flex;align-items:center;min-height:44px}
+    /* On a phone the heading and its explanation are two columns of a card that has room for one:
+       the note drops under the heading instead of squeezing beside it. */
+    @media(max-width:40rem){.q-import .q-card-head{display:block}.q-import-note{display:block;margin-block-start:var(--s1)}}
     /* The file input fills the strip and is transparent: the visible control is our button, but the
        thing a click or a tap actually lands on is the real input, so it keeps its full tap area and
        its place in the tab order. */

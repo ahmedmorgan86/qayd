@@ -6,7 +6,7 @@
 //   editorial  - hairline rules instead of cards, big numbers, strict grid
 // They differ in palette, surface treatment, type scale and density; the markup
 // and every number are the same in all three.
-import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import { fmtMoney } from './money.js';
 // Escaping and money are shared with the shell and the component library; re-exported here so
 // the screens that still import them from this file do not change while they wait their turn.
@@ -1440,7 +1440,7 @@ button{min-height:44px;min-width:44px}
    floor for the odd dense screen, not the size a form is drawn at. */
 input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:48px}
 .tb-ic.tb-ic,.q-ic.q-ic,.menu-btn.menu-btn{width:44px;height:44px;min-width:44px;min-height:44px}
-a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:24px;padding-block:8px}
+a.q-import-link,a.link-sm{display:inline-flex;align-items:center;min-height:44px;padding-block:8px}
 tbody td a,td a.mono{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px;padding-block:8px}
 p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
 .side a,.nav a{min-height:44px}
@@ -1965,7 +1965,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
     <td class="pf-decide-cell" data-label="${esc(ar ? 'قرار' : 'Decision')}">
       <form method="post" action="/platform/claim" class="pf-decide">
         <input type="hidden" name="claim_id" value="${esc(String(c.id))}">
-        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(c.suggested || ''))}" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
+        <input name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(c.suggested || ''))}" required aria-label="${esc(ar ? 'مدفوع حتى' : 'Paid until')}">
         <button class="btn" name="decision" value="approve" type="submit">${esc(ar ? 'موافقة' : 'Approve')}</button>
         <button class="btn ghost" name="decision" value="reject" type="submit">${esc(ar ? 'رفض' : 'Reject')}</button>
       </form>
@@ -2010,7 +2010,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
           <form method="post" action="/platform/subscribe" class="co-act-form">
             <input type="hidden" name="company_id" value="${esc(c.id)}">
             <label class="small muted" for="pu-${esc(c.id)}">${esc(ar ? 'مدفوع حتى' : 'Paid until')}</label>
-            <input id="pu-${esc(c.id)}" name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="31/12/2026" required>
+            <input id="pu-${esc(c.id)}" name="paid_until" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" required>
             <button class="btn ghost" type="submit">${esc(ar ? 'تفعيل' : 'Activate')}</button>
           </form>
         </details>

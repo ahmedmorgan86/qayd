@@ -1,5 +1,5 @@
 // Pages: dashboard, chart of accounts, journal entries.
-import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL, fmtDateTime } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtPeriod, fmtMonthShort, label, count, COUNT, DOC_TYPE_LABEL, ETA_STATE_LABEL, STATUS_LABEL, fmtDateTime, dateHint } from './i18n.js';
 import { esc, money, pill, docList, emptyState } from './ui.js';
 import * as C from './components.js';
 import { fmtMoney } from './money.js';
@@ -576,7 +576,7 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
   </div>`;
   const form = `<form method="post" action="/entries" data-entry-form data-unbalanced="${esc(JSON.stringify(parts))}">
       <div class="row2">
-        ${C.field({ id: 'je-date', label: L(lang, 'التاريخ', 'Date'), name: 'date', value: fmtDayFirst((values && values.date) || today), placeholder: '31/12/2026', required: true, autocomplete: 'off', inputmode: 'numeric' })}
+        ${C.field({ id: 'je-date', label: L(lang, 'التاريخ', 'Date'), name: 'date', value: fmtDayFirst((values && values.date) || today), placeholder: dateHint(lang), required: true, autocomplete: 'off', inputmode: 'numeric' })}
         ${C.field({ id: 'je-memo', label: L(lang, 'البيان', 'Memo'), name: 'memo', value: (values && values.memo) || '', required: true })}
       </div>
       <div class="entrylines" data-field="lines">

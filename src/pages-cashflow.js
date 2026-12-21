@@ -1,7 +1,7 @@
 // The cash-flow screen: the three sections, the months, and the check against the trial balance.
 // The check is printed on the screen rather than hidden, because a closing balance that does not
 // agree with the books is the one thing on this page a person must not miss.
-import { L, fmtDate, fmtDayFirst, fmtPeriod } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, fmtPeriod, dateHint } from './i18n.js';
 import { esc } from './ui.js';
 import { fmtMoney } from './money.js';
 import * as C from './components.js';
@@ -29,9 +29,9 @@ export function cashFlowBody({ lang, report }) {
   return `<div class="card">
     <form method="get" action="/reports/cash-flow" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="cf-from" style="margin:0">${esc(L(lang, 'من', 'From'))}</label>
-      <input id="cf-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="31/12/2026">
+      <input id="cf-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="${esc(dateHint(lang))}">
       <label for="cf-to" style="margin:0">${esc(L(lang, 'إلى', 'To'))}</label>
-      <input id="cf-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="31/12/2026">
+      <input id="cf-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="${esc(dateHint(lang))}">
       <button class="btn sm" type="submit">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
     <p class="q-muted q-small" style="margin-top:var(--s1)">${esc(L(lang,

@@ -1,7 +1,7 @@
 // The aging screen: one row per party, four buckets, and a sentence that says what the age is
 // counted from. A report that shows "over 90 days" without saying from what is a report that makes
 // the reader assume a due date that does not exist in this product yet.
-import { L, fmtDate, fmtDayFirst } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, dateHint } from './i18n.js';
 import { esc } from './ui.js';
 import { fmtMoney } from './money.js';
 import * as C from './components.js';
@@ -49,7 +49,7 @@ export function agingBody({ lang, report }) {
   return `<div class="card">
     <form method="get" action="/reports/aging" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="aging-as-of" style="margin:0">${esc(L(lang, 'كما في', 'As of'))}</label>
-      <input id="aging-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(report.asOf))}" placeholder="31/12/2026">
+      <input id="aging-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(report.asOf))}" placeholder="${esc(dateHint(lang))}">
       <input type="hidden" name="side" value="${esc(side)}">
       <button class="btn sm" type="submit">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>

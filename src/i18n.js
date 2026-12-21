@@ -1,4 +1,11 @@
 // Bilingual copy helper: Arabic first, English second.
+// The hint inside an empty day-first date field names the order of the parts and nothing else.
+// A real-looking date there reads as a value the page filled in; a future one reads as a default
+// the reader never chose. Both are worse than saying "day/month/year".
+export function dateHint(lang) {
+  return lang === 'en' ? 'DD/MM/YYYY' : 'يوم/شهر/سنة';
+}
+
 export function L(lang, ar, en) {
   return lang === 'en' ? en : ar;
 }

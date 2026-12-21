@@ -1,5 +1,5 @@
 // The ETA trail on one screen: what is unsent, what is waiting and on what, what was refused and why.
-import { L, fmtDate, fmtDayFirst, ETA_STATE_LABEL } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import { esc } from './ui.js';
 import { fmtMoney } from './money.js';
 import * as C from './components.js';
@@ -21,9 +21,9 @@ export function etaReportBody({ lang, report }) {
   return `<div class="card">
     <form method="get" action="/reports/eta" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="eta-from" style="margin:0">${esc(L(lang, 'من', 'From'))}</label>
-      <input id="eta-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="31/12/2026">
+      <input id="eta-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(report.from))}" placeholder="${esc(dateHint(lang))}">
       <label for="eta-to" style="margin:0">${esc(L(lang, 'إلى', 'To'))}</label>
-      <input id="eta-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="31/12/2026">
+      <input id="eta-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(report.to))}" placeholder="${esc(dateHint(lang))}">
       <label for="eta-state" style="margin:0">${esc(L(lang, 'الحالة', 'State'))}</label>
       <select id="eta-state" name="state">
         <option value="">${esc(L(lang, 'كل الحالات', 'All states'))}</option>

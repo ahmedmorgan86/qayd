@@ -1,5 +1,5 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
-import { L, asRun, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
+import { L, asRun, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import * as C from './components.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { COLOURS, MODES, parseTheme, tokensFor } from './palette.js';
@@ -43,8 +43,8 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
       })}
       ${C.selectField({ id: 'doc-status', name: 'status', value: filters.status, label: L(lang, 'حالة المستند', 'Document status'), options: statuses(STATUS_LABEL) })}
       ${C.selectField({ id: 'doc-eta', name: 'etaState', value: filters.etaState, label: L(lang, 'حالة الإرسال', 'Submission status'), options: statuses(ETA_STATE_LABEL) })}
-      ${C.field({ id: 'doc-from', name: 'from', value: fmtDayFirst(filters.from), label: L(lang, 'من تاريخ', 'From date'), placeholder: '31/12/2026', inputmode: 'numeric', autocomplete: 'off' })}
-      ${C.field({ id: 'doc-to', name: 'to', value: fmtDayFirst(filters.to), label: L(lang, 'إلى تاريخ', 'To date'), placeholder: '31/12/2026', inputmode: 'numeric', autocomplete: 'off' })}
+      ${C.field({ id: 'doc-from', name: 'from', value: fmtDayFirst(filters.from), label: L(lang, 'من تاريخ', 'From date'), placeholder: dateHint(lang), inputmode: 'numeric', autocomplete: 'off' })}
+      ${C.field({ id: 'doc-to', name: 'to', value: fmtDayFirst(filters.to), label: L(lang, 'إلى تاريخ', 'To date'), placeholder: dateHint(lang), inputmode: 'numeric', autocomplete: 'off' })}
     </div>
     <div class="q-page-actions">
       ${C.button({ type: 'submit', label: L(lang, 'تطبيق الفلاتر', 'Apply filters'), size: 'sm' })}
@@ -119,7 +119,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       <div class="row3">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
           <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
-        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(today))}" required></div>
+        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today))}" required></div>
         ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         ${kind === 'purchase' ? `<div class="field"><label>${esc(L(lang, 'ضريبة خصم وإضافة (تخصم من المستحق للمورد)', 'Withholding tax (kept back from what the supplier is paid)'))}</label>
           <input name="withheld" inputmode="decimal" placeholder="0.00" dir="ltr"></div>` : ''}
@@ -293,7 +293,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         </div>
         <div class="row2">
           <div class="field"><label for="pay-date">${esc(L(lang, 'تاريخ التحصيل', 'Date collected'))}</label>
-            <input id="pay-date" name="paid_on" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="31/12/2026" value="${esc(fmtDayFirst(today || String(doc.issue_datetime).slice(0, 10)))}"></div>
+            <input id="pay-date" name="paid_on" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today || String(doc.issue_datetime).slice(0, 10)))}"></div>
           <div class="field"><label for="pay-note">${esc(L(lang, 'ملاحظة', 'Note'))}</label>
             <input id="pay-note" name="note"></div>
         </div>
@@ -615,7 +615,7 @@ export function trialBody({ lang, tb, asOf }) {
   return `<div class="card">
     <form class="actions" method="get" action="/reports/trial-balance">
       <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
-      <input id="trial-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(asOf))}" placeholder="31/12/2026" required>
+      <input id="trial-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(asOf))}" placeholder="${esc(dateHint(lang))}" required>
       <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
     </form>
     <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
@@ -1016,7 +1016,7 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
 export function balanceSheetBody({ lang, bs }) {
   return `<form class="card actions" method="get" action="/reports/balance-sheet">
     <label for="balance-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
-    <input id="balance-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(bs.asOf))}" placeholder="31/12/2026" required>
+    <input id="balance-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(bs.asOf))}" placeholder="${esc(dateHint(lang))}" required>
     <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
   </form>
   <div class="grid" style="margin-bottom:var(--card-gap)">

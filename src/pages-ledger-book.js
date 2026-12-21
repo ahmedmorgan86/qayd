@@ -1,7 +1,7 @@
 // The general ledger screen: the whole book for a period, account by account, with the balance each
 // account carried in and out. This is the page an accountant hands an auditor, so the totals at the
 // foot have to be the period's debits and credits - equal, or the book is broken.
-import { L, fmtDate, fmtDayFirst } from './i18n.js';
+import { L, fmtDate, fmtDayFirst, dateHint } from './i18n.js';
 import { esc } from './ui.js';
 import { fmtMoney } from './money.js';
 import * as C from './components.js';
@@ -11,9 +11,9 @@ export function generalLedgerBody({ lang, book, accounts = [] }) {
   return `<div class="card">
     <form method="get" action="/reports/ledger" class="actions" style="flex-wrap:wrap;margin:0">
       <label for="gl-from" style="margin:0">${esc(L(lang, 'من', 'From'))}</label>
-      <input id="gl-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(book.from))}" placeholder="31/12/2026">
+      <input id="gl-from" type="text" inputmode="numeric" autocomplete="off" name="from" value="${esc(fmtDayFirst(book.from))}" placeholder="${esc(dateHint(lang))}">
       <label for="gl-to" style="margin:0">${esc(L(lang, 'إلى', 'To'))}</label>
-      <input id="gl-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(book.to))}" placeholder="31/12/2026">
+      <input id="gl-to" type="text" inputmode="numeric" autocomplete="off" name="to" value="${esc(fmtDayFirst(book.to))}" placeholder="${esc(dateHint(lang))}">
       <label for="gl-account" style="margin:0">${esc(L(lang, 'الحساب', 'Account'))}</label>
       <select id="gl-account" name="code">
         <option value="">${esc(L(lang, 'كل الحسابات', 'All accounts'))}</option>
