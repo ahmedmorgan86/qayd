@@ -66,7 +66,7 @@ const ICONS = {
 
 const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[href] || ''}</svg>`;
 
-import { COMPONENT_CSS, subBanner } from './components.js';
+import { COMPONENT_CSS, demoBanner, subBanner } from './components.js';
 import { PUBLIC_CSS, PUBLIC_THEME_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
 
@@ -2440,7 +2440,7 @@ export function navGroups(lang, { people = false, platform = false } = {}) {
   ];
 }
 
-export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop, sub = null }) {
+export function layout({ lang, company, headerCompany, companies, active, title, subtitle, body, ok, err, info, theme, people, platform, me, notif, hideTop, sub = null, demo = false }) {
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
   // One navigation, grouped: a label above each set, an icon on every item. The groups
@@ -2536,6 +2536,7 @@ ${HEAD_ICONS}
     <main class="main">
       ${skeletonFor(body)}
       ${subBanner(sub, lang)}
+      ${demoBanner(demo, lang)}
       ${hideTop ? '' : `<div class="top"><div><h1>${esc(title)}</h1>${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}</div></div>`}
       ${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
       ${err ? `<div class="msg err">${esc(err)}</div>` : ''}

@@ -148,7 +148,7 @@ const qicon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 // latest documents. Every figure on it is a query result; nothing here is a placeholder.
 // It is drawn inside the application shell on the component library, so it carries no
 // stylesheet of its own beyond the chart's geometry.
-export function dashboardBody({ lang, data, company, demo, me, eta, drift = null }) {
+export function dashboardBody({ lang, data, company, me, eta, drift = null }) {
   const { vat, docs, series } = data;
   const recent = docs.slice(0, 6);
   const revNow = series && series.length ? series[series.length - 1].revenue : 0;
@@ -158,13 +158,6 @@ export function dashboardBody({ lang, data, company, demo, me, eta, drift = null
   const greet = firstName
     ? L(lang, `مرحبًا بك في قيد، ${firstName}`, `Welcome to Qayd, ${firstName}`)
     : L(lang, 'مرحبًا بك في قيد', 'Welcome to Qayd');
-  const demoNotice = demo ? C.alert({
-    tone: 'warn',
-    title: L(lang, 'هذه بيانات تجريبية', 'This is demo data'),
-    body: L(lang,
-      'الشركة والأرقام والمؤشرات في هذه الشاشة مثال داخل تجربة البرنامج، وليست دفاتر شركة حقيقية.',
-      'The company, the figures and the invoices on this screen are a worked example inside the product trial, not a real company’s books.'),
-  }) : '';
   const quick = [
     ['/invoices/new', 'receipt', L(lang, 'إنشاء فاتورة بيع', 'New sales invoice')],
     ['/purchases/new', 'cart', L(lang, 'إنشاء فاتورة شراء', 'New purchase invoice')],
@@ -229,7 +222,6 @@ export function dashboardBody({ lang, data, company, demo, me, eta, drift = null
     </div>`,
   });
   return `<style>${DASH_CSS}</style>
-  ${demoNotice}
   ${C.pageHeader({
     title: greet,
     subtitle: L(lang, 'لوحة تحكم شركتك المالية والضريبية في مكان واحد', 'Your company’s finances and tax in one place'),

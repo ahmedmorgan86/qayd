@@ -402,6 +402,7 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     notif: ctx.notif,
     hideTop: ctx.hideTop,
     sub: ctx.sub,
+    demo: !!ctx.demo,
   }));
 }
 
@@ -1649,6 +1650,11 @@ async function sequentially(list, fn) {
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;
   // The subscription state every page reads, computed once per request.
   ctx.sub = company ? await Sub.state(db, companyId) : null;
+  // Whether this company's books are the worked example the trial starts with. Read once per request
+  // and carried on the context, so every screen that shows a figure shows the same banner and none of
+  // them decides for itself: the dashboard had it and the reports did not, and a trial user could print
+  // an income statement with no sign that the figures were sample figures.
+  ctx.demo = company ? (await L.getSetting(db, companyId, 'demo_data', '')) === '1' : false;
   // What this company's plan opens. Computed once per request, like the subscription state, so a
   // page cannot read one answer in its menu and another in its gate.
   ctx.features = company ? await Feat.companyFeatures(db, companyId) : null;
@@ -1786,8 +1792,8 @@ document.getElementById('f').addEventListener('load', function () {
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       sub: ctx.sub,
       flash: flashHtml,
-      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, drift, eta: { configured: missing.length === 0, missing, env: cfg.env },
-        demo: (await L.getSetting(db, companyId, 'demo_data', '')) === '1' }),
+      demo: !!ctx.demo,
+      body: setup + C.dashboardBody({ lang, data, company, me: ctx.me, drift, eta: { configured: missing.length === 0, missing, env: cfg.env } }),
     }));
     return;
   }
@@ -2010,6 +2016,7 @@ document.getElementById('f').addEventListener('load', function () {
     send(res, 200, shellPage({
       lang, theme, head: HEAD_ICONS, active: url.pathname, skel: 'list',
       title: t(lang, isPurchase ? 'فواتير الشراء' : 'فواتير البيع', isPurchase ? 'Purchase invoices' : 'Sales invoices'),
+      demo: !!ctx.demo,
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: listFlash,
@@ -2650,6 +2657,7 @@ document.getElementById('f').addEventListener('load', function () {
     send(res, 200, shellPage({
       lang, theme, head: HEAD_ICONS, active: '/reports/vat', skel: 'dashboard',
       title: t(lang, 'الإقرار الضريبي', 'VAT summary'),
+      demo: !!ctx.demo,
       company, companies, people: canManagePeople, platform: platformOwner,
       me: ctx.me ? ctx.me.name || '' : '', meEmail: ctx.me ? ctx.me.email || '' : '', notif: ctx.notif || 0,
       flash: vatFlash,

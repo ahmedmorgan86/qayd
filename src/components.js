@@ -402,6 +402,19 @@ export const COMPONENT_CSS = `
 // The subscription speaks on every page while it matters: a warning in its last week, and a plain
 // statement once the account is read-only. Both say what still works, because a person who reads
 // "read only" needs to know their books are still there.
+// The banner that says the books on this screen are the worked example, not a company's own. It lives
+// here rather than in one page's body because every screen that shows a figure has to carry it: the
+// dashboard had it and the reports did not, so a trial user could print an income statement with
+// nothing on it to say the numbers were sample numbers. One function, drawn once by the shell.
+export function demoBanner(demo, lang) {
+  if (!demo) return '';
+  const ar = lang !== 'en';
+  const text = ar
+    ? 'هذه بيانات تجريبية — الشركة والأرقام والمستندات في هذه الشاشة مثال داخل تجربة البرنامج، وليست دفاتر شركة حقيقية.'
+    : 'This is demo data — the company, the figures and the documents on this screen are a worked example inside the product trial, not a real company’s books.';
+  return `<div class="msg warn" data-demo-banner role="status">${esc(text)}</div>`;
+}
+
 export function subBanner(sub, lang) {
   if (!sub || (!sub.warning && !sub.readOnly)) return '';
   const ar = lang !== 'en';
