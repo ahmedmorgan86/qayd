@@ -149,7 +149,7 @@ test('a company with no Arabic name says so at the name field', async () => {
 });
 
 test('an empty cart puts its message on the cart', async () => {
-  const { html } = await post('/pos/sell', { payload: '[]', partner_id: '1', branch_id: '1', method: 'cash' });
+  const { html } = await post('/pos/sell', { payload: '[]', partner_id: '1', branch_id: '1', method: 'cash', cart_token: 'forms-cart-1' });
   const at = html.indexOf('data-field="lines"');
   assert.ok(at > -1, 'the cart is marked as the field');
   assert.match(html.slice(at, at + 300), /class="field-err"[^>]*>[^<]+</, 'the message sits at the cart');

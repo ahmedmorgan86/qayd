@@ -2024,6 +2024,10 @@ async function posSaleInner(db, companyId, input, actor) {
     amount_cents: doc.total_cents,
     method: input.method || 'cash',
     paid_on: String(doc.issue_datetime).slice(0, 10),
+    // The same cart token guards the payment. The document's unique index already stops a second
+    // sale from the same cart, and this is the second half: the payment the sale posts is in
+    // payment_tokens too, so a till sale is one invoice, one payment and one guard row.
+    token: input.client_token,
     note: 'نقطة بيع',
   }, actor);
   return { document_id: docId, doc_no: issued.doc_no, invoice_entry_id: issued.journal_entry_id, payment_id: payment.id, payment_entry_id: payment.journal_entry_id, total_cents: doc.total_cents };

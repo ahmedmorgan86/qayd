@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-supplier-pay-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -56,7 +57,7 @@ test('the purchase document offers to pay the supplier', async () => {
 });
 
 test('paying a supplier takes the payable down and puts money out, balanced', async () => {
-  const res = await post(`/documents/${purchaseId}/pay`, { amount: '500.00', method: 'bank', paid_on: '2026-12-10', note: 'تحويل للمورد' });
+  const res = await post(`/documents/${purchaseId}/pay`, { amount: '500.00', method: 'bank', paid_on: '2026-12-10', note: 'تحويل للمورد', token: randomUUID() });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /سُجّل تحصيل 500\.00/);
   const pay = await db.prepare('SELECT * FROM v_payments WHERE document_id = ?').get(purchaseId);
@@ -86,7 +87,7 @@ test('the cash flow shows it as operating money out', async () => {
 
 test('more than is left is refused, and nothing is written', async () => {
   const before = (await db.prepare('SELECT COUNT(*) AS n FROM v_payments WHERE document_id = ?').get(purchaseId)).n;
-  const res = await post(`/documents/${purchaseId}/pay`, { amount: '640.01', method: 'cash' });
+  const res = await post(`/documents/${purchaseId}/pay`, { amount: '640.01', method: 'cash', token: randomUUID() });
   assert.match(flashOf(res), /المتبقي 640\.00/);
   const after = (await db.prepare('SELECT COUNT(*) AS n FROM v_payments WHERE document_id = ?').get(purchaseId)).n;
   assert.equal(after, before, 'a refused supplier payment was still written');

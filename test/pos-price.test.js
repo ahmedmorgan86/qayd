@@ -38,6 +38,7 @@ test('a tampered price in the cart is ignored, and the books carry the item pric
     payload: JSON.stringify([{ item_id: Number(item.id), description: 'صنف', quantity_milli: 1000, unit_price_cents: 1, tax_code_id: Number(item.tax_code_id) }]),
     method: 'cash',
     partner_id: String(partner.id),
+    cart_token: `price-cart-${Date.now()}`,
   }, cookie);
   const where = decodeURIComponent(sell.headers.get('location') || '');
   assert.ok(sell.status === 302 && !/err=/.test(where), `the sale went through: ${sell.status} ${where}`);

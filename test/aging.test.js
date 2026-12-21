@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -58,7 +59,7 @@ const mid = await invoice(customer, '2026-11-16', 2);        // 45 days  -> 31-6
 const old = await invoice(customer, '2026-10-17', 3);        // 75 days  -> 61-90  (342.00)
 const ancient = await invoice(customer, '2026-09-02', 4);    // 120 days -> 90+    (456.00)
 const paid = await invoice(customer, '2026-11-01', 5);       // 60 days, paid in full: must vanish
-await post(`/documents/${paid}/pay`, { amount: '570.00', method: 'cash', paid_on: '2026-11-20' });
+await post(`/documents/${paid}/pay`, { amount: '570.00', method: 'cash', paid_on: '2026-11-20', token: randomUUID() });
 // A credit note of one unit against the 45-day invoice: 114.00 off it.
 const credit = await post('/invoices/credit', { partner_id: String(customer), reference_document_id: String(mid), issue_date: '2026-12-01', item_id: '', description: 'بند', qty: '1', price: '100', discount: '0', tax_code_id: String(tax.id) });
 const creditId = Number(String(credit.headers.get('location') || '').match(/\/invoices\/(\d+)/)[1]);

@@ -57,6 +57,16 @@ test('a till sale submitted twice is one sale, and two carts are two', { timeout
   assert.equal(second.document_id, first.document_id, 'the second click went to a different invoice');
   assert.equal(second.replayed, true, 'the second click did not say it was a replay');
   assert.ok(first.total_cents > 0 && first.doc_no, 'the sale has a number and a total');
+  // The sale's payment is guarded too: one cart, one invoice, one payment, one row in payment_tokens.
+  // Without this a till click posted a payment that no token protected, which is what the verifier
+  // measured on b7f64c5 (zero rows in payment_tokens after two clicks).
+  if (db.driver === 'postgres') {
+    const guarded = await withConnection(db, async () => {
+      await setTenant(db, companyId);
+      return Number((await db.prepare('SELECT count(*) AS n FROM payment_tokens').get()).n);
+    });
+    assert.equal(guarded, 1, `one sale left ${guarded} rows in payment_tokens`);
+  }
 
   // The concurrent pair is a Postgres question: SQLite runs one writer at a time, so two overlapping
   // calls there are one connection interleaving with itself, which is not the case the verifier

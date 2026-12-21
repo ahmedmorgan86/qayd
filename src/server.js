@@ -2046,13 +2046,29 @@ document.getElementById('f').addEventListener('load', function () {
     if (!Number.isFinite(cents) || cents <= 0) {
       throw new DomainError('bad_amount', 'اكتب مبلغًا صحيحًا أكبر من صفر', 'Enter an amount above zero');
     }
+    // The token is not optional on this route. The form always carries one, so a request without one
+    // did not come from the form: it is a script or an old client, and letting it through means a
+    // payment that no unique index protects from a repeat. The verifier measured exactly that - a
+    // POST with amount and method and no token answered 302 and wrote the money.
+    const token = String(body.token || '').trim();
+    if (!token) {
+      // Answered here rather than thrown: a DomainError is the product's way of telling a person
+      // something (it redirects back to the page with a sentence), and this is not a person. A
+      // request with no token is a client, and a client reads a status.
+      sendJson(res, 400, {
+        error: 'token_required',
+        message: 'A collection has to come from the invoice form; this request carried no token',
+        message_ar: 'التحصيل لازم ييجي من فورم الفاتورة نفسه، والطلب ده مفيهوش توكن',
+      });
+      return;
+    }
     const paid = await L.recordPayment(db, companyId, {
       document_id: Number(m[1]),
       amount_cents: cents,
       method: body.method,
       paid_on: body.paid_on ? dayOrThrow(body.paid_on) : undefined,
       note: body.note,
-      token: body.token,
+      token,
     }, ctx.me ? ctx.me.id : 'owner');
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang,
       `سُجّل تحصيل ${(paid.amount_cents / 100).toFixed(2)} وترحيل قيده`,
@@ -2624,6 +2640,16 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/pos/sell' && req.method === 'POST') {
     const body = await readBody(req);
+    // Every sale carries the cart's token. A request without one did not come from the till, and a
+    // till sale with no token is a sale nothing stops from happening twice.
+    if (!String(body.cart_token || '').trim()) {
+      sendJson(res, 400, {
+        error: 'token_required',
+        message: 'A sale has to come from the till screen; this request carried no cart token',
+        message_ar: 'البيعة لازم تيجي من شاشة الكاشير نفسها، والطلب ده مفيهوش توكن',
+      });
+      return;
+    }
     try {
       const payload = JSON.parse(String(body.payload || '[]'));
       if (!Array.isArray(payload) || !payload.length) throw Object.assign(new Error('empty'), { ar: 'السلة فاضية', en: 'The cart is empty' });

@@ -72,7 +72,7 @@ test('a route that reads an id refuses a value that is not one, instead of answe
   const answers = [];
   const crashed = [];
   for (const [route, field, who] of CASES) {
-    const res = await post(route, { [field]: 'abc' }, who === 'owner' ? ownerCookie : platformCookie);
+    const res = await post(route, { [field]: 'abc', ...(route === '/pos/sell' ? { cart_token: 'bad-id-cart' } : {}) }, who === 'owner' ? ownerCookie : platformCookie);
     const location = String(res.headers.get('location') || '');
     const line = `${route} ${field} -> ${res.status}${location ? ' ' + location.replace(/^https?:\/\/[^/]+/, '') : ''}`;
     answers.push(line);

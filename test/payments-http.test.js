@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-pay-http-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -39,6 +40,9 @@ assert.equal(signup.status, 302);
 const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
+// The collect form always carries a token, so a test that posts a payment the way the form does gets
+// one too. A test that wants the form-less request says token: '' and keeps it.
+const pay = (id, fields) => post(`/documents/${id}/pay`, { token: randomUUID(), ...fields });
 
 const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
 await setTenant(db, companyId);
@@ -69,7 +73,7 @@ test('an issued invoice offers to collect, and shows nothing paid yet', async ()
 });
 
 test('collecting part of it posts the entry and shows the remainder', async () => {
-  const res = await post(`/documents/${first}/pay`, { amount: '400.00', method: 'bank', paid_on: '2026-12-10', note: 'تحويل أول' });
+  const res = await pay(first, { amount: '400.00', method: 'bank', paid_on: '2026-12-10', note: 'تحويل أول' });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /سُجّل تحصيل 400\.00/);
   const rows = await paymentsOf(first);
@@ -94,7 +98,7 @@ test('collecting part of it posts the entry and shows the remainder', async () =
 
 test('more than is left is refused, and nothing is written', async () => {
   const before = (await paymentsOf(first)).length;
-  const res = await post(`/documents/${first}/pay`, { amount: '740.01', method: 'cash', paid_on: '2026-12-11' });
+  const res = await pay(first, { amount: '740.01', method: 'cash', paid_on: '2026-12-11' });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /المتبقي 740\.00/, 'the refusal does not name what is left');
   assert.equal((res.headers.get('location') || '').split('?')[0], `/invoices/${first}`,
@@ -102,8 +106,18 @@ test('more than is left is refused, and nothing is written', async () => {
   assert.equal((await paymentsOf(first)).length, before, 'a refused payment was still written');
 });
 
+test('a collection with no token is refused, and nothing is written', async () => {
+  // The form always carries a token, so a request without one is a script or an old client. Letting
+  // it through is a payment nothing protects from a repeat: the verifier posted amount and method
+  // alone and the money was recorded.
+  const before = (await paymentsOf(first)).length;
+  const res = await post(`/documents/${first}/pay`, { amount: '100.00', method: 'cash', paid_on: '2026-12-11', token: '' });
+  assert.equal(res.status, 400, `a payment with no token answered ${res.status}`);
+  assert.equal((await paymentsOf(first)).length, before, 'a payment with no token was still written');
+});
+
 test('an amount that is not a number is refused under the field', async () => {
-  const res = await post(`/documents/${first}/pay`, { amount: 'abc', method: 'cash' });
+  const res = await pay(first, { amount: 'abc', method: 'cash' });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /مبلغًا صحيحًا/);
   assert.equal((await paymentsOf(first)).length, 1);
@@ -119,10 +133,10 @@ test('a credit note lowers what can be collected, so the invoice cannot be paid 
   await post(`/documents/${creditId}/issue`, {});
 
   // 1,140.00 total - 400.00 paid - 228.00 credited = 512.00 left.
-  const tooMuch = await post(`/documents/${first}/pay`, { amount: '740.00', method: 'cash' });
+  const tooMuch = await pay(first, { amount: '740.00', method: 'cash' });
   assert.match(flashOf(tooMuch), /المتبقي 512\.00/, 'the credit note was not taken off the amount owed');
 
-  const rest = await post(`/documents/${first}/pay`, { amount: '512.00', method: 'cash', paid_on: '2026-12-13' });
+  const rest = await pay(first, { amount: '512.00', method: 'cash', paid_on: '2026-12-13' });
   assert.match(flashOf(rest), /سُجّل تحصيل 512\.00/);
   const html = await (await get(`/invoices/${first}`)).text();
   assert.match(html, /مدفوع بالكامل/, 'a settled invoice should say so');

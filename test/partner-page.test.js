@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-partner-page-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -48,7 +49,7 @@ const supplier = (await db.prepare(`INSERT INTO partners (company_id, kind, name
 const made = await post('/invoices', { partner_id: String(customer), issue_date: '2026-12-01', item_id: '', description: 'خدمة', qty: '10', price: '100', discount: '0', tax_code_id: String(tax.id) });
 const invoiceId = Number(String(made.headers.get('location') || '').match(/\/invoices\/(\d+)/)[1]);
 await post(`/documents/${invoiceId}/issue`, {});
-await post(`/documents/${invoiceId}/pay`, { amount: '400.00', method: 'cash', paid_on: '2026-12-05' });
+await post(`/documents/${invoiceId}/pay`, { amount: '400.00', method: 'cash', paid_on: '2026-12-05', token: randomUUID() });
 
 test('the parties list links each party to its own record', async () => {
   // The list opens on the customers tab, so each party is looked for on its own tab.
