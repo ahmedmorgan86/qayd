@@ -347,6 +347,40 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
    the width a tablet in portrait actually has once the rail and the card padding are taken. */
 @media (max-width:899px){.row2{grid-template-columns:minmax(0,1fr)}}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--s2)}
+/* A document's header fields are two columns, not three: a party name and a date want half the
+   card each, and the third column only ever held a short branch name beside them. */
+.doc-fields{grid-template-columns:1fr 1fr}
+/* The lines and their total are one thing, so they sit side by side: the lines take the width
+   and the total is a rail that stays in view while the rows are typed - sticky on a desktop,
+   and at the foot of the screen on a phone, where the rail would be below the last row. */
+.doc-grid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:var(--s2);align-items:start}
+.doc-lines{min-width:0}
+.doc-totals{position:sticky;top:var(--s2);display:flex;flex-direction:column;gap:var(--s1);
+  border:1px solid var(--line);border-radius:var(--r-inner);background:var(--card);padding:var(--s2)}
+.doc-totals .btn{width:100%}
+.tot-line{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);font-size:var(--fs-sm)}
+.tot-line.tot-grand{border-top:1px solid var(--line);padding-top:var(--s1);font-size:var(--fs-md);font-weight:var(--w-bold)}
+.tot-line.tot-grand .mono{font-size:var(--fs-md);font-weight:var(--w-bold)}
+.doc-save-mobile{display:none}
+@media (max-width:1100px){
+  .doc-grid{grid-template-columns:minmax(0,1fr)}
+  /* A phone keeps the total on the screen while the lines scroll. A sticky rail cannot travel
+     in a one-column grid - its row is exactly its own height - so on a phone the total is a bar
+     pinned above the tab bar: one figure and the save button, and the form keeps room under it
+     so the last line is never behind the bar. */
+  .doc-totals{position:fixed;top:auto;inset-inline:var(--s2);bottom:var(--nav-clear,0);z-index:6;
+    flex-direction:row;align-items:center;gap:var(--s1);padding:var(--s1);
+    box-shadow:var(--shadow)}
+  .doc-totals .tot-line{display:none}
+  .doc-totals .tot-line.tot-grand{display:flex;flex:1;border:0;padding:0;align-items:center;gap:var(--s1)}
+  .doc-totals p,.doc-totals>span.small{display:none}
+  /* The bar carries the figure only: a full-width save button beside it would not fit, so the
+     button stays in the form, full width, and the bar answers "what have I typed so far". */
+  .doc-totals .btn{display:none}
+  .doc-save-mobile{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s2)}
+  .doc-save-mobile .btn{width:100%}
+  .doc-form{padding-bottom:var(--bar-clear)}
+}
 .hr{height:1px;background:var(--line);margin:var(--s2) 0}
 
 /* ---------- type helpers ---------- */
