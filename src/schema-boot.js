@@ -156,6 +156,57 @@ export function idTableGaps(columns, idTables) {
   return gaps;
 }
 
+// ---- the third class of drift: a view older than the table it mirrors ----
+//
+// A Postgres view keeps the column list it was born with. `CREATE OR REPLACE VIEW v_documents AS
+// SELECT * FROM documents` written in November lists November's columns, and a column added to
+// documents in December is invisible through the view: the dashboard answered 500 with
+// `column d.withheld_cents does not exist` while /api/health reported blocking=none, because the
+// column check above reads base tables only and a view is not one. Every v_<table> view in this
+// schema is the whole table behind the tenant policy, so a view missing a column of its table is a
+// view built before that column existed.
+export function viewColumnGaps(views, columns) {
+  const gaps = [];
+  for (const v of views) {
+    const name = String(v.name || '').toLowerCase();
+    if (!name.startsWith('v_')) continue;
+    const base = name.slice(2);
+    const table = columns[base];
+    // Not the shape this rule is about: a view whose name is not v_<table>, or a table the schema
+    // file does not define (a table made by hand has no list to compare against).
+    if (!table) continue;
+    const def = String(v.def || '').toLowerCase();
+    // A view that filters, joins or aggregates is not a mirror of its table and has every right to
+    // a shorter column list. Only the plain projection is held to "every column of the table".
+    if (/\bwhere\b|\bgroup\s+by\b|\bjoin\b|\bunion\b|\blimit\b|\bhaving\b|\bdistinct\b/.test(def)) continue;
+    const have = new Set((v.cols || []).map((c) => String(c).toLowerCase()));
+    const missing = [...table].filter((c) => !have.has(c)).sort();
+    const extra = [...have].filter((c) => !table.has(c)).sort();
+    if (missing.length) gaps.push(`${name} is missing ${missing.map((c) => `${base}.${c}`).join(', ')}`);
+    if (extra.length) gaps.push(`${name} has ${extra.join(', ')} which ${base} does not`);
+  }
+  return gaps.sort();
+}
+
+// The views, their definitions and their columns, as Postgres reports them. `temp` reads the
+// session's own temp schema instead, which is the only place a test may create objects: the app's
+// role has no CREATE on public in production or in the sweep database.
+export async function viewColumns(query, { temp = false } = {}) {
+  const scope = temp ? 'c.relnamespace = pg_my_temp_schema()' : "n.nspname = 'public'";
+  const rows = await query(`SELECT c.relname AS name, pg_get_viewdef(c.oid) AS def,
+      (SELECT array_agg(a.attname ORDER BY a.attnum)
+         FROM pg_attribute a
+        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS cols
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE ${scope} AND c.relkind IN ('v','m')`);
+  return rows.map((r) => ({
+    name: String(r.name),
+    def: String(r.def || ''),
+    cols: Array.isArray(r.cols) ? r.cols.map(String)
+      : String(r.cols || '').replace(/[{}]/g, '').split(',').filter(Boolean),
+  }));
+}
+
 // What the app's own role may write, per table. A table the product writes with no INSERT or
 // UPDATE grant answers 500 on every save, and the only trace is in the log. This reads the
 // privileges of the role the process is actually connected as, so it cannot disagree with the

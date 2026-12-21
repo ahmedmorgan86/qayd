@@ -27,6 +27,9 @@ line(true, 'version', `${version.commit.slice(0, 7)} on ${version.branch}`);
 
 const health = await (await fetch(`${base}/api/health?t=${Date.now()}`)).json();
 line(health.ok === true && health.blocking === 'none', 'health', `blocking ${health.blocking}`);
+// A green health that compared no views is not the check that would have caught the stale
+// v_documents. The count is read, not assumed: zero means the view check did not run.
+line(Number(health.views_checked) > 0, 'views compared', `${health.views_checked} view(s)`);
 
 const jar = new Map();
 const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');

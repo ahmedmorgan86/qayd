@@ -811,7 +811,7 @@ async function handle(req, res) {
     // is serving: everything listed is work to do, not an outage. A monitor can tell the two apart
     // from `blocking` without reading the message text, and `reasons` says what to fix.
     const reasons = { migrations: [], columns_missing: [], columns_extra: COLUMN_EXTRA.slice(),
-      id_tables_mismatch: [], missing_objects: [], grants: [], other: [] };
+      id_tables_mismatch: [], missing_objects: [], views_stale: [], grants: [], other: [] };
     for (const line of SCHEMA_DRIFT) {
       const [tag, ...rest] = String(line).split(':');
       const text = rest.join(':').trim();
@@ -819,6 +819,7 @@ async function handle(req, res) {
       else if (tag === 'columns') reasons.columns_missing.push(text);
       else if (tag === 'id_tables') reasons.id_tables_mismatch.push(text);
       else if (tag === 'missing_object') reasons.missing_objects.push(text);
+      else if (tag === 'views') reasons.views_stale.push(text);
       else if (tag === 'grants') reasons.grants.push(text);
       else reasons.other.push(String(line));
     }
@@ -828,6 +829,9 @@ async function handle(req, res) {
       blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
       reasons,
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
+      // Zero here on Postgres means the view check did not run, which is a failure above, not a
+      // pass: SQLite has no views and answers zero honestly.
+      views_checked: VIEWS_CHECKED,
       checked_at: BOOTED_AT,
       missing_schema_objects: SCHEMA_DRIFT,
       // The free instance has a hard memory ceiling and no metrics page, so the process reports its
@@ -3691,6 +3695,10 @@ export function createRequestHandler() {
 // boot with the reason in the log; a missing object is recorded and answered by /api/health.
 const SCHEMA_DRIFT = [];
 const COLUMN_EXTRA = [];
+// How many views the drift check actually compared. A view check that compared nothing would look
+// exactly like a view check that passed, so the count is answered by /api/health and read by the
+// live proof.
+let VIEWS_CHECKED = 0;
 if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   const { applySchema, checkDrift } = await import('./schema-boot.js');
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
@@ -3796,6 +3804,27 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
         console.log('schema: every column in the file exists');
       }
       if (colExtra.length) console.log(`schema: ${colExtra.length} column(s) in the database are not in the file: ${colExtra.join(', ')}`);
+      // Views, not only tables. A view keeps the column list it was born with, so a column added to
+      // a table after its view was created is invisible through the view and the page that reads it
+      // answers 500, while every check above stayed green: that is exactly what production did for
+      // three minutes on v_documents. Its own try, so a failure here cannot take the column and
+      // grant checks down with it.
+      try {
+        const { viewColumns, viewColumnGaps } = await import('./schema-boot.js');
+        const views = await viewColumns(q);
+        VIEWS_CHECKED = views.length;
+        const viewGaps = viewColumnGaps(views, columns);
+        if (viewGaps.length) {
+          SCHEMA_DRIFT.push(...viewGaps.map((g) => `views: ${g}`));
+          console.error(`schema: ${viewGaps.length} view(s) older than the table they mirror: ${viewGaps.join('; ')}`);
+        } else {
+          console.log(`schema: ${views.length} view(s) carry every column of their table`);
+        }
+      } catch (err) {
+        const why = String(err && err.message ? err.message : err).slice(0, 200);
+        SCHEMA_DRIFT.push(`views: the view check could not run: ${why}`);
+        console.error(`schema: the view check itself failed: ${why}`);
+      }
       const grants = grantGaps(await writeGrants(q));
       if (grants.length) {
         SCHEMA_DRIFT.push(...grants.map((g) => `grants: ${g}`));
