@@ -347,16 +347,15 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       </div>
     </div>
     <div class="hr"></div>
-    <div class="row2">
-      <div><dl class="dl">
-        <dt>${esc(L(lang, 'المُصدر', 'Issuer'))}</dt><dd>${esc(lang === 'en' ? company.name_en : company.name_ar)}<div class="mono small">RIN ${esc(company.rin)} · ${esc(company.activity_code)}</div></dd>
-        <dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<div class="mono small">${doc.partner_rin ? 'RIN ' + esc(doc.partner_rin) : esc(L(lang, 'عميل غير مسجل بالضريبة (فرد)', 'Individual customer, not VAT-registered'))}</div></dd>
-      </dl></div>
-      <div><dl class="dl">
-        <dt>${esc(L(lang, 'تاريخ الإصدار', 'Issued'))}</dt><dd class="mono">${esc(asRun(fmtDateTime(doc.issue_datetime, lang)))}</dd>
-        ${doc.reference_document_id ? `<dt>${esc(L(lang, 'الفاتورة الأصلية', 'Original invoice'))}</dt><dd><a class="mono" href="/invoices/${doc.reference_document_id}">#${esc(doc.reference_document_id)}</a></dd>` : ''}
-      </dl></div>
-    </div>
+    ${/* The invoice's own facts are one strip, not two lists side by side: a reader takes them in
+         as a band - who issued, who owes, when, and against what - instead of reading down one
+         column and then the other. */ ''}
+    <dl class="doc-strip">
+      <div><dt>${esc(L(lang, 'المُصدر', 'Issuer'))}</dt><dd>${esc(lang === 'en' ? company.name_en : company.name_ar)}<span class="mono small">RIN ${esc(company.rin)} · ${esc(company.activity_code)}</span></dd></div>
+      <div><dt>${esc(L(lang, 'الطرف', 'Party'))}</dt><dd>${esc(lang === 'en' ? doc.partner_name_en : doc.partner_name_ar)}<span class="mono small">${doc.partner_rin ? 'RIN ' + esc(doc.partner_rin) : esc(L(lang, 'عميل غير مسجل بالضريبة (فرد)', 'Individual customer, not VAT-registered'))}</span></dd></div>
+      <div><dt>${esc(L(lang, 'تاريخ الإصدار', 'Issued'))}</dt><dd class="mono">${esc(asRun(fmtDateTime(doc.issue_datetime, lang)))}</dd></div>
+      ${doc.reference_document_id ? `<div><dt>${esc(L(lang, 'الفاتورة الأصلية', 'Original invoice'))}</dt><dd><a class="mono" href="/invoices/${doc.reference_document_id}">#${esc(doc.reference_document_id)}</a></dd></div>` : ''}
+    </dl>
     <div class="hr"></div>
     <div class="invlines">
       <div class="invhead">
@@ -624,13 +623,17 @@ export function themeCard({ lang, theme }) {
 
 export function trialBody({ lang, tb, asOf }) {
   return `<div class="card">
-    <form class="actions" method="get" action="/reports/trial-balance">
-      <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
-      <input id="trial-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(asOf))}" placeholder="${esc(dateHint(lang))}" required>
-      <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
-    </form>
-    <div class="actions" style="justify-content:flex-end;margin-bottom:var(--s1)">
-      ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
+    ${/* The date, the button and the state are one toolbar: three rows of controls above a table
+         push the table down and make the reader hunt for the figure they came for. */ ''}
+    <div class="rep-bar">
+      <form class="actions" method="get" action="/reports/trial-balance">
+        <label for="trial-as-of">${esc(L(lang, 'كما في', 'As of'))}</label>
+        <input id="trial-as-of" type="text" inputmode="numeric" autocomplete="off" name="as-of" value="${esc(fmtDayFirst(asOf))}" placeholder="${esc(dateHint(lang))}" required>
+        <button class="btn" type="submit">${esc(L(lang, 'عرض', 'Apply'))}</button>
+      </form>
+      <div class="actions">
+        ${tb.balanced ? pill(L(lang, 'متوازن', 'Balanced'), 'ok') : pill(L(lang, 'غير متوازن', 'Not balanced'), 'bad')}
+      </div>
     </div>
     <div class="tscroll"><table class="stack"><thead><tr>
       <th>${esc(L(lang, 'الكود', 'Code'))}</th><th>${esc(L(lang, 'الحساب', 'Account'))}</th>
@@ -828,7 +831,10 @@ function archiveCard({ lang, archivedAt }) {
 
 export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null, platform = false }) {
   const on = !!etaCfg.enabled;
-  return `${themeCard({ lang, theme })}
+  // Settings is a place you come to find one section, not a document you read top to bottom, so
+  // the sections are a grid of cards: each one names itself and opens its own screen. A section's
+  // own page keeps the wide single column that a form wants.
+  return `<div class="sec-grid">${themeCard({ lang, theme })}
   ${securityCard({ lang, twoFactor })}
   ${archiveCard({ lang, archivedAt })}
   ${platform ? `<div class="card">
@@ -942,7 +948,7 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
             : `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>`}</td></tr>`).join('')}</tbody></table>
     </div>
   </div>
-</div>`;
+</div></div>`;
 }
 
 // ---------- financial statements ----------
