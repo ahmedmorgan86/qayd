@@ -82,7 +82,15 @@ test('a trial opens everything, a paid plan opens its own, and no plan opens eve
   assert.equal(F.locked(pro, 'payroll'), false, 'Pro closed payroll');
 
   // No plan row at all: a company from before plans were enforced keeps everything.
-  await withConnection(db, () => db.prepare("DELETE FROM company_settings WHERE company_id = ? AND key = 'plan'").run(company));
+  // The tenant first, and the count checked: on Postgres the row policy hides every row from a
+  // statement that runs without the tenant set, so this DELETE removed nothing and said nothing,
+  // and the company kept its plan - the test read "expired" where the product answers "no_plan".
+  // A DELETE that removed no row is the failure, not something to assert around.
+  await withConnection(db, async () => {
+    await setTenant(db, company);
+    const del = await db.prepare("DELETE FROM company_settings WHERE company_id = ? AND key = 'plan'").run(company);
+    assert.equal(Number(del.changes), 1, 'the plan row was not deleted');
+  });
   const none = await withConnection(db, () => F.companyFeatures(db, company));
   assert.equal(none.reason, 'no_plan');
   assert.deepEqual([...none.features].sort(), [...F.ALL].sort(), 'a company with no plan lost a module');

@@ -40,11 +40,27 @@ export function trialEndFor(now = new Date(), days = TRIAL_DAYS) {
 }
 
 // trial | active | expired. `readOnly` is the single field the write lock reads.
+// A date stored as a setting is compared as text, so the one shape that compares correctly is
+// YYYY-MM-DD. A row written day first ("02/01/2027") compares as smaller than any ISO date, which
+// read as "the subscription ended" on a company that had just paid. Both shapes are read here, and
+// anything else is treated as no date at all rather than as a date in the past.
+export function asIso(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const dmy = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    const [, d, m, y] = dmy;
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  return '';
+}
+
 export async function state(db, companyId, now = new Date()) {
   const today = todayCairo(now);
   const status = await getSetting(db, companyId, 'subscription_status', '');
-  const paidUntil = await getSetting(db, companyId, 'paid_until', '');
-  const trialEnds = await getSetting(db, companyId, 'trial_ends_at', '');
+  const paidUntil = asIso(await getSetting(db, companyId, 'paid_until', ''));
+  const trialEnds = asIso(await getSetting(db, companyId, 'trial_ends_at', ''));
 
   if (paidUntil && paidUntil >= today) {
     const daysLeft = daysBetween(today, paidUntil);
