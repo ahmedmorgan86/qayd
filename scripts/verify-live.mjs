@@ -96,21 +96,55 @@ await check('/shift answers', async () => {
   return `status 200, ${html.length} bytes`;
 });
 
-// An invoice of its own, so the check does not depend on the state of an old one and never overpays.
+// One invoice, reused. A verification script that makes a new invoice every run leaves a hundred behind
+// it and turns the probe company into noise, so the run finds the invoice it made last time and only
+// makes another when that one is paid. The partner is the marker: it is created once, by name, and
+// every verification invoice belongs to it.
+const kpi = (html, label) => {
+  const m = html.match(new RegExp(`class="k">${label}</div><div class="v">(-?[0-9][0-9,]*\\.[0-9]{2})`));
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+};
+
+const PROBE_PARTNER = 'فحص النشر';
+const INVOICE_CAP = 20;
 let invoiceId = 0;
-await check('create and issue an invoice', async () => {
-  let partners = await (await get('/partners')).text();
-  let partner = (partners.match(/\/partners\/(\d+)/) || [])[1];
-  if (!partner) {
-    // A company with no customers yet is not a broken deploy; the check makes the one it needs.
-    const made = await post('/partners', { name_ar: 'عميل الفحص', kind: 'customer' });
-    if (made.status !== 302 || /err=/.test(decodeURIComponent(made.headers.get('location') || ''))) {
-      throw new Error(`no partner, and adding one answered ${made.status} ${decodeURIComponent(made.headers.get('location') || '')}`);
-    }
-    partners = await (await get('/partners')).text();
-    partner = (partners.match(/\/partners\/(\d+)/) || [])[1];
+const invoiceIdsOn = (html) => [...new Set([...html.matchAll(/\/invoices\/(\d+)/g)].map((m) => Number(m[1])))];
+
+await check('find or make the verification invoice', async () => {
+  // The verification partner, by name, made once.
+  const partnersHtml = await (await get('/partners')).text();
+  let partner = null;
+  for (const m of partnersHtml.matchAll(/\/partners\/(\d+)/g)) {
+    const page = await (await get(`/partners/${m[1]}`)).text();
+    if (page.includes(PROBE_PARTNER)) { partner = m[1]; break; }
   }
-  if (!partner) throw new Error('no partner on /partners to invoice, and the new one did not appear');
+  if (!partner) {
+    const made = await post('/partners', { name_ar: PROBE_PARTNER, kind: 'customer' });
+    if (made.status !== 302 || /err=/.test(decodeURIComponent(made.headers.get('location') || ''))) {
+      throw new Error(`adding the verification partner answered ${made.status} ${decodeURIComponent(made.headers.get('location') || '')}`);
+    }
+    const after = await (await get('/partners')).text();
+    for (const m of after.matchAll(/\/partners\/(\d+)/g)) {
+      const page = await (await get(`/partners/${m[1]}`)).text();
+      if (page.includes(PROBE_PARTNER)) { partner = m[1]; break; }
+    }
+  }
+  if (!partner) throw new Error('the verification partner did not appear on /partners');
+
+  // Its invoices, newest first: the first one with something still owed is reused as it is.
+  const partnerPage = await (await get(`/partners/${partner}`)).text();
+  const mine = invoiceIdsOn(partnerPage).reverse();
+  for (const id of mine) {
+    const page = await (await get(`/invoices/${id}`)).text();
+    const left = kpi(page, 'المتبقي');
+    if (left != null && left >= 1) {
+      invoiceId = id;
+      return `reused invoice ${id} (${left.toFixed(2)} still owed), ${mine.length} verification invoice(s) so far`;
+    }
+  }
+  if (mine.length >= INVOICE_CAP) {
+    throw new Error(`the probe company holds ${mine.length} verification invoices (cap ${INVOICE_CAP}); clean up before running again`);
+  }
   // The tax code is a row in the company's own table, so it is read from the form rather than
   // assumed: an id that is not this company's is a refusal, not a default.
   const formPage = await (await get('/invoices/new')).text();
@@ -130,7 +164,7 @@ await check('create and issue an invoice', async () => {
   if (issued.status !== 302 || /err=/.test(decodeURIComponent(issued.headers.get('location') || ''))) {
     throw new Error(`issue answered ${issued.status} ${decodeURIComponent(issued.headers.get('location') || '')}`);
   }
-  return `invoice ${id} issued`;
+  return `made and issued invoice ${id} (${mine.length + 1} verification invoice(s) so far)`;
 });
 
 const needInvoice = () => {
@@ -146,11 +180,6 @@ await check('a payment with no token is refused', async () => {
   }
   return `status ${res.status}, token_required`;
 });
-
-const kpi = (html, label) => {
-  const m = html.match(new RegExp(`class="k">${label}</div><div class="v">(-?[0-9][0-9,]*\\.[0-9]{2})`));
-  return m ? Number(m[1].replace(/,/g, '')) : null;
-};
 
 await check('a payment with a token is recorded', async () => {
   needInvoice();
