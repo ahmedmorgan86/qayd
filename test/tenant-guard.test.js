@@ -18,11 +18,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const dbModule = path.join(here, '..', 'src', 'db.js');
 const isPostgres = Boolean(process.env.DATABASE_URL);
 const childDb = path.join(os.tmpdir(), `qayd-guard-${Date.now()}.db`);
+// The child opens the database by an absolute path: it used to open 'guard.db' relative to the
+// repository root, and a suite run killed mid-way left a WAL behind that made the next run die at
+// PRAGMA journal_mode = WAL with a message naming the pragma and not the lock.
 
 const run = (body) => {
   const script = `
 const { openDb, setActor, setTenant, withConnection } = await import(${JSON.stringify(dbModule)});
-const db = await openDb('guard.db');
+const db = await openDb(${JSON.stringify(childDb)});
 const out = {};
 const attempt = async (name, fn) => {
   try { await fn(); out[name] = 'ok'; }
