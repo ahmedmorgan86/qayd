@@ -243,6 +243,36 @@ export async function nextNumber(db, companyId, docType, year) {
   return row.value;
 }
 
+// The entry number is taken inside the transaction that posts the entry, so a rollback can leave the
+// counter behind the journal. After one failed concurrent issue every later issue then died on the
+// unique entry number and the company could not post at all - two brand-new invoices refused, with
+// next_value stuck at 9 against max(entry_no) 9. The sequence is repaired from the journal itself
+// before a number is taken, so a failed issue can cost a gap but can never stop the company posting.
+async function nextEntryNumber(db, companyId, year) {
+  const top = await db.prepare('SELECT COALESCE(MAX(entry_no), 0) AS n FROM journal_entries WHERE company_id = ? AND year = ?')
+    .get(companyId, year);
+  const want = Number(top.n) + 1;
+  const row = await db.prepare("SELECT next_value FROM number_sequences WHERE company_id = ? AND doc_type = 'JE' AND year = ?")
+    .get(companyId, year);
+  if (!row || Number(row.next_value) < want) {
+    await db.prepare(`INSERT INTO number_sequences (company_id, doc_type, year, next_value) VALUES (?, 'JE', ?, ?)
+      ON CONFLICT (company_id, doc_type, year) DO UPDATE SET next_value = ?`).run(companyId, year, want, want);
+  }
+  return nextNumber(db, companyId, 'JE', year);
+}
+
+// The driver's own words are not a sentence for a person. This maps the one clash this path can
+// produce under concurrency into something a user can act on; everything else is passed through.
+export function issueError(err) {
+  const text = String((err && (err.message || err.code)) || '');
+  if (/unique|duplicate key/i.test(text)) {
+    return new DomainError('number_conflict',
+      'رقم القيد اتاخد في نفس اللحظة من مستخدم تاني - اضغط إصدار تاني',
+      'Another entry took that number at the same moment; issue it again', 409);
+  }
+  return err;
+}
+
 export async function docNoFor(docType, year, seq) {
   const prefix = docType === 'invoice' ? 'INV'
     : docType === 'credit_note' ? 'CN'
@@ -623,7 +653,7 @@ export async function postEntry(db, companyId, input, actor) {
 
   return await tx(db, async () => {
     const year = Number(date.slice(0, 4));
-    const entryNo = await nextNumber(db, companyId, 'JE', year);
+    const entryNo = await nextEntryNumber(db, companyId, year);
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, reversal_of, created_at, posted_at, created_by)
@@ -1073,7 +1103,7 @@ export async function issueDocument(db, companyId, id, actor) {
     }
   }
 
-  return await tx(db, async () => {
+  const postIt = () => tx(db, async () => {
     // A credit note is re-checked here, inside the transaction that issues it and with the original
     // document locked, because the create-time check can be walked around: two full drafts made
     // before either was issued both passed it, and both posted.
@@ -1245,7 +1275,7 @@ export async function issueDocument(db, companyId, id, actor) {
     await db.prepare(`UPDATE documents SET doc_no = ?, year = ?, seq = ?, status = 'issued', issued_at = ? WHERE id = ?`)
       .run(docNo, year, seq, ts, id);
 
-    const entryNo = await nextNumber(db, companyId, 'JE', year);
+    const entryNo = await nextEntryNumber(db, companyId, year);
     const eInfo = await db.prepare(`INSERT INTO journal_entries
       (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, created_at, posted_at, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?)`)
@@ -1272,6 +1302,13 @@ export async function issueDocument(db, companyId, id, actor) {
     await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
     return { doc_no: docNo, journal_entry_id: entryId };
   });
+  // The transaction has already rolled back by the time this catches; what is left is to say what
+  // happened in words instead of handing the driver's error to the person.
+  try {
+    return await postIt();
+  } catch (err) {
+    throw issueError(err);
+  }
 }
 
 // The branch a document belongs to: the one it names, else the company's default branch.
@@ -1295,6 +1332,13 @@ export async function cancelDraft(db, companyId, id, actor) {
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
   if (doc.status !== 'draft') throw new DomainError('not_draft', 'لا تُلغى إلا المسودات. المستند الصادر يُصحح بإشعار دائن', 'Only drafts can be cancelled; an issued document is corrected with a credit note', 409);
+  // A document that carries an entry is in the books, whatever its status says. Deleting it left the
+  // entry behind with no document at all - a sales entry in the journal and no invoice.
+  if (doc.journal_entry_id) {
+    throw new DomainError('has_entry',
+      'المستند ده مرحّل بقيد، فمش مسودة - صحّحه بإشعار دائن بدل الإلغاء',
+      'This document is posted to an entry, so it is not a draft: correct it with a credit note instead', 409);
+  }
   await tx(db, async () => {
     await db.prepare('DELETE FROM document_lines WHERE document_id = ?').run(id);
     await db.prepare('DELETE FROM documents WHERE id = ?').run(id);
