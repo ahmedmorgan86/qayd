@@ -642,6 +642,22 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at         TEXT NOT NULL,
   details    TEXT
 );
+-- Append-only. audit_log is the record that explains every other row, so no role may change or remove
+-- one: the trigger refuses UPDATE and DELETE with a named error for everyone, including the owner,
+-- and src/db/roles.pg.sql takes those two grants away from the application role. A reversal in the
+-- books is a new entry plus a new audit row, never an edit to the old one. Same fence as payments
+-- (007); see migrations/008_audit_log_immutable.sql.
+CREATE OR REPLACE FUNCTION qayd_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'IMMUTABLE: an audit row cannot be deleted; the log is what makes the books explainable';
+  END IF;
+  RAISE EXCEPTION 'IMMUTABLE: an audit row cannot be changed; append a new row instead';
+END $$;
+
+DROP TRIGGER IF EXISTS immut_audit_log ON audit_log;
+CREATE TRIGGER immut_audit_log BEFORE UPDATE OR DELETE ON audit_log
+  FOR EACH ROW EXECUTE FUNCTION qayd_audit_immutable();
 CREATE INDEX IF NOT EXISTS ix_doc_company_date ON documents (company_id, doc_type, issue_datetime);;
 CREATE INDEX IF NOT EXISTS ix_lines_company_doc ON document_lines (company_id, document_id);;
 CREATE INDEX IF NOT EXISTS ix_jlines_company_entry ON journal_lines (company_id, entry_id);;
