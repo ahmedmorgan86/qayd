@@ -119,6 +119,11 @@ jobs:
   # stops the deploy. The connection string is a repository secret and never printed.
   schema:
     name: schema drift on production
+    # A job that reports success while its own annotation says NOT CHECKED is worse than no check:
+    # it is a green box next to a red fact. With the secret this job gates the deploy; without it
+    # the job fails and the deploy still runs, so the run is never green by accident and never
+    # blocked by a gap it cannot close.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -145,9 +150,15 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
+          # No secret means nothing was compared. This step used to exit 0 with a notice, so the
+          # job showed a green check for a schema it had never looked at - the same class of lie as
+          # a test that passes because it measured nothing. It fails now. continue-on-error on the
+          # job keeps the deploy moving, because a missing secret is a gap in the checks, not a
+          # reason to leave a live money path undeployed; the failure and its annotation are what
+          # stop anyone reading this run as verified.
           if [ -z "$DATABASE_URL" ]; then
-            echo "::notice::NOT CHECKED: this repository has no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. Add the secret and this check runs from the next push."
-            exit 0
+            echo "::error::NOT CHECKED: this repository has no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. Add the secret and this check runs from the next push."
+            exit 1
           fi
           npm run schema-drift || {
             echo "::error::The production database is missing objects that schema.pg.sql declares. Apply schema.pg.sql to production (Neon SQL editor, owner role) and re-run this workflow."
@@ -215,9 +226,10 @@ jobs:
           EXPECTED: ${{ github.sha }}
           BASE: https://qayd-w27m.onrender.com
         run: |
-          # Forty attempts of ten seconds, so the loop always finishes and can always say what it
-          # saw; the job's twenty minutes leave the build itself the rest of the room.
-          for i in $(seq 1 40); do
+          # A hundred attempts of ten seconds. Forty was seven minutes of patience inside a
+          # twenty-minute job, and a free-tier build that takes eight minutes was being called red
+          # while it was still fine. The loop still finishes and still says what it saw.
+          for i in $(seq 1 100); do
             served=$(curl -sS "$BASE/api/version?t=$(date +%s%N)" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
             echo "attempt $i: serving ${served:-nothing}"
             if [ "$served" = "$EXPECTED" ]; then

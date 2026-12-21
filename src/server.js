@@ -44,6 +44,7 @@ import * as CFP from './pages-cashflow.js';
 import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
+import { bootFailureLines } from './boot-guard.js';
 import * as L from './ledger.js';
 import { archiveCompany, unarchiveCompany, isArchived, deleteCompany } from './company.js';
 import * as COMPONENTS from './components-demo.js';
@@ -115,12 +116,31 @@ const db = await openDb(DB_FILE);
 // Demo companies belong to the local demo. A hosted database is a company's real books,
 // so the seed runs only when it is asked for by name.
 if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
-  await withConnection(db, () => seedIfEmpty(db));
+  try {
+    await withConnection(db, () => seedIfEmpty(db));
+  } catch (err) {
+    bootFailure(err, 'seeding the demo companies');
+  }
 }
+// A database in the wrong state has to stop the boot with a sentence that names what is missing,
+// not crash inside whichever function happened to query first. On 21 Dec a role that could not
+// apply the schema left the tables uncreated, and the process died inside the chart mount with
+// 'relation "companies" does not exist' and a stack trace - the deploy looked like a random
+// failure instead of a database that had never been migrated.
+const bootFailure = (err, what) => {
+  for (const line of bootFailureLines(err, what)) console.error(line);
+  process.exit(1);
+};
+
 // The chart of accounts from the HANDS workbook is mounted on every company that exists,
 // including the ones created before it was written. It adds accounts and renames them; it
 // never moves a code, a posting or a balance, and it runs once per company.
-const chart = await withConnection(db, () => mountHandsChartAll(db));
+let chart;
+try {
+  chart = await withConnection(db, () => mountHandsChartAll(db));
+} catch (err) {
+  bootFailure(err, 'mounting the chart of accounts');
+}
 // The queue is drained on a timer, one company at a time, each through its own session. With no
 // provider configured the worker returns without touching anything, so a self-hosted install with
 // WhatsApp off carries no background traffic.
@@ -128,7 +148,12 @@ const waWorker = waStartWorker(db);
 console.log(`whatsapp: worker ${waProviderReady() ? 'running' : 'idle, no provider configured'}`);
 console.log(`chart: ${chart.companies} companies, ${chart.applied} mounted now`);
 // Refuse to serve with isolation switched off, rather than discover it later.
-const isolation = await assertIsolation(db);
+let isolation;
+try {
+  isolation = await assertIsolation(db);
+} catch (err) {
+  bootFailure(err, 'checking that tenant isolation is switched on');
+}
 if (db.driver === 'postgres') {
   console.log(`isolation: ${isolation.tables} tenant tables forced, role ${isolation.role}`);
 }
