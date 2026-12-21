@@ -3525,11 +3525,14 @@ document.getElementById('f').addEventListener('load', function () {
     if (actor) { where.push('actor = ?'); args.push(String(actor)); }
     const clause = where.join(' AND ');
     const totalRow = await withConnection(db, () => db.prepare(`SELECT count(*) AS n FROM audit_log WHERE ${clause}`).get(...args));
-    const rawRows = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor, details
+    const rawRows = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor, actor_label, details
         FROM audit_log WHERE ${clause} ORDER BY at DESC, id DESC LIMIT 500`).all(...args));
     const actorRows = await withConnection(db, () => db.prepare('SELECT id, name, email FROM users').all());
     const nameById = new Map(actorRows.map((u) => [String(u.id), u.name || u.email]));
-    const rows = rawRows.map((r) => ({ ...r, actor_name: nameById.get(String(r.actor)) || r.actor }));
+    // The stored label first: it says what the person was called when they acted, and it does not
+    // change when they rename themselves. The live lookup is the fallback for rows written before the
+    // label existed, and the id is the last resort.
+    const rows = rawRows.map((r) => ({ ...r, actor_name: r.actor_label || nameById.get(String(r.actor)) || r.actor }));
 
     if (url.pathname === '/audit.csv') {
       const head = ['at', 'actor', 'entity', 'entity_id', 'action', 'details'];
@@ -3566,11 +3569,11 @@ document.getElementById('f').addEventListener('load', function () {
     const members = rows.map((m) => ({ ...m, perms: Perm.resolvePerms(m.role, m.perms) }));
     // The actor is stored as text on the audit row, so the name is looked up here rather
     // than joined: a join across the two types is not the same comparison on every driver.
-    const rawAudit = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor
+    const rawAudit = await withConnection(db, () => db.prepare(`SELECT at, entity, entity_id, action, actor, actor_label
         FROM audit_log WHERE company_id = ? ORDER BY at DESC, id DESC LIMIT 40`).all(companyId));
     const actors = await withConnection(db, () => db.prepare('SELECT id, name, email FROM users').all());
     const nameById = new Map(actors.map((u) => [String(u.id), u.name || u.email]));
-    const audit = rawAudit.map((a) => ({ ...a, actor_name: nameById.get(String(a.actor)) || a.actor }));
+    const audit = rawAudit.map((a) => ({ ...a, actor_name: a.actor_label || nameById.get(String(a.actor)) || a.actor }));
     page(res, ctx, t(lang, 'الأشخاص', 'People'), t(lang, 'من يستطيع الدخول، وما يستطيعه كل واحد منهم', 'Who can get in, and what each of them may do'),
       peoplePage({
         lang, members, me: session && session.user ? session.user.id : 0, audit,

@@ -913,6 +913,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity_id  TEXT NOT NULL,
   action     TEXT NOT NULL,
   actor      TEXT,
+  -- What the actor was called when the act happened, stored once. Postgres fills it with a trigger
+  -- (migrations/012); this driver leaves it NULL and the screen shows the id, which is the same thing
+  -- an old row looks like. The column is here so the two schemas stay the same shape.
+  actor_label TEXT,
   at         TEXT NOT NULL,
   details    TEXT
 );

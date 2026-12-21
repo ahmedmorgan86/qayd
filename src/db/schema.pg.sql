@@ -648,6 +648,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity_id  TEXT NOT NULL,
   action     TEXT NOT NULL,
   actor      TEXT,
+  -- What the actor was called at the moment of the act. Read from users once, when the row is
+  -- written, and never derived again: a name changes, and a log that re-reads it rewrites history.
+  -- NULL on rows written before the column existed; those keep the id alone rather than a name
+  -- stamped on them later.
+  actor_label TEXT,
   at         TEXT NOT NULL,
   details    TEXT
 );
@@ -656,6 +661,26 @@ CREATE TABLE IF NOT EXISTS audit_log (
 -- and src/db/roles.pg.sql takes those two grants away from the application role. A reversal in the
 -- books is a new entry plus a new audit row, never an edit to the old one. Same fence as payments
 -- (007); see migrations/008_audit_log_immutable.sql.
+-- An existing database has the table already, so the column arrives here as well. Everything the
+-- app writes names its columns, so a database without this column keeps working; it just has no
+-- label until the numbered migration lands.
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS actor_label TEXT;
+
+-- The label is written by the database, not by each caller: there are a dozen places that write an
+-- audit row, and a rule each of them has to remember is a rule one of them will forget. An explicit
+-- label wins, so a caller that knows better is not overruled.
+CREATE OR REPLACE FUNCTION qayd_audit_label() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.actor_label IS NULL AND NEW.actor ~ '^[0-9]+$' THEN
+    SELECT COALESCE(NULLIF(btrim(u.name), ''), u.email) INTO NEW.actor_label
+      FROM users u WHERE u.id = NEW.actor::bigint;
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS audit_actor_label ON audit_log;
+CREATE TRIGGER audit_actor_label BEFORE INSERT ON audit_log
+  FOR EACH ROW EXECUTE FUNCTION qayd_audit_label();
+
 CREATE OR REPLACE FUNCTION qayd_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
