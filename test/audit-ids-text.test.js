@@ -12,6 +12,7 @@ process.env.PORT = '0';
 delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const db = mod.db;
+const { setTenant } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -33,6 +34,10 @@ test('an audit row stores ids as whole numbers, not as doubles', async () => {
   assert.equal(changed.status, 302, `the change answered ${changed.status}`);
   const cookie = cookieOf(changed) || session;
 
+  // audit_log carries the tenant policy on Postgres, so the row is read with the company set - the
+  // same door every other read of that table goes through.
+  const company = await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
+  await setTenant(db, Number(company.id));
   const row = await db.prepare("SELECT entity_id, actor FROM audit_log WHERE action = 'password_change' ORDER BY id DESC LIMIT 1").get();
   assert.ok(row, 'the change left no audit row');
   assert.doesNotMatch(String(row.entity_id), /\./, `entity_id is ${row.entity_id}`);
