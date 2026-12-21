@@ -215,6 +215,15 @@ export async function submitDocument(db, companyId, docId) {
   if (detail.status !== 'issued') {
     throw new DomainError('not_issued', 'لا يُرسل إلا مستند صادر', 'Only an issued document can be submitted', 409);
   }
+  // Only the documents this company issues are its to declare. A purchase invoice is the supplier's
+  // document: sending it to the authority would put it in our name, as a sale we made, and the
+  // authority would hold us to a figure that belongs to somebody else. The route accepts any document
+  // id, so the guard lives here, where every caller passes.
+  if (detail.doc_type !== 'invoice' && detail.doc_type !== 'credit_note') {
+    throw new DomainError('not_a_sales_document',
+      'المستند ده مش من إصدارنا، فمش بنرسله للمصلحة: فاتورة الشراء مستند المورد، والإشعارات بتتسجل عنده.',
+      'This is not a document we issued, so it is not ours to declare: a purchase invoice is the supplier’s, and their credit notes are theirs too.', 422);
+  }
   const company = await getCompany(db, companyId);
   const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.partner_id);
   const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(docId);
