@@ -39,11 +39,17 @@ export async function listAssets(db, companyId, { activeOnly = true } = {}) {
 // charge is computed from the asset's own history. Until that history exists, the base is the cost.
 export async function accumulatedFor(db, companyId, asset) {
   await setTenant(db, companyId);
+  // The line is recognised by the whole marker this file writes — "— CODE" — and not by the code
+  // alone. Matching the tail of the description made PC-1 collect APC-1's charge as well: two
+  // assets whose codes end alike shared one accumulated figure, so the declining base was too
+  // small and the asset was under-charged for the rest of its life, with nothing on any screen to
+  // show it. The marker has a character no code contains, so the tails cannot collide.
+  const marker = `— ${asset.code}`;
   const row = await db.prepare(`SELECT COALESCE(SUM(l.credit_cents), 0) - COALESCE(SUM(l.debit_cents), 0) AS acc
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
       AND substr(l.description, length(l.description) - ? + 1) = ?`)
-    .get(asset.accumulated_code, String(asset.code).length, String(asset.code));
+    .get(asset.accumulated_code, marker.length, marker);
   return Number(row.acc);
 }
 

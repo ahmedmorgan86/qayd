@@ -2545,10 +2545,14 @@ document.getElementById('f').addEventListener('load', function () {
     const rows = [];
     for (const asset of assets) {
       const accumulated = await A.accumulatedFor(db, companyId, asset);
+      // An asset that has been disposed of is still in the register because its history is, but no
+      // month charges it again: showing a charge the run will not post is a figure someone plans
+      // around.
+      const disposed = asset.disposed_on !== null && asset.disposed_on !== undefined;
       rows.push({
         ...asset,
         accumulated_cents: accumulated,
-        monthly_cents: A.monthlyDepreciation(asset, accumulated),
+        monthly_cents: disposed ? 0 : A.monthlyDepreciation(asset, accumulated),
         book_cents: Number(asset.cost_cents) - accumulated,
       });
     }

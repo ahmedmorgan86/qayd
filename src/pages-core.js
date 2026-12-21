@@ -934,10 +934,10 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
         <th>${esc(L(lang, 'الترحيل', 'Posted'))}</th>
       </tr></thead><tbody>
       ${runs.map((r) => `<tr>
-        <td class="mono stack-title">${esc(fmtPeriod(r.period))}</td>
+        <td class="mono stack-title">${esc(fmtPeriod(r.period, lang))}</td>
         <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.amount_cents)}</td>
         <td data-label="${esc(L(lang, 'القيد', 'Entry'))}"><a href="/entries/${esc(r.journal_entry_id)}" class="mono">#${esc(r.journal_entry_id)}</a></td>
-        <td data-label="${esc(L(lang, 'الترحيل', 'Posted'))}">${esc(fmtDateTime(r.posted_at))}</td>
+        <td data-label="${esc(L(lang, 'الترحيل', 'Posted'))}">${esc(fmtDateTime(r.posted_at, lang))}</td>
       </tr>`).join('')}
       </tbody></table></div>`
     : `<p class="small muted">${esc(L(lang, 'مفيش شهر مرحّل بعد. أول شهر ترحّله بيظهر هنا بقيده.',
@@ -1028,7 +1028,9 @@ export function approvalsBody({ lang, pending, rules, decided, roleCounts = {} }
     const row = DOC_TYPE_LABEL[type];
     return row ? L(lang, row.ar, row.en) : String(type);
   };
-  const when = (ts) => (ts ? fmtDateTime(ts) : '');
+  // The reader's language, or an English page prints "21 ديسمبر 2026، 04:03" and a right-to-left
+  // run inside a left-to-right cell comes out as "21 04:03،2026 ديسمبر".
+  const when = (ts) => (ts ? fmtDateTime(ts, lang) : '');
   const pendingTable = pending.length
     ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'المستند', 'Document'))}</th>
