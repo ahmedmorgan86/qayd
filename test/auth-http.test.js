@@ -234,8 +234,16 @@ test('the people page: an owner adds an accountant, who cannot open the people p
   assert.equal(removed.status, 302);
   const membership = await db.prepare('SELECT count(*) AS n FROM memberships WHERE user_id = ?').get(row.id);
   assert.equal(Number(membership.n), 0);
+  // 21 Dec: a person whose last company is gone used to get a 500 ("no company seeded"). They now
+  // get a page that says so and a cleared session. So the assertion is the intent, not the status
+  // code: the removed member reads no books, and the next request lands on sign-in.
   const after = await fetch(base + '/reports/vat', { headers: { cookie: accCookie } });
-  assert.notEqual(after.status, 200, 'and the company is no longer theirs to read');
+  const afterBody = await after.text();
+  assert.ok(!/شركة النيل|Nile Trading/.test(afterBody), 'the removed member still reads the company');
+  assert.ok(!/ضريبة المبيعات|Sales VAT|VAT summary|الإقرار الضريبي/.test(afterBody), 'the removed member still reads the VAT return');
+  const again = await fetch(base + '/reports/vat', { headers: { cookie: accCookie }, redirect: 'manual' });
+  assert.equal(again.status, 302, 'the removed member is still signed in after the company went');
+  assert.match(String(again.headers.get('location')), /signin/, 'and is sent to sign in');
 });
 
 test('the settings page says what is still missing before anything can be submitted', async () => {
