@@ -22,3 +22,11 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 -- schema.pg.sql is the fence that also holds against the owner; this is the fence that stops the
 -- application role before it reaches the table.
 REVOKE UPDATE, DELETE ON audit_log FROM qayd_app;
+
+-- journal_lines is written once and never changed: the application inserts the lines of a draft and
+-- nothing else (the only UPDATE in the codebase is the fixed-asset backfill in migration 017, which
+-- runs as the owner). The blanket grant above hands out UPDATE and DELETE anyway, so they are taken
+-- back here too, for the same reason as audit_log: the trigger in schema.pg.sql is the fence that
+-- also holds against the owner, and this is the fence that stops the application role first.
+-- journal_entries keeps UPDATE on purpose: posting flips status from 'draft' to 'posted'.
+REVOKE UPDATE, DELETE ON journal_lines FROM qayd_app;

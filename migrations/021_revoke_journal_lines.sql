@@ -1,0 +1,14 @@
+-- The application role had UPDATE and DELETE on journal_lines and never used either: a journal line
+-- is written once (ledger.js inserts the lines of a draft) and from then on the table is append-only.
+-- The one UPDATE that exists is the fixed-asset backfill in 017, and that runs as the owner, which a
+-- revoke from qayd_app does not touch.
+--
+-- Two fences, on purpose, and they stop different roles: the trigger in schema.pg.sql refuses every
+-- role including the owner, and this revoke stops the application before it reaches the table. A
+-- table whose only protection is a trigger loses that protection the day somebody edits the trigger;
+-- a grant that was never given cannot be forgotten in a WHERE clause.
+--
+-- journal_entries is deliberately NOT here. Posting is a real update: the entry is written as a
+-- draft and closed by flipping status to 'posted' (ledger.js, the post path), so the app keeps
+-- UPDATE on that table and the trigger holds the shape of that one transition.
+REVOKE UPDATE, DELETE ON journal_lines FROM qayd_app;

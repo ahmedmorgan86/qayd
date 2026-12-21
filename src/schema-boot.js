@@ -238,7 +238,10 @@ export async function writeGrants(query) {
 // the same as a table that needs none: journal_entries carries one and the product does update it, to
 // flip a draft to posted. test/health-grants.test.js holds this list against the REVOKE lines in the
 // schema, so a second append-only table cannot be added without landing here too.
-export const READ_ONLY_FOR_APP = new Set(['audit_log']);
+// Tables the product appends to and never changes. Each one is REVOKEd from the application role in
+// roles.pg.sql and, for a database that already exists, in a numbered migration; the test below holds
+// this list to the REVOKE lines, so a third append-only table cannot be added without landing here.
+export const READ_ONLY_FOR_APP = new Set(['audit_log', 'journal_lines']);
 
 export function grantGaps(rows, { readOnly = new Set() } = {}) {
   const gaps = [];
