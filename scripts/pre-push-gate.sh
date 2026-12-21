@@ -24,6 +24,14 @@ if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
   echo "pre-push: the demo server did not come up; see /tmp/qayd-prepush.log" >&2
   exit 1
 fi
+# The workflow files, before anything else: a repeated key in one of them makes GitHub reject the whole
+# file and create a run with zero jobs, so the gate stops existing and nobody is told. PyYAML reads such
+# a file happily, which is why this is a parser of its own.
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/check-workflows.py
+else
+  echo "pre-push: python3 is not here, so the workflow files were not checked for repeated keys" >&2
+fi
 npm run --silent gate:ui -- "http://127.0.0.1:$PORT"
 # And every one of the twenty-four themes, which is what CI walks. This line is here because of a
 # push that passed this gate and failed the Gate: the walk above checks two themes, CI checks
