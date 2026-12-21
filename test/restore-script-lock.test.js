@@ -19,8 +19,15 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-restore-script-'));
 
 // The script runs as the owner: it turns row security off and disables the ledger triggers for the
 // length of its transaction. The harness connects as the app role, so the owner URL is the same
-// database with the role swapped.
-const ownerUrl = url.replace('//qayd_app@', '//postgres@');
+// database with the role swapped - parsed, not string-replaced. A replacement keyed on '//qayd_app@'
+// does nothing to a URL that carries a password (postgres://qayd_app:qayd@host/db), so the script
+// would run as the app role, fail with "must be owner of table", and the refusal below would pass
+// for the wrong reason: it would prove the role was wrong, not that the marker held.
+const ownerUrl = (() => {
+  const u = new URL(url);
+  u.username = 'postgres';
+  return u.toString();
+})();
 process.env.QAYD_SINGLE_CLIENT = '1';
 
 let db = null;
@@ -58,6 +65,10 @@ test('the owner restore script refuses while another restore holds the marker', 
   try {
     const refused = runScript();
     assert.notEqual(refused.status, 0, `the script restored while a restore was running: ${refused.stdout}`);
+    // The reason, not just the exit code: a script that failed because the role was not the owner
+    // would also exit non-zero, and that refusal would say nothing about the marker.
+    assert.doesNotMatch(`${refused.stderr}`, /must be owner|permission denied/i,
+      `the script refused because the connection was not the owner: ${refused.stderr}`);
     assert.match(`${refused.stderr}`, /already running|استعادة/, `the refusal did not say a restore is running: ${refused.stderr}`);
     assert.equal(fs.existsSync(lock.file), true, 'the refusal removed the other restore\'s marker');
   } finally {
