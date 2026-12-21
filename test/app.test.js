@@ -2,6 +2,7 @@
 // database directly, so a green run means the cycle works, not that a function
 // returned something.
 import { test, before, after } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -28,7 +29,11 @@ const { setTenant, withConnection } = await import('../src/db.js');
 const get = (p) => fetch(base + p, { redirect: 'manual' });
 const post = (p, fields) => {
   const body = new URLSearchParams();
-  for (const [k, v] of Object.entries(fields)) {
+  // The entry form carries a token, and the route now requires one: a request without it is not the
+  // form. These tests are about everything else on that form, so the helper sends the token the
+  // browser would send. The one test that posts without it lives in entries-duplicate.test.js.
+  const withToken = p === '/entries' && !('client_token' in fields) ? { ...fields, client_token: randomUUID() } : fields;
+  for (const [k, v] of Object.entries(withToken)) {
     if (Array.isArray(v)) v.forEach((item) => body.append(k, item));
     else body.append(k, v);
   }

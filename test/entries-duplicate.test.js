@@ -75,3 +75,51 @@ test('a manual entry posted twice is one entry, and two different entries are tw
   await post('قيدين مختلفين', randomUUID());
   assert.equal(await count('قيدين مختلفين'), 2, 'two separate forms must still post two entries');
 });
+
+// The form carries a token; a request that does not is not the form. Before this, the token was
+// read and passed on but never required, so a script posting the body without it wrote a new entry
+// every time: two posts, two entries, and no index able to say they were the same click.
+test('a manual entry with no token is refused, not posted twice', { timeout: 40000 }, async () => {
+  const res = await fetch(`${base()}/signup`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
+    body: new URLSearchParams({ name: 'أحمد', company: 'شركة بلا توكن', email: 'entry-notoken@qayd.example', password: 'entry-notoken-1' }).toString(),
+  });
+  assert.equal(res.status, 302);
+  const cookie = (res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie')])
+    .filter(Boolean).map((c) => String(c).split(';')[0]).join('; ');
+  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const codes = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    return (await db.prepare('SELECT code FROM v_accounts WHERE postable = 1 ORDER BY code LIMIT 2').all()).map((r) => r.code);
+  });
+  const body = (token) => {
+    const b = new URLSearchParams({ date: '2027-12-16', memo: 'بلا توكن' });
+    if (token) b.set('client_token', token);
+    for (const code of [codes[0], codes[1]]) b.append('account_code', code);
+    b.append('debit', '100.00'); b.append('debit', '');
+    b.append('credit', ''); b.append('credit', '100.00');
+    b.append('description', 'طرف أول'); b.append('description', 'طرف تاني');
+    return b.toString();
+  };
+  const post = (token) => fetch(`${base()}/entries`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie }, redirect: 'manual',
+    body: body(token),
+  });
+
+  for (const attempt of [1, 2]) {
+    const r = await post(null);
+    const text = await r.text();
+    assert.equal(r.status, 400, `attempt ${attempt} with no token answered ${r.status}: ${text.slice(0, 120)}`);
+    assert.match(text, /token_required/, `attempt ${attempt} did not name the reason: ${text.slice(0, 120)}`);
+  }
+  const count = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    return (await db.prepare('SELECT count(*) AS n FROM journal_entries WHERE company_id = ?').get(companyId)).n;
+  });
+  assert.equal(Number(count), 0, 'a request with no token wrote an entry');
+
+  // The control: the same body with a token still posts, so the refusal above is the token and not
+  // the entry.
+  const ok = await post(randomUUID());
+  assert.equal(ok.status, 302, 'a body with a token must still post');
+});

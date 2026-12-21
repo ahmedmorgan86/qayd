@@ -6,6 +6,7 @@
 // Only a same-host path is followed now. The two places that used the header are checked here, because
 // a helper that is fixed in one call site and not the other is the same defect twice.
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,7 +30,7 @@ test('a refused form does not follow a referer from another site', { timeout: 30
   const cookie = res.headers.getSetCookie().map((c) => String(c).split(';')[0]).join('; ');
 
   // A form that fails: one line is not an entry. The route answers with a redirect carrying the error.
-  const body = new URLSearchParams({ date: '2027-12-15', memo: 'سطر واحد' });
+  const body = new URLSearchParams({ date: '2027-12-15', memo: 'سطر واحد', client_token: randomUUID() });
   body.append('account_code', '1100');
   body.append('debit', '100.00');
   body.append('credit', '');

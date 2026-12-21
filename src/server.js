@@ -1816,7 +1816,20 @@ document.getElementById('f').addEventListener('load', function () {
       description: dsc[i] || '',
       cost_center: (cc[i] || '').trim() || null,
     })).filter((l) => l.debit_cents !== 0 || l.credit_cents !== 0);
-    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines, client_token: body.client_token }, 'owner');
+    // The token is the form's own, and here it is not optional. Without one, a script that posts this
+    // body twice writes two entries that no index can tell apart, and the books double - the same hole
+    // the till had, in a third path. The form always carries one, so a request without one did not come
+    // from the form: it is a client, and a client reads a status, not a page with a sentence on it.
+    const clientToken = String(body.client_token || '').trim();
+    if (!clientToken) {
+      sendJson(res, 400, {
+        error: 'token_required',
+        message: 'A manual entry has to come from the entry form; this request carried no token',
+        message_ar: 'القيد اليدوي لازم ييجي من فورم القيد نفسه، والطلب ده مفيهوش توكن',
+      });
+      return;
+    }
+    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines, client_token: clientToken }, 'owner');
     // A replay is not a second posting: the person who clicked twice is sent to the entry that
     // already exists, with a sentence that says so, instead of a duplicate entry nobody asked for.
     const done = result.replayed
