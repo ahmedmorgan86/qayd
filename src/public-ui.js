@@ -89,7 +89,10 @@ button{font:inherit;cursor:pointer}
 /* A number is drawn with tabular figures wherever it can be compared with the number above it. */
 .num,.mono{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 
-.wrap{max-width:1240px;margin-inline:auto;padding-inline:38px}
+/* Direction B on the public pages: one measured column. A landing page read at 1240px puts a
+   line of Arabic past the width the eye can follow back, so the column is 880 and the hero,
+   the sections and the preview all sit on the same left edge. */
+.wrap{max-width:880px;margin-inline:auto;padding-inline:24px}
 
 /* ---------- navigation ---------- */
 .nav{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-6);
@@ -150,7 +153,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 /* ---------- product preview ----------
    An illustration, and it says so twice: the label above it and the caption below. Nothing in
    it is a live figure, so nothing in it may look like one without that label. */
-.preview{position:relative;max-width:1120px;margin:var(--sp-10) auto 0}
+.preview{position:relative;max-width:880px;margin:var(--sp-10) auto 0}
 .preview-label{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);
   font-size:var(--t-xs);color:var(--muted);padding:0 var(--sp-2) var(--sp-2)}
 .demo{background:var(--surface);border:1px solid #cddcd3;box-shadow:var(--sh-3);border-radius:var(--r-xl);
