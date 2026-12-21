@@ -37,8 +37,17 @@ export async function deleteCompany(db, companyId, { force = false } = {}) {
     }
     const removed = {};
     for (const table of TENANT_TABLES) {
+      // The audit log is append-only for the application role (migration 008 revokes its DELETE),
+      // so a company's log is removed through the one function allowed to do it. A plain DELETE here
+      // is "permission denied for table audit_log", which is how the delete path was broken.
+      if (table === 'audit_log' && db.driver === 'postgres') continue;
       const r = await db.prepare(`DELETE FROM ${table} WHERE company_id = ?`).run(id);
       if (r.changes) removed[table] = r.changes;
+    }
+    if (db.driver === 'postgres') {
+      const purged = await db.prepare('SELECT qayd_purge_company_audit(?) AS n').get(id);
+      const n = Number(purged && purged.n);
+      if (n) removed.audit_log = n;
     }
     const members = await db.prepare('DELETE FROM memberships WHERE company_id = ?').run(id);
     if (members.changes) removed.memberships = members.changes;
