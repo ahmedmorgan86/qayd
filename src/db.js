@@ -47,7 +47,7 @@ export const TENANT_TABLES = [
   'journal_entries', 'journal_lines', 'documents', 'document_lines',
   'eta_submissions', 'audit_log', 'company_settings', 'cost_centers', 'eta_notifications',
   'notifications', 'notification_prefs', 'units', 'branches', 'stock_movements', 'payments',
-  'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
+  'payment_tokens', 'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'stock_counts', 'stock_count_lines',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
@@ -307,6 +307,14 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 
 -- Money received against a document. A payment is its own record and its own entry: the
 -- invoice says what was sold, the payment says what was collected and where it went.
+CREATE TABLE IF NOT EXISTS payment_tokens (
+  company_id INTEGER NOT NULL,
+  token      TEXT NOT NULL,
+  payment_id INTEGER,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (company_id, token)
+);
+
 CREATE TABLE IF NOT EXISTS payments (
   id               INTEGER PRIMARY KEY,
   company_id       INTEGER NOT NULL,

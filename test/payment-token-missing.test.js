@@ -17,7 +17,7 @@ const { setTenant } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-test('a payment is recorded when the payments table has no token column', { timeout: 30000 }, async (t) => {
+test('a payment is recorded when the guard table is not there', { timeout: 30000 }, async (t) => {
   if (db.driver !== 'postgres') { t.skip('the column is dropped with ALTER TABLE, which only Postgres has here'); return; }
   const res = await fetch(`${'http://127.0.0.1:'}${mod.server.address().port}/signup`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
@@ -34,15 +34,15 @@ test('a payment is recorded when the payments table has no token column', { time
   }, 'owner'));
   await L.issueDocument(db, companyId, docId, 'owner');
 
-  // The database is owned by another role here too, so the column cannot be dropped to stage this.
-  // The driver's answer is staged instead, with the exact code and text production answered:
-  // 42703 / column "token" of relation "payments" does not exist.
+  // The guard table cannot be dropped here either (the database belongs to another role), so the
+  // driver's answer is staged: 42P01 / relation "payment_tokens" does not exist, which is what a
+  // database that refused the guard migration answers.
   const realPrepare = db.prepare.bind(db);
   let tripped = false;
   db.prepare = (sql) => {
-    if (!tripped && /INSERT INTO payments[\s\S]*token/.test(String(sql))) {
+    if (!tripped && /INSERT INTO payment_tokens/.test(String(sql))) {
       tripped = true;
-      return { run: async () => { const e = new Error('column "token" of relation "payments" does not exist'); e.code = '42703'; throw e; } };
+      return { run: async () => { const e = new Error('relation "payment_tokens" does not exist'); e.code = '42P01'; throw e; } };
     }
     return realPrepare(sql);
   };
@@ -51,7 +51,7 @@ test('a payment is recorded when the payments table has no token column', { time
   } finally {
     db.prepare = realPrepare;
   }
-  assert.equal(tripped, true, 'the insert that names the token was never attempted');
+  assert.equal(tripped, true, 'the guard insert was never attempted');
   const n = Number((await db.prepare('SELECT count(*) AS n FROM payments WHERE document_id = ?').get(docId)).n);
   assert.equal(n, 1, 'the payment was not recorded without the token column');
   assert.equal(L.paymentTokenMissing(), true, 'the missing column was not recorded for /api/health');

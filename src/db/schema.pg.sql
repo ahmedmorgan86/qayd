@@ -990,13 +990,24 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS branch_id integer;
 -- every row that existed before this column) carry no token and do not collide.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS token text;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_payments_token ON payments (company_id, token) WHERE token IS NOT NULL;
+
+-- The replay guard for a payment form. It is a table, not a column on payments, because a column
+-- needs ownership of a table this role does not own; see migrations/006_payment_tokens.sql.
+CREATE TABLE IF NOT EXISTS payment_tokens (
+  company_id INTEGER NOT NULL,
+  token      TEXT NOT NULL,
+  payment_id BIGINT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (company_id, token)
+);
+CREATE INDEX IF NOT EXISTS ix_payment_tokens_payment ON payment_tokens (payment_id);
 UPDATE payments SET branch_id = d.branch_id FROM documents d
   WHERE payments.document_id = d.id AND payments.branch_id IS NULL;
 
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['payments']
+  FOREACH t IN ARRAY ARRAY['payments', 'payment_tokens']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);

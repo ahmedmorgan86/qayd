@@ -1825,36 +1825,39 @@ export async function recordPayment(db, companyId, input, actor) {
     const ts = await nowIso();
     const branch = doc.branch_id == null ? null : Number(doc.branch_id);
     const note = String(input.note || '') || null;
-    let info;
-    try {
-      info = await db.prepare(`INSERT INTO payments
-        (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, token, note, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
-        .run(companyId, docId, branch, date, method, account, amount, token, note, ts);
-    } catch (err) {
-      const why = String((err && err.message) || '');
-      // A database whose payments table has no token column answers this insert with
-      // 'column "token" of relation "payments" does not exist' and refuses every payment, which is
-      // what production did for twenty minutes on 21 Dec while /api/health was the only thing that
-      // knew. The money path records the payment without the replay guard rather than losing it,
-      // and the missing column is reported by /api/health until it is there.
-      if ((err && err.code === '42703') && /token/i.test(why)) {
-        PAYMENT_TOKEN_MISSING = true;
-        info = await db.prepare(`INSERT INTO payments
-          (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-          .run(companyId, docId, branch, date, method, account, amount, note, ts);
-      } else if (/unique|duplicate key/i.test(why)) {
-        // The index spoke. The person pressed the button twice, or the page was resubmitted; either
-        // way the money is already recorded and this attempt is not a second payment.
-        throw new DomainError('already_recorded',
-          'التحصيل ده متسجل بالفعل - الصفحة اتبعتت مرتين، والمبلغ اتسجل مرة واحدة',
-          'This payment is already recorded: the page was submitted twice, and the money was recorded once', 409);
-      } else {
-        throw err;
+    // The guard row goes in first, inside this transaction. A double submit carries the same token
+    // and the primary key on (company_id, token) refuses the second one before a second payment
+    // exists. It is a table and not a column on payments because this role does not own payments
+    // and cannot ALTER it: the column never reached production, and every payment answered 500.
+    if (token) {
+      try {
+        await db.prepare('INSERT INTO payment_tokens (company_id, token, payment_id, created_at) VALUES (?, ?, NULL, ?)')
+          .run(companyId, token, ts);
+      } catch (err) {
+        const why = String((err && err.message) || '');
+        if (/unique|duplicate key/i.test(why)) {
+          throw new DomainError('already_recorded',
+            'التحصيل ده متسجل بالفعل - الصفحة اتبعتت مرتين، والمبلغ اتسجل مرة واحدة',
+            'This payment is already recorded: the page was submitted twice, and the money was recorded once', 409);
+        }
+        if ((err && (err.code === '42P01' || err.code === '42501')) || /no such table|permission denied/i.test(why)) {
+          PAYMENT_TOKEN_MISSING = true;
+        } else {
+          throw err;
+        }
       }
     }
+    const info = await db.prepare(`INSERT INTO payments
+      (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+      .run(companyId, docId, branch, date, method, account, amount, note, ts);
     const paymentId = Number(info.lastInsertRowid);
+    if (token) {
+      // The guard row learns which payment it guarded, in the same transaction, so a row that
+      // refused a replay can still be traced to the payment that landed.
+      await db.prepare('UPDATE payment_tokens SET payment_id = ? WHERE company_id = ? AND token = ?')
+        .run(paymentId, companyId, token);
+    }
     // A customer's payment puts money in and takes the receivable down. A supplier's payment takes the
     // payable down and puts money out: the same two lines, the opposite way round, because the money
     // went the other way.
