@@ -142,7 +142,6 @@ export function summarise(perms, role, lang) {
 // before /pos. A path not listed is an ordinary read and needs only a session.
 const ROUTE_RULES = [
   ['/people', 'people'],
-  ['/account', 'people'],
   ['/password', 'people'],
   ['/security', 'people'],
   ['/two-factor', 'people'],
@@ -189,7 +188,7 @@ const ROUTE_RULES = [
 // allowlist that fails closed is the only version of this that stays true when the tenth screen is
 // built; the fifteen prefixes that used to allow everything else is how a viewer created a bank
 // account, a currency and a fixed asset on 21 Dec.
-const SESSION_ONLY = ['/signin', '/signout', '/signup', '/lang', '/theme', '/notifications', '/assistant',
+const SESSION_ONLY = ['/account', '/signin', '/signout', '/signup', '/lang', '/theme', '/notifications', '/assistant',
   '/help', '/about', '/switch', '/api', '/static', '/fonts'];
 
 export function areaFor(rawPathname) {
