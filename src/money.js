@@ -8,7 +8,13 @@ export function roundHalfUp(n, d) {
 }
 
 export function mulDiv(a, b, d) {
-  return roundHalfUp(a * b, d);
+  // The product has to be exact before it is divided. Past Number.MAX_SAFE_INTEGER it is not, and a
+  // number that is not exact here is a number that stops balancing further down: 1e12 x 1e12 from an
+  // ordinary invoice screen produced a trial balance of 2.394e27 against 2.3940000000000003e27. The
+  // guard is in the one function every money multiplication goes through, so no caller can forget it.
+  const product = a * b;
+  if (!Number.isSafeInteger(product)) throw new RangeError('money_product_unsafe');
+  return roundHalfUp(product, d);
 }
 
 export function fmtMoney(cents) {

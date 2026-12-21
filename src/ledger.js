@@ -747,12 +747,27 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
     }
     const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE id = ?').get(raw.tax_code_id);
     if (!tax) throw new DomainError('bad_tax', 'فئة الضريبة غير موجودة', 'Tax code not found');
+    // A line is the unit the entry is built from, so the limit is per line: quantity x price has to
+    // be exact in the books, and past Number.MAX_SAFE_INTEGER it is not. A line that cannot be
+    // multiplied exactly is refused at the door, rather than posting an entry whose two sides no
+    // longer agree - which is the one promise the product makes.
+    if (!Number.isSafeInteger(qty * price)) {
+      throw new DomainError('line_too_large',
+        'قيمة السطر كبيرة زيادة عن اللي الدفاتر تقدر تحمله بالظبط - قلّل الكمية أو السعر',
+        'This line is too large to hold exactly: reduce the quantity or the price');
+    }
     const gross = mulDiv(qty, price, 1000);
     if (!Number.isSafeInteger(disc) || disc < 0) {
       throw new DomainError('bad_discount', 'أدخل خصمًا صحيحًا غير سالب', 'Enter a valid non-negative discount');
     }
     if (disc > gross) throw new DomainError('bad_discount', 'الخصم أكبر من قيمة السطر', 'Discount exceeds the line amount');
     const net = gross - disc;
+    // The rate multiplication is the other number that can leave the exact range.
+    if (!Number.isSafeInteger(net * tax.rate_bp)) {
+      throw new DomainError('line_too_large',
+        'قيمة السطر كبيرة زيادة عن اللي الدفاتر تقدر تحمله بالظبط - قلّل الكمية أو السعر',
+        'This line is too large to hold exactly: reduce the quantity or the price');
+    }
     const taxCents = roundHalfUp(net * tax.rate_bp, 10000);
     out.push({
       item_id: raw.item_id || null,
@@ -772,6 +787,14 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
     });
   }
   if (out.length === 0) throw new DomainError('no_lines', 'الفاتورة تحتاج بندًا واحدًا على الأقل', 'A document needs at least one line');
+  // And the document as a whole: each line can be exact while the sum of a thousand of them is not,
+  // and the sum is what the entry posts.
+  const docTotal = out.reduce((s, l) => s + l.total_cents, 0);
+  if (!Number.isSafeInteger(docTotal)) {
+    throw new DomainError('document_too_large',
+      'إجمالي المستند كبير زيادة - قسّمه على مستندين',
+      'This document is too large to hold exactly: split it into two');
+  }
   return out;
 }
 
