@@ -26,7 +26,7 @@ export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').repl
 // Routes that answer with a redirect or a file: there is no page to measure or parse.
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
   '/__frame', '/people/remove', '/periods/close', '/periods/reopen', '/platform/enter',
-  '/invoices/credit', '/purchases/credit', '/platform/subscribe',
+  '/invoices/credit', '/purchases/credit', '/platform/subscribe', '/platform/company/delete',
   '/assets/depreciation', '/documents/1/pay', '/partners/1/print', '/reports/vat-year/print', '/banks/reconcile', '/banks/tick', '/recurring/post', '/fifo/method', '/fifo/carry', '/stocktake', '/approvals/rules', '/approvals/decide', '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move', '/currencies/rate', '/manufacturing/bom', '/manufacturing/complete', '/projects/close',
   // The second step of a sign-in is a POST that answers with a page; it is not a route a signed-in
   // crawl can open, because it needs a pending row from a password that was just accepted.
