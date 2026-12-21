@@ -26,9 +26,9 @@ export function carryCard({ lang, carry }) {
       <th class="num">${esc(L(lang, 'الكمية', 'Quantity'))}</th>
       <th class="num">${esc(L(lang, 'تكلفة الوحدة', 'Unit cost'))}</th>
       <th class="num">${esc(L(lang, 'قيمة الطبقة', 'Layer value'))}</th>
-    </tr></thead><tbody>${rowsHtml}
-    <tr><td colspan="4"><b>${esc(L(lang, 'الإجمالي', 'Total'))}</b></td><td class="num"><b>${money(carry.total_cents)}</b></td></tr>
-    </tbody></table></div>` : '';
+    </tr></thead><tbody>${rowsHtml}</tbody>
+    <tfoot><tr><th scope="row" colspan="4">${esc(L(lang, 'الإجمالي', 'Total'))}</th><th class="num">${money(carry.total_cents)}</th></tr></tfoot>
+    </table></div>` : '';
   const verdict = carry.already
     ? `<p class="small muted">${esc(L(lang, 'كل المخزون اللي على الرف وراه طبقة، مفيش حاجة تتكتب.', 'Every item on the shelf already has a layer behind it, so there is nothing to write.'))}</p>`
     : carry.reconciles
