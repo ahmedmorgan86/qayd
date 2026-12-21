@@ -102,10 +102,9 @@ test('a file that creates nothing the probe can see is never assumed to be appli
 // holds it. That is the same failure as 018: a log line saying done about a change that never ran.
 test('a revoke is only "already there" when the privilege is actually gone', async () => {
   const exp = migrationExpectations(read('021_revoke_journal_lines.sql'));
-  // UPDATE only. DELETE stays granted on purpose: a whole-company delete issues a DELETE against
-  // every tenant table, and the privilege is checked before any row is read, so revoking it stopped
-  // an empty company from being deleted at all.
-  assert.deepEqual(exp.revokes, [{ privileges: ['UPDATE'], table: 'journal_lines', role: 'qayd_app' }],
+  // 021 as it was applied: both privileges, and it stays byte for byte that way - editing an applied
+  // migration stops every deploy. The correction (DELETE back) is migration 022's job.
+  assert.deepEqual(exp.revokes, [{ privileges: ['UPDATE', 'DELETE'], table: 'journal_lines', role: 'qayd_app' }],
     'the probe did not read the revoke in 021');
 
   const stillHeld = await alreadyPresent(fakeDb({
@@ -113,10 +112,8 @@ test('a revoke is only "already there" when the privilege is actually gone', asy
   }), exp);
   assert.equal(stillHeld, false, 'the role still holds UPDATE on journal_lines, so 021 has not run');
 
-  const gone = await alreadyPresent(fakeDb({
-    tables: ['journal_lines'], held: [{ role: 'qayd_app', table: 'journal_lines', privilege: 'DELETE' }],
-  }), exp);
-  assert.equal(gone, true, 'the privilege is gone and the migration was still not counted as done - a DELETE grant is not what 021 revoked');
+  const gone = await alreadyPresent(fakeDb({ tables: ['journal_lines'], held: [] }), exp);
+  assert.equal(gone, true, 'the privilege is gone and the migration was still not counted as done');
 
   // A migration that revokes two privileges needs both gone. Written here rather than read from 021,
   // because the shape has to hold for the next one too.

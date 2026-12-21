@@ -47,12 +47,12 @@ test('the guard refuses a table whose privilege is still held, and passes the on
     'the guard passed on a table whose UPDATE was still granted',
   );
 
-  // And the table the migration is about: UPDATE is gone, so the guard is silent. DELETE stays
-  // granted on purpose - a whole-company delete issues a DELETE against every tenant table, and the
-  // trigger is what refuses the rows - so the guard must not demand it.
-  assert.equal(await held('journal_lines', 'UPDATE'), false, 'journal_lines still carries UPDATE, so 021 has not run here');
-  assert.equal(await held('journal_lines', 'DELETE'), true, 'DELETE on journal_lines is granted on purpose; a guard that demanded it would break company deletion');
-  await withConnection(db, () => db.prepare(guardFor('journal_lines')).run());
+  // And a table where both privileges are gone: the audit log, which is append-only and is the shape
+  // 021's guard demands. journal_lines itself now carries DELETE again (migration 022), so it is not
+  // the example any more - and a guard that demanded DELETE back would be checking the wrong thing.
+  assert.equal(await held('audit_log', 'UPDATE'), false, 'audit_log still carries UPDATE, so this proves nothing');
+  assert.equal(await held('audit_log', 'DELETE'), false, 'audit_log still carries DELETE, so this proves nothing');
+  await withConnection(db, () => db.prepare(guardFor('audit_log')).run());
 });
 
 test('the revoke statement alone would have been a silent no-op', { timeout: 60000 }, async (t) => {
