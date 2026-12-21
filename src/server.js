@@ -825,6 +825,12 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     const password = String(body.password || '');
     const name = String(body.name || '');
     const companyName = String(body.company || '').trim();
+    // A company name is a label on every page and every printed document, so it has a ceiling like
+    // every other typed field: 120 characters, refused with the limit named.
+    if (companyName.length > 120) {
+      send(res, 422, authPage({ lang, mode: 'signup', theme: authTheme, err: 'company_name', email, name, plan: String(body.plan || '') }));
+      return true;
+    }
     if (!companyName) {
       const failed = await recordFailure(db, signupCaller, new Date(), 'signup');
       if (failed.locked) { send(res, 429, lockedPage({ lang, minutes: failed.minutesLeft })); return true; }

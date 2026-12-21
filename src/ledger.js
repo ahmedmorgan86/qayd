@@ -203,7 +203,9 @@ export async function fixPartnerIdentity(db, companyId, partnerId, patch) {
 export async function createPartner(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const kind = input.kind === 'supplier' ? 'supplier' : 'customer';
-  const nameAr = String(input.name_ar || '').trim();
+  const nameAr = withinLimit(String(input.name_ar || '').trim(), LIMITS.name, 'اسم الطرف', 'The partner name');
+  withinLimit(String(input.name_en || '').trim(), LIMITS.name, 'اسم الطرف بالإنجليزي', 'The partner name in English');
+  withinLimit(String(input.street || '').trim(), LIMITS.address, 'العنوان', 'The address');
   if (!nameAr) throw new DomainError('bad_name', 'اسم الطرف مطلوب', 'Partner name is required');
   const rin = String(input.rin || '').trim();
   if (rin && !/^\d{9}$/.test(rin)) throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون 9 أرقام', 'Tax registration number must be 9 digits');
@@ -216,10 +218,26 @@ export async function createPartner(db, companyId, input, actor) {
   return Number(info.lastInsertRowid);
 }
 
+// Every field a person types has a ceiling. A 5,000-character item name was accepted and the page
+// answered 200: the row renders wrong, the export breaks, and nobody can read it. The ceilings are
+// per field, because a company name and a note are not the same kind of thing, and the refusal names
+// the limit so the person can cut it to fit rather than guess.
+const LIMITS = { name: 120, code: 40, line: 200, memo: 300, notes: 1000, address: 200 };
+
+function withinLimit(value, max, ar, en) {
+  const text = String(value == null ? '' : value);
+  if (text.length > max) {
+    throw new DomainError('too_long',
+      `${ar} أطول من الحد: ${max} حرف`, `${en} is longer than the limit: ${max} characters`, 422);
+  }
+  return text;
+}
+
 export async function createItem(db, companyId, input, actor) {
   await setTenant(db, companyId);
-  const code = String(input.code || '').trim();
-  const nameAr = String(input.name_ar || '').trim();
+  const code = withinLimit(String(input.code || '').trim(), LIMITS.code, 'كود الصنف', 'The item code');
+  const nameAr = withinLimit(String(input.name_ar || '').trim(), LIMITS.name, 'اسم الصنف', 'The item name');
+  withinLimit(String(input.name_en || '').trim(), LIMITS.name, 'اسم الصنف بالإنجليزي', 'The item name in English');
   if (!code) throw new DomainError('bad_code', 'كود الصنف مطلوب', 'Item code is required');
   if (!nameAr) throw new DomainError('bad_name', 'اسم الصنف مطلوب', 'Item name is required');
   const tax = await db.prepare('SELECT * FROM v_tax_codes WHERE code = ?').get(input.tax_code || 'VAT14');
@@ -354,6 +372,8 @@ export async function addCostCenter(db, companyId, input, actor) {
       'A cost-centre code is letters and digits only, up to 16 characters', 422);
   }
   if (!nameAr) throw new DomainError('no_name', 'الاسم بالعربية مطلوب', 'The Arabic name is required', 422);
+  withinLimit(nameAr, LIMITS.name, 'اسم مركز التكلفة', 'The cost-centre name');
+  withinLimit(nameEn, LIMITS.name, 'اسم مركز التكلفة بالإنجليزي', 'The cost-centre name in English');
   const exists = await db.prepare('SELECT id FROM v_cost_centers WHERE code = ?').get(code);
   if (exists) throw new DomainError('duplicate_code', `مركز التكلفة ${code} موجود بالفعل`, `Cost centre ${code} already exists`, 409);
   const info = await db.prepare(`INSERT INTO cost_centers (company_id, code, name_ar, name_en, active, created_at)
@@ -635,8 +655,9 @@ export async function postEntry(db, companyId, input, actor) {
   if (debit === 0) throw new DomainError('zero', 'القيد بقيمة صفر', 'Entry amount is zero');
 
   await ensurePeriodOpen(db, companyId, period);
-  // A closed project takes no new work. The check is here, in the one place every posting passes
-  // through, so it holds for invoices, bills, journal entries and payroll alike.
+  // The memo and every line description are typed by a person, so they have ceilings like the rest.
+  withinLimit(input.memo, LIMITS.memo, 'البيان', 'The memo');
+  for (const l of lines) withinLimit(l.description, LIMITS.line, 'وصف السطر', 'The line description');
   {
     const { closedProjectsFor } = await import('./projects.js');
     const closed = await closedProjectsFor(db, companyId, lines.map((l) => l.cost_center));
@@ -954,6 +975,8 @@ export async function createDocument(db, companyId, input, actor) {
 
   return await tx(db, async () => {
     const ts = await nowIso();
+    withinLimit(input.notes, LIMITS.notes, 'الملاحظات', 'The notes');
+    for (const l of lines) withinLimit(l.description, LIMITS.line, 'وصف السطر', 'The line description');
     const info = await db.prepare(`INSERT INTO documents
       (company_id, doc_type, issue_datetime, partner_id, currency, fx_rate, subtotal_cents, discount_cents, net_cents, tax_cents, total_cents,
        status, eta_state, internal_id, reference_document_id, notes, external_no, created_at, branch_id, withheld_cents, client_token)
