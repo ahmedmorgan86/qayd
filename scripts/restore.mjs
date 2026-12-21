@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { openDb } from '../src/db.js';
-import { BACKUP_FORMAT, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump } from '../src/backup.js';
+import { BACKUP_FORMAT, acquireRestoreLock, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump, releaseRestoreLock } from '../src/backup.js';
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -41,6 +41,19 @@ if (!fs.existsSync(file)) {
   console.error(`no such file: ${file}`);
   process.exit(2);
 }
+
+// The same marker the app's restore writes: one restore at a time per backup directory, whoever
+// starts it. This script runs as the owner and commits its own transaction, so two of these at once
+// is not the "half loaded" case - it is one COMMIT landing on top of another, which no rollback
+// undoes. The marker is released on exit, including the exits below that leave with a code.
+let lock;
+try {
+  lock = acquireRestoreLock({ dir: path.dirname(file) }, new Date());
+} catch (error) {
+  console.error(error && error.message || error);
+  process.exit(2);
+}
+process.on('exit', () => { try { releaseRestoreLock(lock); } catch { /* nothing left to do */ } });
 
 // A restore is one connection from start to end, which is the case QAYD_SINGLE_CLIENT exists
 // for: the app's Postgres handle otherwise refuses a statement made outside withConnection(),

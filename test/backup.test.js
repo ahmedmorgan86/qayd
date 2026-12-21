@@ -92,6 +92,29 @@ test('a second restore started while one is running is refused', async () => {
   assert.equal(after.rows > 0, true);
 });
 
+test('a restore that outlasts the marker keeps it while its heartbeat runs', async () => {
+  const B = await import('../src/backup.js');
+  const t0 = new Date();
+  const lock = B.acquireRestoreLock({ dir }, t0);
+  try {
+    // The heartbeat is what a restore still running does every ten minutes. Without it the marker
+    // would have expired an hour later and the next restore would take it over mid-load.
+    // A restore that has been running for thirty-five minutes, with the heartbeat it runs every ten.
+    B.refreshRestoreLock(lock.file, new Date(t0.getTime() + 10 * 60 * 1000));
+    const held = JSON.parse(fs.readFileSync(lock.file, 'utf8'));
+    assert.equal(Date.parse(held.expires_at), t0.getTime() + 40 * 60 * 1000,
+      'the heartbeat did not push the expiry forward');
+    // Thirty-five minutes on, the first expiry has passed: without the heartbeat this acquisition
+    // would have taken the marker over mid-restore.
+    const later = new Date(t0.getTime() + 35 * 60 * 1000);
+    assert.ok(t0.getTime() + B.RESTORE_LOCK_TTL_MS <= later.getTime(), 'the test is not past the first expiry');
+    assert.throws(() => B.acquireRestoreLock({ dir }, later),
+      (err) => err.code === 'restore_in_progress', 'a restore that was still running was stolen past its first expiry');
+  } finally {
+    B.releaseRestoreLock(lock);
+  }
+});
+
 test('a marker left behind by a restore that was killed is taken over, and the result says so', async () => {
   const made = await B.createBackup(db, { kind: 'manual', config });
   const lock = path.join(dir, '.restore.lock');

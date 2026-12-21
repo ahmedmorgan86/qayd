@@ -450,7 +450,7 @@ function lockBody(startedAt, expiresAt) {
   return JSON.stringify({ pid: process.pid, host: os.hostname(), started_at: startedAt, expires_at: expiresAt });
 }
 
-function acquireRestoreLock(config, now) {
+export function acquireRestoreLock(config, now) {
   fs.mkdirSync(config.dir, { recursive: true });
   const file = restoreLockFile(config);
   const startedAt = now.toISOString();
@@ -490,13 +490,13 @@ function acquireRestoreLock(config, now) {
 
 // A restore of a big book can outlast the expiry, and an expired marker is a door somebody else may
 // open. The holder pushes the expiry forward while it is still working.
-function refreshRestoreLock(file) {
+export function refreshRestoreLock(file, at = new Date()) {
   const held = readLock(file);
   if (!held || held.pid !== process.pid) return;
-  fs.writeFileSync(file, lockBody(held.started_at, new Date(Date.now() + RESTORE_LOCK_TTL_MS).toISOString()));
+  fs.writeFileSync(file, lockBody(held.started_at, new Date(at.getTime() + RESTORE_LOCK_TTL_MS).toISOString()));
 }
 
-function releaseRestoreLock(lock) {
+export function releaseRestoreLock(lock) {
   const held = readLock(lock.file);
   // Only remove the marker while it is still ours: if it expired and another restore took it over,
   // deleting it would hand a third one the door while the second is loading.
