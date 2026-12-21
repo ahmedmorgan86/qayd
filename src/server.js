@@ -1261,6 +1261,16 @@ async function handle(req, res) {
     try { return parseDayFirst(raw); } catch { return ''; }
   };
 
+// One item at a time, in order, for work that sets shared connection state before it reads. The
+// tenant lives on the connection, so two of these reads started together interleave and the last
+// tenant set wins for both: a page that maps over companies with Promise.all shows one company's
+// settings on every card. Promise.all is right for independent work and wrong for this.
+async function sequentially(list, fn) {
+  const out = [];
+  for (const item of list) out.push(await fn(item));
+  return out;
+}
+
   // ---- the platform: one person above every company
   // A backup is one encrypted dump of the whole installation, not a company's own books: the run
   // list, a new run, a restore and the download all belong to the platform owner. A company owner
@@ -1407,7 +1417,12 @@ async function handle(req, res) {
         platformBody({
           lang,
           deletedId: Number(url.searchParams.get('deleted') || 0) || null,
-          companies: await Promise.all(all.map(async (c) => {
+          // One company at a time, and not Promise.all: every one of these reads sets the tenant
+          // before it reads, and on one connection - which is what a request holds - started together
+          // they interleave, the last tenant wins for all of them, and every card shows the same
+          // company's plan. Measured on the live installation on 21 Dec: three companies with no
+          // settings rows at all each showed another company's plan and trial date.
+          companies: await sequentially(all, async (c) => {
             // The plan is a setting the company chose when it signed up. The console showed a
             // date and no plan, so the owner could not tell what he was activating.
             const plan = planByCode(await L.getSetting(db, Number(c.id), 'plan', ''));
@@ -1417,10 +1432,10 @@ async function handle(req, res) {
               sub: await Sub.state(db, Number(c.id)),
               planName: plan ? (lang === 'en' ? plan.nameEn : plan.nameAr) : '',
             };
-          })),
+          }),
           invite: url.searchParams.get('invite') || '',
           inviteSent: url.searchParams.get('sent') === '1',
-          claims: await Promise.all((await pendingClaims(db)).map(async (c) => {
+          claims: await sequentially(await pendingClaims(db), async (c) => {
             // A transfer is a month. The date is offered, not demanded: +30 days from what the
             // company already paid for, or from today when nothing is paid, and he can change it.
             const paid = await L.getSetting(db, Number(c.company_id), 'paid_until', '');
@@ -1428,7 +1443,7 @@ async function handle(req, res) {
             const d = new Date(`${base}T00:00:00Z`);
             d.setUTCDate(d.getUTCDate() + 30);
             return { ...c, suggested: d.toISOString().slice(0, 10) };
-          })),
+          }),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
         }));
