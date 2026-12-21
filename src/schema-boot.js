@@ -228,11 +228,29 @@ export async function writeGrants(query) {
 // Tables whose row the product creates, updates or deletes, missing a privilege. A table that is
 // only ever read (a log the app appends to is still written, so this is rare) is listed by the
 // caller as read-only instead of being silently forgiven here.
+// Tables the product never updates or deletes on purpose, so a missing grant is the fence and not a
+// defect: the audit log is append-only, and migrations/008 revokes UPDATE and DELETE on it while the
+// application only ever INSERTs and SELECTs. The grant check called it a gap and /api/health answered
+// 500 with blocking "work" on a database that was completely healthy - an alarm that fires on the
+// design teaches everyone to ignore the alarm.
+//
+// The list is explicit rather than guessed from triggers, because a trigger that refuses UPDATE is not
+// the same as a table that needs none: journal_entries carries one and the product does update it, to
+// flip a draft to posted. test/health-grants.test.js holds this list against the REVOKE lines in the
+// schema, so a second append-only table cannot be added without landing here too.
+export const READ_ONLY_FOR_APP = new Set(['audit_log']);
+
 export function grantGaps(rows, { readOnly = new Set() } = {}) {
   const gaps = [];
   for (const r of rows) {
     const name = String(r.name);
-    if (readOnly.has(name)) continue;
+    if (readOnly.has(name)) {
+      // A read-only table is one the product never updates or deletes. It still has to accept the
+      // rows the product appends to it: an audit log the application cannot INSERT into is a gap,
+      // and forgiving the whole row would have hidden it.
+      if (!r.can_insert) gaps.push(`table ${name}: the connected role has no INSERT`);
+      continue;
+    }
     const missing = [];
     if (!r.can_insert) missing.push('INSERT');
     if (!r.can_update) missing.push('UPDATE');

@@ -4239,7 +4239,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
   // both fail as a plain 500 on one page and nowhere else.
   try {
-    const { idTableGaps, writeGrants, grantGaps } = await import('./schema-boot.js');
+    const { idTableGaps, writeGrants, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
     const { default: pg } = await import('pg');
     const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift' });
     await client.connect();
@@ -4317,7 +4317,7 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
         SCHEMA_DRIFT.push(`views: the view check could not run: ${why}`);
         console.error(`schema: the view check itself failed: ${why}`);
       }
-      const grants = grantGaps(await writeGrants(q));
+      const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP });
       if (grants.length) {
         SCHEMA_DRIFT.push(...grants.map((g) => `grants: ${g}`));
         console.error(`schema: ${grants.length} table(s) the connected role cannot write: ${grants.join('; ')}`);
