@@ -1,5 +1,6 @@
 // Pages: documents (sales, purchases), VAT summary, trial balance, settings.
 import { L, asRun, fmtDate, fmtDayFirst, fmtDateTime, fmtPeriod, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
+import { randomUUID } from 'node:crypto';
 import * as C from './components.js';
 import { esc, money, pill, docList, emptyState, THEMES, THEME_LABEL, THEME_CHOICES} from './ui.js';
 import { COLOURS, MODES, parseTheme, tokensFor } from './palette.js';
@@ -285,6 +286,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       ${fxNote}
       ${creditedCents > 0 ? `<p class="small muted">${esc(L(lang, 'منها إشعارات دائن بقيمة', 'Credit notes against it:'))} <bdi class="mono">${esc(fmtMoney(creditedCents))}</bdi></p>` : ''}
       ${remainingCents > 0 ? `<form method="post" action="/documents/${doc.id}/pay" style="margin-top:var(--s2)">
+        <input type="hidden" name="token" value="${esc(randomUUID())}">
         <div class="row2">
           <div class="field"><label for="pay-amount">${esc(L(lang, 'المبلغ', 'Amount'))}</label>
             <input id="pay-amount" name="amount" inputmode="decimal" dir="ltr" required value="${esc((remainingCents / 100).toFixed(2))}"></div>

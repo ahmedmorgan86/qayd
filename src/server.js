@@ -1963,6 +1963,7 @@ document.getElementById('f').addEventListener('load', function () {
       method: body.method,
       paid_on: body.paid_on ? dayOrThrow(body.paid_on) : undefined,
       note: body.note,
+      token: body.token,
     }, ctx.me ? ctx.me.id : 'owner');
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang,
       `سُجّل تحصيل ${(paid.amount_cents / 100).toFixed(2)} وترحيل قيده`,

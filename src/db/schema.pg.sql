@@ -984,6 +984,12 @@ CREATE TABLE IF NOT EXISTS payments (
 -- The branch the money came into, copied from the document. A per-branch cash report that ignores
 -- it counts every collection in every branch.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS branch_id integer;
+-- The token the payment form carried. A double submit carries the same token twice, and this index
+-- is what refuses the second one: the balance check cannot, because two requests can both read the
+-- balance before either writes. Nullable, and the index is partial, so rows from other paths (and
+-- every row that existed before this column) carry no token and do not collide.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS token text;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_payments_token ON payments (company_id, token) WHERE token IS NOT NULL;
 UPDATE payments SET branch_id = d.branch_id FROM documents d
   WHERE payments.document_id = d.id AND payments.branch_id IS NULL;
 

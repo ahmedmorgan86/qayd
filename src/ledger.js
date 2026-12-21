@@ -1778,18 +1778,6 @@ export async function recordPayment(db, companyId, input, actor) {
   const method = PAY_METHODS[input.method] ? input.method : 'cash';
   const amount = Math.round(Number(input.amount_cents) || 0);
   if (amount <= 0) throw new DomainError('bad_amount', 'المبلغ لازم يكون أكبر من صفر', 'The amount must be more than zero');
-  const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
-  // A credit note against the invoice reduces what is owed, so it also reduces what can be
-  // collected: without this a returned sale could still be paid in full, and the customer would
-  // be chased for money the books already gave back.
-  const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-      WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
-  const remaining = doc.total_cents - paid - credited;
-  if (amount > remaining) {
-    throw new DomainError('overpaid',
-      `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${(Math.max(0, remaining) / 100).toFixed(2)}`,
-      `That is more than is left on the invoice: ${(Math.max(0, remaining) / 100).toFixed(2)} remaining`, 422);
-  }
   const date = String(input.paid_on || doc.issue_datetime).slice(0, 10);
   const account = input.account_code || PAY_METHODS[method];
   // A payment against a foreign invoice is in the document's currency and converts at its own date.
@@ -1803,13 +1791,49 @@ export async function recordPayment(db, companyId, input, actor) {
     payAmount = (await toEgp(db, companyId, amount, payCurrency, date)).egp_cents;
   }
 
+  // The token is what makes a repeat recognisable. A form carries one; a double submit carries the
+  // same one twice, and the unique index on (company_id, token) refuses the second insert. That is
+  // the half that needs no locking at all, and it is the half a double click actually hits.
+  const token = String(input.token == null ? '' : input.token).trim().slice(0, 64) || null;
+
   return await tx(db, async () => {
+    // The document row is locked and the balance is read inside the transaction. Outside it, two
+    // requests both read the same "remaining", both pass the check, and both insert: a 1,140.00
+    // invoice paid 570.00 twice recorded 1,140.00 and looked settled when half the money arrived.
+    // On Postgres the lock is what serialises them; SQLite's BEGIN IMMEDIATE already has the writer.
+    await db.prepare(db.driver === 'postgres'
+      ? 'SELECT id FROM documents WHERE id = ? AND company_id = ? FOR UPDATE'
+      : 'SELECT id FROM documents WHERE id = ? AND company_id = ?').get(docId, companyId);
+    const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
+    // A credit note against the invoice reduces what is owed, so it also reduces what can be
+    // collected: without this a returned sale could still be paid in full, and the customer would
+    // be chased for money the books already gave back.
+    const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
+        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
+    const remaining = Number(doc.total_cents) - paid - credited;
+    if (amount > remaining) {
+      throw new DomainError('overpaid',
+        `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${(Math.max(0, remaining) / 100).toFixed(2)}`,
+        `That is more than is left on the invoice: ${(Math.max(0, remaining) / 100).toFixed(2)} remaining`, 422);
+    }
     const ts = await nowIso();
-    const info = await db.prepare(`INSERT INTO payments
-      (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-      .run(companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount,
-        String(input.note || '') || null, ts);
+    let info;
+    try {
+      info = await db.prepare(`INSERT INTO payments
+        (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, token, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
+        .run(companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount,
+          token, String(input.note || '') || null, ts);
+    } catch (err) {
+      // The index spoke. The person pressed the button twice, or the page was resubmitted; either
+      // way the money is already recorded and this attempt is not a second payment.
+      if (/unique|duplicate key/i.test(String((err && err.message) || ''))) {
+        throw new DomainError('already_recorded',
+          'التحصيل ده متسجل بالفعل - الصفحة اتبعتت مرتين، والمبلغ اتسجل مرة واحدة',
+          'This payment is already recorded: the page was submitted twice, and the money was recorded once', 409);
+      }
+      throw err;
+    }
     const paymentId = Number(info.lastInsertRowid);
     // A customer's payment puts money in and takes the receivable down. A supplier's payment takes the
     // payable down and puts money out: the same two lines, the opposite way round, because the money
