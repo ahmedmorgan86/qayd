@@ -12,7 +12,7 @@ import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
 import { mountHandsChartAll, mountHandsChart } from './chart-mount.js';
-import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows } from './import.js';
+import { ENTITIES as IMPORT_ENTITIES, template as importTemplate, previewImport, commitImport, exportRows, importFailure } from './import.js';
 import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
@@ -300,6 +300,22 @@ function dayOrThrow(value) {
 // the redirect it was already writing; a DomainError that reaches the handler-wide catch below
 // gets the field from ERROR_FIELD instead.
 const errf = (field) => (field ? `&errf=${encodeURIComponent(field)}` : '');
+
+// The one place a form's own page is trusted as a destination. A referer is the browser's to set,
+// so it is followed only when it names this host and a path; anything else - an absolute URL on
+// another site, a scheme-relative //host, a javascript: URL - falls back to the page the form names.
+// Without this, a link to one of our forms with a crafted Referer handed the person to that other
+// site the moment the form was refused, which looks exactly like the product doing it.
+function backTo(req, fallback) {
+  const raw = req.headers.referer || '';
+  if (!raw) return fallback;
+  try {
+    const u = new URL(raw);
+    if (u.host !== req.headers.host) return fallback;
+    if (!u.pathname.startsWith('/') || u.pathname.startsWith('//')) return fallback;
+    return u.pathname + u.search;
+  } catch { return fallback; }
+}
 
 // Where a refused form sends the user back to. The referer is the usual answer, but it is the
 // browser's to withhold, and a form whose error lands on a page that does not hold its fields
@@ -1530,7 +1546,7 @@ async function handle(req, res) {
     const themeWanted = url.searchParams.get('theme');
     if (THEMES.includes(themeWanted)) {
       // Stay on the page the user was looking at so the switch shows the same data.
-      redirect(res, req.headers.referer || '/', [`qayd_theme=${themeWanted}; Path=/; Max-Age=31536000; SameSite=Lax`]);
+      redirect(res, backTo(req, '/'), [`qayd_theme=${themeWanted}; Path=/; Max-Age=31536000; SameSite=Lax`]);
       return;
     }
     const id = Number(url.searchParams.get('company')) || companyId;
@@ -1669,7 +1685,11 @@ document.getElementById('f').addEventListener('load', function () {
           : await commitImport(db, companyId, entity, buf, { mode, kind, actor });
         sendJson(res, 200, result);
       } catch (err) {
-        sendJson(res, 400, { error: (lang === 'en' ? err.en || err.message : err.ar || err.message) || 'import failed' });
+        const failure = importFailure(err, lang);
+        // The sentence above is for the reader. The raw text is for the log, because it names
+        // constraints, columns and tables, and a client that can read it learns the schema.
+        if (failure.status >= 500) console.error(`import ${entity} ${what} failed: ${String((err && err.message) || err).slice(0, 300)}`);
+        sendJson(res, failure.status, { error: failure.error });
       }
       return;
     }
@@ -4031,7 +4051,7 @@ export function createRequestHandler() {
           return;
         }
         const pathOnly = String(req.url || '').split('?')[0];
-        const back = req.headers.referer || FORM_BACK[pathOnly] || '/';
+        const back = backTo(req, FORM_BACK[pathOnly] || '/');
         const sep = back.includes('?') ? '&' : '?';
         const owner = fieldForError(error.code);
         redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}`);

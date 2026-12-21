@@ -974,7 +974,17 @@ function rowsFromBuffer(entity, buffer, { sheet, hint } = {}) {
 async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owner', dryRun = false, kind, sheet } = {}) {
   const e = ENTITIES[entity];
   await setTenant(db, companyId);
-  const parsed = rowsFromBuffer(entity, buffer, { sheet, hint: kind === 'supplier' ? 'مورد' : kind === 'customer' ? 'عملاء' : null });
+  let parsed;
+  try {
+    parsed = rowsFromBuffer(entity, buffer, { sheet, hint: kind === 'supplier' ? 'مورد' : kind === 'customer' ? 'عملاء' : null });
+  } catch (err) {
+    if (err instanceof DomainError) throw err;
+    // A file that is not a workbook makes the reader answer with a library string ("not a zip
+    // file"). It is true, it is useless to the person who uploaded a PDF renamed to .xlsx, and it
+    // is a look at the inside of the process. The file is refused by name instead, and the library
+    // text stays in the log with the rest of the unexpected errors.
+    throw new DomainError('bad_file', 'الملف ده مش ملف إكسل صالح', 'That file is not a valid spreadsheet');
+  }
   const opts = { kind };
   const results = [];
   if (parsed.missing && parsed.missing.length) {
@@ -1081,6 +1091,26 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
 
 // What a page holds now, as the same rows its template accepts, so a download can be edited and
 // uploaded again without hand-formatting.
+// What an import failure says to the person who uploaded the file, and what status it carries.
+// Only a DomainError has a sentence meant for a reader. Anything else is the database or a bug: the
+// raw text names constraints, columns and tables, so it goes to the log and the reader gets one of
+// these. A unique violation is the concurrent-import case the verifier found - two uploads of the
+// same file racing - and it is answered as a named refusal rather than as a database message.
+export function importFailure(err, lang) {
+  const ar = lang !== 'en';
+  if (err instanceof DomainError) {
+    return { status: err.status || 400, error: ar ? (err.ar || err.message) : (err.en || err.message) };
+  }
+  const code = String((err && err.code) || '');
+  if (code === '23505') {
+    return { status: 409, error: ar ? 'الملف ده اترفع قبل كده، أو في رفع تاني شغال عليه دلوقتي' : 'This file was already imported, or another import is running on it right now' };
+  }
+  if (code === '23514' || code === '23502') {
+    return { status: 400, error: ar ? 'الملف فيه قيمة مرفوضة' : 'The file carries a value the database refuses' };
+  }
+  return { status: 500, error: ar ? 'حصل خطأ أثناء الرفع، والتفاصيل في سجل السيرفر' : 'Something went wrong during the import; the details are in the server log' };
+}
+
 export async function exportRows(db, companyId, entity) {
   const e = ENTITIES[entity];
   await setTenant(db, companyId);
