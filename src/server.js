@@ -4076,6 +4076,12 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
         if (!have) continue; // a missing table is already reported by the drift check
         for (const c of cols) if (!have.has(c)) colMissing.push(`${t}.${c}`);
       }
+      // An extra column is reported and never fails, on purpose: a database that has one the file
+      // does not is not broken by it, and every database that predates a column's retirement (the
+      // payment token, 21 Dec) would otherwise be permanently red for a column nothing reads.
+      // That leniency stops being safe the moment code reads a column that only some databases
+      // have. If that ever happens, this loop is where the check turns strict: compare the columns
+      // the queries actually name, not the ones the file declares, and fail on the difference.
       for (const [t, have] of Object.entries(columns)) {
         const want = expectedCols[t];
         if (!want) { colExtra.push(`${t} (table not in the schema file)`); continue; }
