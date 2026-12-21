@@ -86,6 +86,17 @@ export function migrationExpectations(sql) {
     .map((m) => ({ name: m[1].toLowerCase(), table: m[2].toLowerCase() }));
   out.rls = [...text.matchAll(/ALTER\s+TABLE\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY/gi)]
     .map((m) => m[1].toLowerCase());
+  // A revoke is a change with no object to look for: the table is there either way, and the only
+  // evidence that the migration ran is that the role no longer holds the privilege. Read the same way
+  // as everything else here - as something to check in the database, not as a reason to assume.
+  out.revokes = [...text.matchAll(/REVOKE\s+([A-Z][A-Z ,]*?)\s+ON\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+FROM\s+([a-z_][a-z0-9_]*)/gi)]
+    .filter((m) => !/^(all|function|table|schema|sequence|database)$/i.test(m[2]))
+    .filter((m) => !/^public$/i.test(m[3]))
+    .map((m) => ({
+      privileges: m[1].split(',').map((x) => x.trim().toUpperCase()).filter((x) => x && x !== 'ALL'),
+      table: m[2].toLowerCase(),
+      role: m[3].toLowerCase(),
+    }));
   // An index-only migration has no expectation here on purpose: alreadyPresent answers false and the
   // app role cannot record it, so the run stops and says to run npm run migrate as the owner. That is
   // the safe direction. Do not add a half-check for indexes to "fix" it.
@@ -106,8 +117,9 @@ export async function alreadyPresent(q, expectations) {
   const triggers = expectations.triggers || [];
   const policies = expectations.policies || [];
   const rls = expectations.rls || [];
+  const revokes = expectations.revokes || [];
   if (!tables.length && !columns.length && !views.length && !functions.length && !triggers.length
-      && !policies.length && !rls.length) return false;
+      && !policies.length && !rls.length && !revokes.length) return false;
   const names = [...new Set([...tables, ...views, ...columns.map((c) => c.table)])];
   const rows = await q(`SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                          WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [names]);
@@ -142,6 +154,18 @@ export async function alreadyPresent(q, expectations) {
                               WHERE c.relname = $1 AND n.nspname = 'public'
                                 AND c.relrowsecurity AND c.relforcerowsecurity`, [t]);
     if (!present.length) return false;
+  }
+  for (const r of revokes) {
+    // The privilege still held is the migration not done. A role that cannot even be asked about is
+    // also not evidence: this returns false and the run stops saying which migration to run as owner.
+    let still = [];
+    try {
+      still = await q('SELECT has_table_privilege($1, $2, $3) AS held', [r.role, r.table, r.privileges.join(',')]);
+    } catch {
+      return false;
+    }
+    if (!still.length) return false;
+    if (still[0].held === true || still[0].held === 't') return false;
   }
   return true;
 }

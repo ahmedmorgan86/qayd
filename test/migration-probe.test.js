@@ -15,8 +15,15 @@ const read = (name) => fs.readFileSync(new URL(`../migrations/${name}`, import.m
 
 // A stand-in for the pg query function: it answers the catalog questions from one description of what
 // the database holds.
-function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [], policies = [], rls = [] }) {
+function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [], policies = [], rls = [], held = [] }) {
   return async (sql, params) => {
+    if (/has_table_privilege/.test(sql)) {
+      // held: the privileges the role still has, as {role, table, privilege}. Anything not listed is
+      // already revoked, which is the state the migration is trying to reach.
+      const wants = String(params[2]).split(',').map((x) => x.trim().toUpperCase());
+      const still = wants.some((w) => held.some((h) => h.role === params[0] && h.table === params[1] && h.privilege === w));
+      return [{ held: still }];
+    }
     if (/FROM pg_policy/.test(sql)) {
       return policies.some((p) => p.name === params[0] && p.table === params[1]) ? [{ x: 1 }] : [];
     }
@@ -87,4 +94,35 @@ test('a file that creates nothing the probe can see is never assumed to be appli
   assert.equal(await alreadyPresent(fakeDb({}), {
     tables: [], columns: [], views: [], functions: [], triggers: [], policies: [], rls: [],
   }), false);
+});
+
+// A revoke has nothing to look for in the catalogue: the table is there whether the privilege was
+// taken back or not. The only evidence is the privilege itself, so that is what is checked - and a
+// migration whose whole content is a REVOKE must not be recorded as applied while the role still
+// holds it. That is the same failure as 018: a log line saying done about a change that never ran.
+test('a revoke is only "already there" when the privilege is actually gone', async () => {
+  const exp = migrationExpectations(read('021_revoke_journal_lines.sql'));
+  assert.deepEqual(exp.revokes, [{ privileges: ['UPDATE', 'DELETE'], table: 'journal_lines', role: 'qayd_app' }],
+    'the probe did not read the revoke in 021');
+
+  const stillHeld = await alreadyPresent(fakeDb({
+    tables: ['journal_lines'], held: [{ role: 'qayd_app', table: 'journal_lines', privilege: 'UPDATE' }],
+  }), exp);
+  assert.equal(stillHeld, false, 'the role still holds UPDATE on journal_lines, so 021 has not run');
+
+  const gone = await alreadyPresent(fakeDb({ tables: ['journal_lines'], held: [] }), exp);
+  assert.equal(gone, true, 'the privilege is gone and the migration was still not counted as done');
+
+  // Half a revoke is not a revoke: DELETE taken back and UPDATE left behind is a different database.
+  const half = await alreadyPresent(fakeDb({
+    tables: ['journal_lines'], held: [{ role: 'qayd_app', table: 'journal_lines', privilege: 'DELETE' }],
+  }), exp);
+  assert.equal(half, false, 'DELETE was still held and the migration counted as done');
+});
+
+test('a revoke from PUBLIC on a function is not read as a table revoke', async () => {
+  for (const name of ['013_audit_purge_company.sql', '017_backfill_fixed_asset_id.sql']) {
+    const exp = migrationExpectations(read(name));
+    assert.deepEqual(exp.revokes, [], `${name} was read as a table revoke`);
+  }
 });
