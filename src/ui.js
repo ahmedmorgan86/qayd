@@ -457,6 +457,11 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .msg.err{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
 .msg.ok{background:var(--ok-soft);border-color:var(--ok-soft);color:var(--ok)}
 .msg.info{background:var(--info-soft);border-color:var(--info-soft);color:var(--info)}
+/* The demo banner is a warning, and it had no rule of its own: it fell through to bare .msg, so the
+   text sat in the page's own colour on the page's own background. A banner that says "these figures
+   are not yours" has to be readable in every theme, so it takes the theme's warn pair, which is
+   defined per theme and flips with it. Never a fixed colour here. */
+.msg.warn{background:var(--warn-soft);border-color:var(--warn-soft);color:var(--warn)}
 .chip{display:inline-flex;align-items:center;min-height:44px;padding:var(--s1) var(--s2);border-radius:var(--r-in);background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
 [data-theme="editorial"] .chip{background:none;border:1px solid var(--line);border-radius:0}
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 var(--num-gap);font-size:var(--fs-sm);margin:0}
