@@ -29,10 +29,12 @@ function niceMax(v) {
 }
 
 const DASH_CSS = `
-.q-kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:16px 0}
+/* Four figures are one row, and the row is a strip: 8 between them, not 16, so the eye reads
+   them as one band of numbers rather than four separate things to look at. */
+.q-kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0;align-items:end}
 @media (max-width:1180px){.q-kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.q-kpi-row{grid-template-columns:minmax(0,1fr)}}
-.q-dash{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.q-dash{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:16px}
 .q-dash>*{min-width:0}
 @media (max-width:1180px){.q-dash{grid-template-columns:minmax(0,1fr)}}
 .q-period{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;color:var(--c-muted);margin:0 0 16px}
@@ -76,9 +78,11 @@ const DASH_CSS = `
 .q-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--c-muted);margin-top:8px}
 .q-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:8px;vertical-align:-1px;background:var(--c-brand)}
 .q-legend i.b{opacity:.34}
-.q-quick{display:flex;flex-direction:column;gap:8px}
-.q-quick a{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px;border-radius:8px;
-  color:var(--c-ink);text-decoration:none;font-size:14px;font-weight:500}
+/* Five actions stacked are five rows of height the chart could have used. Two columns of 44
+   keep the thumb's floor and take three rows instead of five; the icon stays beside its word. */
+.q-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.q-quick a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border-radius:8px;
+  min-height:44px;color:var(--c-ink);text-decoration:none;font-size:14px;font-weight:500}
 .q-quick a:hover{background:var(--c-surface-2)}
 .q-quick a svg{width:18px;height:18px;color:var(--c-muted);flex:0 0 auto}
 .q-delta{font-weight:600;color:var(--c-ok)}
