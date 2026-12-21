@@ -68,6 +68,16 @@ export async function rateOn(db, companyId, currencyCode, date) {
   return { rate: Number(row.rate_to_egp), rate_date: row.rate_date, base: false, source: row.source, decimals: Number(cur.decimals) };
 }
 
+// One conversion, used by everything that turns a foreign amount into the books: the rate is per
+// whole unit, the amount is scaled from the currency's decimals to two, and the result is rounded
+// half away from zero.
+export function convertMinor(amountMinor, rate, decimals = 2) {
+  const minor = Math.round(Number(amountMinor));
+  if (!Number.isFinite(minor)) throw fail('fx_amount_invalid', 'المبلغ غير صحيح', 'The amount is invalid');
+  const scale = Math.pow(10, 2 - Number(decimals ?? 2));
+  return Math.sign(minor) * Math.round(Math.abs(minor) * Number(rate) * scale);
+}
+
 // Convert minor units of a foreign currency to EGP piastres, rounded half away from zero.
 export async function toEgp(db, companyId, amountMinor, currencyCode, date, { maxAgeDays = 7 } = {}) {
   const { rate, rate_date: rateDate, base, decimals } = await rateOn(db, companyId, currencyCode, date);
@@ -77,11 +87,6 @@ export async function toEgp(db, companyId, amountMinor, currencyCode, date, { ma
       throw fail('fx_rate_stale', `آخر سعر لـ ${currencyCode} بتاريخ ${rateDate} أقدم من ${maxAgeDays} يوم`, `The latest ${currencyCode} rate (${rateDate}) is older than ${maxAgeDays} days`);
     }
   }
-  const minor = Math.round(Number(amountMinor));
-  if (!Number.isFinite(minor)) throw fail('fx_amount_invalid', 'المبلغ غير صحيح', 'The amount is invalid');
-  // EGP piastres for an amount in the currency's minor units: the rate is per whole unit, so the
-  // amount is scaled from this currency's decimals to two.
-  const scale = Math.pow(10, 2 - Number(decimals ?? 2));
-  const egp = Math.sign(minor) * Math.round(Math.abs(minor) * rate * scale);
-  return { egp_cents: egp, rate, rate_date: rateDate };
+  // EGP piastres for an amount in the currency's minor units.
+  return { egp_cents: convertMinor(amountMinor, rate, decimals), rate, rate_date: rateDate };
 }

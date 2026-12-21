@@ -1002,6 +1002,41 @@ export async function issueDocument(db, companyId, id, actor) {
       }
     }
 
+    // A document in a foreign currency is converted once, here, at the rate on its own date: the
+    // ledger is kept in EGP, so every line it posts is the EGP value of what the document says. The
+    // document keeps its own currency and rate, because that is what was agreed with the customer.
+    //
+    // Settlement is NOT handled here. A payment against a foreign invoice converts at the payment's
+    // own date, so when the two rates differ the receivable keeps a residue: that residue is the
+    // realised exchange difference, and it stays in the control account until a company actually
+    // holds a foreign balance and the owner decides which accounts it should post to. Deliberately
+    // not a silent row in every company's chart.
+    const docCurrency = String(doc.currency || 'EGP').toUpperCase();
+    let fxRate = 1;
+    if (docCurrency !== 'EGP') {
+      const { rateOn, convertMinor } = await import('./fx.js');
+      const on = await rateOn(db, companyId, docCurrency, date);
+      fxRate = Number(on.rate);
+      const decimals = Number(on.decimals ?? 2);
+      // The row keeps the rate the books were actually converted at, so the document and its entry
+      // can never disagree about what the sale was worth in EGP.
+      await db.prepare('UPDATE documents SET fx_rate = ? WHERE id = ?').run(fxRate, id);
+      for (const l of jlines) {
+        l.debit_cents = convertMinor(l.debit_cents, fxRate, decimals);
+        l.credit_cents = convertMinor(l.credit_cents, fxRate, decimals);
+      }
+      // Converting each line on its own can leave a piastre between the two sides. The control
+      // account takes it: the revenue and the tax stay exactly what the document says they are.
+      const dr = jlines.reduce((n, l) => n + Number(l.debit_cents || 0), 0);
+      const cr = jlines.reduce((n, l) => n + Number(l.credit_cents || 0), 0);
+      const diff = dr - cr;
+      const control = jlines.find((l) => String(l.account_code) === ACCOUNTS.ar || String(l.account_code) === ACCOUNTS.payable);
+      if (control && diff !== 0) {
+        if (Number(control.credit_cents) > 0) control.credit_cents += diff;
+        else control.debit_cents -= diff;
+      }
+    }
+
     // Stock follows the document. A sales invoice takes the goods out of the branch at their
     // cost and posts that cost to cost of goods sold; a credit note puts them back and
     // reverses it; a purchase invoice brings them in at what was paid, and its own entry
@@ -1035,8 +1070,10 @@ export async function issueDocument(db, companyId, id, actor) {
             .get(companyId, doc.reference_document_id, item.id, doc.doc_type === 'credit_note' ? 'out' : 'in');
           if (was && Number(was.unit_cost_cents) > 0) returnedCost = Number(was.unit_cost_cents);
         }
+        // A purchase in a foreign currency brings stock in at what it cost in EGP, not at the
+        // foreign figure: the inventory account was debited the converted value.
         const cost = isPurchase
-          ? Math.round(((l.net_cents || 0) * 1000) / Math.max(1, l.quantity_milli))
+          ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
           : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
         const kind = doc.doc_type === 'credit_note' ? 'in'
           : doc.doc_type === 'purchase_credit_note' ? 'out' : (isPurchase ? 'in' : 'out');
@@ -1558,6 +1595,16 @@ export async function recordPayment(db, companyId, input, actor) {
   }
   const date = String(input.paid_on || doc.issue_datetime).slice(0, 10);
   const account = input.account_code || PAY_METHODS[method];
+  // A payment against a foreign invoice is in the document's currency and converts at its own date.
+  // When that date's rate differs from the invoice's, the receivable is left with the difference:
+  // that is the realised exchange gain or loss, waiting for the accounts it should post to (see the
+  // note in issueDocument). The payment itself is never posted as if its foreign figure were EGP.
+  const payCurrency = String(doc.currency || 'EGP').toUpperCase();
+  let payAmount = amount;
+  if (payCurrency !== 'EGP') {
+    const { toEgp } = await import('./fx.js');
+    payAmount = (await toEgp(db, companyId, amount, payCurrency, date)).egp_cents;
+  }
 
   return await tx(db, async () => {
     const ts = await nowIso();
@@ -1572,12 +1619,12 @@ export async function recordPayment(db, companyId, input, actor) {
     // went the other way.
     const lines = isPurchase
       ? [
-        { account_code: ACCOUNTS.payable, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
-        { account_code: account, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
+        { account_code: ACCOUNTS.payable, debit_cents: payAmount, credit_cents: 0, description: doc.doc_no || '' },
+        { account_code: account, debit_cents: 0, credit_cents: payAmount, description: doc.doc_no || '' },
       ]
       : [
-        { account_code: account, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
-        { account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
+        { account_code: account, debit_cents: payAmount, credit_cents: 0, description: doc.doc_no || '' },
+        { account_code: ACCOUNTS.ar, debit_cents: 0, credit_cents: payAmount, description: doc.doc_no || '' },
       ];
     const entry = await postEntry(db, companyId, {
       date,

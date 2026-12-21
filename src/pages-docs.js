@@ -264,14 +264,25 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   const remainingCents = Math.max(0, Number(doc.total_cents) - creditedCents - paidCents);
   const PAY_LABEL = { cash: L(lang, 'نقدي', 'Cash'), card: L(lang, 'بطاقة', 'Card'), bank: L(lang, 'تحويل بنكي', 'Bank transfer'), wallet: L(lang, 'محفظة', 'Wallet') };
   const isPurchaseDoc = doc.doc_type === 'purchase_invoice';
+  // A document in a foreign currency says what it is worth in EGP beside it. Without that line a
+  // person who types 1,000 USD has no way to know what will hit the books, and the two figures are
+  // not the same number.
+  const foreign = String(doc.currency || 'EGP').toUpperCase() !== 'EGP';
+  const egpValue = foreign ? Math.round(Number(doc.total_cents) * Number(doc.fx_rate || 0)) : 0;
+  const fxNote = foreign
+    ? `<p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
+      `المستند بعملة ${doc.currency}: ${fmtMoney(doc.total_cents)} ${doc.currency} = ${fmtMoney(egpValue)} جنيه عند سعر ${doc.fx_rate}، وهو المبلغ اللي بيتسجل في الدفاتر.`,
+      `This document is in ${doc.currency}: ${fmtMoney(doc.total_cents)} ${doc.currency} = ${fmtMoney(egpValue)} EGP at ${doc.fx_rate}, and that is the figure the books record.`))}</p>`
+    : '';
   const moneyBlock = (doc.doc_type === 'invoice' || isPurchaseDoc) && doc.status === 'issued'
     ? `<div class="card">
       <h2>${esc(isPurchaseDoc ? L(lang, 'السداد للمورد', 'Paid to the supplier') : L(lang, 'التحصيل', 'Payment'))}</h2>
       <div class="grid">
-        <div class="kpi"><div class="k">${esc(L(lang, 'الإجمالي', 'Total'))}</div><div class="v">${esc(fmtMoney(doc.total_cents))}</div></div>
+        <div class="kpi"><div class="k">${esc(L(lang, 'الإجمالي', 'Total'))}${foreign ? ` (${esc(doc.currency)})` : ''}</div><div class="v">${esc(fmtMoney(doc.total_cents))}</div></div>
         <div class="kpi"><div class="k">${esc(L(lang, 'مدفوع', 'Paid'))}</div><div class="v">${esc(fmtMoney(paidCents))}</div></div>
         <div class="kpi"><div class="k">${esc(L(lang, 'المتبقي', 'Remaining'))}</div><div class="v">${esc(fmtMoney(remainingCents))}</div></div>
       </div>
+      ${fxNote}
       ${creditedCents > 0 ? `<p class="small muted">${esc(L(lang, 'منها إشعارات دائن بقيمة', 'Credit notes against it:'))} <bdi class="mono">${esc(fmtMoney(creditedCents))}</bdi></p>` : ''}
       ${remainingCents > 0 ? `<form method="post" action="/documents/${doc.id}/pay" style="margin-top:var(--s2)">
         <div class="row2">

@@ -81,11 +81,20 @@ async function isoUtc(iso) {
 // Builds the Invoice v1.0 / Credit Note v1.0 document exactly as the submission API expects it.
 export async function buildDocumentPayload(db, companyId, doc, lines, company, partner) {
   const isCredit = doc.doc_type === 'credit_note';
+  // The payload is in EGP, the way the ledger is: every amount below is the EGP value of what the
+  // document says, at the rate on the document's own date. A document in EGP converts at 1 and
+  // nothing about it changes.
+  const { rateOn, convertMinor } = await import('./fx.js');
+  const currency = String(doc.currency || 'EGP').toUpperCase();
+  const on = currency === 'EGP'
+    ? { rate: 1, decimals: 2 }
+    : await rateOn(db, companyId, currency, String(doc.issue_datetime || '').slice(0, 10));
+  const egp = (cents) => convertMinor(Number(cents) || 0, Number(on.rate), Number(on.decimals ?? 2));
   const taxTotals = new Map();
   for (const l of lines) {
     const key = l.tax_rate_bp > 0 ? 'T1' : 'T1';
     const cur = taxTotals.get(key) || { taxType: key, amount: 0 };
-    cur.amount += l.tax_cents;
+    cur.amount += egp(l.tax_cents);
     taxTotals.set(key, cur);
   }
   const invoiceLines = lines.map((l) => {
@@ -98,7 +107,7 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
         // rate goes in as it is: 1400 bp -> 14.00. Multiplying by 100 sent 1400.00, which the
         // published structure rejects, because the rate must be between 0 and 999.
         rate: etaDecimal(l.tax_rate_bp),
-        amount: etaDecimal(l.tax_cents),
+        amount: etaDecimal(egp(l.tax_cents)),
       });
     } else {
       taxableItems.push({ taxType: 'T1', subType: 'V003', rate: 0, amount: 0 });
@@ -109,13 +118,16 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
       itemCode: l.item_code || String(l.item_id || '0000'),
       unitType: l.unit || 'EA',
       quantity: etaDecimalFromQty(l.quantity_milli),
-      unitValue: { currencySold: doc.currency || 'EGP', amountEGP: etaDecimal(l.unit_price_cents) },
-      salesTotal: etaDecimal(l.quantity_milli ? Math.round((l.quantity_milli * l.unit_price_cents) / 1000) : 0),
-      total: etaDecimal(l.total_cents),
-      netTotal: etaDecimal(l.net_cents),
+      // currencySold says which currency the unit price is quoted in; amountEGP is by definition the
+      // EGP value of it. Sending the foreign figure as amountEGP told the authority a number that
+      // was not true, and on a USD invoice it understated the sale by the whole exchange rate.
+      unitValue: { currencySold: doc.currency || 'EGP', amountEGP: etaDecimal(egp(l.unit_price_cents)) },
+      salesTotal: etaDecimal(egp(l.quantity_milli ? Math.round((l.quantity_milli * l.unit_price_cents) / 1000) : 0)),
+      total: etaDecimal(egp(l.total_cents)),
+      netTotal: etaDecimal(egp(l.net_cents)),
       totalTaxableFees: 0,
-      itemsDiscount: etaDecimal(l.discount_cents),
-      discount: { amount: etaDecimal(l.discount_cents) },
+      itemsDiscount: etaDecimal(egp(l.discount_cents)),
+      discount: { amount: etaDecimal(egp(l.discount_cents)) },
       taxableItems,
       internalCode: l.item_code || String(l.item_id || '0000'),
     };
@@ -143,12 +155,12 @@ export async function buildDocumentPayload(db, companyId, doc, lines, company, p
     taxpayerActivityCode: company.activity_code,
     internalId: doc.doc_no,
     invoiceLines,
-    totalSalesAmount: etaDecimal(lines.reduce((s, l) => s + Math.round((l.quantity_milli * l.unit_price_cents) / 1000), 0)),
-    totalDiscountAmount: etaDecimal(lines.reduce((s, l) => s + l.discount_cents, 0)),
+    totalSalesAmount: etaDecimal(egp(lines.reduce((s, l) => s + Math.round((l.quantity_milli * l.unit_price_cents) / 1000), 0))),
+    totalDiscountAmount: etaDecimal(egp(lines.reduce((s, l) => s + l.discount_cents, 0))),
     netAmount: etaDecimal(doc.net_cents),
     taxTotals: [...taxTotals.values()].map((t) => ({ taxType: t.taxType, amount: etaDecimal(t.amount) })),
     totalItemsDiscountAmount: etaDecimal(lines.reduce((s, l) => s + l.discount_cents, 0)),
-    totalAmount: etaDecimal(doc.total_cents),
+    totalAmount: etaDecimal(egp(doc.total_cents)),
     signatures: [],
   };
   return payload;
