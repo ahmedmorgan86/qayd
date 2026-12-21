@@ -161,6 +161,17 @@ if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
     bootFailure(err, 'seeding the demo companies');
   }
 }
+// Who runs this installation. The flag was never set by anything, so the person who does could not
+// open /platform or press "make a backup now". It is read from the environment here, once, and the
+// boot says what it found, so a missing name is visible in the log instead of a 403 nobody explains.
+try {
+  const owner = await Auth.syncPlatformOwner(db);
+  if (owner.state === 'flagged') console.log(`platform owner: ${owner.email} now holds the flag (QAYD_PLATFORM_OWNER_EMAIL)`);
+  else if (owner.state === 'no_such_user') console.log(`platform owner: QAYD_PLATFORM_OWNER_EMAIL names ${owner.email}, and no account has that address`);
+  else if (owner.state === 'unset') console.log('platform owner: QAYD_PLATFORM_OWNER_EMAIL is not set, so no account can open /platform or run a backup by hand');
+} catch (err) {
+  bootFailure(err, 'reading the platform owner from the environment');
+}
 // A database in the wrong state has to stop the boot with a sentence that names what is missing,
 // not crash inside whichever function happened to query first. On 21 Dec a role that could not
 // apply the schema left the tables uncreated, and the process died inside the chart mount with
@@ -793,6 +804,12 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
       return true;
     }
     await clearFailures(db, email);
+    // The operator's flag is read at boot, and the account it names may not exist yet at that moment
+    // (a fresh install: the person signs up after the deploy). So the address is checked again when a
+    // password is accepted, which is one indexed lookup per successful sign-in and never per request.
+    if (process.env.QAYD_PLATFORM_OWNER_EMAIL && String(user.email).toLowerCase() === String(process.env.QAYD_PLATFORM_OWNER_EMAIL).trim().toLowerCase()) {
+      try { await withConnection(db, () => Auth.syncPlatformOwner(db)); } catch { /* the boot logs it; a sign-in must not fail over it */ }
+    }
     // A person with a second factor does not get a session from a password alone: the password
     // opens the door to the code screen, and the code opens the session.
     const tf = await withConnection(db, () => totpState(db, user.id));

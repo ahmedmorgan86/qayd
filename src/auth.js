@@ -161,6 +161,22 @@ export function isPlatformOwner(session) {
   return !!(session && session.user && Number(session.user.is_platform_owner) === 1);
 }
 
+// Nothing ever set the flag, and it defaults to 0, so on a fresh installation nobody was the platform
+// owner: /platform and /settings/backup answered 403 to the person who runs the product, and the one
+// button that makes a backup by hand was unreachable. The name comes from the environment, because
+// that is the only place a decision about who runs the installation can live without a migration, and
+// the boot says whether it found the account. It never clears the flag on anyone else: two operators
+// are a decision for a person, not for a boot.
+export async function syncPlatformOwner(db, email = process.env.QAYD_PLATFORM_OWNER_EMAIL || '') {
+  const wanted = String(email || '').trim().toLowerCase();
+  if (!wanted) return { state: 'unset' };
+  const user = await db.prepare('SELECT id, email, is_platform_owner FROM users WHERE lower(email) = ?').get(wanted);
+  if (!user) return { state: 'no_such_user', email: wanted };
+  if (Number(user.is_platform_owner) === 1) return { state: 'already', email: wanted, userId: Number(user.id) };
+  await db.prepare('UPDATE users SET is_platform_owner = 1 WHERE id = ?').run(Number(user.id));
+  return { state: 'flagged', email: wanted, userId: Number(user.id) };
+}
+
 // ---------- membership ----------
 
 export async function listMemberships(db, userId) {

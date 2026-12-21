@@ -29,6 +29,24 @@ else deploys. Auto-Deploy on the Render service is **Off**.
 after Render accepts it. If `/api/version` still shows an older commit a few minutes after a green
 run, the hook did not deploy: work through the section above.
 
+## Who runs the installation
+
+`/platform` (the companies, the subscriptions, the backup and restore screen) belongs to one account,
+the one with `is_platform_owner = 1`. Nothing used to set that flag, so on a real installation every
+one of those screens answered 403 to the person who owns the product, including the button that makes
+a backup by hand. Two ways to set it, both owned by whoever runs the install:
+
+- `QAYD_PLATFORM_OWNER_EMAIL=owner@example.com` in the service's environment. The boot reads it and
+  says in the log what it found: `flagged`, `no_such_user` (the address has no account yet) or
+  `unset`. The same check runs when that address signs in, so setting it before the account exists
+  is fine: the flag lands on the first sign-in.
+- `node scripts/platform-owner.mjs owner@example.com` against the same `DATABASE_URL`, for when the
+  host's settings are out of reach. `--show` prints who holds it now; `--clear <email>` takes it back.
+
+A backup is one encrypted dump of every company, so a company owner is refused on purpose and the
+settings screen does not offer them the link. What a company owner can do with their own books is
+export them; the whole-installation file stays with the operator.
+
 ## What not to do
 
 - Do not re-enable Auto-Deploy as a "backstop" and leave it undocumented. If it is ever turned on,
