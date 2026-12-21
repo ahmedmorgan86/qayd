@@ -69,6 +69,12 @@ export function migrationExpectations(sql) {
   // Functions and triggers count too: a migration that only installs a fence creates neither a table
   // nor a column, and judging it by tables alone said "not there" about a trigger that was.
   out.functions = [...text.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)].map((m) => m[1].toLowerCase());
+  // Objects the migration replaces rather than creates. Their names are always present, so they cannot
+  // be used as evidence that the migration ran - only running it can be.
+  out.replaces = [
+    ...text.matchAll(/CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi),
+    ...text.matchAll(/CREATE\s+OR\s+REPLACE\s+VIEW\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi),
+  ].map((m) => m[1].toLowerCase());
   // A trigger name is not unique across the database, so it is read with the table it is on: a check
   // for the name alone would count tenant_guard on some other table as this table's trigger.
   out.triggers = [...text.matchAll(/CREATE\s+TRIGGER\s+([a-z_][a-z0-9_]*)[\s\S]{0,200}?\sON\s+(?:public\.)?([a-z_][a-z0-9_]*)/gi)]
@@ -89,6 +95,12 @@ export function migrationExpectations(sql) {
 // True when everything the migration would create is already there, which is the only honest reason
 // to record a migration as applied without running it.
 export async function alreadyPresent(q, expectations) {
+  // A CREATE OR REPLACE is never "already there": the object it replaces exists by definition, so a
+  // check for the name answers yes and the body never changes. That is how 018 was recorded as applied
+  // without running: the application role cannot create functions, the old report function was there,
+  // and the database kept the old body while the log said "nothing to apply". A migration that
+  // replaces something has to run, which means the owner runs it before the deploy.
+  if (expectations.replaces && expectations.replaces.length) return false;
   const { tables, columns, views } = expectations;
   const functions = expectations.functions || [];
   const triggers = expectations.triggers || [];
