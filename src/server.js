@@ -974,6 +974,23 @@ async function handle(req, res) {
       ? (companies.some((c) => c.id === wanted) ? wanted : (companies[0] && companies[0].id))
       : Auth.pickCompany(session, wanted);
     role = Auth.roleIn(session, companyId) || (platformOwner ? 'owner' : null);
+    // A person whose last company is gone - deleted by the operator, or closed for any reason -
+    // has nothing to open. Without this the next page threw "no company seeded" as a 500, which
+    // tells them nothing and leaves the session alive. The sentence does not say why the company
+    // went: an operator's decision and any other reason read the same from here.
+    if (!platformOwner && companies.length === 0) {
+      await withConnection(db, () => Auth.revokeAllSessions(db, session.user.id)).catch(() => {});
+      send(res, 200, signOutPage({
+        lang, theme,
+        notice: {
+        title: t(lang, 'مفيش شركة على حسابك', 'There is no company on your account'),
+        body: t(lang,
+          'الشركة اللي كان حسابك مربوط بيها مش متاحة دلوقتي، فمفيش دفاتر تفتحها. الحساب خرج من الأجهزة، ولو الشركة رجعت هتقدر تدخل تاني.',
+          'The company your account belonged to is not available now, so there are no books to open. The account is signed out on every device, and you can sign in again if it comes back.'),
+        },
+      }), [sessionCookie('', 0)]);
+      return;
+    }
   } else {
     companies = await L.listCompanies(db);
     companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
@@ -2162,7 +2179,11 @@ document.getElementById('f').addEventListener('load', function () {
     // back in for that member today, and the lockout screen sends them here.
     if (!session || !session.user || !companyId) { redirect(res, '/people'); return; }
     const body = await readBody(req);
-    const targetId = Number(body.user_id);
+    const raw = String(body.user_id == null ? '' : body.user_id).trim();
+    // A value that is not an id is not a person, and it gets the same sentence a stranger gets:
+    // telling the two apart would say whether an id exists. It also never reaches the driver,
+    // where Postgres would answer 22P02 and the person would see a 500.
+    const targetId = /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
     const fail = (msg) => redirect(res, '/people?err=' + encodeURIComponent(msg));
     if (role !== 'owner' && !platformOwner) {
       fail(t(lang, 'تعيين كلمة مرور عضو من صلاحيات صاحب الشركة.', 'Setting a member password is the company owner job.'));
@@ -3571,7 +3592,12 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/settings/backup/download' && req.method === 'GET') {
     const config = backupConfig();
-    const row = await db.prepare('SELECT file FROM backup_runs WHERE id = ? AND status = ?').get(Number(url.searchParams.get('id')), 'ok');
+    // An id that is not an id is answered as "not there", the same answer a missing row gets,
+    // and never reaches the driver where Postgres turns it into a 500.
+    const rawId = String(url.searchParams.get('id') || '').trim();
+    const row = /^[0-9]+$/.test(rawId)
+      ? await db.prepare('SELECT file FROM backup_runs WHERE id = ? AND status = ?').get(Number(rawId), 'ok')
+      : null;
     const file = row && row.file ? path.join(config.dir, row.file) : '';
     if (!file || !fs.existsSync(file)) {
       send(res, 404, t(lang, 'الملف غير موجود', 'That file is not there'));

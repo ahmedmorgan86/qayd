@@ -19,3 +19,7 @@ data/
 
 # scratch scripts run from the repo root during design work
 wide.mjs
+
+# A symlink named node_modules is not matched by "node_modules/", so a fresh clone would get a
+# dangling link that npm install cannot replace. This matches the name however it arrives.
+node_modules

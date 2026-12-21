@@ -2121,7 +2121,10 @@ export function platformNewBody({ lang }) {
 
 // A GET to /signout ends nothing. It shows the button, so an old link, a bookmark or a
 // prefetch lands on a page a person can use rather than on a bare 405.
-export function signOutPage({ lang, theme }) {
+// The sign-out page, and the page a person sees when their company is no longer there: same shell,
+// same single card, different sentence. `notice` is that second use - a title and a body with no
+// button, because there is nothing left to sign out of.
+export function signOutPage({ lang, theme, notice = null }) {
   const ar = lang === 'ar';
   const d = dir(lang);
   const th = THEMES.includes(theme) ? theme : 'console';
@@ -2143,12 +2146,16 @@ ${HEAD_ICONS}
 </head>
 <body class="${th}"><main class="so">
 <div class="so-brand"><img src="/static/qayd-mark-tile.svg" alt="${esc(ar ? 'قيد' : 'Qayd')}"><span class="h2">${esc(ar ? 'قيد' : 'Qayd')}</span></div>
-<div class="card">
+${notice ? `<div class="card">
+  <h2>${esc(notice.title)}</h2>
+  <p class="muted">${esc(notice.body)}</p>
+  <a class="so-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
+</div>` : `<div class="card">
   <h2>${esc(ar ? 'تسجيل الخروج؟' : 'Sign out?')}</h2>
   <p class="muted">${esc(ar ? 'الجلسة تنتهي هنا. لا بد من كلمة المرور للدخول من جديد.' : 'This ends the session. Signing back in needs your password.')}</p>
   <form method="post" action="/signout"><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
   <a class="so-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
-</div>
+</div>`}
 </main></body></html>`;
 }
 

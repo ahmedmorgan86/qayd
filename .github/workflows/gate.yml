@@ -137,14 +137,17 @@ jobs:
       # visibly (red in the run, with an error annotation) while continue-on-error keeps the deploy
       # moving: the real guard is the server, which refuses to start when an object is missing.
       # Until the secret exists, every run shows this check as NOT PERFORMED, not as green.
+      # "We did not check" and "we checked and it was fine" must not look the same in a green run.
+      # With the secret, a real drift fails this job and the deploy does not go. Without it, the
+      # step says NOT CHECKED in a notice rather than failing silently green - and the server's own
+      # refusal to boot on a missing object is what catches drift late.
       - name: The production database carries everything schema.pg.sql declares
-        continue-on-error: true
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::NOT CHECKED: no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. The server refuses to boot when an object is missing, so that is the guard that is actually working."
-            exit 1
+            echo "::notice::NOT CHECKED: this repository has no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. Add the secret and this check runs from the next push."
+            exit 0
           fi
           npm run schema-drift || {
             echo "::error::The production database is missing objects that schema.pg.sql declares. Apply schema.pg.sql to production (Neon SQL editor, owner role) and re-run this workflow."
@@ -157,12 +160,16 @@ jobs:
   # have passed. Auto-Deploy on the service is Off; this is the only path to production.
   deploy:
     name: deploy to Render
-    needs: [tests, ui, schema]
+    # Every check, named one by one. tests-postgres was missing from this list, and a run with a red
+    # Postgres job shipped to production because of it: the deploy depended on three of the four
+    # checks and the one it did not depend on was the one that failed. Adding a job to this workflow
+    # means adding it here in the same commit.
+    needs: [tests, tests-postgres, ui, schema]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Ask Render to deploy this commit
+      - name: Ask Render to deploy the branch head
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
@@ -178,3 +185,23 @@ jobs:
             exit 1
           fi
           echo "Render accepted the deploy (HTTP $code)"
+
+      # A deploy hook deploys the branch head, not the sha this run checked. A push landing between
+      # the checkout and the POST would ship an untested commit under a green run. So the job waits
+      # for the service to say which commit it is actually serving, and fails if it is not this one.
+      - name: The service is serving the commit this run checked
+        env:
+          EXPECTED: ${{ github.sha }}
+          BASE: https://qayd-w27m.onrender.com
+        run: |
+          for i in $(seq 1 60); do
+            served=$(curl -sS "$BASE/api/version?t=$(date +%s%N)" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
+            echo "attempt $i: serving ${served:-nothing}"
+            if [ "$served" = "$EXPECTED" ]; then
+              echo "::notice::the service is serving $EXPECTED, the commit this run checked"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::the service never served $EXPECTED. It last reported '${served:-nothing}'. Either the deploy failed or another push landed on the branch head first; check the Render deploys page before trusting this environment."
+          exit 1
