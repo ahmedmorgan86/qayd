@@ -1,0 +1,66 @@
+// "Recorded as applied without running it" is only as good as what it checks. If a file creates a
+// table and a trigger and the check looks only for the table, a database missing the trigger gets the
+// file recorded as applied and the trigger never exists - a check that passes while the thing it
+// checks is missing, which is the class of bug this whole day has been about.
+//
+// So the probe is held to all five kinds it claims to read: tables, columns, views, functions and
+// triggers. One missing object of any kind must mean "not present", and the real migration files must
+// parse into the kinds they actually create.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { migrationExpectations, alreadyPresent } from '../src/migrations.js';
+
+const read = (name) => fs.readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8');
+
+// A stand-in for the pg query function: it answers the four catalog questions from one description of
+// what the database holds.
+function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [] }) {
+  return async (sql, params) => {
+    if (/FROM pg_class/.test(sql)) {
+      return params[0]
+        .filter((n) => tables.includes(n) || views.includes(n))
+        .map((n) => ({ relname: n, relkind: views.includes(n) ? 'v' : 'r' }));
+    }
+    if (/information_schema\.columns/.test(sql)) {
+      return columns.some((c) => c.table === params[0] && c.column === params[1]) ? [{ x: 1 }] : [];
+    }
+    if (/FROM pg_proc/.test(sql)) return functions.includes(params[0]) ? [{ x: 1 }] : [];
+    if (/FROM pg_trigger/.test(sql)) return triggers.includes(params[0]) ? [{ x: 1 }] : [];
+    throw new Error(`the probe asked something the fake does not answer: ${sql.slice(0, 60)}`);
+  };
+}
+
+test('the real files parse into the objects they create', () => {
+  assert.deepEqual(migrationExpectations(read('001_payroll_employer_insurance.sql')).columns,
+    [{ table: 'payroll_runs', column: 'employer_insurance_cents' }]);
+  assert.deepEqual(migrationExpectations(read('004_v_documents_carries_withheld_cents.sql')).views, ['v_documents']);
+  assert.deepEqual(migrationExpectations(read('006_payment_tokens.sql')).tables, ['payment_tokens']);
+  const seven = migrationExpectations(read('007_payments_immutable.sql'));
+  assert.deepEqual(seven.functions, ['qayd_payment_immutable']);
+  assert.deepEqual(seven.triggers, ['immut_payment_upd']);
+  // A word in a comment is not an object: 001's header talks about CREATE TABLE IF NOT EXISTS and the
+  // first version of the probe read a table called "if" out of it.
+  assert.deepEqual(migrationExpectations('-- CREATE TABLE IF NOT EXISTS nope (id int);\n').tables, []);
+});
+
+test('everything present is present, and one missing object of any kind is not', async () => {
+  const exp = { tables: ['t1'], columns: [{ table: 't1', column: 'c1' }], views: ['v1'], functions: ['f1'], triggers: ['tr1'] };
+  const full = { tables: ['t1'], views: ['v1'], columns: [{ table: 't1', column: 'c1' }], functions: ['f1'], triggers: ['tr1'] };
+  assert.equal(await alreadyPresent(fakeDb(full), exp), true, 'everything there should count as present');
+
+  const cases = [
+    ['table', { ...full, tables: [] }],
+    ['column', { ...full, columns: [] }],
+    ['view', { ...full, views: [] }],
+    ['function', { ...full, functions: [] }],
+    ['trigger', { ...full, triggers: [] }],
+  ];
+  for (const [kind, db] of cases) {
+    assert.equal(await alreadyPresent(fakeDb(db), exp), false, `a missing ${kind} must not count as applied`);
+  }
+});
+
+test('a file that creates nothing the probe can see is never assumed to be applied', async () => {
+  assert.equal(await alreadyPresent(fakeDb({}), { tables: [], columns: [], views: [], functions: [], triggers: [] }), false);
+});
