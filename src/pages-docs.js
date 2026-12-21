@@ -112,6 +112,11 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       data-code="${esc(i.egs_code || i.code)}"
       data-unit="${esc(i.unit)}">${esc(i.code)} — ${esc(lang === 'en' ? i.name_en : i.name_ar)}</option>`).join('');
   const taxOpts = taxCodes.map((t) => `<option value="${t.id}" data-rate="${t.rate_bp}">${esc(t.code)} · ${esc((t.rate_bp / 100).toString())}%</option>`).join('');
+  // One label, two places: the rail on a desktop screen and the foot of the form on a phone,
+  // where the rail is a pinned bar and cannot hold a full-width button.
+  const saveLabel = kind === 'purchase-credit'
+    ? L(lang, 'حفظ إشعار الخصم كمسودة', 'Save supplier credit note as draft')
+    : isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft');
   const row = () => `<div class="entryline ln">
     <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id" aria-label="${esc(L(lang, 'الصنف', 'Item'))}"><option value="">${esc(L(lang, 'اختر صنفًا أو اكتب وصفًا', 'Select an item or enter a description'))}</option>${itemOpts}</select></div>
     <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}"></div>
@@ -123,9 +128,9 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
     <button type="button" class="line-more" aria-expanded="false"><span class="lm-dot" aria-hidden="true"></span>${esc(L(lang, 'تفاصيل', 'Details'))}</button>
   </div>`;
   return `<div class="card">
-    <form method="post" action="${action}">
+    <form method="post" action="${action}" class="doc-form">
       ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
-      <div class="row3">
+      <div class="row3 doc-fields">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
           <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
         <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today))}" required></div>
@@ -137,6 +142,8 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${isCredit && reference ? `<div class="msg info">${esc(kind === 'purchase-credit'
     ? L(lang, 'إشعار خصم من المورد على فاتورة الشراء', 'Supplier credit note against purchase invoice')
     : L(lang, 'إشعار دائن على الفاتورة', 'Credit note against invoice'))} <span class="mono">${esc(reference.doc.doc_no)}</span> — ${esc(L(lang, 'المتبقي', 'Remaining'))}: <span class="mono">${esc(fmtMoney(reference.doc.total_cents - reference.credited))}</span></div>` : ''}
+      <div class="doc-grid">
+      <div class="doc-lines">
       <div class="entrylines lines7" id="lines" data-field="lines">
         <div class="entryhead">
           <span class="h-item">${esc(L(lang, 'الصنف', 'Item'))}</span><span class="h-desc">${esc(L(lang, 'الوصف', 'Description'))}</span>
@@ -150,21 +157,19 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       <template id="invoice-line">${row()}</template>
       <div class="actions" style="margin-top:var(--s1)">
         <button type="button" class="btn ghost sm" id="addLine">${esc(L(lang, 'بند آخر', 'Add line'))}</button>
-        <div style="flex:1"></div>
-        <div class="actions">
-          <span class="chip">${esc(L(lang, 'الصافي', 'Net'))} <span class="mono" id="tNet">0.00</span></span>
-          <span class="chip">${esc(L(lang, 'الضريبة', 'VAT'))} <span class="mono" id="tTax">0.00</span></span>
-          <span class="chip">${esc(L(lang, 'الإجمالي', 'Total'))} <span class="mono" id="tTotal">0.00</span></span>
-        </div>
       </div>
-      <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang, 'الإجماليات النهائية تُحسب عند الحفظ.', 'The final totals are computed when you save.'))}</p>
-      <div class="actions" style="margin:0">
-        <div></div>
       </div>
-      <div class="actions" style="margin-top:var(--s2)">
-        <button class="btn form-primary">${esc(kind === 'purchase-credit'
-          ? L(lang, 'حفظ إشعار الخصم كمسودة', 'Save supplier credit note as draft')
-          : isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft'))}</button>
+      <aside class="doc-totals">
+        <div class="tot-line"><span>${esc(L(lang, 'الصافي', 'Net'))}</span><span class="mono" id="tNet">0.00</span></div>
+        <div class="tot-line"><span>${esc(L(lang, 'الضريبة', 'VAT'))}</span><span class="mono" id="tTax">0.00</span></div>
+        <div class="tot-line tot-grand"><span>${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="mono" id="tTotal">0.00</span></div>
+        <p class="small muted" style="margin:0">${esc(L(lang, 'الإجماليات النهائية تُحسب عند الحفظ.', 'The final totals are computed when you save.'))}</p>
+        <button class="btn form-primary">${esc(saveLabel)}</button>
+        <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
+      </aside>
+      </div>
+      <div class="doc-save-mobile">
+        <button class="btn form-primary">${esc(saveLabel)}</button>
         <span class="small muted">${esc(L(lang, 'الترقيم والتوقيت يتمان على السيرفر عند الإصدار، لا في الشاشة.', 'Numbering and timestamps are assigned on the server at issue time, not in the browser.'))}</span>
       </div>
     </form>
