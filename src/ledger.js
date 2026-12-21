@@ -33,7 +33,7 @@ export class DomainError extends Error {
   }
 }
 
-import { ACCOUNTS, codesFor, REVENUE_KEYS } from './accounts.js';
+import { ACCOUNTS } from './accounts.js';
 
 export async function nowIso() {
   return new Date().toISOString();
@@ -1693,10 +1693,16 @@ export async function revenueSeries(db, companyId, months = 12, endPeriod = null
   await setTenant(db, companyId);
   const lastRow = endPeriod ? null : await db.prepare('SELECT MAX(period) AS p FROM v_journal_entries').get();
   const end = endPeriod || (lastRow && lastRow.p) || new Date().toISOString().slice(0, 7);
+  // Revenue is every account the chart calls revenue, not the two this product happens to ship.
+  // A company that adds "other revenue" (4300, an export account, a scrap-sales account) saw its
+  // money missing from the one chart on the dashboard, while every other report counted it: the
+  // total was a list of codes, and a list is always one account out of date.
   const rows = await db.prepare(`SELECT e.period AS period,
-      COALESCE(SUM(CASE WHEN l.account_code IN (${codesFor(REVENUE_KEYS).map((c) => `'${c}'`).join(',')}) THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
+      COALESCE(SUM(CASE WHEN a.type = 'revenue' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS revenue,
       COALESCE(SUM(CASE WHEN l.account_code = '${ACCOUNTS.vatOutput}' THEN l.credit_cents - l.debit_cents ELSE 0 END), 0) AS vat
-    FROM v_journal_entries e JOIN v_journal_lines l ON l.entry_id = e.id
+    FROM v_journal_entries e
+    JOIN v_journal_lines l ON l.entry_id = e.id
+    JOIN v_accounts a ON a.code = l.account_code
     WHERE e.period <= ?
     GROUP BY e.period ORDER BY e.period DESC LIMIT ?`).all(end, months);
   const byPeriod = new Map(rows.map((r) => [r.period, r]));

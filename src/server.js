@@ -1208,15 +1208,26 @@ async function handle(req, res) {
     const mine = await Perm.permsFor(db, session && session.user ? session.user.id : 0, companyId);
     const verdict = platformOwner ? { allowed: true } : Perm.check(mine ? mine.perms : null, url.pathname, req.method);
     if (!verdict.allowed) {
+      // Two different people get refused here. One cannot open the screen at all; the other reads it
+      // every day and is refused the change. "Ask the owner to open it for you" is true for the first
+      // and useless for the second, who is looking at the screen while being told it is closed: the
+      // accountant on /currencies could read the rates and was told the page was not theirs.
+      const canRead = verdict.action !== 'view'
+        && (platformOwner || (mine && Perm.check(mine.perms, url.pathname, 'GET').allowed));
+      const why = canRead
+        ? t(lang,
+          'الشاشة دي متاحة لك للعرض بس، والتعديل فيها لصاحب الشركة.',
+          'This screen is open to you to read; changing it belongs to the company owner.')
+        : t(lang,
+          'صاحب الشركة هو من يمنح الصلاحيات. اطلب منه فتحها لك من صفحة الأشخاص.',
+          'The company owner grants permissions. Ask them to turn this on for you from the People screen.');
       res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(layout({
         lang, company: null, headerCompany: null, companies, active: url.pathname,
         title: t(lang, 'لا صلاحية', 'Not allowed'),
         subtitle: '',
         body: `<div class="card"><h2>${esc(t(lang, 'لا تملك صلاحية لهذا', 'You do not have permission for this'))}</h2>
-          <p class="muted">${esc(t(lang,
-            'صاحب الشركة هو من يمنح الصلاحيات. اطلب منه فتحها لك من صفحة الأشخاص.',
-            'The company owner grants permissions. Ask them to turn this on for you from the People screen.'))}</p>
+          <p class="muted">${esc(why)}</p>
           <p class="small muted">${esc(refusalAreaName(lang, verdict.area, verdict.action))}</p></div>`,
         theme, people: false, platform: false,
         me: { name: session.user.name || '', email: session.user.email || '' }, notif: 0,
