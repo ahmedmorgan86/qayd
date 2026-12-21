@@ -12,6 +12,7 @@ process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_AUTH;
 
+process.env.PORT = '0'; // its own port, so two test files can run at once
 const mod = await import('../src/server.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* closed */ } });

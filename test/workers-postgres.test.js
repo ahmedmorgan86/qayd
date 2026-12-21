@@ -17,6 +17,7 @@ process.env.QAYD_BACKUP_KEY = crypto.randomBytes(32).toString('base64');
 process.env.QAYD_BACKUP_DIR = path.join(os.tmpdir(), `qayd-workers-backups-${Date.now()}`);
 process.env.QAYD_BACKUP_HOUR = '0';
 
+process.env.PORT = '0'; // its own port, so two test files can run at once
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));

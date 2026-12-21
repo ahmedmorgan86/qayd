@@ -9,6 +9,7 @@ import path from 'node:path';
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-perm-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
 
+process.env.PORT = '0'; // its own port, so two test files can run at once
 const mod = await import('../src/server.js');
 const db = mod.db;
 const base = await new Promise((r) => (mod.server.listening ? r(mod.server.address().port) : mod.server.once('listening', () => r(mod.server.address().port))));
