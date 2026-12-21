@@ -85,6 +85,10 @@ test('stock that arrived with no layer is stated on the dashboard and on the sto
     assert.match(html, /200\.00/, `${page} did not print what the layers hold`);
     assert.match(html, /400\.00/, `${page} did not print what the account holds`);
     assert.match(html, /href="\/fifo"/, `${page} did not point at the costing screen`);
+    // The account is right and the layers are incomplete. A sentence that leaves the reader thinking
+    // the books are wrong sends them hunting for an error nobody made.
+    assert.match(html, /الحساب صح والطبقات ناقصة|The account is right and the layers are incomplete/,
+      `${page} did not say which of the two figures is the one to trust`);
     assert.ok(!/&lt;(span|b)\b/.test(html), `${page} printed escaped markup instead of a figure`);
   }
 });

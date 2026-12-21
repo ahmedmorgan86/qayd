@@ -55,9 +55,12 @@ export function driftNote({ lang, drift, style = '' }) {
   const layers = fmtMoney(drift.layers_cents);
   const account = fmtMoney(drift.account_cents);
   const title = L(lang, 'طبقات التكلفة مش مطابقة لحساب المخزون', 'Cost layers and the inventory account do not match');
+  // The account is right and the layers are incomplete - that order, in both languages, because the
+  // difference between an accountant investigating and an accountant panicking is whether the screen
+  // tells them the books are wrong. They are not.
   const body = L(lang,
-    `الطبقات ماسكة ${layers} وحساب المخزون فيه ${account}. المخزون اللي على الرف من غير طبقة وراه بيتكلّف بسعر الصنف بدل سعر الطبقة.`,
-    `The layers hold ${layers} and the inventory account holds ${account}. Stock on the shelf with no layer behind it is costed at the item's price rather than a layer's cost.`);
+    `الطبقات ماسكة ${layers} وحساب المخزون فيه ${account}. الحساب صح والطبقات ناقصة: مخزون على الرف من غير طبقة وراه بيتكلّف بسعر الصنف بدل سعر الطبقة.`,
+    `The layers hold ${layers} and the inventory account holds ${account}. The account is right and the layers are incomplete: stock on the shelf with no layer behind it is costed at the item's price rather than a layer's cost.`);
   const next = L(lang, 'شوف تكلفة المخزون والخطوة اللي تناسبك', 'Open stock costing for the step that fits');
   return `<div class="q-alert q-alert-warn" role="status" style="${style}">
       <b>${esc(title)}</b>
