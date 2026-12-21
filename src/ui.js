@@ -601,7 +601,31 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
    Left to itself the grid divided that into slivers (one cell measured 1px) and every amount and
    description wrapped into three lines. The block keeps its real widths and scrolls inside its own
    box instead: the page still does not move sideways. */
-.invlines{display:flex;flex-direction:column;overflow-x:auto}
+/* Settings sections as a grid of cards: two across on a desktop screen, one on a phone. A card
+   that opens a screen is a place to go, so it is read as a tile, not as a paragraph. */
+.sec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
+.sec-grid>.card{margin:0;height:100%}
+@media (max-width:900px){.sec-grid{grid-template-columns:minmax(0,1fr)}}
+/* A report's controls are one toolbar, not a stack of rows above the table. */
+.rep-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s1)}
+.rep-bar form.actions{margin:0}
+/* The lines scroll inside their own box on a desktop screen, so the head and the total stay
+   put while a forty-line invoice moves under them: the two figures a person checks against are
+   the column heads and the total, and neither may scroll away. */
+.invlines{display:flex;flex-direction:column;overflow:auto}
+@media (min-width:901px){.invlines{max-height:min(64vh,560px)}}
+.invlines .invhead{position:sticky;top:0;z-index:2;background:var(--surface-2)}
+.invlines .invtot{position:sticky;bottom:0;z-index:2;background:var(--card)}
+/* The invoice's facts as one strip of cells: a label above its value, cells divided by the same
+   hairline the table uses, and it folds to two and then one as the screen narrows. */
+.doc-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:0;
+  border:1px solid var(--line);border-radius:var(--r-inner);background:var(--card);overflow:hidden}
+.doc-strip>div{padding:var(--s1) var(--s2);border-inline-end:1px solid var(--line);min-width:0}
+.doc-strip>div:last-child{border-inline-end:0}
+.doc-strip dt{font-size:var(--fs-xs);color:var(--muted);margin:0;line-height:var(--lh-2)}
+.doc-strip dd{margin:0;font-size:var(--fs-sm);display:flex;flex-direction:column;gap:0;min-width:0}
+@media (max-width:900px){.doc-strip>div{border-inline-end:0;border-bottom:1px solid var(--line)}
+  .doc-strip>div:last-child{border-bottom:0}}
 .invhead,.invline,.invtot{min-width:620px}
 .invhead,.invline,.invtot{display:grid;grid-template-columns:1.7fr .6fr .9fr 1fr 1.25fr 1.1fr;gap:var(--s1);
   align-items:baseline;padding:var(--s1) var(--s1);border-bottom:1px solid var(--line)}
