@@ -1003,7 +1003,21 @@ UPDATE payments SET branch_id = d.branch_id FROM documents d
 -- after the backfill above, which is the one legitimate write to these rows.
 CREATE OR REPLACE FUNCTION qayd_payment_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'IMMUTABLE: a recorded payment cannot be changed or deleted; reverse it with an entry';
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'IMMUTABLE: a recorded payment cannot be deleted; reverse it with an entry';
+  END IF;
+  -- The money is what cannot move. Linking the row to the entry it posted, or to its branch, is not
+  -- a change to the books: recordPayment writes the payment and then its journal_entry_id in the
+  -- same transaction, and a trigger that refused that would refuse every collection.
+  IF NEW.amount_cents <> OLD.amount_cents
+     OR NEW.document_id <> OLD.document_id
+     OR NEW.company_id <> OLD.company_id
+     OR NEW.paid_on IS DISTINCT FROM OLD.paid_on
+     OR NEW.method IS DISTINCT FROM OLD.method
+     OR NEW.account_code IS DISTINCT FROM OLD.account_code THEN
+    RAISE EXCEPTION 'IMMUTABLE: the money on a recorded payment cannot be changed; reverse it with an entry';
+  END IF;
+  RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS immut_payment_upd ON payments;
