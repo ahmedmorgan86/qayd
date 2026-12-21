@@ -824,6 +824,12 @@ async function handle(req, res) {
       else if (tag === 'grants') reasons.grants.push(text);
       else reasons.other.push(String(line));
     }
+    // A payment recorded against a database with no token column went through without the replay
+    // guard. The column check above already fails this answer; this line says what the guard's
+    // absence cost, in the same place, instead of leaving it to be found in a customer's books.
+    if (L.paymentTokenMissing() && !reasons.other.some((l) => /replay guard/.test(l))) {
+      reasons.other.push('payments: recorded without the replay guard - this database has no payments.token column');
+    }
     const body = JSON.stringify({
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,

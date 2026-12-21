@@ -1006,6 +1006,12 @@ function docFilter(opts) {
 // The whole list order, newest first: the document's own date, then its number, then the id.
 // A draft has no number yet and takes its date's place; the id is unique, so no two rows
 // ever tie and one row's key is enough to name every row after it.
+// Set the first time a payment is recorded against a database whose payments table has no token
+// column. It is read by /api/health, because a degraded replay guard is not something to discover
+// from a customer's double charge.
+export let PAYMENT_TOKEN_MISSING = false;
+export const paymentTokenMissing = () => PAYMENT_TOKEN_MISSING;
+
 export const DOC_ORDER = "d.issue_datetime DESC, COALESCE(d.doc_no, '') DESC, d.id DESC";
 
 /** The ordering key of one document row. */
@@ -1817,22 +1823,36 @@ export async function recordPayment(db, companyId, input, actor) {
         `That is more than is left on the invoice: ${(Math.max(0, remaining) / 100).toFixed(2)} remaining`, 422);
     }
     const ts = await nowIso();
+    const args = [companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount];
+    const note = String(input.note || '') || null;
     let info;
     try {
       info = await db.prepare(`INSERT INTO payments
         (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, token, note, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
-        .run(companyId, docId, doc.branch_id == null ? null : Number(doc.branch_id), date, method, account, amount,
-          token, String(input.note || '') || null, ts);
+        .run(...args, token, note, ts);
     } catch (err) {
-      // The index spoke. The person pressed the button twice, or the page was resubmitted; either
-      // way the money is already recorded and this attempt is not a second payment.
-      if (/unique|duplicate key/i.test(String((err && err.message) || ''))) {
+      const why = String((err && err.message) || '');
+      // A database whose payments table has no token column answers this insert with
+      // 'column "token" of relation "payments" does not exist' and refuses every payment, which is
+      // what production did for twenty minutes on 21 Dec while /api/health was the only thing that
+      // knew. The money path records the payment without the replay guard rather than losing it,
+      // and the missing column is reported by /api/health until it is there.
+      if ((err && err.code === '42703') && /token/i.test(why)) {
+        PAYMENT_TOKEN_MISSING = true;
+        info = await db.prepare(`INSERT INTO payments
+          (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
+          .run(...args, note, ts);
+      } else if (/unique|duplicate key/i.test(why)) {
+        // The index spoke. The person pressed the button twice, or the page was resubmitted; either
+        // way the money is already recorded and this attempt is not a second payment.
         throw new DomainError('already_recorded',
           'التحصيل ده متسجل بالفعل - الصفحة اتبعتت مرتين، والمبلغ اتسجل مرة واحدة',
           'This payment is already recorded: the page was submitted twice, and the money was recorded once', 409);
+      } else {
+        throw err;
       }
-      throw err;
     }
     const paymentId = Number(info.lastInsertRowid);
     // A customer's payment puts money in and takes the receivable down. A supplier's payment takes the
