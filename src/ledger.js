@@ -46,7 +46,9 @@ export async function periodOf(dateStr) {
 export async function audit(db, companyId, entity, entityId, action, actor, details) {
   await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
               VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(companyId, entity, String(entityId), action, actor || 'system', await nowIso(),
+    // Ids go in as strings, here, once. node:sqlite binds a JS number as a double, so a TEXT column
+    // kept "3.0" while Postgres kept "3", and the audit screen printed the demo as "#3.0".
+    .run(companyId, entity, String(entityId), action, String(actor == null || actor === '' ? 'system' : actor), await nowIso(),
          details ? JSON.stringify(details) : null);
 }
 

@@ -1202,7 +1202,7 @@ async function handle(req, res) {
         const removed = await withConnection(db, () => deleteCompany(db, target, { force: forced }));
         await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                           VALUES (?, 'companies', ?, 'delete', ?, ?, ?)`)
-          .run(target, target, session.user.id, new Date().toISOString(), JSON.stringify({ rows: removed })));
+          .run(target, String(target), String(session.user.id), new Date().toISOString(), JSON.stringify({ rows: removed })));
         // The link back to what was just removed: the trail is the only record of the deletion, and
         // the company is gone from every list the page can read, so it is carried in the URL.
         redirect(res, '/platform?ok=' + encodeURIComponent(t(lang, 'اتحذفت الشركة.', 'The company was deleted.')) + '&deleted=' + target);
@@ -2180,7 +2180,7 @@ document.getElementById('f').addEventListener('load', function () {
     const maxAge = Math.max(60, Math.floor((new Date(fresh.expiresAt).getTime() - Date.now()) / 1000));
     await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                       VALUES (?, 'users', ?, 'password_change', ?, ?, ?)`)
-      .run(companyId || null, me.id, me.id, new Date().toISOString(), JSON.stringify({ by: 'self' })));
+      .run(companyId || null, String(me.id), String(me.id), new Date().toISOString(), JSON.stringify({ by: 'self' })));
     redirect(res, '/account/password?ok=' + encodeURIComponent(t(lang, 'اتغيرت كلمة المرور', 'Your password was changed')), [sessionCookie(fresh.token, maxAge)]);
     return;
   }
@@ -2222,7 +2222,7 @@ document.getElementById('f').addEventListener('load', function () {
     await withConnection(db, () => Auth.revokeAllSessions(db, targetId));
     await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                       VALUES (?, 'users', ?, 'password_reset_by_owner', ?, ?, ?)`)
-      .run(companyId, targetId, session.user.id, new Date().toISOString(), JSON.stringify({ by: 'owner' })));
+      .run(companyId, String(targetId), String(session.user.id), new Date().toISOString(), JSON.stringify({ by: 'owner' })));
     redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'اتعيّنت كلمة مرور مؤقتة، والمفروض العضو يغيّرها.', 'A temporary password is set; the member should change it.')));
     return;
   }
@@ -3467,7 +3467,7 @@ document.getElementById('f').addEventListener('load', function () {
     await withConnection(db, () => Perm.setPerms(db, { userId, companyId, role: nextRole, perms }));
     await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
       VALUES (?, 'membership', ?, 'permissions', ?, ?, ?)`)
-      .run(companyId, String(userId), session && session.user ? session.user.id : 0, new Date().toISOString(), JSON.stringify({ role: nextRole })));
+      .run(companyId, String(userId), String(session && session.user ? session.user.id : 0), new Date().toISOString(), JSON.stringify({ role: nextRole })));
     redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'تم حفظ الصلاحيات', 'Permissions saved')));
     return;
   }
@@ -3716,7 +3716,7 @@ document.getElementById('f').addEventListener('load', function () {
     if (changed) {
       await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
         VALUES (?, 'company', ?, 'archive', ?, ?, ?)`)
-        .run(companyId, String(companyId), session && session.user ? session.user.id : 0, new Date().toISOString(), '{}'));
+        .run(companyId, String(companyId), String(session && session.user ? session.user.id : 0), new Date().toISOString(), '{}'));
     }
     redirect(res, '/settings?ok=' + encodeURIComponent(t(lang, 'تم أرشفة الشركة', 'The company is archived')));
     return;
