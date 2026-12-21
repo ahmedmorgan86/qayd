@@ -172,7 +172,17 @@ export async function listMemberships(db, userId) {
                             WHERE m.user_id = ? ORDER BY m.company_id`).all(userId);
 }
 
+// An id that is not a positive whole number names nobody. Passing it to the driver is not a miss:
+// Postgres answers 22P02 and the person gets a 500, which is both a crash and a way to tell "not an
+// id" from "not a member". Every id that reaches a query goes through this first.
+export function isId(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
 export async function memberRole(db, userId, companyId) {
+  // The guard is here, in the one function every membership question goes through, so a caller
+  // that forgets it gets "no such member" instead of a crash.
+  if (!isId(userId)) return null;
   // A membership belongs to a company, and the database now says so on every write: the row is
   // written and read inside that company, so the tenant is set here rather than assumed.
   await setTenant(db, companyId);
@@ -197,6 +207,9 @@ export async function addMember(db, { userId, companyId, role }) {
 
 export async function removeMember(db, { userId, companyId }) {
   await setTenant(db, companyId);
+  // The DELETE below binds this id too, so the guard has to come before it, not only inside
+  // memberRole.
+  if (!isId(userId)) return 0;
   const role = await memberRole(db, userId, companyId);
   if (role === 'owner') {
     const owners = await db.prepare("SELECT count(*) AS n FROM memberships WHERE company_id = ? AND role = 'owner'")

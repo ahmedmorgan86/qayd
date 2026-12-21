@@ -167,8 +167,29 @@ jobs:
     needs: [tests, tests-postgres, ui, schema]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The poll below can wait ten minutes for a free-tier build, and a job killed by its own
+    # timeout never prints what it saw: the loop's error message and the job timeout used to be
+    # the same ten minutes, so a slow build failed the deploy with no reason in the log.
+    timeout-minutes: 20
     steps:
+      # The schema job says NOT CHECKED and lets the deploy go when the repository has no
+      # DATABASE_URL secret. A green deploy must not be read as "the schema was verified", so the
+      # deploy job's own summary carries the same line it would have carried if it had failed.
+      - name: Say whether the schema was verified in this run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            line="Schema drift check: NOT CHECKED - this repository has no DATABASE_URL secret, so production was not compared with schema.pg.sql in this run."
+            echo "::warning::$line"
+          else
+            line="Schema drift check: ran in the schema job of this run against the production database and passed."
+            echo "$line"
+          fi
+          echo "### Deploy ${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Ask Render to deploy the branch head
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
@@ -194,7 +215,9 @@ jobs:
           EXPECTED: ${{ github.sha }}
           BASE: https://qayd-w27m.onrender.com
         run: |
-          for i in $(seq 1 60); do
+          # Forty attempts of ten seconds, so the loop always finishes and can always say what it
+          # saw; the job's twenty minutes leave the build itself the rest of the room.
+          for i in $(seq 1 40); do
             served=$(curl -sS "$BASE/api/version?t=$(date +%s%N)" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
             echo "attempt $i: serving ${served:-nothing}"
             if [ "$served" = "$EXPECTED" ]; then

@@ -118,3 +118,31 @@ test('a member who is not the owner cannot reset anyone', async () => {
   const unchanged = await signIn('other@nile.example', 'other-password-1');
   assert.equal(unchanged.status, 302, 'the target\'s password was changed by a non-owner');
 });
+
+// Nothing in the suite posted a user_id that was not a number, which is how a comment claiming the
+// value "never reaches the driver" survived review. On SQLite NaN binds as NULL and the query
+// answers "no such member", so the suite was green; on Postgres the same NaN is 22P02 and a 500.
+// The refusal has to be the stranger's sentence, before any query, on both engines - and the
+// removal route binds the same id into a DELETE, so it is held to it too.
+test('a user_id that is not an id is refused like a stranger, not answered with a 500', async () => {
+  const ownerSession = cookieOf(await signIn('owner@nile.example', 'second-password-2'));
+  assert.ok(ownerSession, 'the owner could not sign in');
+  for (const value of ['abc', '', '12abc', '0', '-3', '1.5', '1e3', '99999999999999999999']) {
+    const res = await post('/people/password', { user_id: value, password: 'whatever-pass-1' }, ownerSession);
+    assert.equal(res.status, 302, `user_id "${value}" answered ${res.status}, not the refusal`);
+    const location = String(res.headers.get('location'));
+    assert.match(location, /err=/, `user_id "${value}" was not refused with a message`);
+    assert.doesNotMatch(location, /ok=/, `user_id "${value}" was reported as a reset`);
+  }
+  for (const value of ['abc', '0', '12abc']) {
+    const res = await post('/people/remove', { user_id: value }, ownerSession);
+    assert.equal(res.status, 302, `removing with user_id "${value}" answered ${res.status}`);
+    assert.match(String(res.headers.get('location')), /err=/, `removing with user_id "${value}" was not refused`);
+  }
+  // The durable half: the function every membership question goes through answers "no member" for
+  // anything that is not a positive whole number, so the next caller cannot crash either.
+  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  for (const value of [NaN, null, 0, -1, 1.5, 'abc', '5']) {
+    assert.equal(await Auth.memberRole(db, value, companyId), null, `memberRole answered for ${String(value)}`);
+  }
+});

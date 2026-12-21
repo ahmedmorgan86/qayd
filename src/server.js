@@ -2182,11 +2182,17 @@ document.getElementById('f').addEventListener('load', function () {
     const raw = String(body.user_id == null ? '' : body.user_id).trim();
     // A value that is not an id is not a person, and it gets the same sentence a stranger gets:
     // telling the two apart would say whether an id exists. It also never reaches the driver,
-    // where Postgres would answer 22P02 and the person would see a 500.
-    const targetId = /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+    // where Postgres would answer 22P02 and the person would see a 500. "Never reaches" is a guard
+    // in the code below, not this comment: /^[0-9]+$/ on "abc" used to produce NaN, and NaN is the
+    // value that crashed. So a non-number is null here, and null is refused before any query.
+    const targetId = /^[0-9]+$/.test(raw) ? Number(raw) : null;
     const fail = (msg) => redirect(res, '/people?err=' + encodeURIComponent(msg));
     if (role !== 'owner' && !platformOwner) {
       fail(t(lang, 'تعيين كلمة مرور عضو من صلاحيات صاحب الشركة.', 'Setting a member password is the company owner job.'));
+      return;
+    }
+    if (!Auth.isId(targetId)) {
+      fail(t(lang, 'العضو ده مش في الشركة دي.', 'That person is not a member of this company.'));
       return;
     }
     const theirs = await withConnection(db, () => Auth.memberRole(db, targetId, companyId));
@@ -3465,9 +3471,15 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/people/remove' && req.method === 'POST') {
     const body = await readBody(req);
-    const userId = Number(body.user_id);
+    const userId = /^[0-9]+$/.test(String(body.user_id == null ? '' : body.user_id).trim()) ? Number(body.user_id) : null;
     if (session && userId === Number(session.user.id)) {
       redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'لا يمكنك إزالة نفسك', 'You cannot remove yourself')));
+      return;
+    }
+    // Same rule as the password reset: a value that is not an id names no member, and it is
+    // refused here rather than bound into the DELETE, where Postgres would answer 22P02.
+    if (!Auth.isId(userId)) {
+      redirect(res, '/people?err=' + encodeURIComponent(t(lang, 'العضو ده مش في الشركة دي.', 'That person is not a member of this company.')));
       return;
     }
     try {
