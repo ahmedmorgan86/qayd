@@ -981,7 +981,8 @@ async function handle(req, res) {
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
       blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
-      reasons,
+      reasons: { ...reasons, unverified: DRIFT_UNCHECKED.slice() },
+      unverified: DRIFT_UNCHECKED.slice(),
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
       // Zero here on Postgres means the view check did not run, which is a failure above, not a
       // pass: SQLite has no views and answers zero honestly.
@@ -4303,6 +4304,10 @@ export function createRequestHandler() {
 // IF NOT EXISTS, so a second boot is a no-op) and then checked. A failed migration stops the
 // boot with the reason in the log; a missing object is recorded and answered by /api/health.
 let SCHEMA_DRIFT = [];
+// A check that could not run is not drift. Keeping them apart is what stops a dropped connection from
+// reporting blocking: work on a schema that is fine, which is how a database blip becomes a restart
+// loop when the monitor reacts to a 500.
+let DRIFT_UNCHECKED = [];
 const COLUMN_EXTRA = [];
 // How many views the drift check actually compared. A view check that compared nothing would look
 // exactly like a view check that passed, so the count is answered by /api/health and read by the
@@ -4314,6 +4319,7 @@ let VIEWS_CHECKED = 0;
 async function computeSchemaDrift({ atBoot = false } = {}) {
   if (db.driver !== 'postgres' || process.env.QAYD_SKIP_BOOT_MIGRATE === '1') return;
   SCHEMA_DRIFT = [];
+  DRIFT_UNCHECKED = [];
   COLUMN_EXTRA.length = 0;
   VIEWS_CHECKED = 0;
   const { checkDrift } = await import('./schema-boot.js');
@@ -4327,7 +4333,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   try {
     const { idTableGaps, writeGrants, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
     const { default: pg } = await import('pg');
-    const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift' });
+    const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift', connectionTimeoutMillis: 8000, statement_timeout: 15000 });
     await client.connect();
     try {
       const q = async (sql) => (await client.query(sql)).rows;
@@ -4400,7 +4406,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
         }
       } catch (err) {
         const why = String(err && err.message ? err.message : err).slice(0, 200);
-        SCHEMA_DRIFT.push(`views: the view check could not run: ${why}`);
+        DRIFT_UNCHECKED.push(`views: the view check could not run: ${why}`);
         console.error(`schema: the view check itself failed: ${why}`);
       }
       const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP });
@@ -4415,7 +4421,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
     }
   } catch (err) {
     const why = String(err && err.message ? err.message : err).slice(0, 200);
-    SCHEMA_DRIFT.push(`id_tables: the column/grant check could not run: ${why}`);
+    DRIFT_UNCHECKED.push(`id_tables: the column/grant check could not run: ${why}`);
     console.error(`schema: the column/grant check itself failed: ${why}`);
   }
   try {
@@ -4435,7 +4441,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
     // answer green, so a production database missing a table and a function reported "no drift"
     // while two pages answered 500. The failure is now the drift.
     const why = String(err && err.message ? err.message : err).slice(0, 200);
-    SCHEMA_DRIFT.push(`missing_object: the drift check could not run: ${why}`);
+    DRIFT_UNCHECKED.push(`missing_object: the drift check could not run: ${why}`);
     console.error(`schema: the drift check itself failed: ${why}`);
   }
 }
@@ -4445,10 +4451,14 @@ await computeSchemaDrift({ atBoot: true });
 // A health answer is about now. The check is cheap - one connection, a few catalog queries - but it
 // is not free, so an answer inside the same two seconds reuses the last one.
 let DRIFT_AT = 0;
+let DRIFT_INFLIGHT = null;
 async function refreshDrift() {
   if (Date.now() - DRIFT_AT < 2000) return;
-  await computeSchemaDrift();
-  DRIFT_AT = Date.now();
+  // One run at a time. Two health requests in the same second used to start two checks, each opening
+  // its own connection and sweeping the catalog: an unauthenticated request could ask for that.
+  if (DRIFT_INFLIGHT) { await DRIFT_INFLIGHT; return; }
+  DRIFT_INFLIGHT = computeSchemaDrift().finally(() => { DRIFT_INFLIGHT = null; DRIFT_AT = Date.now(); });
+  await DRIFT_INFLIGHT;
 }
 
 const handler = createRequestHandler();

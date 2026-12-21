@@ -61,8 +61,12 @@ export async function accumulatedFor(db, companyId, asset) {
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
       AND l.fixed_asset_id IS NULL
-      AND substr(l.description, length(l.description) - ? + 1) = ?`)
-    .get(asset.accumulated_code, marker.length, marker);
+      AND substr(l.description, length(l.description) - ? + 1) = ?
+      -- The charge has to be from the asset's own life. Without this, a line written for an asset that
+      -- was deleted (and is still NULL after the backfill) is read as the new asset's: measured on 21
+      -- Dec, a new asset of 2,400,000 inherited 50,000 and its month came out 97,917 instead of 100,000.
+      AND e.entry_date >= ?`)
+    .get(asset.accumulated_code, marker.length, marker, String(asset.acquired_on || '0000-01-01').slice(0, 10));
   return Number(row.acc);
 }
 

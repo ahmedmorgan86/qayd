@@ -76,7 +76,7 @@ export function drift(expected, present) {
 export async function applySchema(databaseUrl) {
   if (!databaseUrl) throw new Error('schema-boot: DATABASE_URL is not set');
   const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: databaseUrl, application_name: 'qayd-boot-migrate' });
+  const client = new pg.Client({ connectionString: databaseUrl, application_name: 'qayd-boot-migrate', connectionTimeoutMillis: 8000, statement_timeout: 30000 });
   await client.connect();
   try {
     await client.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
@@ -91,7 +91,7 @@ export async function checkDrift(databaseUrl, { query } = {}) {
   const expected = expectedObjects();
   if (!query) {
     const { default: pg } = await import('pg');
-    const client = new pg.Client({ connectionString: databaseUrl, application_name: 'qayd-schema-drift' });
+    const client = new pg.Client({ connectionString: databaseUrl, application_name: 'qayd-schema-drift', connectionTimeoutMillis: 8000, statement_timeout: 15000 });
     await client.connect();
     try {
       const present = await presentObjects(async (sql) => (await client.query(sql)).rows);

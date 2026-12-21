@@ -22,7 +22,9 @@ export async function prepareSchema(url, { log = console.log, warn = console.err
   try {
     const { runMigrations } = await import('./migrations.js');
     const { default: pg } = await import('pg');
-    const client = new pg.Client({ connectionString: url, application_name: 'qayd-migrations' });
+    // A migration that cannot get its lock must say so, not hang: without a statement timeout the boot
+    // waits behind whoever holds the view or table it is replacing, and the deploy shows no log at all.
+    const client = new pg.Client({ connectionString: url, application_name: 'qayd-migrations', connectionTimeoutMillis: 8000, statement_timeout: 60000 });
     await client.connect();
     try {
       const out = await runMigrations(client, { log });
