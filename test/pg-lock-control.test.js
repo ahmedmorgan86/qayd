@@ -2,6 +2,9 @@
 // the row, the other asks for it with NOWAIT and must be told the lock is not available (55P03). If
 // the second one succeeds, the holder was holding nothing - autocommit, or a WHERE that matched no
 // row - and any conclusion drawn from it measured the harness, not the code.
+// documents carries a row policy, so any connection that takes a lock on it must set the tenant
+// inside its transaction first, or the lock silently matches nothing.
+//
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';

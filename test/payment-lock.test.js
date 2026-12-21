@@ -5,6 +5,9 @@
 // recorded - then the lock is released and the payment lands. Without the lock the payment would
 // complete while the row was held, which is what the assertion catches.
 //
+// documents carries a row policy, so any connection that takes a lock on it must set the tenant
+// inside its transaction first, or the lock silently matches nothing.
+//
 // Postgres only. On SQLite there is no SELECT ... FOR UPDATE and BEGIN IMMEDIATE already serialises
 // the writers on one connection, so the same test there would pass for the wrong reason.
 import test from 'node:test';
