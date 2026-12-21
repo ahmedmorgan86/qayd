@@ -687,7 +687,12 @@ async function lineAccount(db, raw, opts) {
     }
     return named;
   }
-  const isPurchase = opts.docType === 'purchase_invoice';
+  // A purchase return reverses a purchase, so its line belongs to the account the purchase used -
+  // inventory, or the item's own account - and never to revenue. This covered only the invoice, so
+  // every purchase credit note credited sales: revenue rose by the value of the return while the
+  // inventory account stood still, and the stock report and the books drifted apart by exactly that
+  // amount on every return.
+  const isPurchase = opts.docType === 'purchase_invoice' || opts.docType === 'purchase_credit_note';
   if (raw.item_id) {
     const item = await db.prepare('SELECT account_code, track_stock FROM v_items WHERE id = ?').get(raw.item_id);
     if (item && item.account_code && String(item.account_code) !== ACCOUNTS.sales) return String(item.account_code);

@@ -135,3 +135,40 @@ test('the purchase detail page offers the credit note, and the form posts one', 
   assert.match(formHtml, /action="\/purchases\/credit"/, 'the form posts to the supplier credit note route');
   assert.match(formHtml, /إشعار خصم من المورد/, 'and says what it is');
 });
+
+// A return of stocked goods is a purchase in reverse: the stock goes back out and the inventory
+// account comes down with it. It is not a sale. This is the case the first version got wrong: the
+// line's account was chosen for a purchase invoice only, so a purchase credit note fell through to
+// the sales account - revenue rose by the value of the return, inventory never moved, and the stock
+// report and the books disagreed by 40,000 on the first real return.
+test('a return of stocked goods comes out of inventory and never touches revenue', async () => {
+  const Inv = await import('../src/inventory.js');
+  const itemId = await L.createItem(db, A, {
+    code: 'PCN-STK', name_ar: 'صنف مرتجع', unit: 'EA', tax_code: 'VAT14',
+    unit_cost_cents: 1000, unit_price_cents: 1000,
+  }, 'owner');
+  const branch = (await Inv.ensureInventory(db, A))[0];
+  // 10,000 units at 10.00 bought, then 4,000 returned at the same price.
+  const invId = await L.createDocument(db, A, {
+    doc_type: 'purchase_invoice', partner_id: supplier.id, branch_id: branch.id,
+    issue_datetime: `${PERIOD}-06T10:00:00`,
+    lines: [{ item_id: itemId, description: 'صنف مرتجع', quantity_milli: 10000000, unit_price_cents: 1000, tax_code_id: tax.id }],
+  }, 'owner');
+  const inv = await L.issueDocument(db, A, invId, 'owner');
+  const invLines = await db.prepare('SELECT account_code, debit_cents FROM v_journal_lines WHERE entry_id = ?').all(inv.journal_entry_id);
+  assert.ok(invLines.some((l) => l.account_code === ACCOUNTS.inventory && Number(l.debit_cents) === 10000000),
+    `the purchase itself did not debit inventory: ${JSON.stringify(invLines)}`);
+
+  const cnId = await L.createDocument(db, A, {
+    doc_type: 'purchase_credit_note', partner_id: supplier.id, reference_document_id: invId, branch_id: branch.id,
+    issue_datetime: `${PERIOD}-21T10:00:00`,
+    lines: [{ item_id: itemId, description: 'صنف مرتجع', quantity_milli: 4000000, unit_price_cents: 1000, tax_code_id: tax.id }],
+  }, 'owner');
+  const cn = await L.issueDocument(db, A, cnId, 'owner');
+  const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents FROM v_journal_lines WHERE entry_id = ?').all(cn.journal_entry_id);
+  assert.equal(lines.filter((l) => l.account_code === ACCOUNTS.sales).length, 0,
+    `the return posted to revenue: ${JSON.stringify(lines)}`);
+  const invAcc = lines.find((l) => l.account_code === ACCOUNTS.inventory);
+  assert.ok(invAcc, `the return did not touch inventory: ${JSON.stringify(lines)}`);
+  assert.equal(Number(invAcc.credit_cents), 4000000, 'inventory did not come down by the value of the returned stock');
+});
