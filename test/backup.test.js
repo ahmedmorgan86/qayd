@@ -219,3 +219,23 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
   await db.close();
   (await import('node:fs')).rmSync(file, { force: true });
 });
+
+test('a backup row that names a file outside the backup directory is refused by name', async () => {
+  // The file name is a column in the database. A name with a separator or a '..' would read any file
+  // the process can read, and the restore would then try to load it into the books.
+  const outside = path.join(os.tmpdir(), `qayd-outside-${Date.now()}.bin`);
+  fs.writeFileSync(outside, Buffer.from('not a backup'));
+  const made = await db.prepare(`INSERT INTO backup_runs (started_at, finished_at, kind, status, file, bytes, engine, rows, error)
+                                 VALUES (?, ?, 'manual', 'ok', ?, 12, 'sqlite', 1, NULL)`)
+    .run(new Date().toISOString(), new Date().toISOString(), `../${path.basename(outside)}`);
+  const id = Number(made.lastInsertRowid);
+  await assert.rejects(
+    () => B.restoreBackup(db, { id, config }),
+    (err) => {
+      assert.equal(err.code, 'backup_bad_name', `the restore answered ${err.code}`);
+      return true;
+    },
+    'a backup row pointing outside the backup directory was followed',
+  );
+  fs.rmSync(outside, { force: true });
+});

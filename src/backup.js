@@ -425,7 +425,16 @@ export async function restoreBackup(db, { id, passphrase, config = backupConfig(
   if (!row || !row.file) {
     throw new BackupError('backup_not_found', 'النسخة غير موجودة', 'That backup is not in the list');
   }
-  const file = path.join(config.dir, row.file);
+  // The file name is a column in the database, so it is not trusted to stay inside the backup
+  // directory: a name carrying a separator or a '..' would read any file the process can read, and a
+  // restore would then try to load it into the books. A backup is one file in one directory.
+  const name = path.basename(String(row.file));
+  if (name !== String(row.file)) {
+    throw new BackupError('backup_bad_name',
+      'اسم ملف النسخة غلط: لازم يكون اسم ملف داخل مجلد النسخ',
+      'The backup file name is not a plain file name inside the backup directory');
+  }
+  const file = path.join(config.dir, name);
   if (!fs.existsSync(file)) {
     throw new BackupError('backup_file_missing', 'ملف النسخة غير موجود على القرص', 'The backup file is not on disk');
   }
