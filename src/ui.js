@@ -403,7 +403,13 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 /* ---------- tables ---------- */
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 
-th,td{padding:var(--s1) var(--s1);border-bottom:1px solid var(--line);text-align:start;font-size:var(--body);vertical-align:middle;overflow-wrap:anywhere}
+/* A row is the unit of work in this product, so a row is as short as the face allows and no
+   shorter. 1.4 is that floor, not a preference: Cairo sets an ink box taller than its line, and
+   at 1.2 a two-line cell closed up to where the UI gate refused it on twelve pages. The 8 above
+   and below is the whole gap; a row carrying a control is set by the control's 44, which is the
+   thumb's floor and the reason a row with a button in it is the only tall one. */
+th,td{padding:var(--s1) var(--s1);border-bottom:1px solid var(--line);text-align:start;font-size:var(--body);
+  line-height:var(--lh-5);vertical-align:middle;overflow-wrap:anywhere}
 th{font-size:var(--fs-xs);color:var(--muted);font-weight:var(--w-label);background:var(--surface-2);
   letter-spacing:var(--ls-label);text-transform:uppercase}
 [data-theme="editorial"] th{background:none;border-bottom:1px solid var(--ink);color:var(--ink);font-weight:var(--w-bold)}
