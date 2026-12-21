@@ -42,7 +42,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close',
   // The audit trail leaves as a file, so the gate has no page to measure there.
   '/audit.csv',
-  '/api/version', '/api/health', '/robots.txt', '/favicon.ico',
+  '/api/version', '/api/health', '/csp-report', '/robots.txt', '/favicon.ico',
   // JSON, not pages: the provider posts to one and the other answers a question about the
   // configuration. There is nothing on them for a browser walk to measure.
   '/api/whatsapp/webhook', '/api/whatsapp/status',
