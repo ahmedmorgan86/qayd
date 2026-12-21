@@ -1082,6 +1082,29 @@ async function handle(req, res) {
   };
 
   // ---- the platform: one person above every company
+  // A backup is one encrypted dump of the whole installation, not a company's own books: the run
+  // list, a new run, a restore and the download all belong to the platform owner. A company owner
+  // who types the address is refused here, before any route reads a row of it.
+  if (url.pathname === '/settings/backup' || url.pathname.startsWith('/settings/backup/')) {
+    if (!platformOwner) {
+      const me = session && session.user ? { name: session.user.name || '', email: session.user.email || '' } : null;
+      send(res, 403, layout({
+        lang, theme, company: null, companies, active: '', platform: false,
+        title: t(lang, 'هذه الصفحة لمالك المنصّة وحده', 'This page belongs to the platform owner alone'),
+        subtitle: null, me, notif: 0,
+        body: refusalBody({
+          lang,
+          title: t(lang, 'هذه الصفحة لمالك المنصّة وحده', 'This page belongs to the platform owner alone'),
+          body: t(lang,
+            'النسخة الاحتياطية ملف واحد فيه دفاتر كل الشركات، مش دفاتر شركتك وحدها. عشان كده صفحة النسخ والاستعادة لمالك المنصّة وحده.',
+            'A backup is one file holding every company\'s books, not just your own. That is why the backup and restore screen belongs to the platform owner alone.'),
+          href: '/settings', cta: t(lang, 'العودة إلى الإعدادات', 'Back to settings'),
+        }),
+      }));
+      return;
+    }
+  }
+
   // One flag on the user, read in one place, checked at this one door. A company owner is
   // refused whether they type the address, follow a link, or post a form to it.
   if (url.pathname === '/platform' || url.pathname.startsWith('/platform/')) {
@@ -3439,7 +3462,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null, platform: platformOwner }), flash);
     }
     return;
   }

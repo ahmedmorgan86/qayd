@@ -815,18 +815,18 @@ function archiveCard({ lang, archivedAt }) {
   </div>`;
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null }) {
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null, platform = false }) {
   const on = !!etaCfg.enabled;
   return `${themeCard({ lang, theme })}
   ${securityCard({ lang, twoFactor })}
   ${archiveCard({ lang, archivedAt })}
-  <div class="card">
+  ${platform ? `<div class="card">
     <h2>${esc(L(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
-      'نسخة مشفرة من كل البيانات تُكتب تلقائيًا كل يوم، واستعادة من داخل التطبيق. آخر النسخ وحالتها في صفحة واحدة.',
-      'An encrypted copy of everything, written every day, and a restore from inside the app. The runs and their state are on one screen.'))}</p>
+      'نسخة مشفرة من كل البيانات تُكتب تلقائيًا كل يوم، واستعادة من داخل التطبيق. الملف بيحمل دفاتر كل الشركات، فالصفحة دي لمالك المنصّة وحده.',
+      'An encrypted copy of everything, written every day, and a restore from inside the app. The file holds every company\'s books, so this screen belongs to the platform owner alone.'))}</p>
     <a class="btn" href="/settings/backup">${esc(L(lang, 'النسخ والاستعادة', 'Backup and restore'))}</a>
-  </div>
+  </div>` : ''}
   <div class="card">
     <h2>${esc(L(lang, 'واتساب', 'WhatsApp'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
