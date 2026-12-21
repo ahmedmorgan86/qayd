@@ -27,7 +27,10 @@ const cents = (value) => {
 async function audit(db, companyId, id, action, actor, now, details) {
   await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                     VALUES (?, 'cash_shift', ?, ?, ?, ?, ?)`)
-    .run(companyId, String(id), action, actor || 0, now.toISOString(), JSON.stringify(details));
+    // String() on the actor, like every other audit write: without it SQLite stores the numeric 1 as
+    // "1.0" and the audit screen prints 1.0 where a user id belongs, while Postgres stores "1". Two
+    // databases disagreeing about what a user id looks like is a defect waiting for a join.
+    .run(companyId, String(id), action, String(actor == null || actor === '' ? 'system' : actor), now.toISOString(), JSON.stringify(details));
 }
 
 export async function currentShift(db, companyId) {

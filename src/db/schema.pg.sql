@@ -998,6 +998,18 @@ CREATE INDEX IF NOT EXISTS ix_payment_tokens_payment ON payment_tokens (payment_
 UPDATE payments SET branch_id = d.branch_id FROM documents d
   WHERE payments.document_id = d.id AND payments.branch_id IS NULL;
 
+-- A recorded payment is a book entry, not a draft: it cannot be edited or deleted, only reversed.
+-- The same rule the ledger already enforces on journal_entries, for the same reason. It is created
+-- after the backfill above, which is the one legitimate write to these rows.
+CREATE OR REPLACE FUNCTION qayd_payment_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'IMMUTABLE: a recorded payment cannot be changed or deleted; reverse it with an entry';
+END $$;
+
+DROP TRIGGER IF EXISTS immut_payment_upd ON payments;
+CREATE TRIGGER immut_payment_upd BEFORE UPDATE OR DELETE ON payments
+  FOR EACH ROW EXECUTE FUNCTION qayd_payment_immutable();
+
 DO $$
 DECLARE t text;
 BEGIN
