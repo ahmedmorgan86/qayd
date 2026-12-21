@@ -119,11 +119,16 @@ jobs:
   # stops the deploy. The connection string is a repository secret and never printed.
   schema:
     name: schema drift on production
-    # A job that reports success while its own annotation says NOT CHECKED is worse than no check:
-    # it is a green box next to a red fact. With the secret this job gates the deploy; without it
-    # the job fails and the deploy still runs, so the run is never green by accident and never
-    # blocked by a gap it cannot close.
-    continue-on-error: true
+    # This job was red on every single run, and the reason was never drift: the repository has no
+    # DATABASE_URL secret, and the step turned that into a failure with an annotation nobody reads.
+    # An alarm that fires on its own missing input teaches everyone that red here means nothing.
+    #
+    # Now the two cases are told apart. No secret: the step says SKIPPED in the run summary and the
+    # job is green, because nothing was measured and nothing claims to have been. A secret and a real
+    # difference: the job fails and the deploy waits, because the server would refuse to boot on the
+    # missing object anyway and shipping it first only moves the failure to a user's screen.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -138,30 +143,29 @@ jobs:
       # real guard is the server itself, which refuses to boot on a missing object (that is what
       # caught the WhatsApp and cash-drawer tables before they shipped). This job is a second
       # line, so it skips loudly when it cannot see the database and still lets the deploy go.
-      # A check that could not run is not a check that passed. Without the secret this step fails
-      # visibly (red in the run, with an error annotation) while continue-on-error keeps the deploy
-      # moving: the real guard is the server, which refuses to start when an object is missing.
-      # Until the secret exists, every run shows this check as NOT PERFORMED, not as green.
       # "We did not check" and "we checked and it was fine" must not look the same in a green run.
-      # With the secret, a real drift fails this job and the deploy does not go. Without it, the
-      # step says NOT CHECKED in a notice rather than failing silently green - and the server's own
-      # refusal to boot on a missing object is what catches drift late.
+      # Until 22 Dec this step answered the first case with a failure, which made the job red on every
+      # run and taught everyone that red here means nothing. Now the run summary carries SKIPPED with
+      # the reason, and the step is green because it is not claiming a measurement it did not make.
+      # With the secret, a real drift fails this job and the deploy waits.
       - name: The production database carries everything schema.pg.sql declares
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          # No secret means nothing was compared. This step used to exit 0 with a notice, so the
-          # job showed a green check for a schema it had never looked at - the same class of lie as
-          # a test that passes because it measured nothing. It fails now. continue-on-error on the
-          # job keeps the deploy moving, because a missing secret is a gap in the checks, not a
-          # reason to leave a live money path undeployed; the failure and its annotation are what
-          # stop anyone reading this run as verified.
+          # No secret means nothing was compared, and the summary says exactly that. The failure
+          # this replaces was on every run since the job was written, for a secret that was never
+          # added - which is not a finding about the database.
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::NOT CHECKED: this repository has no DATABASE_URL secret, so the production schema was not compared with schema.pg.sql in this run. Add the secret and this check runs from the next push."
-            exit 1
+            echo "::notice::SKIPPED: this repository has no DATABASE_URL secret, so production was not compared with schema.pg.sql. Nothing was measured, and this run does not claim otherwise."
+            {
+              echo "### Schema drift check: SKIPPED"
+              echo "No DATABASE_URL secret in this repository, so production was not compared with schema.pg.sql."
+              echo "The server's own boot check is the gate until the secret exists."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           npm run schema-drift || {
-            echo "::error::The production database is missing objects that schema.pg.sql declares. Apply schema.pg.sql to production (Neon SQL editor, owner role) and re-run this workflow."
+            echo "::error::The production database is missing objects that schema.pg.sql declares. Apply the migration to production (Neon SQL editor, owner role) and re-run this workflow."
             exit 1
           }
 
