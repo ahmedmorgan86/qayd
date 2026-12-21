@@ -15,6 +15,7 @@ delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const { db } = mod;
 const Auth = await import('../src/auth.js');
+const { setTenant } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -77,6 +78,9 @@ test('a real change: the old password stops working, the other device signs out,
   const thisDevice = await get('/account/password', fresh);
   assert.equal(thisDevice.status, 200, 'the device that changed the password was signed out too');
 
+  // audit_log carries the tenant policy on Postgres, so the row is read with the company set -
+  // the same door every other read of that table goes through.
+  await setTenant(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
   const audit = await db.prepare("SELECT action FROM audit_log WHERE action = 'password_change'").all();
   assert.equal(audit.length, 1, 'the change left no audit row');
 });
@@ -99,6 +103,7 @@ test('the owner sets a member\'s password, and the member signs in with it', asy
   const kicked = await get('/account/password', memberSession);
   assert.equal(kicked.status, 302, 'the member stayed signed in on the device they lost');
 
+  await setTenant(db, companyId);
   const audit = await db.prepare("SELECT action FROM audit_log WHERE action = 'password_reset_by_owner'").all();
   assert.equal(audit.length, 1, 'the reset left no audit row');
 });

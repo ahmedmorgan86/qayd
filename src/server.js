@@ -1995,6 +1995,15 @@ document.getElementById('f').addEventListener('load', function () {
           error: t(lang, 'الكود مش صح. جرّب الكود اللي في التطبيق دلوقتي.', 'That code is not right. Try the code the app shows now.') }), flash);
       return;
     }
+    // Turning the second step on signs every other device out, and this one gets a fresh session:
+    // a session opened before two-factor existed would otherwise walk past the thing it protects.
+    await withConnection(db, () => Auth.revokeAllSessions(db, session.user.id));
+    const fresh2fa = await withConnection(db, () => Auth.createSession(db, session.user.id, {
+      ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || ''),
+      userAgent: String(req.headers['user-agent'] || ''),
+    }));
+    const maxAge2fa = Math.max(60, Math.floor((new Date(fresh2fa.expiresAt).getTime() - Date.now()) / 1000));
+    res.setHeader('Set-Cookie', sessionCookie(fresh2fa.token, maxAge2fa));
     // The codes are shown once, in this answer, and never again: a redirect would lose them.
     const codes = await issueRecoveryCodes(db, session.user.id);
     page(res, ctx, t(lang, 'التحقق بخطوتين', 'Two-factor'),
@@ -2024,7 +2033,13 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     await disableTotp(db, session.user.id);
-    redirect(res, '/account/two-factor?ok=' + encodeURIComponent(t(lang, 'اتوقف التحقق بخطوتين.', 'Two-factor is off.')));
+    await withConnection(db, () => Auth.revokeAllSessions(db, session.user.id));
+    const freshOff = await withConnection(db, () => Auth.createSession(db, session.user.id, {
+      ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || ''),
+      userAgent: String(req.headers['user-agent'] || ''),
+    }));
+    const maxAgeOff = Math.max(60, Math.floor((new Date(freshOff.expiresAt).getTime() - Date.now()) / 1000));
+    redirect(res, '/account/two-factor?ok=' + encodeURIComponent(t(lang, 'اتوقف التحقق بخطوتين.', 'Two-factor is off.')), [sessionCookie(freshOff.token, maxAgeOff)]);
     return;
   }
   if (url.pathname === '/account/sessions/revoke' && req.method === 'POST') {
@@ -2075,9 +2090,9 @@ document.getElementById('f').addEventListener('load', function () {
     const userAgent = String(req.headers['user-agent'] || '');
     const fresh = await withConnection(db, () => Auth.createSession(db, me.id, { ip, userAgent }));
     const maxAge = Math.max(60, Math.floor((new Date(fresh.expiresAt).getTime() - Date.now()) / 1000));
-    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+    await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                       VALUES (?, 'users', ?, 'password_change', ?, ?, ?)`)
-      .run(companyId || null, me.id, me.id, new Date().toISOString(), JSON.stringify({ by: 'self' }));
+      .run(companyId || null, me.id, me.id, new Date().toISOString(), JSON.stringify({ by: 'self' })));
     redirect(res, '/account/password?ok=' + encodeURIComponent(t(lang, 'اتغيرت كلمة المرور', 'Your password was changed')), [sessionCookie(fresh.token, maxAge)]);
     return;
   }
@@ -2107,9 +2122,9 @@ document.getElementById('f').addEventListener('load', function () {
     await withConnection(db, () => Auth.setPassword(db, targetId, password));
     // Their other devices sign out: a reset exists because the person could not get in.
     await withConnection(db, () => Auth.revokeAllSessions(db, targetId));
-    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+    await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                       VALUES (?, 'users', ?, 'password_reset_by_owner', ?, ?, ?)`)
-      .run(companyId, targetId, session.user.id, new Date().toISOString(), JSON.stringify({ by: 'owner' }));
+      .run(companyId, targetId, session.user.id, new Date().toISOString(), JSON.stringify({ by: 'owner' })));
     redirect(res, '/people?ok=' + encodeURIComponent(t(lang, 'اتعيّنت كلمة مرور مؤقتة، والمفروض العضو يغيّرها.', 'A temporary password is set; the member should change it.')));
     return;
   }

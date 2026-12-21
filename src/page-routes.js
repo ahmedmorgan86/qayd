@@ -32,9 +32,9 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // crawl can open, because it needs a pending row from a password that was just accepted.
   // The two-factor screen needs a session: a stranger at the door is sent to sign in, so there is no
   // page for the signed-out walk to measure. Its visual check is the screenshot set sent to the owner.
-  '/account/two-factor',
+  '/account/two-factor', '/account/password',
   '/signin/code', '/account/two-factor/start', '/account/two-factor/confirm', '/account/two-factor/codes', '/account/two-factor/off',
-  '/people/invite', '/people/perm', '/settings/company', '/settings/company/archive', '/settings/company/unarchive', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
+  '/people/invite', '/people/perm', '/people/password', '/settings/company', '/settings/company/archive', '/settings/company/unarchive', '/settings/eta', '/settings/public-url', '/settings/eta-switch',
   '/notifications/prefs', '/notifications/read', '/notifications/read-all',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
