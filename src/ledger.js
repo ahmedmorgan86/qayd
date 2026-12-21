@@ -1322,6 +1322,11 @@ export async function issueDocument(db, companyId, id, actor) {
         branchId: r.branchId, movementId: Number(info.lastInsertRowid), date,
         quantity_milli: r.qty, unitCostCents: r.cost });
     }
+    // The writer checks its own work: the storage trigger closes a balanced posted entry to new
+    // lines, and this proves the entry just written holds - in the same transaction, so a failure
+    // takes the whole issue with it.
+    await assertEntryBalanced(db, companyId, entryId, jlines.length,
+      jlines.reduce((s, l) => s + Number(l.debit_cents || 0), 0));
     await audit(db, companyId, 'document', id, 'issue', actor, { docNo, entryNo, total: doc.total_cents });
     return { doc_no: docNo, journal_entry_id: entryId };
   });
