@@ -96,3 +96,47 @@ test('an audit row cannot be changed or deleted', { timeout: 30000 }, async (t) 
   assert.equal(after.action, 'posted');
   assert.equal(after.at, at);
 });
+
+test('the company purge reaches the company that is open, and no other', { timeout: 30000 }, async (t) => {
+  if (db.driver !== 'postgres') { t.skip('the purge is a Postgres function'); return; }
+  // Two companies, and the application role signed in to the first. The function takes a company
+  // id, so without its own guard the caller could pass the second one and delete another company's
+  // trail - the fence would stop a rewrite and leave a deletion open.
+  // A second company, made the way a person makes one: the test needs two tenants, and skipping
+  // when the database happens to hold one would be a test that passes by not running.
+  if (Number((await withConnection(db, () => db.prepare('SELECT count(*) AS n FROM companies').get())).n) < 2) {
+    const r = await fetch(`http://127.0.0.1:${mod.server.address().port}/signup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
+      body: new URLSearchParams({ name: 'سارة', company: 'شركة النيل', email: 'purge-scope@qayd.example', password: 'purge-scope-1' }).toString(),
+    });
+    assert.equal(r.status, 302);
+  }
+  const ids = await withConnection(db, async () => (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 2').all()).map((r) => Number(r.id)));
+  assert.equal(ids.length, 2, 'two companies are needed to test the scope of the purge');
+  const [mine, theirs] = ids;
+  const at = new Date().toISOString();
+  await withConnection(db, async () => {
+    await setTenant(db, theirs);
+    await db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'entry', '1', 'posted', 'owner', ?, 'قيد')`).run(theirs, at);
+  });
+  await assert.rejects(
+    () => withConnection(db, async () => {
+      await setTenant(db, mine);
+      await db.prepare('SELECT qayd_purge_company_audit(?) AS n').get(theirs);
+    }),
+    /TENANT_VIOLATION/,
+    'the purge deleted another company\'s audit trail',
+  );
+  // The other company still has its row, and the function still works for the one that is open.
+  const left = await withConnection(db, async () => {
+    await setTenant(db, theirs);
+    return Number((await db.prepare('SELECT count(*) AS n FROM audit_log WHERE company_id = ?').get(theirs)).n);
+  });
+  assert.ok(left > 0, 'the other company lost its audit trail');
+  const purged = await withConnection(db, async () => {
+    await setTenant(db, mine);
+    return Number((await db.prepare('SELECT qayd_purge_company_audit(?) AS n').get(mine)).n);
+  });
+  assert.ok(Number.isFinite(purged), 'the purge did not run for the open company');
+});

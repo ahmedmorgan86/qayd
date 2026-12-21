@@ -715,7 +715,12 @@ CREATE OR REPLACE FUNCTION qayd_purge_company_audit(p_company bigint) RETURNS in
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE n integer;
 BEGIN
-  PERFORM set_config('qayd.company_id', p_company::text, true);
+  -- The function does not choose the company: the caller has already opened one, and the purge
+  -- reaches that one or nothing. Without this line the application role could pass any id and
+  -- delete another company's trail, which is the whole thing the fence is for.
+  IF nullif(current_setting('qayd.company_id', true), '')::bigint IS DISTINCT FROM p_company THEN
+    RAISE EXCEPTION 'TENANT_VIOLATION: a company purge reaches the company that is open, not another one';
+  END IF;
   PERFORM set_config('qayd.audit_purge', 'on', true);
   DELETE FROM audit_log WHERE company_id = p_company;
   GET DIAGNOSTICS n = ROW_COUNT;
