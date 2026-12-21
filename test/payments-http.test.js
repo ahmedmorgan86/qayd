@@ -97,6 +97,8 @@ test('more than is left is refused, and nothing is written', async () => {
   const res = await post(`/documents/${first}/pay`, { amount: '740.01', method: 'cash', paid_on: '2026-12-11' });
   assert.equal(res.status, 302);
   assert.match(flashOf(res), /المتبقي 740\.00/, 'the refusal does not name what is left');
+  assert.equal((res.headers.get('location') || '').split('?')[0], `/invoices/${first}`,
+    'the refusal landed somewhere other than the invoice it was about');
   assert.equal((await paymentsOf(first)).length, before, 'a refused payment was still written');
 });
 

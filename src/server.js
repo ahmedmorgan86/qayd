@@ -4059,7 +4059,10 @@ export function createRequestHandler() {
           return;
         }
         const pathOnly = String(req.url || '').split('?')[0];
-        const back = backTo(req, FORM_BACK[pathOnly] || '/');
+        // A route whose page is not a fixed path names its own way back: a refused collection belongs
+        // on the invoice it was about, not on the dashboard with the reason a screen away from it.
+        const payBack = pathOnly.match(/^\/documents\/(\d+)\/pay$/);
+        const back = backTo(req, payBack ? `/invoices/${payBack[1]}` : (FORM_BACK[pathOnly] || '/'));
         const sep = back.includes('?') ? '&' : '?';
         const owner = fieldForError(error.code);
         redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}`);
