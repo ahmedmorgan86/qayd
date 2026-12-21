@@ -751,6 +751,61 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
 //                          and the entry it posted.
 // A caller that needs the number of a document it just created has to issue it, or read it back;
 // it cannot expect the number from the create.
+// A credit note has to fit inside the invoice it reverses: the value, and per line the quantity,
+// the price and the tax rate. This runs twice on purpose - when the draft is created, and again
+// inside the transaction that issues it. A check that only ran at create time was walked around by
+// creating two full drafts before issuing either, and both posted: the invoice was reversed twice
+// and revenue, VAT and the receivable all went negative by its value.
+async function assertCreditNoteFits(db, companyId, docType, reference, lines) {
+  const already = (await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
+                              WHERE reference_document_id = ? AND status = 'issued' AND doc_type = ?`).get(reference.id, docType)).n;
+  const total = lines.reduce((s, l) => s + Number(l.total_cents || 0), 0);
+  if (Number(already) + total > Number(reference.total_cents)) {
+    throw new DomainError('credit_exceeds',
+      'قيمة الإشعار الدائن أكبر من المتبقي من الفاتورة الأصلية',
+      'The credit note exceeds what remains of the original invoice', 422);
+  }
+  // The value is not the whole story: ten units returned against an invoice of one unit is a
+  // smaller amount and a bigger error. Each returned line must come from a line of that invoice,
+  // and the quantities credited so far plus this note may not exceed what was invoiced.
+  const invoiced = await db.prepare(`SELECT item_id, description, quantity_milli, account_code, unit_price_cents, tax_rate_bp
+      FROM v_document_lines WHERE document_id = ?`).all(reference.id);
+  const credited = await db.prepare(`SELECT l.item_id, l.description, SUM(l.quantity_milli) AS q
+      FROM v_document_lines l JOIN v_documents d ON d.id = l.document_id AND d.company_id = l.company_id
+      WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = ?
+      GROUP BY l.item_id, l.description`).all(reference.id, docType);
+  const same = (a, b) => (a.item_id && b.item_id ? Number(a.item_id) === Number(b.item_id) : String(a.description).trim() === String(b.description).trim());
+  for (const line of lines) {
+    const from = invoiced.find((i) => same(i, line));
+    if (!from) {
+      throw new DomainError('credit_line',
+        `البند «${line.description}» مش من بنود الفاتورة الأصلية`,
+        `The line "${line.description}" is not one of the original invoice's lines`, 422);
+    }
+    // The price and the rate are the invoice's, not the note's. A note at another rate leaves a
+    // balance that can never be settled: a 5% note against a 14% line consumed the whole quantity
+    // and left 900 open on the invoice with nothing left to return against.
+    if (Number(line.unit_price_cents) !== Number(from.unit_price_cents)) {
+      throw new DomainError('credit_price',
+        `سعر «${line.description}» في الإشعار مختلف عن سعره في الفاتورة - الإشعار بأسعار الفاتورة`,
+        `The price of "${line.description}" differs from the invoice's: a credit note uses the invoice's prices`, 422);
+    }
+    if (Number(line.tax_rate_bp) !== Number(from.tax_rate_bp)) {
+      throw new DomainError('credit_rate',
+        `نسبة الضريبة في الإشعار (${Number(line.tax_rate_bp) / 100}%) مختلفة عن نسبة الفاتورة (${Number(from.tax_rate_bp) / 100}%) - الإشعار بنسبة الفاتورة`,
+        `The tax rate on the note (${Number(line.tax_rate_bp) / 100}%) differs from the invoice's (${Number(from.tax_rate_bp) / 100}%): a credit note takes the invoice's rate`, 422);
+    }
+    const done = credited.filter((c) => same(c, line)).reduce((n, c) => n + Number(c.q), 0);
+    if (done + Number(line.quantity_milli) > Number(from.quantity_milli)) {
+      throw new DomainError('credit_qty',
+        `الكمية المرتجعة من «${line.description}» أكبر من الكمية المفوترة`,
+        `More of "${line.description}" is being returned than was invoiced`, 422);
+    }
+    // The credit note reverses the same account the invoice posted to.
+    if (!String(line.account_code || '').trim()) line.account_code = String(from.account_code);
+  }
+}
+
 export async function createDocument(db, companyId, input, actor) {
   await setTenant(db, companyId);
   const docType = input.doc_type;
@@ -797,39 +852,7 @@ export async function createDocument(db, companyId, input, actor) {
           ? 'The credit note must be for the same customer as the invoice'
           : 'The supplier credit note must be for the same supplier as the purchase invoice');
     }
-    const already = (await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-                                WHERE reference_document_id = ? AND status = 'issued' AND doc_type = ?`).get(reference.id, docType)).n;
-    const total = lines.reduce((s, l) => s + l.total_cents, 0);
-    if (already + total > reference.total_cents) {
-      throw new DomainError('credit_exceeds',
-        'قيمة الإشعار الدائن أكبر من المتبقي من الفاتورة الأصلية',
-        'The credit note exceeds what remains of the original invoice', 422);
-    }
-    // The value is not the whole story: ten units returned against an invoice of one unit is a
-    // smaller amount and a bigger error. Each returned line must come from a line of that invoice,
-    // and the quantities credited so far plus this note may not exceed what was invoiced.
-    const invoiced = await db.prepare('SELECT item_id, description, quantity_milli, account_code FROM v_document_lines WHERE document_id = ?').all(reference.id);
-    const credited = await db.prepare(`SELECT l.item_id, l.description, SUM(l.quantity_milli) AS q
-        FROM v_document_lines l JOIN v_documents d ON d.id = l.document_id AND d.company_id = l.company_id
-        WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = ?
-        GROUP BY l.item_id, l.description`).all(reference.id, docType);
-    const same = (a, b) => (a.item_id && b.item_id ? Number(a.item_id) === Number(b.item_id) : String(a.description).trim() === String(b.description).trim());
-    for (const line of lines) {
-      const from = invoiced.find((i) => same(i, line));
-      if (!from) {
-        throw new DomainError('credit_line',
-          `البند «${line.description}» مش من بنود الفاتورة الأصلية`,
-          `The line "${line.description}" is not one of the original invoice's lines`, 422);
-      }
-      const done = credited.filter((c) => same(c, line)).reduce((n, c) => n + Number(c.q), 0);
-      if (done + line.quantity_milli > Number(from.quantity_milli)) {
-        throw new DomainError('credit_qty',
-          `الكمية المرتجعة من «${line.description}» أكبر من الكمية المفوترة`,
-          `More of "${line.description}" is being returned than was invoiced`, 422);
-      }
-      // The credit note reverses the same account the invoice posted to.
-      if (!String(line.account_code || '').trim()) line.account_code = String(from.account_code);
-    }
+    await assertCreditNoteFits(db, companyId, docType, reference, lines);
   }
 
   // Withholding tax (خصم وإضافة) is only on what we buy: a company withholds 1% or 3% of a service
@@ -1051,6 +1074,21 @@ export async function issueDocument(db, companyId, id, actor) {
   }
 
   return await tx(db, async () => {
+    // A credit note is re-checked here, inside the transaction that issues it and with the original
+    // document locked, because the create-time check can be walked around: two full drafts made
+    // before either was issued both passed it, and both posted.
+    if ((doc.doc_type === 'credit_note' || doc.doc_type === 'purchase_credit_note') && doc.reference_document_id) {
+      const lockSql = db.driver === 'postgres'
+        ? 'SELECT * FROM v_documents WHERE id = ? FOR UPDATE'
+        : 'SELECT * FROM v_documents WHERE id = ?';
+      const ref = await db.prepare(lockSql).get(doc.reference_document_id);
+      if (!ref || ref.status !== 'issued') {
+        throw new DomainError('no_reference',
+          'الفاتورة الأصلية مش صادرة، فمفيش إشعار عليها',
+          'The original document is not issued, so there is nothing to credit', 422);
+      }
+      await assertCreditNoteFits(db, companyId, doc.doc_type, ref, lines);
+    }
     const year = Number(date.slice(0, 4));
     const seq = await nextNumber(db, companyId, doc.doc_type, year);
     const docNo = await docNoFor(doc.doc_type, year, seq);
