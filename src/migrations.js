@@ -19,6 +19,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+// The body comparison lives in schema-boot, next to the health check that reports a stale body, so a
+// migration and the drift alarm agree on what "the same function" means.
+import { functionDefinitions, functionBodyGaps } from './schema-boot.js';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url));
 const NAME = /^(\d{3,})_([a-z0-9_]+)\.sql$/i;
@@ -89,6 +92,10 @@ export function migrationExpectations(sql) {
   // A revoke is a change with no object to look for: the table is there either way, and the only
   // evidence that the migration ran is that the role no longer holds the privilege. Read the same way
   // as everything else here - as something to check in the database, not as a reason to assume.
+  // The bodies the file replaces. A replacement cannot be proved by a name - the object is there
+  // either way - so the boot compares the body in the database with the body in the file. That is what
+  // lets a function replacement be recorded after the owner has run it instead of stopping the deploy.
+  out.functionBodies = functionDefinitions(String(sql));
   out.revokes = [...text.matchAll(/REVOKE\s+([A-Z][A-Z ,]*?)\s+ON\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+FROM\s+([a-z_][a-z0-9_]*)/gi)]
     .filter((m) => !/^(all|function|table|schema|sequence|database)$/i.test(m[2]))
     .filter((m) => !/^public$/i.test(m[3]))
@@ -111,7 +118,32 @@ export async function alreadyPresent(q, expectations) {
   // without running: the application role cannot create functions, the old report function was there,
   // and the database kept the old body while the log said "nothing to apply". A migration that
   // replaces something has to run, which means the owner runs it before the deploy.
-  if (expectations.replaces && expectations.replaces.length) return false;
+  let replacedOk = false;
+  if (expectations.replaces && expectations.replaces.length) {
+    // A CREATE OR REPLACE is never "already there" by name. It is there when the body the file
+    // describes is the body the database holds - compared with the same normalisation the health
+    // check uses (comments, whitespace, case), so a reformatted copy of a running function is not
+    // reported as a change. Without this, a replacement migration stops every boot until somebody
+    // runs it by hand, which is how a message fix nearly blocked a deploy on 22 Dec.
+    const bodies = expectations.functionBodies || [];
+    if (!bodies.length) return false;
+    const names = [...new Set(bodies.map((b) => b.name))];
+    let rows;
+    try {
+      rows = await q(`SELECT p.proname AS name, pg_get_functiondef(p.oid) AS def
+                        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                       WHERE n.nspname = 'public' AND p.proname = ANY($1)`, [names]);
+    } catch {
+      return false;
+    }
+    // A body that cannot be read is not a body that matches: functionBodyGaps skips a name it did
+    // not find, which is right for the health report (a missing function is drift there) and wrong
+    // here, where the question is whether this file has already been applied.
+    const seen = new Set(rows.map((r) => String(r.name).toLowerCase()));
+    if (names.some((n) => !seen.has(String(n).toLowerCase()))) return false;
+    if (functionBodyGaps(bodies, rows).length) return false;
+    replacedOk = true;
+  }
   // A caller may hand in only the kinds it cares about; a missing list means "nothing of that kind",
   // not a crash in the middle of a boot.
   const tables = expectations.tables || [];
@@ -122,8 +154,8 @@ export async function alreadyPresent(q, expectations) {
   const policies = expectations.policies || [];
   const rls = expectations.rls || [];
   const revokes = expectations.revokes || [];
-  if (!tables.length && !columns.length && !views.length && !functions.length && !triggers.length
-      && !policies.length && !rls.length && !revokes.length) return false;
+  if (!replacedOk && !tables.length && !columns.length && !views.length && !functions.length
+      && !triggers.length && !policies.length && !rls.length && !revokes.length) return false;
   const names = [...new Set([...tables, ...views, ...columns.map((c) => c.table)])];
   const rows = await q(`SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                          WHERE n.nspname = 'public' AND c.relname = ANY($1)`, [names]);

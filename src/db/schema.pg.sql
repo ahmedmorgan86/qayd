@@ -873,7 +873,7 @@ BEGIN
      AND NEW.tax_code_id IS NOT DISTINCT FROM OLD.tax_code_id THEN
     RETURN NEW;
   END IF;
-  RAISE EXCEPTION 'IMMUTABLE: posted journal lines cannot be changed or deleted';
+  RAISE EXCEPTION 'IMMUTABLE: journal lines cannot be changed or deleted';
 END $$;
 
 CREATE OR REPLACE TRIGGER immut_line_upd BEFORE UPDATE OR DELETE ON journal_lines

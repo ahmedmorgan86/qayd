@@ -15,8 +15,12 @@ const read = (name) => fs.readFileSync(new URL(`../migrations/${name}`, import.m
 
 // A stand-in for the pg query function: it answers the catalog questions from one description of what
 // the database holds.
-function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [], policies = [], rls = [], held = [] }) {
+function fakeDb({ tables = [], views = [], columns = [], functions = [], triggers = [], policies = [], rls = [], held = [], functionDefs = {} }) {
   return async (sql, params) => {
+    if (/pg_get_functiondef/.test(sql)) {
+      const names = Array.isArray(params[0]) ? params[0] : [params[0]];
+      return names.filter((n) => functionDefs[n]).map((n) => ({ name: n, def: functionDefs[n] }));
+    }
     if (/has_table_privilege/.test(sql)) {
       // held: the privileges the role still has, as {role, table, privilege}. Anything not listed is
       // already revoked, which is the state the migration is trying to reach.
@@ -129,4 +133,35 @@ test('a revoke from PUBLIC on a function is not read as a table revoke', async (
     const exp = migrationExpectations(read(name));
     assert.deepEqual(exp.revokes, [], `${name} was read as a table revoke`);
   }
+});
+
+// A function replacement cannot be proved by a name: the object is there before and after. What proves
+// it is the body. Without this, a migration that only changes a message stopped every boot until
+// somebody ran it by hand - which nearly blocked a deploy on 22 Dec.
+test('a replaced function counts as applied only when the body matches', async () => {
+  const sql = read('023_journal_line_message.sql');
+  const exp = migrationExpectations(sql);
+  assert.ok(exp.replaces.includes('qayd_line_immutable'), 'the probe did not see the replaced function');
+  assert.equal(exp.functionBodies.length, 1, 'the probe did not read the body the file writes');
+
+  // The same body as the file: applied.
+  const same = await alreadyPresent(fakeDb({
+    functions: ['qayd_line_immutable'],
+    functionDefs: { qayd_line_immutable: sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION')) },
+  }), exp);
+  assert.equal(same, true, 'the body in the database is the one the file describes and it was not counted as done');
+
+  // A different body - the old message - is not applied, even though the name is there.
+  const oldBody = sql.replace('IMMUTABLE: journal lines cannot be changed or deleted',
+    'IMMUTABLE: posted journal lines cannot be changed or deleted');
+  const differs = await alreadyPresent(fakeDb({
+    functions: ['qayd_line_immutable'],
+    functionDefs: { qayd_line_immutable: oldBody.slice(oldBody.indexOf('CREATE OR REPLACE FUNCTION')) },
+  }), exp);
+  assert.equal(differs, false, 'the database still holds the old body and the migration counted as done');
+
+  // A file that replaces something but carries no body it can compare is never assumed to be applied.
+  const noBody = { ...exp, functionBodies: [] };
+  assert.equal(await alreadyPresent(fakeDb({ functions: ['qayd_line_immutable'] }), noBody), false,
+    'a replacement with no body was recorded as applied');
 });
