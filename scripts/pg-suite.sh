@@ -30,7 +30,11 @@ for f in $FILES; do
   db="qayd_$(echo "$f" | tr -c 'a-zA-Z0-9' '_' | cut -c1-50)"
   psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
   psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $db" >/dev/null
-  psql "$ADMIN" -q -c "CREATE DATABASE $db" >/dev/null
+  # ENCODING, not the cluster default. A cluster created as SQL_ASCII makes length() count bytes, so a
+  # query that measures an Arabic description returns 27 where UTF8 returns 20, and every test that
+  # reads text back through SQL fails on a database the product would never use. Found on 21 Dec: a
+  # verifier's cluster was SQL_ASCII and three asset tests looked like product defects.
+  psql "$ADMIN" -q -c "CREATE DATABASE $db ENCODING 'UTF8' TEMPLATE template0" >/dev/null
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null
   psql "$ADMIN_SERVER/$db" -q -v ON_ERROR_STOP=1 -f src/db/roles.pg.sql >/dev/null
   RAN=$((RAN + 1))

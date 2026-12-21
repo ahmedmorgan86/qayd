@@ -37,7 +37,7 @@ if [ "${1:-}" = "--one" ]; then
   log="$OUT/$(echo "$f" | tr '/' '_').log"
   psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
   psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1 || true
-  psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db TEMPLATE $TPL" >/dev/null
+  psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db ENCODING 'UTF8' TEMPLATE $TPL" >/dev/null
   # Not `cmd; rc=$?`: under `set -e` a failing test kills the worker before it can say so, and a
   # silent worker is a file that vanishes from the sweep - the one outcome worse than a red one.
   set +e
@@ -77,7 +77,7 @@ psql "$ADMIN" -tAc 'SELECT 1' >/dev/null
 psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN CREATE ROLE qayd_app LOGIN PASSWORD 'qayd'; END IF; END \$\$;" >/dev/null
 psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$TPL' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
 psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $TPL" >/dev/null
-psql "$ADMIN" -q -c "CREATE DATABASE $TPL" >/dev/null
+psql "$ADMIN" -q -c "CREATE DATABASE $TPL ENCODING 'UTF8' TEMPLATE template0" >/dev/null
 # ON_ERROR_STOP and the exit status, both: a template that half-loaded is the one failure that
 # makes every file in the sweep look broken. This is how it looks when it happens.
 psql "$SERVER/$TPL" -q -v ON_ERROR_STOP=1 -f src/db/schema.pg.sql >/dev/null

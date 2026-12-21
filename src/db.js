@@ -525,7 +525,10 @@ CREATE TABLE IF NOT EXISTS approval_requests (
 -- A fixed asset is a cost, the day it entered service, and the group the tax law puts it in. The
 -- group decides the rate and the method; the asset decides which accounts it lives in.
 CREATE TABLE IF NOT EXISTS fixed_assets (
-  id               INTEGER PRIMARY KEY,
+  -- AUTOINCREMENT, not a plain rowid: SQLite reuses the id of the highest row when it is deleted, so
+  -- a new asset could take a retired asset's id and inherit its depreciation history by id. Postgres
+  -- identity never reuses, and the two engines have to agree about what an id means.
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id       INTEGER NOT NULL,
   code             TEXT NOT NULL,
   name_ar          TEXT NOT NULL,
@@ -1037,6 +1040,7 @@ function addMissingColumns(raw) {
     ['companies', 'archived_at', 'TEXT'],
     ['journal_entries', 'client_token', 'TEXT'],
     ['documents', 'client_token', 'TEXT'],
+    ['journal_lines', 'fixed_asset_id', 'INTEGER'],
   ];
   const widened = new Set();
   for (const [table, column, type] of wanted) {

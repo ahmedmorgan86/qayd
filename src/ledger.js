@@ -707,10 +707,11 @@ export async function postEntry(db, companyId, input, actor) {
     const entryId = Number(info.lastInsertRowid);
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i];
-      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, cost_center, partner_id, tax_code_id)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, cost_center, partner_id, tax_code_id, fixed_asset_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(companyId, entryId, i + 1, l.account_code, Number(l.debit_cents) || 0, Number(l.credit_cents) || 0,
-             l.description || null, l.cost_center || null, l.partner_id || null, l.tax_code_id || null);
+             l.description || null, l.cost_center || null, l.partner_id || null, l.tax_code_id || null,
+             l.fixed_asset_id || null);
     }
     // The invariant, checked inside this transaction and before it commits. Every journal entry the
     // product writes goes through here, so a path neither of us has thought of still cannot leave an
@@ -1369,10 +1370,10 @@ export async function issueDocument(db, companyId, id, actor) {
     const entryId = Number(eInfo.lastInsertRowid);
     for (let i = 0; i < jlines.length; i += 1) {
       const l = jlines[i];
-      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, partner_id, tax_code_id)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, debit_cents, credit_cents, description, partner_id, tax_code_id, fixed_asset_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(companyId, entryId, i + 1, l.account_code, l.debit_cents, l.credit_cents, l.description,
-             l.partner_id || null, l.tax_code_id || null);
+             l.partner_id || null, l.tax_code_id || null, l.fixed_asset_id || null);
     }
     await db.prepare('UPDATE documents SET journal_entry_id = ? WHERE id = ?').run(entryId, id);
     for (const r of stockRows) {

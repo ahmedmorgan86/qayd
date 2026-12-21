@@ -44,10 +44,23 @@ export async function accumulatedFor(db, companyId, asset) {
   // assets whose codes end alike shared one accumulated figure, so the declining base was too
   // small and the asset was under-charged for the rest of its life, with nothing on any screen to
   // show it. The marker has a character no code contains, so the tails cannot collide.
+  // By id first. A new asset that reuses a retired asset's code used to inherit its history, because
+  // the only link between a line and an asset was the code at the end of the description: the new
+  // asset's declining base started below its cost and it was under-charged for the rest of its life.
+  const byId = await db.prepare(`SELECT count(*) AS n, COALESCE(SUM(l.credit_cents), 0) - COALESCE(SUM(l.debit_cents), 0) AS acc
+    FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
+    WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
+      AND l.fixed_asset_id = ?`)
+    .get(asset.accumulated_code, asset.id);
+  if (Number(byId.n) > 0) return Number(byId.acc);
+  // Nothing carries this asset's id, so it is either new or its history was written before the column
+  // existed. Only the second case may read the marker, and only lines with no id may match it: a line
+  // that names an asset is that asset's, whatever its description ends with.
   const marker = `— ${asset.code}`;
   const row = await db.prepare(`SELECT COALESCE(SUM(l.credit_cents), 0) - COALESCE(SUM(l.debit_cents), 0) AS acc
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
+      AND l.fixed_asset_id IS NULL
       AND substr(l.description, length(l.description) - ? + 1) = ?`)
     .get(asset.accumulated_code, marker.length, marker);
   return Number(row.acc);
@@ -120,8 +133,10 @@ export async function postDepreciation(db, companyId, period, actor = 'owner') {
     if (charge <= 0) continue;
     if (Number(a.cost_cents) - acc - charge < 0) continue; // never charge below the cost
     total += charge;
-    lines.push({ account_code: a.expense_code, debit_cents: charge, description: `إهلاك ${p} — ${a.code}` });
-    lines.push({ account_code: a.accumulated_code, credit_cents: charge, description: `إهلاك ${p} — ${a.code}` });
+    // The line names the asset twice on purpose: `fixed_asset_id` is what the reader matches on, and
+    // the description carries the code for the person reading the entry.
+    lines.push({ account_code: a.expense_code, debit_cents: charge, description: `إهلاك ${p} — ${a.code}`, fixed_asset_id: a.id });
+    lines.push({ account_code: a.accumulated_code, credit_cents: charge, description: `إهلاك ${p} — ${a.code}`, fixed_asset_id: a.id });
   }
   if (!lines.length) throw fail('depreciation_nothing', 'مفيش أصول مستحقة الإهلاك الشهر ده', 'No asset is due depreciation this month');
   const entry = await postEntry(db, companyId, {

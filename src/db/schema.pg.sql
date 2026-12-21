@@ -575,6 +575,10 @@ CREATE TABLE IF NOT EXISTS journal_lines (
   cost_center  TEXT,
   partner_id   INTEGER,
   tax_code_id  INTEGER,
+  -- Which asset this line depreciates, so the register reads its own history and a new asset with a
+  -- retired asset's code starts at zero. NULL on every line written before this column existed, and
+  -- on every line that is not depreciation; the reader falls back to the description marker for those.
+  fixed_asset_id INTEGER,
   CHECK ((debit_cents = 0) <> (credit_cents = 0)),
   FOREIGN KEY (company_id, entry_id) REFERENCES journal_entries (company_id, id),
   FOREIGN KEY (company_id, account_code) REFERENCES accounts (company_id, code),
@@ -1350,3 +1354,13 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TEXT NOT NULL,
   checksum   TEXT NOT NULL
 );
+
+-- journal_lines.fixed_asset_id is a column added after the table shipped, so the constraint is added
+-- here by name, guarded: a database that already has it must not fail to load the schema.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'journal_lines_fixed_asset_fk') THEN
+    ALTER TABLE journal_lines ADD CONSTRAINT journal_lines_fixed_asset_fk
+      FOREIGN KEY (fixed_asset_id) REFERENCES fixed_assets (id);
+  END IF;
+END $$;
