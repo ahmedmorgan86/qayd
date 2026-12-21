@@ -1494,23 +1494,6 @@ document.getElementById('f').addEventListener('load', function () {
   var d = this.contentDocument.documentElement;
   document.documentElement.setAttribute('data-inner-scroll', String(d.scrollWidth));
   document.documentElement.setAttribute('data-inner-viewport', String(this.contentWindow.innerWidth));
-  if (new URLSearchParams(location.search).get('probe') === '1') {
-    // Geometry of the invoice line cells: every number must be its own box with a
-    // visible gap, so two numbers can never render as one. Measured, not eyeballed.
-    var doc = this.contentDocument;
-    function runs(sel, kids) {
-      return Array.prototype.map.call(doc.querySelectorAll(sel), function (cell) {
-        return Array.prototype.map.call(cell.querySelectorAll(kids), function (k) {
-          var r = k.getBoundingClientRect();
-          return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), x: k.textContent.trim() };
-        });
-      });
-    }
-    document.documentElement.setAttribute('data-probe', JSON.stringify({
-      vat: runs('.invline .li-vat', 'bdi'),
-      qx: runs('.invline .li-qx', 'bdi, .op'),
-    }));
-  }
 });
 </script>
 </body></html>`);

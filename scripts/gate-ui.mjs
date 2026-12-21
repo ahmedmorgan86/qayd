@@ -592,6 +592,78 @@ async function checkNumberColumns(route, lang, width) {
   if (v.off.length) failures.push(`${where}: a money column does not line up -> ${v.off.join(', ')}`);
 }
 
+// The invoice line cells: the money and its rate must be two runs with a real gap between them,
+// and on a phone the quantity line must be quantity, the multiplication sign and the price as
+// three. Two numbers with no gap render as one number - "14%1,400.00", "200.0020" - and no width,
+// clipping or contrast check above sees it: every box is inside the screen and every colour is
+// legible. This was measured by a headless Chrome the test suite launched for itself, and it lives
+// here now, where a browser is already running at a real width.
+const CELL_RUNS = `(() => {
+  const runs = (sel, kids) => [...document.querySelectorAll(sel)].map((cell) =>
+    [...cell.querySelectorAll(kids)].map((k) => {
+      const r = k.getBoundingClientRect();
+      return { l: Math.round(r.left), r: Math.round(r.right), x: k.textContent.trim() };
+    }));
+  return { vat: runs('.invline .li-vat', 'bdi'), qx: runs('.invline .li-qx', 'bdi, .op') };
+})()`;
+
+async function checkInvoiceCells(lang, width) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await cookiesFor(lang, THEMES[0]);
+  const open = async (route) => {
+    await send('Page.navigate', { url: base + route });
+    for (let i = 0; i < 40; i += 1) {
+      await sleep(100);
+      const st = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+      if (st.result.result.value === 'complete') break;
+    }
+  };
+  // The documents are found on the list rather than assumed: a change to the seed must not leave
+  // this measuring whatever the server answers at a guessed id.
+  await open('/invoices');
+  const list = await send('Runtime.evaluate', { returnByValue: true, expression:
+    `[...new Set([...document.querySelectorAll('a[href^="/invoices/"]')].map((a) => a.getAttribute('href')).filter((h) => /^\\/invoices\\/\\d+$/.test(h)))]` });
+  const ids = (list.result.result.value || []).slice(0, 3);
+  const where = `invoice line cells ${lang} ${width}`;
+  if (!ids.length) { failures.push(`${where}: no invoice on the list, so nothing was measured`); return; }
+  const gaps = (cell) => {
+    const sorted = [...cell].sort((a, b) => a.l - b.l);
+    const out = [];
+    for (let i = 1; i < sorted.length; i += 1) out.push(sorted[i].l - sorted[i - 1].r);
+    return out;
+  };
+  for (const id of ids) {
+    await open(id);
+    const landed = await send('Runtime.evaluate', { expression: 'location.pathname', returnByValue: true });
+    const at = landed.result.result.value || '';
+    if (at !== id) { failures.push(`${where}: ${id} landed on ${at}, so it was not measured`); continue; }
+    // QAYD_GATE_CELLS_SELFTEST=1 drags the rate and the price onto the number before them, which is
+    // the defect this check exists for. A check nobody has seen bite is a check that may not work.
+    if (process.env.QAYD_GATE_CELLS_SELFTEST) {
+      await send('Runtime.evaluate', { expression: `(() => {
+        const v = document.querySelectorAll('.li-vat bdi'); if (v[1]) v[1].style.marginInlineStart = '-40px';
+        const q = document.querySelectorAll('.li-qx bdi'); if (q[1]) q[1].style.marginInlineStart = '-40px';
+      })()` });
+    }
+    const r = await send('Runtime.evaluate', { returnByValue: true, expression: CELL_RUNS });
+    const p = r.result && r.result.result ? r.result.result.value : null;
+    checked += 1;
+    if (!p) { failures.push(`${where}: ${id} could not be measured`); continue; }
+    if (!p.vat.length) { failures.push(`${where}: ${id} has no VAT cell to measure`); continue; }
+    for (const cell of p.vat) {
+      if (cell.length !== 2) { failures.push(`${where}: ${id} VAT cell is ${cell.length} runs, not two -> ${cell.map((k) => k.x).join('|')}`); continue; }
+      for (const g of gaps(cell)) if (g < 2) failures.push(`${where}: ${id} VAT amount and rate are ${g}px apart -> ${cell.map((k) => k.x).join(' ')}`);
+    }
+    if (width === 390) {
+      if (!p.qx.length) { failures.push(`${where}: ${id} has no stacked quantity line to measure`); continue; }
+      for (const cell of p.qx) {
+        if (cell.length !== 3) { failures.push(`${where}: ${id} quantity line is ${cell.length} runs, not three -> ${cell.map((k) => k.x).join('|')}`); continue; }
+        for (const g of gaps(cell)) if (g < 2) failures.push(`${where}: ${id} quantity, sign and price are ${g}px apart -> ${cell.map((k) => k.x).join(' ')}`);
+      }
+    }
+  }
+}
+
 // Switching language must not repaint the app. The theme is the person's choice and the
 // language is a different choice; the walk above checks both themes in both languages but
 // never asks whether the switch itself moves the theme, which is the way a bug would hide.
@@ -1124,6 +1196,7 @@ for (const route of ['/invoices/new', '/items', '/inventory', '/payroll']) {
 }
 for (const lang of LANGS) await checkLineTable('/invoices/new', lang, 768);
 for (const lang of LANGS) for (const width of WIDTHS) await checkNumberColumns('/entries/1', lang, width);
+for (const lang of LANGS) for (const width of WIDTHS) await checkInvoiceCells(lang, width);
 for (const lang of LANGS) for (const theme of THEMES) await checkLangKeepsTheme('/entries', lang, theme);
 for (const lang of LANGS) await checkDashboardDocs(lang, 390);
 for (const lang of LANGS) await checkCardTitles(lang, 390);

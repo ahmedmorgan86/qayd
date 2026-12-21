@@ -7,9 +7,6 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-const execFileAsync = promisify(execFile);
 
 const dbFile = path.join(os.tmpdir(), `qayd-test-${Date.now()}.db`);
 process.env.QAYD_DB = dbFile;
@@ -940,53 +937,6 @@ test('invoice line cells keep the money and its rate as separate, isolated runs'
       // The two merged shapes this test exists for.
       assert.doesNotMatch(html, /\d%\d/, `${doc.doc_type} ${lang}: a rate is glued to an amount`);
       assert.doesNotMatch(html, />\d+\.\d{2}\d+\.\d{2}</, `${doc.doc_type} ${lang}: two amounts are glued together`);
-    }
-  }
-});
-
-test('the numbers in those cells do not touch on screen, at 390 and at 1280', async (t) => {
-  const chrome = ['google-chrome', 'chromium', 'chromium-browser'].find((bin) => {
-    for (const dir of ['/usr/bin', '/usr/local/bin', '/opt/google/chrome']) {
-      try { fs.accessSync(`${dir}/${bin}`, fs.constants.X_OK); return true; } catch { /* keep looking */ }
-    }
-    return false;
-  });
-  if (!chrome) { t.skip('no Chrome on this machine, so the rendered geometry cannot be measured'); return; }
-  const docs = await oneOfEachType();
-  for (const doc of docs) {
-    for (const w of [390, 1280]) {
-      const inner = `/invoices/${doc.id}`;
-      const url = `${base}/__frame?w=${w}&h=1600&probe=1&u=${encodeURIComponent(inner)}`;
-      // async, not sync: the server lives in this process, and a blocked event loop
-      // means the browser waits forever for the page it was sent to fetch.
-      const { stdout } = await execFileAsync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-        '--window-size=1500,1800', '--virtual-time-budget=4000', '--dump-dom', url], { maxBuffer: 64 * 1024 * 1024 });
-      const dom = stdout.toString();
-      const attr = dom.match(/data-probe="([^"]*)"/);
-      assert.ok(attr, `${doc.doc_type} @${w}: the page never reported its geometry`);
-      const probe = JSON.parse(attr[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
-      assert.ok(probe.vat.length > 0, `${doc.doc_type} @${w}: no VAT cell measured`);
-      const gaps = (runs) => {
-        const sorted = [...runs].sort((a, b) => a.l - b.l);
-        const out = [];
-        for (let i = 1; i < sorted.length; i += 1) out.push(sorted[i].l - sorted[i - 1].r);
-        return out;
-      };
-      for (const cell of probe.vat) {
-        assert.equal(cell.length, 2, `${doc.doc_type} @${w}: VAT cell should be two runs, got ${cell.length}`);
-        for (const gap of gaps(cell)) {
-          assert.ok(gap >= 2, `${doc.doc_type} @${w}: VAT amount and rate are ${gap}px apart, they read as one number`);
-        }
-      }
-      if (w === 390) {
-        assert.ok(probe.qx.length > 0, `${doc.doc_type} @390: no stacked quantity line measured`);
-        for (const cell of probe.qx) {
-          assert.equal(cell.length, 3, `${doc.doc_type} @390: quantity line should be three runs, got ${cell.length}`);
-          for (const gap of gaps(cell)) {
-            assert.ok(gap >= 2, `${doc.doc_type} @390: quantity, sign and price are ${gap}px apart, they read as one number`);
-          }
-        }
-      }
     }
   }
 });
