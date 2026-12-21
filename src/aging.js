@@ -34,6 +34,7 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
   await setTenant(db, companyId);
   const day = String(asOf || '').slice(0, 10);
   const docs = await db.prepare(`SELECT d.id, d.doc_type, d.doc_no, d.issue_datetime, d.total_cents,
+      d.withheld_cents, d.fx_rate, d.currency,
       d.partner_id, p.name_ar, p.name_en, p.code, p.kind
     FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
     WHERE d.status = 'issued' AND d.doc_type IN ('invoice', 'purchase_invoice')
@@ -41,11 +42,16 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
     ORDER BY d.issue_datetime, d.id`).all(day);
   const payments = await db.prepare(`SELECT document_id, SUM(amount_cents) AS paid
     FROM v_payments GROUP BY document_id`).all();
-  const credits = await db.prepare(`SELECT reference_document_id AS doc, SUM(total_cents) AS credited
-    FROM v_documents WHERE status = 'issued' AND doc_type = 'credit_note' AND reference_document_id IS NOT NULL
-    GROUP BY reference_document_id`).all();
+  const credits = await db.prepare(`SELECT reference_document_id AS doc, total_cents, fx_rate
+    FROM v_documents WHERE status = 'issued' AND doc_type = 'credit_note' AND reference_document_id IS NOT NULL`).all();
   const paidBy = new Map(payments.map((p) => [Number(p.document_id), Number(p.paid)]));
-  const creditBy = new Map(credits.map((c) => [Number(c.doc), Number(c.credited)]));
+  // A credit note is its own document with its own rate, so it is converted with that rate.
+  const creditBy = new Map();
+  for (const c of credits) {
+    const key = Number(c.doc);
+    const egp = Math.round(Number(c.total_cents) * (Number(c.fx_rate) || 1));
+    creditBy.set(key, (creditBy.get(key) || 0) + egp);
+  }
 
   const parties = new Map();
   const totals = { b0: 0, b1: 0, b2: 0, b3: 0, all: 0 };
@@ -54,7 +60,15 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
     const docSide = SIDE_OF[d.doc_type];
     if (!docSide) continue;
     if (side !== 'all' && side !== docSide) continue;
-    const open = Number(d.total_cents) - (paidBy.get(Number(d.id)) || 0) - (creditBy.get(Number(d.id)) || 0);
+    // Three figures have to become one, and they are not kept in the same currency.
+    // Withholding (خصم وإضافة) is money the payer keeps back and sends to the authority on the
+    // supplier's behalf: it is never owed to the supplier, so chasing it in the aging report is
+    // chasing money that will not come. Payments and credit notes are stored in the document's own
+    // currency, and this report is in EGP, so the document's rate is what puts them on one scale.
+    // Before this, a 100.00 USD invoice at 50 read as 100.00 owed and a withheld 50.00 was chased.
+    const fxRate = Number(d.fx_rate) || 1;
+    const owedDoc = Number(d.total_cents) - Number(d.withheld_cents || 0) - (paidBy.get(Number(d.id)) || 0);
+    const open = Math.round(owedDoc * fxRate) - (creditBy.get(Number(d.id)) || 0);
     if (open <= 0) continue;
     const days = daysBetween(d.issue_datetime, day);
     const bucket = bucketOf(days);
