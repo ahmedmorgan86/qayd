@@ -4183,8 +4183,15 @@ export function createRequestHandler() {
         send(res, 403, 'tenant violation blocked by the database');
         return;
       }
-      console.error(error);
-      send(res, 500, `Server error: ${esc(error && error.message || error)}`);
+      // The details go to the log, not to the page. A person cannot act on "value
+      // 100000000000000000000 is out of range for type bigint", and a stranger who can make a route
+      // fail learns the shape of the database from it. What the page carries instead is a reference
+      // that names the log line, so a report of "it broke" can be found without guessing.
+      const ref = `err-${randomUUID().slice(0, 8)}`;
+      console.error(`[500 ${ref}] ${String((error && error.stack) || error)}`);
+      send(res, 500, esc(lang === 'en'
+        ? `That request could not be completed. Reference ${ref} — quote it if you report this.`
+        : `الطلب ده ما اكتملش. رقم المرجع ${ref} — اذكره لو بلّغت عن المشكلة.`));
     })
     .finally(flush);
   };
