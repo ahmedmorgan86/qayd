@@ -1693,9 +1693,14 @@ export function periodRange(period) {
 }
 
 async function accountBalances(db, from, to, { withoutClosing = false } = {}) {
-  // A closing entry zeroes revenue and expense on purpose. The income statement still has
-  // to report what the period earned, so it asks for the balances without it.
-  const sourceFilter = withoutClosing ? " AND source <> 'closing'" : '';
+  // A closing entry zeroes revenue and expense on purpose, and a reopened period carries a reversal
+  // of that closing entry dated the first day of the next period. Neither is a business transaction:
+  // the income statement has to report what the period earned, so it asks for the balances without
+  // both. Leaving the reversal in counted a reopened month twice - once in its own month, with the
+  // close excluded, and again in the next month through the reversal that credits the revenue back.
+  // A business that earned 1,000.00 in November and nothing in December read 1,000.00 in both.
+  // The other reports already exclude the pair; this one did not.
+  const sourceFilter = withoutClosing ? " AND source NOT IN ('closing','reopen')" : '';
   const rows = await db.prepare(`SELECT a.code, a.name_ar, a.name_en, a.type,
       COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS net
     FROM v_accounts a LEFT JOIN v_journal_lines l ON l.account_code = a.code
