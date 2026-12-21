@@ -102,4 +102,16 @@ export async function seedIfEmpty(db) {
     ],
   }, 'seed');
   await issueDocument(db, delta, dSale, 'seed');
+
+  // The demo runs on Pro with no end date, said out loud instead of left to the "no plan row means
+  // everything" rule. A demo that hides the till, the payroll and the assistant sells nothing, and a
+  // demo company is not a customer that can be asked to upgrade.
+  for (const id of [Number(nil), Number(delta)]) {
+    if (!id) continue;
+    // The tenant first: company_settings carries the row policy, and an insert with no company set
+    // matches nothing and is refused as a tenant violation.
+    await setTenant(db, id);
+    await db.prepare(`INSERT INTO company_settings (company_id, key, value) VALUES (?, 'plan', 'pro')
+                      ON CONFLICT (company_id, key) DO UPDATE SET value = excluded.value`).run(id);
+  }
 }
