@@ -5,6 +5,10 @@ Accounting and e-invoicing core for Egypt. Multi-tenant from the first table.
 
 The stack and the reasons behind it, binding for anyone working in this repository: [docs/STACK.md](docs/STACK.md).
 
+Qayd is multi-tenant in the database, so a test that reads one company in a clean context does not
+prove that a screen which walks over several companies reads the right one for each. The rules for
+testing that, and the defect that shipped when they were not followed: [docs/multi-tenant-testing.md](docs/multi-tenant-testing.md).
+
 ## التشغيل / Run
 
 ```bash
