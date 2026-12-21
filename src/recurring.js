@@ -81,8 +81,11 @@ export async function dueTemplates(db, companyId, onDate) {
   return all.filter((t) => t.active && Number(t.day_of_month) <= day && t.last_posted_period !== period);
 }
 
-// Posting is per template and per month. The guard is the template's own last_posted_period, written
-// in the same transaction as the entry, so two runs at once cannot both post the same month.
+// Posting is per template and per month. The month is claimed before the entry is written, and the
+// claim and the entry are one unit of work: the guard used to be written after the entry and outside
+// any transaction, so a run that failed between the two left the month unguarded and the next run
+// posted it again — and two runs at the same time could both read the template as due. The claim is
+// a conditional update, so only one of them can win it.
 export async function postDue(db, companyId, onDate, actor = 'owner') {
   const date = String(onDate).slice(0, 10);
   const period = await periodOf(date);
@@ -91,21 +94,26 @@ export async function postDue(db, companyId, onDate, actor = 'owner') {
   const posted = [];
   for (const t of due) {
     const lines = await templateLines(db, companyId, t.id);
-    const entry = await postEntry(db, companyId, {
-      date,
-      memo: t.memo || `${t.name_ar} ${period}`,
-      source: 'recurring',
-      source_id: t.id,
-      lines: lines.map((l) => ({
-        account_code: l.account_code,
-        debit_cents: l.side === 'debit' ? l.amount_cents : 0,
-        credit_cents: l.side === 'credit' ? l.amount_cents : 0,
-        description: l.description || t.name_ar,
-      })),
-    }, actor);
-    await setTenant(db, companyId);
-    await db.prepare('UPDATE recurring_entries SET last_posted_period = ? WHERE id = ?').run(period, t.id);
-    posted.push({ code: t.code, entry_no: entry.entry_no, entry_id: entry.id, period });
+    const entry = await tx(db, async () => {
+      await setTenant(db, companyId);
+      const claim = await db.prepare(`UPDATE recurring_entries SET last_posted_period = ?
+                                       WHERE id = ? AND (last_posted_period IS NULL OR last_posted_period <> ?)`)
+        .run(period, t.id, period);
+      if (!Number(claim.changes)) return null;   // another run took this month first
+      return await postEntry(db, companyId, {
+        date,
+        memo: t.memo || `${t.name_ar} ${period}`,
+        source: 'recurring',
+        source_id: t.id,
+        lines: lines.map((l) => ({
+          account_code: l.account_code,
+          debit_cents: l.side === 'debit' ? l.amount_cents : 0,
+          credit_cents: l.side === 'credit' ? l.amount_cents : 0,
+          description: l.description || t.name_ar,
+        })),
+      }, actor);
+    });
+    if (entry) posted.push({ code: t.code, entry_no: entry.entry_no, entry_id: entry.id, period });
   }
   return posted;
 }
