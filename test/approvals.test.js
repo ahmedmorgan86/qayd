@@ -83,16 +83,19 @@ test('a rejection is a decision too, and pending lists only what waits', async (
 // owner may always decide so a company never stalls, and a rule naming a role nobody holds says so.
 test('the role in the rule is enforced, and the owner may always decide', async () => {
   await P.setRule(db, company, { doc_type: 'credit_note', min_amount_cents: 100000, approver_role: 'manager' });
-  const raised = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 7, amount_cents: 150000 }, 'requester@example.com');
+  // Names rather than email addresses: an email that matches no user is an actor the product cannot
+  // identify, and decide refuses those outright (see approvals-actor-shape.test.js). This test is
+  // about the role gate, so its actors are people the product can name.
+  const raised = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 7, amount_cents: 150000 }, 'requester');
   await assert.rejects(
-    () => P.decide(db, company, raised.id, { approve: true, role: 'accountant' }, 'accountant@example.com'),
+    () => P.decide(db, company, raised.id, { approve: true, role: 'accountant' }, 'accountant'),
     /approval_role/,
     'an accountant cannot decide a rule that asks for a manager');
-  const ok = await P.decide(db, company, raised.id, { approve: true, role: 'owner' }, 'owner@example.com');
+  const ok = await P.decide(db, company, raised.id, { approve: true, role: 'owner' }, 'owner');
   assert.equal(ok.status, 'approved', 'the owner may always decide');
 
-  const second = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 8, amount_cents: 150000 }, 'requester@example.com');
-  const byManager = await P.decide(db, company, second.id, { approve: false, role: 'manager' }, 'manager@example.com');
+  const second = await P.requestApproval(db, company, { doc_type: 'credit_note', doc_id: 8, amount_cents: 150000 }, 'requester');
+  const byManager = await P.decide(db, company, second.id, { approve: false, role: 'manager' }, 'manager');
   assert.equal(byManager.status, 'rejected', 'the role the rule names can decide too');
 });
 

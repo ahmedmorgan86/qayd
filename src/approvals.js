@@ -13,7 +13,7 @@ const fail = (code, ar, en) => new DomainError(code, ar, en);
 const ROLE_AR = { owner: 'المالك', manager: 'مدير', accountant: 'محاسب', cashier: 'كاشير', storekeeper: 'أمين مخزن', viewer: 'مشاهدة فقط' };
 const ROLE_EN = { owner: 'the owner', manager: 'a manager', accountant: 'an accountant', cashier: 'a cashier', storekeeper: 'a storekeeper', viewer: 'a viewer' };
 
-export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role }, actor = 'owner') {
+export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role }) {
   await setTenant(db, companyId);
   const type = String(doc_type || '').trim();
   if (!type) throw fail('rule_doc_type_required', 'نوع المستند مطلوب', 'A document type is required');
@@ -63,12 +63,41 @@ export async function requestApproval(db, companyId, { doc_type, doc_id, amount_
 }
 
 // The decision. The requester may not decide their own request, and a decided request stays decided.
+// The actor column has been written in three shapes over the product's life: an id, the user's email
+// (the routes used to pass one), and the word 'owner' for a request raised with no session. Comparing
+// the raw values let a person approve a request they had raised themselves, because an id never equals
+// an email. This puts every shape into one key so the comparison is about people and not about text.
+//
+// A value that cannot be resolved to a person is not guessed at: the caller refuses the decision,
+// because the only safe reading of "I do not know who raised this" is that nobody may sign it.
+export async function resolveActor(db, value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return { known: false, key: 'empty' };
+  if (/^\d+$/.test(raw)) return { known: true, key: `id:${raw}` };
+  if (raw.includes('@')) {
+    const u = await db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(raw);
+    return u ? { known: true, key: `id:${u.id}` } : { known: false, key: `email:${raw.toLowerCase()}` };
+  }
+  // A name or a role ('owner', 'system'): the same word on both sides is the same actor, which is what
+  // the product meant before it had user ids on these rows.
+  return { known: true, key: `role:${raw.toLowerCase()}` };
+}
+
 export async function decide(db, companyId, requestId, { approve, note, role } = {}, actor = 'owner') {
   await setTenant(db, companyId);
   const req = await db.prepare('SELECT * FROM v_approval_requests WHERE id = ?').get(Number(requestId));
   if (!req) throw fail('approval_not_found', 'طلب الاعتماد مش موجود', 'That approval request does not exist');
   if (req.status !== 'pending') throw fail('approval_already_decided', 'الطلب ده اتقرر خلاص', 'This request has already been decided');
-  if (String(req.requested_by) === String(actor)) {
+  const requester = await resolveActor(db, req.requested_by);
+  const decider = await resolveActor(db, actor);
+  if (!requester.known || !decider.known) {
+    // One of the two cannot be matched to a person. The only safe reading is that nobody may sign it:
+    // allowing the decision here is exactly how a request gets approved by the person who raised it.
+    throw fail('approval_actor_unknown',
+      'مش قادرين نحدد مين طلب الاعتماد ده، فمش هينفع يتعتمد من هنا',
+      'We cannot tell who raised this request, so it cannot be decided here');
+  }
+  if (requester.key === decider.key) {
     throw fail('approval_self', 'اللي طلب الاعتماد ما يعتمدش لنفسه', 'The person who raised a request cannot decide it');
   }
   // Which role signs off this kind of document, and is the person deciding one of them?

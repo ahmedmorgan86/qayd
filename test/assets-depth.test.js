@@ -28,7 +28,7 @@ await setTenant(db, company);
 for (const t of ['depreciation_runs', 'fixed_assets']) await db.prepare(`DELETE FROM ${t} WHERE company_id = ?`).run(company);
 
 const add = (code, grp, cost, acquired, accounts = { account_code: '120201', accumulated_code: '120502', expense_code: '530404' }) =>
-  A.addAsset(db, company, { code, name_ar: `أصل ${code}`, name_en: `Asset ${code}`, grp, cost_cents: cost, acquired_on: acquired, ...accounts }, 'owner');
+  A.addAsset(db, company, { code, name_ar: `أصل ${code}`, name_en: `Asset ${code}`, grp, cost_cents: cost, acquired_on: acquired, ...accounts });
 
 test('two assets whose codes end alike keep their own accumulated depreciation', async () => {
   // PC-1 and APC-1 both end in "PC-1". Recognising a line by the tail of its description gave PC-1

@@ -524,11 +524,11 @@ export const ENTITIES = {
       return r[c.key] == null ? '' : r[c.key];
     },
     find: (db, companyId, rec) => db.prepare('SELECT id FROM fixed_assets WHERE company_id = ? AND code = ?').get(companyId, rec.code),
-    insert: (db, companyId, rec, actor) => A.addAsset(db, companyId, {
+    insert: (db, companyId, rec) => A.addAsset(db, companyId, {
       code: rec.code, name_ar: rec.name_ar, name_en: rec.name_en, grp: rec.grp,
       cost_cents: Math.round((rec.cost || 0) * 100), acquired_on: rec.acquired_on,
       account_code: rec.account_code, accumulated_code: rec.accumulated_code, expense_code: rec.expense_code,
-    }, actor),
+    }),
     // The cost and the group are what the depreciation was charged on: changing either through a
     // spreadsheet would silently rewrite months that are already posted. The import updates the
     // names and leaves those to the asset's own screen.

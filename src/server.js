@@ -3004,8 +3004,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     try {
-      await A.addAsset(db, companyId, { ...body, acquired_on: acquired, cost_cents: parseAmount(body.cost) },
-        auditActor(ctx));
+      await A.addAsset(db, companyId, { ...body, acquired_on: acquired, cost_cents: parseAmount(body.cost) });
       redirect(res, '/assets?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الأصل', 'Asset added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الأصل', 'That asset did not go through');
@@ -3025,7 +3024,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     try {
       const r = await AP.setRule(db, companyId, { doc_type: body.doc_type, min_amount_cents: parseAmount(body.min_amount),
-        approver_role: body.approver_role }, auditActor(ctx));
+        approver_role: body.approver_role });
       redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang, r.updated ? 'تم تحديث القاعدة' : 'تمت إضافة القاعدة',
         r.updated ? 'Rule updated' : 'Rule added')));
     } catch (err) {

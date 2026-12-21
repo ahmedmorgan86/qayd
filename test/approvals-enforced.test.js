@@ -41,7 +41,7 @@ const draft = async (price = 100000) => L.createDocument(db, companyId, {
 }, 'owner');
 
 test('an invoice under the rule still issues without an approval', async () => {
-  await AP.setRule(db, companyId, { doc_type: 'invoice', min_amount_cents: 100000, approver_role: 'manager' }, 'owner');
+  await AP.setRule(db, companyId, { doc_type: 'invoice', min_amount_cents: 100000, approver_role: 'manager' });
   const small = await draft(10000);   // 114.00 with VAT
   await L.issueDocument(db, companyId, small, 'owner');
   const row = await db.prepare('SELECT status FROM v_documents WHERE id = ?').get(small);

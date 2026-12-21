@@ -64,7 +64,7 @@ export function monthlyDepreciation(asset, accumulatedCents) {
   return Math.round(yearly / 12);
 }
 
-export async function addAsset(db, companyId, input, actor = 'owner') {
+export async function addAsset(db, companyId, input) {
   await setTenant(db, companyId);
   const code = String(input.code || '').trim();
   const nameAr = String(input.name_ar || '').trim();
