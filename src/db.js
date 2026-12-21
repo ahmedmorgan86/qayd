@@ -676,9 +676,11 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   created_at   TEXT NOT NULL,
   posted_at    TEXT NOT NULL,
   created_by   TEXT,
+  client_token TEXT,
   UNIQUE (company_id, year, entry_no),
   UNIQUE (company_id, id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
 
 CREATE TABLE IF NOT EXISTS eta_notifications (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1002,6 +1004,7 @@ function addMissingColumns(raw) {
     ['accounts', 'notes', 'TEXT'],
     ['payroll_runs', 'employer_insurance_cents', 'INTEGER NOT NULL DEFAULT 0'],
     ['companies', 'archived_at', 'TEXT'],
+    ['journal_entries', 'client_token', 'TEXT'],
   ];
   const widened = new Set();
   for (const [table, column, type] of wanted) {

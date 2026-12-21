@@ -396,9 +396,15 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   created_at   TEXT NOT NULL,
   posted_at    TEXT NOT NULL,
   created_by   TEXT,
+  client_token TEXT,
   UNIQUE (company_id, year, entry_no),
   UNIQUE (company_id, id)
 );
+-- A manual entry carries the token of the form that submitted it. A double click, a reload of the
+-- POST and a phone that retries a slow request all send the same token, so they are one entry and
+-- not two. A concurrent pair is the case the index decides: the second insert loses and the caller
+-- reads the entry the first one wrote.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
 -- Cost centres: a company's own list, so a line can say which part of the business it
 -- belongs to. The code is unique per company and is what journal lines carry, the same way
 -- account codes work, so a report by cost centre is a join and not a lookup table.

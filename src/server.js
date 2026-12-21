@@ -1733,8 +1733,13 @@ document.getElementById('f').addEventListener('load', function () {
       description: dsc[i] || '',
       cost_center: (cc[i] || '').trim() || null,
     })).filter((l) => l.debit_cents !== 0 || l.credit_cents !== 0);
-    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines }, 'owner');
-    redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل القيد', 'Entry posted')));
+    const result = await L.postEntry(db, companyId, { date: dayOrThrow(body.date), memo: body.memo, lines, client_token: body.client_token }, 'owner');
+    // A replay is not a second posting: the person who clicked twice is sent to the entry that
+    // already exists, with a sentence that says so, instead of a duplicate entry nobody asked for.
+    const done = result.replayed
+      ? t(lang, 'القيد ده اترحّل قبل كده، ودي نفس القيد', 'This entry was already posted; here it is')
+      : t(lang, 'تم ترحيل القيد', 'Entry posted');
+    redirect(res, `/entries/${result.id}?ok=` + encodeURIComponent(done));
     return;
   }
   // A page that is not there answers in the product's own clothes: the brand, one sentence

@@ -4,6 +4,7 @@ import { esc, money, pill, docList, emptyState } from './ui.js';
 import * as C from './components.js';
 import { fmtMoney } from './money.js';
 import { unbalancedParts, unbalancedText } from './ledger.js';
+import { randomUUID } from 'node:crypto';
 import { driftNote } from './stock-drift.js';
 
 // ---------- dashboard ----------
@@ -575,6 +576,7 @@ export function entryFormBody({ lang, accounts, today, values, costCenters, err,
     <div class="c-desc"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}" value="${esc(l.description || '')}"></div>
   </div>`;
   const form = `<form method="post" action="/entries" data-entry-form data-unbalanced="${esc(JSON.stringify(parts))}">
+      <input type="hidden" name="client_token" value="${esc(randomUUID())}">
       <div class="row2">
         ${C.field({ id: 'je-date', label: L(lang, 'التاريخ', 'Date'), name: 'date', value: fmtDayFirst((values && values.date) || today), placeholder: dateHint(lang), required: true, autocomplete: 'off', inputmode: 'numeric' })}
         ${C.field({ id: 'je-memo', label: L(lang, 'البيان', 'Memo'), name: 'memo', value: (values && values.memo) || '', required: true })}

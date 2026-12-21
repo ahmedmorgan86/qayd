@@ -654,14 +654,35 @@ export async function postEntry(db, companyId, input, actor) {
   }
 
   return await tx(db, async () => {
+    // The token is the form that submitted this entry. A double click, a reload of the POST and a
+    // phone retrying a slow request all carry the same one, and they must be one entry: two clicks
+    // used to post two entries and two concurrent clicks four, which doubled the books with nothing
+    // on screen saying so. The read below answers the ordinary repeat without spending an entry
+    // number; the unique index on (company_id, client_token) decides the concurrent pair, where the
+    // second insert loses and reads back what the first one wrote. In that race one entry number is
+    // allocated and not used, which is the cheaper of the two failures: a gap in the numbering, not
+    // a doubled book.
+    const token = input.client_token ? String(input.client_token).slice(0, 64) : null;
+    if (token) {
+      const already = await db.prepare('SELECT id, entry_no, year FROM journal_entries WHERE company_id = ? AND client_token = ?')
+        .get(companyId, token);
+      if (already) return { id: Number(already.id), entry_no: already.entry_no, year: already.year, replayed: true };
+    }
     const year = Number(date.slice(0, 4));
     const entryNo = await nextEntryNumber(db, companyId, year);
     const ts = await nowIso();
     const info = await db.prepare(`INSERT INTO journal_entries
-      (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, reversal_of, created_at, posted_at, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?)`)
+      (company_id, entry_no, year, entry_date, period, memo, source, source_id, status, reversal_of, created_at, posted_at, created_by, client_token)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?, ?)
+      ON CONFLICT (company_id, client_token) DO NOTHING`)
       .run(companyId, entryNo, year, date, period, input.memo || null, input.source || 'manual',
-           input.source_id || null, input.reversal_of || null, ts, ts, actor || 'system');
+           input.source_id || null, input.reversal_of || null, ts, ts, actor || 'system', token);
+    if (!info.changes) {
+      const won = await db.prepare('SELECT id, entry_no, year FROM journal_entries WHERE company_id = ? AND client_token = ?')
+        .get(companyId, token);
+      if (!won) throw new DomainError('entry_race', 'القيد اترحّل في طلب تاني، افتح القيود وشوفه', 'The entry was posted by another request; open the entries list to see it');
+      return { id: Number(won.id), entry_no: won.entry_no, year: won.year, replayed: true };
+    }
     const entryId = Number(info.lastInsertRowid);
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i];
