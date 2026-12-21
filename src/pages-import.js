@@ -59,7 +59,7 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-note{font-size:.8rem;color:var(--muted)}
     .q-import-body{padding:var(--s3)}
     .q-import-row{display:flex;gap:var(--s2);align-items:flex-start;padding-block:var(--s2)}
-    .q-import-step{width:1.75rem;height:1.75rem;flex:none;border-radius:999px;background:var(--surface-2,#f1f3f6);display:grid;place-items:center;font-weight:700;font-size:.85rem}
+    .q-import-step{width:1.75rem;height:1.75rem;flex:none;border-radius:999px;background:var(--c-surface-2,var(--surface-2));color:var(--c-ink,var(--ink));display:grid;place-items:center;font-weight:700;font-size:.85rem}
     .q-import-cell{min-width:0;flex:1}
     .q-import-title{font-weight:600;display:block;margin-block-end:var(--s1)}
     .q-import-links{display:flex;gap:var(--s2);flex-wrap:wrap}

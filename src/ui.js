@@ -451,7 +451,7 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .msg.err{background:var(--bad-soft);border-color:var(--bad-soft);color:var(--bad)}
 .msg.ok{background:var(--ok-soft);border-color:var(--ok-soft);color:var(--ok)}
 .msg.info{background:var(--info-soft);border-color:var(--info-soft);color:var(--info)}
-.chip{display:inline-block;padding:var(--s1) var(--s1);border-radius:var(--r-in);background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:var(--s1) var(--s2);border-radius:var(--r-in);background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted)}
 [data-theme="editorial"] .chip{background:none;border:1px solid var(--line);border-radius:0}
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 var(--num-gap);font-size:var(--fs-sm);margin:0}
 .dl dt{color:var(--muted);padding:var(--s1) 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm)}
