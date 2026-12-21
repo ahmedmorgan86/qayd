@@ -1203,7 +1203,9 @@ async function handle(req, res) {
         await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
                           VALUES (?, 'companies', ?, 'delete', ?, ?, ?)`)
           .run(target, target, session.user.id, new Date().toISOString(), JSON.stringify({ rows: removed })));
-        redirect(res, '/platform?ok=' + encodeURIComponent(t(lang, 'اتحذفت الشركة.', 'The company was deleted.')));
+        // The link back to what was just removed: the trail is the only record of the deletion, and
+        // the company is gone from every list the page can read, so it is carried in the URL.
+        redirect(res, '/platform?ok=' + encodeURIComponent(t(lang, 'اتحذفت الشركة.', 'The company was deleted.')) + '&deleted=' + target);
       } catch (error) {
         console.error('platform: delete company failed', error && (error.stack || error.message || String(error)));
         const code = error && error.message === 'company_not_empty'
@@ -1241,6 +1243,7 @@ async function handle(req, res) {
           'Open any company and work inside it; the companies do not see each other'),
         platformBody({
           lang,
+          deletedId: Number(url.searchParams.get('deleted') || 0) || null,
           companies: await Promise.all(all.map(async (c) => {
             // The plan is a setting the company chose when it signed up. The console showed a
             // date and no plan, so the owner could not tell what he was activating.
@@ -3306,8 +3309,18 @@ document.getElementById('f').addEventListener('load', function () {
     };
     const fromIso = parse(from);
     const toIso = parse(to);
+    // The platform owner can read the trail of a company that no longer exists. The row recording a
+    // deletion is written inside that company's tenant, so filtering through the session's company
+    // list - the deleted one is gone from it - left the record of the most destructive action in the
+    // product reachable by no screen at all.
+    let auditCompany = companyId;
+    const named = Number(url.searchParams.get('company') || 0);
+    if (platformOwner && Number.isSafeInteger(named) && named > 0) {
+      auditCompany = named;
+      await withConnection(db, () => setTenant(db, named));
+    }
     const where = ['company_id = ?'];
-    const args = [companyId];
+    const args = [auditCompany];
     if (fromIso) { where.push('substr(at, 1, 10) >= ?'); args.push(fromIso); }
     if (toIso) { where.push('substr(at, 1, 10) <= ?'); args.push(toIso); }
     if (entity) { where.push('entity = ?'); args.push(entity); }
@@ -3337,7 +3350,7 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
 
-    const entities = await withConnection(db, () => db.prepare('SELECT DISTINCT entity FROM audit_log WHERE company_id = ? ORDER BY entity').all(companyId));
+    const entities = await withConnection(db, () => db.prepare('SELECT DISTINCT entity FROM audit_log WHERE company_id = ? ORDER BY entity').all(auditCompany));
     page(res, ctx, t(lang, 'سجل المراجعة', 'Audit log'),
       t(lang, 'كل تغيير على بيانات الشركة، بمن فعله ومتى', 'Every change to the company data, who made it and when'),
       auditBody({

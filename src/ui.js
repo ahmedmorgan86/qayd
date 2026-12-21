@@ -1981,8 +1981,14 @@ function daysLeft(sub, ar) {
 //   2. every company on this installation, and where its subscription stands;
 //   3. a way to make a new one, which is a page of its own (/platform/new): a form of eight
 //      fields sitting open at the bottom of a list is a form nobody reads.
-export function platformBody({ lang, companies, claims = [], ok, err, invite = '', inviteSent = false }) {
+export function platformBody({ lang, companies, claims = [], ok, err, invite = '', inviteSent = false, deletedId = null }) {
   const ar = lang === 'ar';
+  // A company that was just deleted has no row to click any more. Its audit trail still exists and
+  // is the only record of what was removed, so the confirmation carries the link.
+  const deletedNote = deletedId ? `<div class="card"><p>${esc(ar
+    ? 'اتحذفت الشركة. سجلها لسه موجود، وفيه اللي كان جواها وقت الحذف.'
+    : 'The company was deleted. Its audit trail is still there, and it records what was inside it at the time.')}</p>
+    <p><a href="/audit?company=${esc(String(deletedId))}">${esc(ar ? 'افتح سجل الشركة المحذوفة' : 'Open the deleted company audit trail')}</a></p></div>` : '';
   const claimRows = claims.map((c) => `<tr>
     <td class="mono" dir="ltr" data-label="${esc(ar ? 'رقم العملية' : 'Transaction')}">${esc(c.reference)}
       <span class="small muted">${esc(c.method === 'instapay' ? (ar ? 'انستاباي' : 'InstaPay') : (ar ? 'محفظة' : 'Wallet'))}</span></td>
@@ -2073,6 +2079,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
   </div>` : '';
   return `${ok ? `<div class="msg ok">${esc(ok)}</div>` : ''}
 ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+${deletedNote}
 ${inviteCard}
 ${claimsBlock}
 <div class="pf-head">
