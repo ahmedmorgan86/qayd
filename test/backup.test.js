@@ -78,6 +78,20 @@ test('a file that was changed after it was written is refused', async () => {
   assert.throws(() => B.decryptBuffer(sealed, config.key), (err) => err.code === 'backup_bad_key');
 });
 
+test('a second restore started while one is running is refused', async () => {
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  // Started together, the way two operators pressing the button would: the first clears every table
+  // and loads the file, and the second would read a half-loaded database and write on top of it.
+  const first = B.restoreBackup(db, { id: made.id, config });
+  const second = B.restoreBackup(db, { id: made.id, config });
+  await assert.rejects(() => second, (err) => err.code === 'restore_in_progress',
+    'a second restore ran while the first was still going');
+  await first;
+  // And once it is done, the next one is allowed again: the guard is a lock, not a one-way door.
+  const after = await B.restoreBackup(db, { id: made.id, config });
+  assert.equal(after.rows > 0, true);
+});
+
 test('a restore brings the books back and keeps a rescue copy of what was there', async () => {
   const made = await B.createBackup(db, { kind: 'manual', config });
   await db.prepare(`UPDATE companies SET name_en = ? WHERE id = 1`).run('Changed by mistake');

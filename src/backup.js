@@ -420,7 +420,28 @@ export async function pruneBackups(db, config = backupConfig()) {
 }
 
 // ---------- restore ----------
-export async function restoreBackup(db, { id, passphrase, config = backupConfig(), now = new Date() } = {}) {
+// One restore at a time. A restore clears every table and loads the file, so a second one started
+// while the first is running reads a half-loaded database, takes its own rescue snapshot of it, and
+// writes its own file on top: two operators pressing the button, or one pressing it twice, leave books
+// nobody can explain. The guard is in this function rather than in the route because the scheduler and
+// the scripts call it too.
+let RESTORE_IN_FLIGHT = false;
+
+export async function restoreBackup(db, options = {}) {
+  if (RESTORE_IN_FLIGHT) {
+    throw new BackupError('restore_in_progress',
+      'فيه استعادة شغالة دلوقتي. استنى لما تخلص، وبعدها جرّب تاني.',
+      'A restore is already running. Wait for it to finish, then try again');
+  }
+  RESTORE_IN_FLIGHT = true;
+  try {
+    return await restoreBackupNow(db, options);
+  } finally {
+    RESTORE_IN_FLIGHT = false;
+  }
+}
+
+async function restoreBackupNow(db, { id, passphrase, config = backupConfig(), now = new Date() } = {}) {
   const row = await db.prepare(`SELECT id, file, kind FROM ${BACKUP_TABLE} WHERE id = ?`).get(id);
   if (!row || !row.file) {
     throw new BackupError('backup_not_found', 'النسخة غير موجودة', 'That backup is not in the list');
