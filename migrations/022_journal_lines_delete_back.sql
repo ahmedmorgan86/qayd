@@ -13,32 +13,27 @@
 -- database the service owns the connection for, the application role cannot grant anything - so the
 -- owner runs the statement, and the check below is what proves it landed.
 DO $$
-DECLARE
-  can_update boolean;
-  can_delete boolean;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN
     RETURN;
   END IF;
 
+  -- Put DELETE back if it is missing. On a database the owner builds this works; on a database the
+  -- application role connects for, it cannot grant and says so in the log. Either way the boot goes on:
+  -- a manual privilege change in the database must never be able to stop a deploy.
   IF NOT has_table_privilege('qayd_app', 'public.journal_lines', 'DELETE') THEN
     BEGIN
       GRANT DELETE ON journal_lines TO qayd_app;
+      RAISE NOTICE 'journal_lines: DELETE granted back to qayd_app';
     EXCEPTION WHEN insufficient_privilege THEN
-      RAISE EXCEPTION 'journal_lines does not grant DELETE to qayd_app, and this role cannot grant it. '
+      RAISE WARNING 'journal_lines does not grant DELETE to qayd_app and this role cannot grant it. '
         'Run as the table owner: GRANT DELETE ON journal_lines TO qayd_app;';
     END;
   END IF;
 
-  can_update := has_table_privilege('qayd_app', 'public.journal_lines', 'UPDATE');
-  can_delete := has_table_privilege('qayd_app', 'public.journal_lines', 'DELETE');
-
-  IF can_update THEN
-    RAISE EXCEPTION 'journal_lines still grants UPDATE to qayd_app. Run as the table owner: '
-      'REVOKE UPDATE ON journal_lines FROM qayd_app;';
-  END IF;
-  IF NOT can_delete THEN
-    RAISE EXCEPTION 'journal_lines does not grant DELETE to qayd_app, and deleting a company needs it. '
-      'Run as the table owner: GRANT DELETE ON journal_lines TO qayd_app;';
+  -- And say plainly, without stopping anything, whether the UPDATE half of 021 is still in force.
+  IF has_table_privilege('qayd_app', 'public.journal_lines', 'UPDATE') THEN
+    RAISE WARNING 'journal_lines still grants UPDATE to qayd_app; it is append-only, so run as the '
+      'table owner: REVOKE UPDATE ON journal_lines FROM qayd_app;';
   END IF;
 END $$;

@@ -1009,7 +1009,7 @@ async function handle(req, res) {
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
       blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
-      reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice() },
+      reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice(), append_only_update_grants: APPEND_ONLY_OPEN.slice() },
       unverified: DRIFT_UNCHECKED.slice(),
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
       // Zero here on Postgres means the view check did not run, which is a failure above, not a
@@ -4369,6 +4369,10 @@ let DRIFT_UNCHECKED = [];
 // A function whose body in the database is not the one the files describe. Reported, not blocking: it
 // is a fix to make, not an outage, and closing writing over it would stop the product for a comment.
 let FUNCTION_STALE = [];
+// Append-only tables the application role can still UPDATE. Reported in the health answer and never
+// in `reasons`: the revoke is a scheduled step, not an outage, and a red site between the deploy and
+// that step would be a false alarm on somebody's phone at two in the morning.
+let APPEND_ONLY_OPEN = [];
 const COLUMN_EXTRA = [];
 // How many views the drift check actually compared. A view check that compared nothing would look
 // exactly like a view check that passed, so the count is answered by /api/health and read by the
@@ -4382,6 +4386,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   SCHEMA_DRIFT = [];
   DRIFT_UNCHECKED = [];
   FUNCTION_STALE = [];
+  APPEND_ONLY_OPEN = [];
   COLUMN_EXTRA.length = 0;
   VIEWS_CHECKED = 0;
   const { checkDrift } = await import('./schema-boot.js');
@@ -4393,7 +4398,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   // Postgres (ID_TABLES) and what the role may write (the grants) are checked here too, because
   // both fail as a plain 500 on one page and nowhere else.
   try {
-    const { idTableGaps, writeGrants, guardedWrites, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
+    const { idTableGaps, writeGrants, guardedWrites, updateStillGranted, grantGaps, READ_ONLY_FOR_APP } = await import('./schema-boot.js');
     const { default: pg } = await import('pg');
     const client = new pg.Client({ connectionString: url, application_name: 'qayd-column-drift', connectionTimeoutMillis: 8000, statement_timeout: 15000 });
     await client.connect();
@@ -4497,7 +4502,15 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
       // layer is the fence, and both states are the same database. Read from the engine, so a change
       // that lands one deploy before the code that knows about it cannot turn this answer red.
       const guarded = await guardedWrites(q);
-      const grants = grantGaps(await writeGrants(q), { readOnly: READ_ONLY_FOR_APP, guarded });
+      const grantRows = await writeGrants(q);
+      // Not blocking: the answer says the revoke is still to do, and the site keeps serving. It goes
+      // red only if a table the product writes loses a privilege it needs.
+      const stillOpen = updateStillGranted(grantRows);
+      if (stillOpen.length) {
+        APPEND_ONLY_OPEN.push(...stillOpen);
+        console.warn(`schema: ${stillOpen.join('; ')}`);
+      }
+      const grants = grantGaps(grantRows, { readOnly: READ_ONLY_FOR_APP, guarded });
       if (grants.length) {
         SCHEMA_DRIFT.push(...grants.map((g) => `grants: ${g}`));
         console.error(`schema: ${grants.length} table(s) the connected role cannot write: ${grants.join('; ')}`);

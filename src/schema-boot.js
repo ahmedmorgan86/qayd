@@ -279,6 +279,32 @@ export async function guardedWrites(query) {
   return out;
 }
 
+// Tables where the application role must not hold UPDATE at all, whatever the trigger says. This is
+// the loud half of the revoke, and it lives here rather than in the boot's migration path on purpose:
+// a manual privilege change in the database must never be able to stop a deploy, but it must be
+// visible in the periodic health answer until it is done.
+export const UPDATE_MUST_BE_REVOKED = new Set(['journal_lines']);
+
+// Reported, not blocking: /api/health carries this list so a monitor sees it, and `ok` stays true -
+// between the deploy and the moment the owner runs the REVOKE there is a real window, and turning the
+// site red inside it would page someone about a change that is already scheduled.
+export function updateStillGranted(rows) {
+  const out = [];
+  for (const r of rows) {
+    const name = String(r.name);
+    if (UPDATE_MUST_BE_REVOKED.has(name) && r.can_update) {
+      out.push(`table ${name}: the connected role can still UPDATE an append-only table`);
+    }
+    // The other direction, and it matters as much: without DELETE a whole-company delete fails at the
+    // statement, before any row is read. Reported here so a database where the grant was taken too far
+    // says so in the health answer instead of waiting for someone to try deleting a company.
+    if (UPDATE_MUST_BE_REVOKED.has(name) && !r.can_delete) {
+      out.push(`table ${name}: the connected role cannot DELETE, so deleting a company will fail`);
+    }
+  }
+  return out.sort();
+}
+
 export function grantGaps(rows, { readOnly = new Set(), guarded = new Map() } = {}) {
   const gaps = [];
   for (const r of rows) {

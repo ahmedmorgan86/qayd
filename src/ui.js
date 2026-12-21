@@ -100,6 +100,11 @@ export const CSS = `
   /* one scale, three steps, nothing else: 8 inside a group, 16 between fields, 24 between groups */
   --s1:8px; --s2:16px; --s3:24px;
   --bar-clear:calc(var(--s3) * 3);   /* room under a fixed bottom action */
+  /* The phone tab bar's own height, measured in the browser rather than assumed: 82 on a
+     390x844 viewport (its rect is 762-844), where its links are 52 high, the bar pads 8, and
+     the label under each icon adds the rest. Every fixed control at the foot of a phone clears
+     it with this one number, so the bar and the controls above it cannot drift apart. */
+  --tabbar-h:82px;
   --nav-pad-b:calc(var(--s1) + env(safe-area-inset-bottom,0px));  /* clears the home indicator */
   --nav-clear:calc(var(--bar-clear) + var(--s3));                 /* room under the bottom bar */
   --card-pad:var(--s3);      /* inside every card, identical everywhere */
@@ -283,7 +288,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
    the form around it submits exactly as before. */
 @media (max-width:717px){
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
-  .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);bottom:calc(var(--s1) + env(safe-area-inset-bottom,0px));
+  /* The primary action sits above the tab bar, never inside it: at bottom:8 it was drawn under
+     the bar on every form that carries it, so the button that sends the page was invisible. */
+  .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);
+    bottom:calc(var(--tabbar-h) + var(--s1) + env(safe-area-inset-bottom,0px));
     z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}
   body{padding-bottom:var(--bar-clear)}
 }
