@@ -257,7 +257,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
      about a hundred pixels, which cuts a select to "…-14" and a reason box to a few letters. The
      cell goes full width and the label sits above the control instead of beside it. */
   .stack td.stack-wide{display:block}
-  .stack td.stack-wide::before{content:attr(data-label);display:block;margin-bottom:2px}
+  .stack td.stack-wide::before{content:attr(data-label);display:block;margin-bottom:var(--s1)}
   .stack td.stack-wide > *{width:100%;max-width:none}
   /* A card's first line is the thing the card is about, even when it happens to be a code. A Latin
      string inside an RTL card otherwise takes its own direction and jumps to the far edge, so the

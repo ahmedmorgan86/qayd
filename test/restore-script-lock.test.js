@@ -23,11 +23,13 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-restore-script-'));
 // does nothing to a URL that carries a password (postgres://qayd_app:qayd@host/db), so the script
 // would run as the app role, fail with "must be owner of table", and the refusal below would pass
 // for the wrong reason: it would prove the role was wrong, not that the marker held.
-const ownerUrl = (() => {
+// Only when there is a URL to parse: on SQLite this file skips, and new URL('') throws at import
+// time, which turns a skip into a failure of the whole file.
+const ownerUrl = isPg ? (() => {
   const u = new URL(url);
   u.username = 'postgres';
   return u.toString();
-})();
+})() : '';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
 let db = null;

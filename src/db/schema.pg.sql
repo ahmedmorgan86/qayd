@@ -1200,7 +1200,7 @@ CREATE TRIGGER immut_payment_upd BEFORE UPDATE OR DELETE ON payments
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['payments', 'payment_tokens']
+  FOREACH t IN ARRAY ARRAY['payments', 'payment_tokens', 'depreciation_line_answers']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
