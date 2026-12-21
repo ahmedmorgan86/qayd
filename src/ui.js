@@ -101,9 +101,9 @@ export const CSS = `
   --s1:8px; --s2:16px; --s3:24px;
   --bar-clear:calc(var(--s3) * 3);   /* room under a fixed bottom action */
   /* The phone tab bar's own height, measured in the browser rather than assumed: 82 on a
-     390x844 viewport (its rect is 762-844), where its links are 52 high, the bar pads 8, and
-     the label under each icon adds the rest. Every fixed control at the foot of a phone clears
-     it with this one number, so the bar and the controls above it cannot drift apart. */
+     390x844 viewport (rect 762-844), where its links are 52 high, the bar pads 8, and the label
+     under each icon adds the rest. Every fixed control at the foot of a phone clears it with
+     this one number, so the bar and the controls above it cannot drift apart. */
   --tabbar-h:82px;
   --nav-pad-b:calc(var(--s1) + env(safe-area-inset-bottom,0px));  /* clears the home indicator */
   --nav-clear:calc(var(--bar-clear) + var(--s3));                 /* room under the bottom bar */
@@ -289,7 +289,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
 @media (max-width:717px){
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
   /* The primary action sits above the tab bar, never inside it: at bottom:8 it was drawn under
-     the bar on every form that carries it, so the button that sends the page was invisible. */
+     the bar on every form in the product, so the button that sends the page was invisible. */
   .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);
     bottom:calc(var(--tabbar-h) + var(--s1) + env(safe-area-inset-bottom,0px));
     z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}
@@ -372,18 +372,24 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .doc-save-mobile{display:none}
 @media (max-width:1100px){
   .doc-grid{grid-template-columns:minmax(0,1fr)}
-  /* A phone stacks them, and the total is a block of its own right under the last row rather than
-     a bar pinned over the screen. Two things are already pinned at the foot of a phone: the tab
-     bar, and the form's own primary button (.form-primary). A third pinned layer covers one of
-     them - measured on a 390x844 viewport the bar landed at 738-780 with the tab bar starting at
-     760, so half of it was behind the bar - and a total that hides the button that sends the
-     invoice is worse than a total one scroll away. */
-  .doc-totals{position:static;flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:var(--s2)}
-  .doc-totals .tot-line{flex:0 0 auto}
-  .doc-totals .tot-line.tot-grand{flex:1 0 100%;border-top:1px solid var(--line);padding-top:var(--s1)}
-  .doc-totals p,.doc-totals>span.small{flex:1 0 100%;margin:0}
-  .doc-totals .btn{width:100%}
+  /* One bar, not two: the total and the button that sends it, pinned together above the tab bar.
+     Two stacked bars would take 200 of the 844 a phone has; one takes 68. The bar carries the
+     figure in bold and the button at its end, and the form keeps room for the bar so the last
+     line is never behind it. */
+  .doc-totals{position:fixed;top:auto;inset-inline:var(--s1);
+    bottom:calc(var(--tabbar-h) + var(--s1) + env(safe-area-inset-bottom,0px));z-index:6;
+    flex-direction:row;align-items:center;gap:var(--s1);padding:var(--s1);box-shadow:var(--shadow)}
+  .doc-totals .tot-line{display:none}
+  .doc-totals .tot-line.tot-grand{display:flex;flex:1;border:0;padding:0;align-items:center;gap:var(--s1);margin:0}
+  .doc-totals p,.doc-totals>span.small{display:none}
+  /* The button lives in the bar, so it stops being pinned itself and flows at the bar's end. */
+  .doc-totals .btn{position:static;width:auto;margin:0;min-height:44px;padding:0 var(--s2);box-shadow:none}
+  .doc-form{padding-bottom:calc(var(--tabbar-h) + 72px)}
 }
+.tot-line.tot-grand{border-top:1px solid var(--line);padding-top:var(--s1);font-size:var(--fs-md);font-weight:var(--w-bold)}
+.tot-line.tot-grand .mono{font-size:var(--fs-md);font-weight:var(--w-bold)}
+.doc-save-mobile{display:none}
+
 }
 .hr{height:1px;background:var(--line);margin:var(--s2) 0}
 
