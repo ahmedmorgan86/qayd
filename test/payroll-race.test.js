@@ -41,11 +41,19 @@ test('a second month of payroll posts one entry, not two', { timeout: 60000 }, a
   const warm = await post('/payroll/run', { period: '2026-11' }, cookie);
   assert.equal(warm.status, 302, 'the first month has to post, or the second month measures nothing');
 
-  const [a, b] = await Promise.all([
-    post('/payroll/run', { period: '2026-12' }, cookie),
-    post('/payroll/run', { period: '2026-12' }, cookie),
-  ]);
-  const answers = [a, b].map((r) => decodeURIComponent(r.headers.get('location') || ''));
+  // Two requests fired together is a hope, not a moment: whichever finishes first makes the second
+  // find the work done, and a harness that only ever runs one round reports one entry whether or not
+  // the guard exists. The same race is run on five months in a row, so a guard that is missing shows
+  // up in at least one of them instead of depending on which request happened to win.
+  const answers = [];
+  for (const period of ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04']) {
+    const pair = await Promise.all([
+      post('/payroll/run', { period }, cookie),
+      post('/payroll/run', { period }, cookie),
+    ]);
+    answers.push(...pair.map((r) => `${period}: ${decodeURIComponent(r.headers.get('location') || '')}`));
+  }
+  const months = 6; // the warm-up month and the five raced ones
 
   const books = await withConnection(db, async () => {
     await setTenant(db, companyId);
@@ -56,7 +64,7 @@ test('a second month of payroll posts one entry, not two', { timeout: 60000 }, a
     return { entries, lines, debit, runs };
   });
   // Two months of payroll: November and December, one entry each.
-  assert.ok(books.entries === 2, `one entry per month, not two for December (got ${books.entries}, debit ${books.debit}, answers ${answers.join(' | ')})`);
-  assert.ok(books.debit === 2 * 1_068_750, `the salary expense is two months, not three (debit ${books.debit})`);
-  assert.ok(books.runs === 2, `one run row per month (got ${books.runs})`);
+  assert.equal(books.entries, months, `one entry per month (got ${books.entries}, debit ${books.debit}, answers ${answers.join(' | ')})`);
+  assert.equal(books.debit, months * 1_068_750, `the salary expense is ${months} months (debit ${books.debit})`);
+  assert.equal(books.runs, months, `one run row per month (got ${books.runs})`);
 });
