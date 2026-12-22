@@ -1514,14 +1514,24 @@ export async function setTenant(db, companyId) {
 // `companies` carries row level security like every other tenant table, and two reads are wider
 // than one company: the platform owner's list of every company, and the signup that inserts a row
 // before any tenant exists. Each is named, and each is scoped to the transaction it is set in.
-export async function setPlatformListing(db, on = true) {
+// Two shapes of handle reach these: the driver handle (setFlag) and the lighter writer that
+// onOwnConnection() builds for a job that needs its own transaction (no helpers, only prepare). The
+// fallback runs the same set_config through prepare, inside that transaction, so neither shape can
+// silently do nothing - a grant that does not apply is worse than an error.
+async function grantFor(db, name, value) {
   if (db.driver !== 'postgres') return;
-  await db.setFlag('qayd.platform', on ? 'on' : '');
+  if (typeof db.setFlag === 'function') { await db.setFlag(name, value); return; }
+  // Literals, not parameters: the two names and two values are constants in this file, and the
+  // writer handle's placeholder rewriting is not something a grant should depend on.
+  await db.prepare(`SELECT set_config('${String(name).replaceAll("'", "''")}', '${String(value).replaceAll("'", "''")}', true)`).all();
+}
+
+export async function setPlatformListing(db, on = true) {
+  await grantFor(db, 'qayd.platform', on ? 'on' : '');
 }
 
 export async function setSignupWindow(db, on = true) {
-  if (db.driver !== 'postgres') return;
-  await db.setFlag('qayd.company_new', on ? 'on' : '');
+  await grantFor(db, 'qayd.company_new', on ? 'on' : '');
 }
 
 const sqliteDepth = new WeakMap();

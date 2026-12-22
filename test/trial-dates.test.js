@@ -15,6 +15,7 @@ const db = mod.db;
 const L = await import('../src/ledger.js');
 const Sub = await import('../src/subscription.js');
 const { TRIAL_DAYS } = await import('../src/plans.js');
+const { withConnection } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -23,7 +24,13 @@ const signup = (email, company) => fetch(`${base}/signup`, {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
   body: new URLSearchParams({ name: 'أحمد', company, email, password: 'trial-pass-1' }).toString(),
 });
-const lastCompanyId = async () => Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+// Reading the newest company is an installation-wide read: under the companies policy it needs the
+// same grant the platform owner's list does, so the test asks for it the way the app does.
+const { setPlatformListing } = await import('../src/db.js');
+const lastCompanyId = async () => Number((await withConnection(db, async () => {
+  await setPlatformListing(db);
+  return db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
+})).id);
 
 test('a new company stores both ends of its trial, and they are the trial length apart', { timeout: 30000 }, async () => {
   assert.equal((await signup('trial1@qayd.example', 'شركة التجربة')).status, 302);

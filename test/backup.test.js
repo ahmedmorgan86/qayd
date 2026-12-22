@@ -229,6 +229,10 @@ test('one unreadable table names itself instead of failing the whole copy with a
   // A driver that reports itself as Postgres, so the savepoint path is the one under test.
   const fake = Object.create(db);
   fake.driver = 'postgres';
+  // A Postgres handle carries setFlag, which is how the dump asks for the platform grant before it
+  // lists the companies. This fake has to look like the handle it claims to be, or the grant falls
+  // through to a SQLite prepare and the test measures the wrong failure.
+  fake.setFlag = async () => {};
   let savepoints = 0;
   fake.exec = async (sql) => { if (/SAVEPOINT/.test(sql)) savepoints += 1; return db.exec(sql); };
   const realPrepare = db.prepare.bind(db);

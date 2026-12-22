@@ -17,7 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { scryptSync } from 'node:crypto';
 import zlib from 'node:zlib';
-import { tx, toPg, TENANT_TABLES, withConnection } from './db.js';
+import { tx, toPg, TENANT_TABLES, withConnection, setPlatformListing } from './db.js';
 
 export const BACKUP_FORMAT = 'qayd-backup-v1';
 const MAGIC = Buffer.from('QAYDBK1\n', 'utf8');
@@ -193,7 +193,13 @@ export async function dumpDatabase(db, now = new Date(), { allowEmpty = false } 
   let companies = [];
   if (tenantTables) {
     try {
-      companies = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+      // The list of companies is the platform owner's read, and it is the whole copy's spine: with
+      // row level security on companies and no grant, this returns nothing and the dump is empty
+      // while every stage reports success. The grant is transaction-local on this connection.
+      companies = (await (async () => {
+        await setPlatformListing(db);
+        return db.prepare('SELECT id FROM companies ORDER BY id').all();
+      })()).map((r) => Number(r.id));
     } catch (error) {
       throw stage('the list of companies', error);
     }

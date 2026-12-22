@@ -105,3 +105,42 @@ grows by three before anything is applied:
 It does not stop the owner role from reading everything, and it should not: migrations need that. It
 narrows what a compromised **application** connection can read to the person's own companies, which
 is the exposure the verifier named.
+
+## Status: measured, not shipped (23 December 2026, 01:00 EET)
+
+The policy is written and the ten measurements were run on a database built the way production is
+built (`schema.pg.sql` + `roles.pg.sql` + the numbered migrations) as `qayd_app`:
+
+| measurement | result |
+| --- | --- |
+| signup INSERT inside the named window, with `RETURNING id` | works (id returned) |
+| the same INSERT with no window | refused, `new row violates row-level security policy` |
+| `SELECT * FROM companies` with nothing set | **0 rows, not an error** |
+| with `qayd.company_id = 1` | 1 row, id 1 |
+| with `qayd.user_id = <member of 1 and 2>` and no tenant | 2 rows - the company switcher's query |
+| with `qayd.platform = 'on'` | every company |
+| `UPDATE companies ... WHERE id = 2` with tenant 1 | 0 rows changed, no error |
+| backup before the policy vs after | rows 8 = 8, companies 5 = 5, identical |
+| that same after-copy restored into an empty database | 8 rows restored, companies 5, memberships 2 |
+| chart-mount and seed under the policy | 5 companies, 5 applied; seed left 5 |
+
+Two things were found while doing it, and both are recorded in the SQL:
+
+1. `INSERT ... RETURNING` also reads the row back, so the signup window has to be on the **SELECT**
+   policy as well as the write policy. Without that the signup fails with "new row violates row-level
+   security policy" and the message says nothing about why.
+2. The dump's company list runs on the lighter writer handle that `onOwnConnection()` builds, which
+   carries `prepare` and not the driver's helpers; the grant falls back to a `set_config` through
+   `prepare`, inside that writer's transaction.
+
+**Why it is not applied:** with the policy in place, **26 of 40 test files fail on Postgres**, because
+they (and a few code paths) read `companies` with nothing set - `SELECT id FROM companies ORDER BY id
+DESC LIMIT 1` in a fixture, a company list in a route. That is the policy working, and it is a
+code-wide pass: each of those reads has to say which of the three grants it is using. The migration
+therefore sits at `docs/production/companies-rls-031.sql.pending` and is not in `migrations/`, so
+nothing applies it by accident - a migration in that directory runs on every boot and on every test
+database.
+
+The work that remains, in order: the test helpers that read `companies` as a fixture, then the routes
+that list companies, then the twenty-six files one at a time until the Postgres suite is green with
+the policy applied, and only then does it become migration 031.

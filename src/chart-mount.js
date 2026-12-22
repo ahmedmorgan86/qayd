@@ -1,7 +1,7 @@
 // Mounting the HANDS workbook's chart on a company, once. The chart is a structure, not a
 // balance: no journal line is touched, no account code changes, and an account that already
 // carries postings keeps its code, type, side and postable flag. Running it twice is a no-op.
-import { setTenant } from './db.js';
+import { setTenant, setPlatformListing } from './db.js';
 import { CHART_VERSION, HANDS_CHART } from './chart-hands.js';
 import { SYSTEM_ACCOUNTS, SYSTEM_NOTE, sideFor } from './accounts.js';
 
@@ -78,6 +78,8 @@ export async function mountHandsChart(db, companyId) {
 
 // Every company that exists gets the chart, including the ones created before it was written.
 export async function mountHandsChartAll(db) {
+  // Installation-wide: every company gets the chart, so the list is read with the platform grant.
+  await setPlatformListing(db);
   const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
   let applied = 0;
   for (const c of companies) {

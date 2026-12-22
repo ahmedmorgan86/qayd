@@ -2,11 +2,14 @@
 // Same schema and same code paths as any other company; the second company exists
 // so tenant isolation is visible, not just claimed.
 import { ACCOUNTS } from './accounts.js';
-import { setTenant } from './db.js';
+import { setTenant, setPlatformListing } from './db.js';
 import { seedCompany } from './db.js';
 import { createDocument, issueDocument, postEntry } from './ledger.js';
 
 export async function seedIfEmpty(db) {
+  // The seed asks whether the installation has any company at all, which is a read above every
+  // company: under the companies policy it needs the same grant the platform owner's list does.
+  await setPlatformListing(db);
   const n = (await db.prepare('SELECT COUNT(*) AS n FROM companies').get()).n;
   if (n > 0) return;
 
