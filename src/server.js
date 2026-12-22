@@ -1014,7 +1014,8 @@ async function handle(req, res) {
       serving: true,
       // `drift_level` is the honest name for what this measures: how much work is left, not whether
       // the product is stopped. `impact` says what it costs a person. `blocking` stays for the
-      // monitors already reading it, and is the same value as drift_level until they move.
+      // monitors already reading it, and is the same value as drift_level until they move: it goes on
+      // 29 Dec 2026, a week after it was measured to be misleading.
       drift_level: driftClass.drift_level,
       impact: driftClass.impact,
       blocking: driftClass.drift_level,
