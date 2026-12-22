@@ -335,6 +335,11 @@ const MEASURE = `(() => {
   // base-select, which is the only way a page may draw that list itself. A select that does not
   // report base-select here is one whose list the browser will draw, whatever the field looks like.
   const systemSelect = [];
+  // The list that opens under a select, not just the closed field. 61e4b46 had to give it its padding
+  // and its shadow a second time because the bundle on the invoices page carries no spacing token, so
+  // the rule resolved to nothing on live while the tree looked right. Measured here on every screen
+  // that has a select, including the ones behind sign-in that the live check cannot open.
+  const pickerBad = [];
   for (const el of document.querySelectorAll('select')) {
     const b = el.getBoundingClientRect();
     if (!b.width || !b.height) continue;
@@ -343,9 +348,14 @@ const MEASURE = `(() => {
     if (cs2.appearance !== 'base-select') {
       systemSelect.push((el.className ? '.' + String(el.className).split(' ')[0] + ' ' : '')
         + 'appearance:' + cs2.appearance + ' ' + (el.textContent || '').trim().slice(0, 16));
+      continue;
     }
+    const pk = getComputedStyle(el, '::picker(select)');
+    const name = (el.className ? '.' + String(el.className).split(' ')[0] + ' ' : '') + (el.textContent || '').trim().slice(0, 16);
+    if (pk.padding === '0px') pickerBad.push(name + ' has no padding');
+    if (!pk.boxShadow || pk.boxShadow === 'none') pickerBad.push(name + ' has no shadow');
   }
-  return { systemSelect: [...new Set(systemSelect)].slice(0, 4), systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  return { systemSelect: [...new Set(systemSelect)].slice(0, 4), pickerBad: [...new Set(pickerBad)].slice(0, 4), systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
     tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6),
     cardLinks: cardLinks.length,
@@ -496,6 +506,7 @@ async function check(route, lang, theme, width) {
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.systemBtn && v.systemBtn.length) failures.push(`${where}: painted by the browser, not the product -> ${v.systemBtn.join(', ')}`);
   if (v.systemSelect && v.systemSelect.length) failures.push(`${where}: the open list is the browser's, not the product -> ${v.systemSelect.join(', ')}`);
+  if (v.pickerBad && v.pickerBad.length) failures.push(`${where}: the open list is not the product's -> ${v.pickerBad.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   if (v.cardLinks > 0 && v.cardLinksMeasured === 0) {
