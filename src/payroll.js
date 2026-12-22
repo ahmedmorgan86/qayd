@@ -118,7 +118,9 @@ export const INSURANCE_PERIODS = [
   {
     from: '2026-01-01', to: '2026-12-31',
     min_base_cents: 270_000, max_base_cents: 1_670_000,
-    employee_rate_bp: 900, employer_rate_bp: 1200,
+    // The sums of the branches below, not the pension share alone: 9+1+1 from the insured person and
+    // 12+1+0.5+3.25+1+1 from the company.
+    employee_rate_bp: 1100, employer_rate_bp: 1875,
     gazetted: true, announced_at: '2025-11-30',
     source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 30 نوفمبر 2025: الحد الأدنى 2,700 والأقصى 16,700 لأجر الاشتراك من 1 يناير 2026',
     source_en: 'National Authority for Social Insurance, 30 November 2025: the insured wage floor is 2,700 and the ceiling 16,700 from 1 January 2026',
@@ -127,7 +129,7 @@ export const INSURANCE_PERIODS = [
   {
     from: '2027-01-01', to: '2027-12-31',
     min_base_cents: 320_000, max_base_cents: 1_930_000,
-    employee_rate_bp: 950, employer_rate_bp: 1250,
+    employee_rate_bp: 1150, employer_rate_bp: 1925,
     // Published, not yet in the Official Gazette. The row exists so January 2027 is not run on 2026
     // numbers, and it carries the fact that it is not final.
     gazetted: false, announced_at: '2026-12-22',
@@ -136,6 +138,37 @@ export const INSURANCE_PERIODS = [
     source_url: 'https://www.nosi.gov.eg/ar/News',
   },
 ];
+
+// The shares are a sum of branches, not one number, and the sum is the part that is easy to get
+// wrong: the law's 9% and 12% are the pension branch alone, while what leaves a wage and what a
+// company pays also carry illness, the bonus fund, work injuries, the establishment's own risk rate
+// and unemployment. 9 + 1 + 1 = 11% from the insured person, and 12 + 1 + 0.5 + 3.25 + 1 + 1 =
+// 18.75% from the company at the lowest risk rate. Storing one total would hide which branch changed
+// when the law changes one of them, so each branch is a row and the total is computed.
+export const INSURANCE_BRANCHES = {
+  employee: [
+    { key: 'pension', ar: 'المعاش', en: 'Pension', bp_2026: 900, bp_2027: 950, source: 'Law 148 of 2019 art. 19(1)' },
+    { key: 'illness', ar: 'المرض', en: 'Illness', bp_2026: 100, bp_2027: 100, source: 'Law 148 of 2019 art. 19(1)' },
+    { key: 'bonus', ar: 'المكافأة', en: 'Bonus fund', bp_2026: 100, bp_2027: 100, source: 'Law 148 of 2019 art. 19(1)' },
+  ],
+  employer: [
+    { key: 'pension', ar: 'المعاش', en: 'Pension', bp_2026: 1200, bp_2027: 1250, source: 'Law 148 of 2019 art. 19(1)' },
+    { key: 'injuries', ar: 'إصابات العمل', en: 'Work injuries', bp_2026: 100, bp_2027: 100, source: 'Law 148 of 2019 art. 19(2)' },
+    // The establishment's own risk rate: 0.5% at the lowest degree, up to 1%. No official published
+    // table of degrees exists, so it is the company's to enter, and 0.5% is the floor it starts from.
+    { key: 'risk', ar: 'مخاطر المنشأة', en: 'Establishment risk', bp_2026: 50, bp_2027: 50, min_bp: 50, max_bp: 100, company_set: true, source: 'Law 148 of 2019 art. 19(2); degrees not published' },
+    { key: 'illness', ar: 'المرض', en: 'Illness', bp_2026: 325, bp_2027: 325, source: 'Law 148 of 2019 art. 19(1)' },
+    { key: 'unemployment', ar: 'البطالة', en: 'Unemployment', bp_2026: 100, bp_2027: 100, source: 'Law 148 of 2019 art. 19(1)' },
+    { key: 'bonus', ar: 'المكافأة', en: 'Bonus fund', bp_2026: 100, bp_2027: 100, source: 'Law 148 of 2019 art. 19(1)' },
+  ],
+};
+
+// The share for a year, as the sum of its branches. The 2027 column carries the half point the law
+// adds to the pension branch on 1 January.
+export function branchShareBp(side, period, branches = INSURANCE_BRANCHES) {
+  const year = String(period || '').slice(0, 4) === '2027' ? 'bp_2027' : 'bp_2026';
+  return (branches[side] || []).reduce((sum, b) => sum + Number(b[year] || 0), 0);
+}
 
 // The row that covers a payroll month. A month no row covers is refused rather than paid on last
 // year's numbers: a wage figure that quietly came from the wrong year is the defect this prevents.
