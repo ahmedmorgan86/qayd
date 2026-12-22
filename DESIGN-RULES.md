@@ -25,3 +25,30 @@ So:
 **Checked by** `node scripts/check-native.mjs <base-url>`: it walks the screens that carry
 controls, at 390 and 1280, in both languages and both modes, and fails on any select or button
 whose computed `appearance` is not `none`, and on any control not set in Cairo.
+
+## An integer column is compared as an integer, on both engines
+
+`postable`, `active`, `is_default` and the rest of the flag columns are `INTEGER NOT NULL DEFAULT 1`
+in `schema.pg.sql` and in the SQLite schema. Writing `WHERE postable = TRUE` reads fine and passes on
+SQLite, and on Postgres it is `operator does not exist: integer = boolean` — a 500 on the page, found
+by `test/banks-http.test.js` on 23 Dec after it had already reached a deploy.
+
+So:
+
+1. A flag column is compared as a number (`postable = 1`), or filtered in code
+   (`Number(row.postable) === 1 || row.postable === true`) when the row shape is shared.
+2. `boolFlag(db, …)` is the only way a boolean value crosses into SQL.
+3. Any new query is run once on Postgres before it is pushed. `test/banks-http.test.js` caught this
+   one because it asks the page for a status, not for a string: a screen that answers 500 has a test
+   that asks what it answers.
+
+## The whole Postgres suite runs locally before every push, in four shards
+
+241 files is six to eight minutes, which is longer than one command may run here, and the habit of
+running "the first sixty-nine files" is exactly how a Postgres-only failure reached CI.
+
+    sh scripts/pg-shards.sh          # all four shards, stops at the first red
+    sh scripts/pg-shards.sh 2        # one shard
+    sh scripts/pg-shards.sh --list   # which file is in which shard
+
+A file's shard comes from its own name, so adding a test does not move the others between shards.
