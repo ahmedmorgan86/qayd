@@ -15,6 +15,12 @@ process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
 process.env.QAYD_WA_URL = 'https://wa.example';
 process.env.QAYD_WA_TOKEN = 'test-token-1';
+// The queue does not send between 21:00 and 09:00 Cairo, so this file passed all afternoon and
+// failed every evening - a test that changes its answer with the clock is worse than no test. The
+// window is switched off here (equal bounds mean no quiet window at all) because quiet hours are
+// their own behaviour with their own test, not something this one is measuring.
+process.env.QAYD_WA_QUIET_FROM = '00:00';
+process.env.QAYD_WA_QUIET_TO = '00:00';
 
 const mod = await import('../src/server.js');
 const db = mod.db;
@@ -34,6 +40,21 @@ globalThis.fetch = async (url, init = {}) => {
   providerCalls.push({ url: target, method: init.method || 'GET', headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
   if (target.endsWith('/api/sendText')) return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'wamid.out.1' }) };
   return { ok: true, status: 200, text: async () => '{}' };
+};
+
+// A screen answers before the work behind it finishes: the flush that releases a message waiting
+// for the phone runs after the POST returns, so counting provider calls the instant the response
+// arrives measures the machine, not the behaviour. This waits for the condition with a deadline and
+// then lets the assertion say what it saw. A fixed sleep would pass on a fast runner and fail on a
+// loaded one - which is what happened: the same tree went red on this file and green on the one
+// before it.
+const until = async (check, ms = 10000) => {
+  const started = Date.now();
+  while (Date.now() - started < ms) {
+    if (await check()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return await check();
 };
 
 const form = (fields, cookie) => {
@@ -80,8 +101,14 @@ test('the screen sends one test message from the company\'s own session, and say
   // Two messages leave, and that is the right answer: the one that waited for the phone goes back
   // into the queue the moment the phone is there, so connecting does not strand the message that
   // was typed first.
-  const calls = providerCalls.filter((c) => c.url.endsWith('/api/sendText'));
-  assert.equal(calls.length, 2, 'the waiting message caught up, and the new one went out');
+  // The button queues; the worker sends on its next pass, and its pass is a minute apart. Rather
+  // than wait a minute for a timer, the test runs the same pass the worker runs - processQueue is
+  // the function the tick calls, with the same arguments.
+  await withConnection(db, () => W.processQueue(db, company));
+  const sentCalls = () => providerCalls.filter((c) => c.url.endsWith('/api/sendText'));
+  const both = await until(() => sentCalls().length === 2);
+  const calls = sentCalls();
+  assert.equal(both, true, `the waiting message caught up, and the new one went out (saw ${calls.length})`);
   const numbers = calls.map((c) => String(c.body.chatId || '')).join(' ');
   assert.ok(numbers.includes('20100000011'), 'the message that waited left too');
   assert.ok(numbers.includes('20100000012'), 'and the number typed on the screen');
@@ -91,10 +118,12 @@ test('the screen sends one test message from the company\'s own session, and say
     assert.equal(call.headers['X-Api-Key'] || call.headers['x-api-key'], 'test-token-1', 'with the API key in the header');
   }
 
-  const rows = await withConnection(db, async () => {
+  const readRows = async () => await withConnection(db, async () => {
     await setTenant(db, company);
     return db.prepare("SELECT phone, status, sent_at, provider_ref FROM wa_messages WHERE company_id = ? AND kind = 'test' ORDER BY id").all(company);
   });
+  await until(async () => (await readRows()).every((r) => r.status === 'sent'));
+  const rows = await readRows();
   assert.equal(rows.length, 2, 'two rows, one per press');
   for (const row of rows) {
     assert.equal(row.status, 'sent', `the row for ${row.phone} says sent`);
