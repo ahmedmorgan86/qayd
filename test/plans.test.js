@@ -39,16 +39,22 @@ test('nothing is both included and coming in the same plan', () => {
   }
 });
 
-test('a year is ten months, and a seat past the limit is 150', () => {
-  // The owner's numbers (18 Dec): a year costs ten months of the monthly price, so two months are
-  // the saving; a seat beyond the plan's limit is 150 EGP a month.
+test('the seat price and the ten-month year are proposals, and no page prints them', () => {
+  // Neither number is the owner's. The only message he sent about prices approves 450 / 950 / 1,900
+  // (18 December, 11:40:53); the seat price and the ten-month year first appear ten seconds later in
+  // the agent's own message. They stay in the product as proposals and the labels built from them
+  // print nothing, so an unapproved price cannot reach a page. The arithmetic stays, so the offer can
+  // come back the day he sets it.
   assert.deepEqual(PLANS.map((p) => annualEgp(p)), [4500, 9500, 19000]);
   assert.deepEqual(PLANS.map((p) => yearlySavingEgp(p)), [900, 1900, 3800]);
   assert.equal(EXTRA_USER_EGP, 150);
   assert.equal(YEAR_PAYS_MONTHS, 10);
-  assert.match(annualLabel(byCode('growth'), 'ar'), /9,500/);
-  assert.match(annualLabel(byCode('growth'), 'en'), /10 months instead of 12/);
-  assert.match(seatLabel('en'), /150 EGP a month/);
+  for (const p of PLANS) {
+    assert.equal(annualLabel(p, 'ar'), '', 'no year is printed for ' + p.code);
+    assert.equal(annualLabel(p, 'en'), '', 'no year is printed for ' + p.code);
+  }
+  assert.equal(seatLabel('ar'), '', 'no seat price is printed');
+  assert.equal(seatLabel('en'), '', 'no seat price is printed');
 });
 
 test('the price, the name and the limits are untouched by the truthfulness fix', () => {

@@ -141,9 +141,11 @@ export const planForFeature = (key) => planByCode((FEATURES[key] && FEATURES[key
 
 export const TRIAL_DAYS = 14;
 
-// What a seat beyond the plan costs, and what a year costs against twelve months of it. The owner
-// set both on 18 December: a seat is 150 EGP a month, and a year is ten months of the monthly
-// price, so the two months it leaves out are the saving the page prints beside the number.
+// Two numbers the product still carries and the page must not print. Neither is the owner's: the
+// only message he sent about prices is his approval of 450 / 950 / 1,900 on 18 December, and the
+// seat price and the ten-month year first appear ten seconds later, in the agent's own message. They
+// stay here as proposals waiting for his word, and every label built from them returns nothing, so
+// no page can advertise an unapproved price in the meantime.
 export const EXTRA_USER_EGP = 150;
 export const YEAR_PAYS_MONTHS = 10;
 
@@ -170,16 +172,12 @@ export const priceLabel = (plan, lang) => (plan.priceConfirmed
 
 // The year beside the month: what it costs, that it is ten months and not twelve, and what the
 // two missing months are worth. A plan whose price is not set gets no year either.
-export const annualLabel = (plan, lang) => {
-  if (!plan.priceConfirmed) return '';
-  const year = annualEgp(plan).toLocaleString('en-US');
-  const saving = yearlySavingEgp(plan).toLocaleString('en-US');
-  return lang === 'en'
-    ? `or ${year} EGP a year, ${YEAR_PAYS_MONTHS} months instead of 12 (${saving} saved)`
-    : `أو ${year} جنيه في السنة، ${YEAR_PAYS_MONTHS} شهور بدل 12 (توفير ${saving} جنيه)`;
-};
+// The year's price is not offered until the owner sets it, so the page shows the month only. The
+// arithmetic above stays because the offer may come back; the label prints nothing until it does.
+export const annualLabel = (plan, lang) => '';
 
 // A seat past the plan's own limit. Pro has no user limit, so its card never needs this line.
-export const seatLabel = (lang) => (lang === 'en'
-  ? `A user beyond the plan's limit: ${EXTRA_USER_EGP} EGP a month.`
-  : `مستخدم إضافي بعد حد الباقة: ${EXTRA_USER_EGP} جنيه في الشهر.`);
+// The seat price is enforced in the product but not advertised on the page: the same number the
+// owner never approved. Empty until he does, and the pricing page prints the line only when it says
+// something.
+export const seatLabel = (lang) => '';

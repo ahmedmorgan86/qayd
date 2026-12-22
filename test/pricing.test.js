@@ -47,13 +47,16 @@ test('the pricing page is public and shows every plan and price', async () => {
     else assert.ok(html.includes('السعر لم يُحدَّد بعد'), `${p.code} says the price is not set yet`);
     assert.ok(html.includes(`/signup?plan=${p.code}`), `${p.code} links to its own signup`);
   }
-  // The year and the seat are on the page beside the month: ten months instead of twelve, the
-  // saving that leaves, and 150 EGP for a user past the plan's limit.
-  for (const [monthly, year] of [[450, '4,500'], [950, '9,500'], [1900, '19,000']]) {
-    assert.ok(html.includes(year), `the year for ${monthly} is printed`);
+  // The month is the only price the page may print. The year (ten months instead of twelve) and the
+  // seat price are proposals the owner never approved, so neither may appear on a public page - this
+  // test is what keeps an unapproved number off the site.
+  for (const year of ['4,500', '9,500', '19,000']) {
+    assert.ok(!html.includes(year), `the year ${year} is not printed`);
   }
-  assert.match(html, /مستخدم إضافي بعد حد الباقة: 150 جنيه في الشهر/, 'the seat price is printed');
-  assert.match(html, /10 شهور بدل 12/, 'the year is ten months, said on the page');
+  assert.ok(!/مستخدم إضافي بعد حد الباقة/.test(html), 'no seat price is printed');
+  assert.ok(!/150 جنيه في الشهر/.test(html), 'no seat price is printed');
+  assert.ok(!/10 شهور بدل 12/.test(html), 'the ten-month year is not printed');
+  assert.ok(!/شهور بدل/.test(html), 'no year offer is printed');
   assert.match(html, /الرواتب ومسير الرواتب/, 'payroll is sold, not listed as coming');
   assert.match(html, /لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع/, 'signup charges nothing');
   assert.match(html, /يفضل للقراءة وبياناته تفضل موجودة/, 'an unpaid trial leaves the account readable');
