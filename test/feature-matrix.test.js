@@ -95,3 +95,26 @@ test('a trial opens everything, a paid plan opens its own, and no plan opens eve
   assert.equal(none.reason, 'no_plan');
   assert.deepEqual([...none.features].sort(), [...F.ALL].sort(), 'a company with no plan lost a module');
 });
+
+// A module in the matrix that no route enforces is a module every plan gets. And a module whose
+// screen opens like a working form, with the refusal waiting at the submit, is worse than either:
+// the person fills it in and then learns it is not in the plan. So each key in the matrix has to
+// appear in the server twice - once as a gate, once as the screen that says so at the top.
+test('every module in the matrix is enforced, and its screen says so before the form', async () => {
+  const fs = await import('node:fs');
+  const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
+  const banner = server.slice(server.indexOf('const MODULE_OF_PATH'), server.indexOf('function page('));
+  for (const key of Object.keys(P.FEATURES)) {
+    const gated = server.includes(`gateWrite('${key}')`) || server.includes(`lockedModule('${key}')`);
+    assert.ok(gated, `${key} is sold on a plan and nothing refuses it`);
+    // period_close is a button on a page of its own, not a screen, so its refusal is the page the
+    // button leads to; the server names it in ACTION_ONLY.
+    if (key === 'period_close') {
+      assert.ok(server.includes("ACTION_ONLY = new Set(['period_close'])"), 'the action-only exception is named in the server');
+      continue;
+    }
+    // pos and the assistant refuse the whole screen, so the refusal page is the notice.
+    if (server.includes(`lockedModule('${key}')`)) continue;
+    assert.ok(banner.includes(`'${key}'`), `${key} has no screen notice: its page opens like a working form`);
+  }
+});

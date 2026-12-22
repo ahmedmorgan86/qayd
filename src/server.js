@@ -394,6 +394,46 @@ const FORM_BACK = {
   '/settings/eta': '/settings',
 };
 
+// Which module a screen belongs to. The five modules a plan can withhold are listed here once, so
+// the screen that opens and the write that is refused name the same feature.
+const MODULE_OF_PATH = {
+  '/shift': 'cash_drawer',
+  '/payroll': 'payroll',
+  '/inventory': 'stock',
+  '/items': 'stock',
+  '/cost-centers': 'cost_centres',
+  '/reports/cost-centers': 'cost_centres',
+};
+
+// Closing a period is a button on a page that belongs to no module of its own, so there is no screen
+// to carry the notice: its refusal is the page the button leads to. Named here so the gap is a line
+// of code rather than something nobody noticed.
+const ACTION_ONLY = new Set(['period_close']);
+
+function moduleOf(path) {
+  const p = String(path || '').replace(/\/+$/, '') || '/';
+  if (MODULE_OF_PATH[p]) return MODULE_OF_PATH[p];
+  for (const key of Object.keys(MODULE_OF_PATH)) {
+    if (p.startsWith(key + '/')) return MODULE_OF_PATH[key];
+  }
+  return null;
+}
+
+// A screen inside a module the plan does not include stays readable - what was already recorded is
+// the company's own history - and says at the top what it is and how to turn it on. Without this the
+// person filled a form and only learned the module was not in the plan when the submit was refused.
+function lockedNotice(ctx) {
+  const key = moduleOf(ctx && ctx.path);
+  if (!key || !ctx.features || !Feat.locked(ctx.features, key)) return '';
+  const lang = ctx.lang;
+  const ar = lang !== 'en';
+  const href = Feat.upgradeHref(ctx.features, key, lang, '') || '/pricing';
+  const cta = ar ? 'شوف الباقات' : 'See the plans';
+  return `<div role="status" style="display:flex;gap:var(--s2,12px);align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 var(--s3,16px);padding:var(--s2,12px) var(--s3,16px);border:1px solid var(--c-border,#d9e9dc);border-inline-start:4px solid var(--c-brand,#19634d);border-radius:var(--r-in,12px);background:var(--c-surface,#fff)">`
+    + `<span style="font-size:var(--t-14,14px)">${esc(Feat.lockedText(ctx.features, key, lang))}</span>`
+    + `<a class="btn small" href="${esc(href)}">${esc(cta)}</a></div>`;
+}
+
 function page(res, ctx, title, subtitle, body, flash = {}) {
   send(res, 200, layout({
     lang: ctx.lang,
@@ -405,7 +445,7 @@ function page(res, ctx, title, subtitle, body, flash = {}) {
     subtitle,
     // The sentence stays in the banner at the top of the page, and the same sentence is placed
     // against the control it belongs to: on a long form the banner alone makes the user hunt.
-    body: attachFieldError(body, flash.errField, flash.err),
+    body: lockedNotice(ctx) + attachFieldError(body, flash.errField, flash.err),
     ok: flash.ok,
     err: flash.err,
     info: flash.info,

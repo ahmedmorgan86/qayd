@@ -20,14 +20,14 @@ export const PLANS = [
       'دليل حسابات وقيود يومية',
       'فواتير بيع وشراء وإشعارات دائنة',
       'الإقرار الضريبي والتقارير',
-      'طباعة الفواتير وملف PDF',
+      'طباعة الفواتير وحفظ PDF من المتصفح',
       'شركة واحدة ومستخدم واحد',
     ],
     featuresEn: [
       'Chart of accounts and journal entries',
       'Sales and purchase invoices and credit notes',
       'VAT return and reports',
-      'Invoice printing and PDF',
+      'Invoice printing, saved as PDF from the browser',
       'One company and one user',
     ],
     comingAr: [],
@@ -169,6 +169,16 @@ export const subscriptionTerms = (lang) => lang === 'en'
 export const priceLabel = (plan, lang) => (plan.priceConfirmed
   ? `${plan.egpPerMonth.toLocaleString('en-US')} ${lang === 'en' ? 'EGP / month' : 'جنيه / شهر'}`
   : (lang === 'en' ? 'Price not set yet' : 'السعر لم يُحدَّد بعد'));
+
+// The number and its unit as two pieces, because they are two sizes on the card: the figure is the
+// thing the eye lands on and the unit sits small beside it. Printed as one string, "1,900 جنيه / شهر"
+// broke after the slash at 1280 and the price read as two lines.
+export const priceParts = (plan, lang) => (plan.priceConfirmed
+  ? {
+    amount: plan.egpPerMonth.toLocaleString('en-US'),
+    unit: lang === 'en' ? 'EGP / month' : 'جنيه / شهر',
+  }
+  : { amount: lang === 'en' ? 'Price not set yet' : 'السعر لم يُحدَّد بعد', unit: '' });
 
 // The year beside the month: what it costs, that it is ten months and not twelve, and what the
 // two missing months are worth. A plan whose price is not set gets no year either.
