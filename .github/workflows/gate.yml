@@ -156,7 +156,15 @@ jobs:
       - name: Refuse to deploy a migration the database does not have
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: node scripts/migrate-preflight.mjs
+        run: |
+          # A warning, not a gate. See the note on the deploy job's `needs`.
+          node scripts/migrate-preflight.mjs || {
+            echo "::warning::production is behind this commit on migrations. The deploy is not blocked: the service applies pending migrations at boot, and the job after the deploy measures whether they landed."
+            {
+              echo "### Migrations pending at deploy time"
+              echo "The preflight found migrations this commit ships that production did not have yet. The deploy ran anyway, and the service applies them at boot."
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
 
       - name: The production database carries everything schema.pg.sql declares
         env:
@@ -174,9 +182,14 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # A warning here as well, for the same reason: the objects a migration adds arrive when
+          # the deploy boots. The post-deploy job is where a drift that survived the deploy is red.
           npm run schema-drift || {
-            echo "::error::The production database is missing objects that schema.pg.sql declares. Apply the migration to production (Neon SQL editor, owner role) and re-run this workflow."
-            exit 1
+            echo "::warning::production is missing objects that schema.pg.sql declares. The deploy is not blocked; the job after it measures whether the boot closed the gap."
+            {
+              echo "### Schema drift before deploy"
+              echo "The production database was missing objects this commit declares. The deploy ran; the post-deploy check measures the result."
+            } >> "$GITHUB_STEP_SUMMARY"
           }
 
   # The deploy is part of the gate, not something that watches it from outside. Render's own
@@ -189,7 +202,14 @@ jobs:
     # Postgres job shipped to production because of it: the deploy depended on three of the four
     # checks and the one it did not depend on was the one that failed. Adding a job to this workflow
     # means adding it here in the same commit.
-    needs: [tests, tests-postgres, ui, schema]
+    # `schema` is NOT here, and that is deliberate: the schema job compares production with the
+    # migrations this commit ships, and the service applies those migrations at boot. A gate on
+    # something the deploy itself does is a closed loop - it refused c04a056 because migration 030
+    # was not applied, and the deploy that would have applied it never ran. Twice now (029, 030)
+    # the migration had to be applied by hand before the deploy was allowed to start. The schema
+    # job reports what it found, the deploy runs, and the job after it measures whether the drift
+    # closed. A drift that survives the deploy is red, and it is red where somebody can see it.
+    needs: [tests, tests-postgres, ui]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # The poll below can wait ten minutes for a free-tier build, and a job killed by its own
@@ -292,3 +312,41 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+
+  # After the deploy, not before it. The service applies pending migrations at boot, so a drift that
+  # the schema job saw is either gone by now or the boot failed to close it - and that second case is
+  # the one worth a red run. This job measures the database, not the deploy's own claim: it reads
+  # production again and fails when the objects are still missing.
+  drift-after-deploy:
+    name: drift after the deploy
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The deploy closed the drift, or this run is red
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::SKIPPED: no DATABASE_URL secret, so nothing was measured after the deploy and this run does not claim otherwise."
+            exit 0
+          fi
+          # The boot applies migrations, so give it the length of one boot to finish before calling
+          # a drift real. Three attempts, twenty seconds apart, and the last answer is the one that
+          # decides.
+          for i in 1 2 3; do
+            if npm run schema-drift; then
+              echo "::notice::no drift after the deploy"
+              exit 0
+            fi
+            echo "attempt $i: drift still there, waiting for the boot to finish applying migrations"
+            sleep 20
+          done
+          echo "::error::the deploy ran and the production database still does not carry everything schema.pg.sql declares. The boot could not apply it - read the service log for the migration runner, and apply it by hand as the owner (docs/deploy-runbook.md)."
+          exit 1
