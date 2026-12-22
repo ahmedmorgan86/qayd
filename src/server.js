@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
+import { OG_IMAGE_JPEG } from './og-image-data.js';
 import { trialEndFor } from './subscription.js';
 import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
@@ -520,6 +521,17 @@ function publicOrigin(req) {
 function serveStatic(url, res) {
   if (!url.pathname.startsWith('/static/')) return false;
   const name = url.pathname.slice('/static/'.length);
+  // The approved share card lives in code (see og-image-data.js); its dated name busts
+  // preview caches that still hold the old screenshot card.
+  if (name === 'qayd-og-20261222.jpg') {
+    res.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Content-Length': OG_IMAGE_JPEG.length,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    res.end(OG_IMAGE_JPEG);
+    return true;
+  }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) { send(res, 404, 'not found'); return true; }
   const file = path.join(__dirname, '..', 'public', 'static', name);
   try {
