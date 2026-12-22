@@ -196,10 +196,18 @@ export async function queueMessage(db, companyId, {
   }
   await setTenant(db, companyId);
   // The same invoice is not sent to the same person twice in one day by accident.
+  // "The same message twice in a day" is the same document to the same person. The phone is part of
+  // the identity: without it one test message to one number refused a test to every other number for
+  // the rest of the day, which reads as "the button does nothing".
+  // COALESCE instead of `IS ?`: the Postgres adapter numbers the placeholders, and a null bound to
+  // `partner_id IS ?` desynchronised them into `syntax error at or near "$2"`. That path was only
+  // reached when the message had no partner or no document - which is every test message - so it
+  // went unnoticed until this screen sent one.
   const duplicate = await db.prepare(`SELECT id FROM wa_messages
-      WHERE company_id = ? AND partner_id IS ? AND kind = ? AND doc_id IS ? AND created_at >= ?
-        AND status IN ('queued','sent')`).get(companyId, partnerId ?? null, kind, docId ?? null,
-    new Date(now.getTime() - 24 * 3600 * 1000).toISOString());
+      WHERE company_id = ? AND kind = ? AND created_at >= ? AND phone = ?
+        AND COALESCE(partner_id, 0) = COALESCE(?, 0) AND COALESCE(doc_id, 0) = COALESCE(?, 0)
+        AND status IN ('queued','sent')`).get(companyId, kind,
+    new Date(now.getTime() - 24 * 3600 * 1000).toISOString(), digits, partnerId ?? null, docId ?? null);
   if (duplicate) return { queued: false, id: Number(duplicate.id), reason: 'duplicate' };
   const info = await db.prepare(`INSERT INTO wa_messages
       (company_id, partner_id, doc_id, kind, lang, phone, body, status, attempts, next_at, created_at, actor)
@@ -253,8 +261,9 @@ export async function setSessionState(db, companyId, state, { qrDataUrl = null, 
 }
 
 // ---------- provider ----------
-// wppconnect on the company's own server: one POST, a token, and a session name. No paid
-// gateway, no per-message price.
+// WAHA on the company's own server: one POST, an API key, and a session name. No paid gateway, no
+// per-message price. (The comment here said wppconnect until 22 Dec: the provider moved and the
+// words did not, which is how a person ends up installing the wrong service.)
 export async function sendViaProvider(message, config = waConfig(), fetchImpl = fetch) {
   const sent = await waFetch(config, fetchImpl, 'POST', '/api/sendText', {
     session: config.session,

@@ -54,6 +54,7 @@ import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
   startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig,
+  queueMessage as waQueueMessage, processQueue as waProcessQueue,
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
@@ -4212,6 +4213,39 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, label.ar, label.en)));
     } catch (error) {
       redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(error.messageAr || error.message || String(error)));
+    }
+    return;
+  }
+  // One message, sent from this screen, so the channel can be proven without waiting for an
+  // invoice: queue it, try it once, and say what the provider said. A send that cannot go out is
+  // not a lie on the screen - it stays queued with its reason written down.
+  if (url.pathname === '/settings/whatsapp/test' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await waQueueMessage(db, companyId, {
+        kind: 'test',
+        phone: String(body.phone || ''),
+        lang,
+        actor: auditActor(ctx),
+      });
+      if (made.queued === false) {
+        redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(t(lang,
+          'الرسالة دي اتبعتت لنفس الرقم في آخر 24 ساعة.', 'That number already got this message in the last 24 hours.')));
+        return;
+      }
+      const out = await waProcessQueue(db, companyId);
+      const msg = out.sent
+        ? t(lang, 'اتبعتت رسالة التجربة. لو وصلت، القناة شغالة.', 'The test message went out. If it arrives, the channel works.')
+        : out.waiting
+          ? t(lang, 'الرسالة في الانتظار: الجلسة مش متصلة، فهي مش هتخرج لحد ما تتصل.', 'The message is waiting: the session is not connected, so nothing leaves until it is.')
+          : t(lang, 'الرسالة اتحفظت بس مخرجتش. السبب مكتوب في الجدول تحت.', 'The message was saved but did not go out. The reason is in the table below.');
+      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(msg));
+    } catch (error) {
+      const known = error && error.code && String(error.code).startsWith('wa_');
+      const msg = known
+        ? (lang === 'en' ? (error.messageEn || error.message) : (error.messageAr || error.message))
+        : t(lang, 'الرسالة مش اتبعتت', 'The message did not go out');
+      redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(String(msg)));
     }
     return;
   }

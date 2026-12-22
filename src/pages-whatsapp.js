@@ -40,8 +40,8 @@ export function whatsappBody({ lang, session, messages, configured }) {
       'الإرسال مش شغال، ومش محتاج تدوس «ربط»: مفيش مزوّد واتساب على السيرفر أصلًا. الرسايل بتتحفظ في الانتظار لحد ما المزوّد يتظبط، ومش هتخرج ولا واحدة قبل كده.',
       'Sending is off, and pressing connect will not change that: this server has no WhatsApp provider at all. Messages wait in the queue and none of them leave until it does.'))}
       <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
-        'اللي محتاجينه: خدمة wppconnect شغالة على سيرفر الشركة، ومتغيّرين على السيرفر: QAYD_WA_URL (رابط الخدمة) وQAYD_WA_TOKEN (التوكن بتاعها). بعدها الزرار بيظهر هنا.',
-        'What it needs: a wppconnect service running on the company server, and two variables on this server: QAYD_WA_URL (its address) and QAYD_WA_TOKEN (its token). The button appears here once they are set.'))}</p></div>`}
+        'اللي محتاجينه: خدمة WAHA شغالة على سيرفر الشركة، ومتغيّرين على السيرفر: QAYD_WA_URL (رابط الخدمة) وQAYD_WA_TOKEN (التوكن بتاعها). بعدها الزرار بيظهر هنا.',
+        'What it needs: a WAHA service running on the company server, and two variables on this server: QAYD_WA_URL (its address) and QAYD_WA_TOKEN (its token). The button appears here once they are set.'))}</p></div>`}
     ${session.state === 'waiting_scan' && session.qr_data_url ? `<div style="display:grid;gap:var(--s1);justify-items:center;margin-bottom:var(--s2)">
       <img src="${esc(session.qr_data_url)}" alt="${esc(L(lang, 'كود ربط واتساب', 'WhatsApp link code'))}" width="240" height="240" style="max-width:100%;height:auto;background:#fff;padding:var(--s1);border-radius:var(--r-in)">
       <p class="small muted" style="margin:0;text-align:center">${esc(L(lang,
@@ -70,6 +70,21 @@ export function whatsappBody({ lang, session, messages, configured }) {
     </tr>`;
   }).join('');
 
+  // The channel can only be proven by a message that leaves. Waiting for the first invoice to find
+  // out whether sending works means finding out from a customer, so the screen sends one itself.
+  const probe = configured ? `<div class="q-card" style="margin:var(--s2) 0 0">
+    <div class="q-card-head"><h2>${esc(L(lang, 'جرّب الإرسال', 'Try sending'))}</h2></div>
+    <p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
+      'رسالة تجربة واحدة بتخرج من تليفون الشركة، وبتقولك إن القناة شغالة قبل ما تعتمد عليها في فاتورة.',
+      'One test message leaves from the company phone, so the channel is proven before an invoice depends on it.'))}</p>
+    <form method="post" action="/settings/whatsapp/test">
+      <div class="row2">
+        <div class="field"><label>${esc(L(lang, 'الرقم', 'Number'))}</label><input name="phone" required dir="ltr" inputmode="tel" placeholder="01000000000"></div>
+        <div class="field" style="align-self:end"><button class="btn ghost" type="submit">${esc(L(lang, 'ابعت رسالة تجربة', 'Send a test message'))}</button></div>
+      </div>
+    </form>
+  </div>` : '';
+
   const outbox = `<div class="q-card" style="margin:var(--s2) 0 0">
     <div class="q-card-head"><h2>${esc(L(lang, 'آخر الرسايل', 'The last messages'))}</h2></div>
     ${messages.length ? `<div class="account-table-scroll" tabindex="0" role="region" aria-label="${esc(L(lang, 'جدول الرسايل', 'Messages table'))}">
@@ -87,5 +102,5 @@ export function whatsappBody({ lang, session, messages, configured }) {
         'Nothing is queued. An invoice or a statement lands here when it is sent.'))}</p>`}
   </div>`;
 
-  return state + outbox;
+  return state + probe + outbox;
 }
