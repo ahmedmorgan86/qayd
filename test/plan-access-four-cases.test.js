@@ -40,6 +40,9 @@ test('a company with no plan row reads everything and creates nothing, and says 
   await setPlan('');
   const access = await PC.planAccess(db, company);
   assert.equal(access.unset, true, 'no plan row is its own case');
+  // The name and the behaviour agree: mayCreate is true only when the write is allowed.
+  assert.equal(Feat.mayCreate(access, 'payroll'), false, 'mayCreate says no for a company with no plan');
+  assert.equal(Feat.mayCreate(access, 'pos'), false, 'in every module, not just the one');
   assert.equal(access.features.size, Feat.ALL.size, 'it keeps every module it already has');
   assert.deepEqual(access.limits, { users: 0, companies: 0, branches: 0 }, 'and may add nothing');
   // The screens are open: this is a company whose books may be live.
@@ -68,6 +71,9 @@ test('starter, growth and pro: readable everywhere, creation per plan', { timeou
     const access = await PC.planAccess(db, company);
     assert.equal(access.unset, false);
     assert.equal(access.code, code);
+    // A real plan allows a write inside a module it sells, and refuses one outside it. Stock is
+    // Growth and above, so it is the module that separates the three.
+    assert.equal(Feat.mayCreate(access, 'stock'), code !== 'starter', `${code}: mayCreate on stock`);
     for (const p of ['/payroll', '/stocktake', '/cost-centers', '/inventory']) {
       const res = await get(p);
       assert.equal(res.status, 200, `${p} closed on ${code}`);

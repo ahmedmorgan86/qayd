@@ -1780,8 +1780,9 @@ async function sequentially(list, fn) {
   // stock counts, and only the new entry is closed. Returns true when it refused, so the route stops.
   const gateWrite = async (key) => {
     // mayCreate, not locked: a company with no plan row keeps its screens and creates nothing, and
-    // the refusal it gets says that instead of naming a plan it never chose.
-    if (!ctx.features || !Feat.mayCreate(ctx.features, key)) return false;
+    // the refusal it gets says that instead of naming a plan it never chose. No features at all
+    // (a platform screen with no company behind it) is not a refusal either.
+    if (!ctx.features || Feat.mayCreate(ctx.features, key)) return false;
     await refuseLocked(key);
     return true;
   };

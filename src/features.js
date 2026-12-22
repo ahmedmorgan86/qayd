@@ -31,9 +31,11 @@ export async function companyFeatures(db, companyId, now = new Date()) {
 // every module it already has.
 export const locked = (state, key) => Boolean(state) && !state.features.has(key);
 
-// Writing: a company with no plan row may create nothing at all, in every module - it reads what it
-// has and adds nothing new until somebody sets a plan. A company on a real plan is held to that plan.
-export const mayCreate = (state, key) => Boolean(state) && (state.unset === true || !state.features.has(key));
+// Writing. The name says what the answer means, because the last version of this did not: it was
+// called mayCreate and returned true when the write was refused, so a caller who trusted the name
+// would have let a company with no plan write everything. mayCreate is true only when the module is
+// in the plan and the company has one at all.
+export const mayCreate = (state, key) => Boolean(state) && state.unset !== true && state.features.has(key);
 
 // The sentence a company with no plan row reads when it tries to create something. Same words as
 // the limits use, so a person sees one explanation rather than three.

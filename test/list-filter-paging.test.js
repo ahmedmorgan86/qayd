@@ -34,11 +34,11 @@ await withConnection(db, async () => {
     }, 'owner');
   }
   for (let i = 1; i <= 5; i += 1) {
-    const id = await L.createDocument(db, company, {
+    const made = await L.createDocument(db, company, {
       doc_type: 'invoice', partner_id: partner, issue_datetime: '2026-12-11T10:00:00',
       lines: [{ description: `مصدرة رقم ${i}`, quantity_milli: 1000, unit_price_cents: 100, tax_code_id: Number(tax.id) }],
     }, 'owner');
-    await L.issueDocument(db, company, Number(id), 'owner');
+    await L.issueDocument(db, company, Number(made), 'owner');
   }
 });
 
