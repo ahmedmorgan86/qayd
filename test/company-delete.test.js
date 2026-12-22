@@ -113,3 +113,62 @@ test('a company that has journal entries is refused by name, and nothing of it i
   assert.equal(await countFor('journal_entries', doomed), 1, 'its entry is still there');
   assert.equal(await countFor('journal_lines', doomed), 2, 'its lines are still there');
 });
+
+// The rows of a company point at each other: an item at its tax code, a draft document at its
+// partner. The delete ran them in the order of the export list, which put tax_codes before items
+// and partners before documents, so on Postgres - where the balance trigger is the only deferrable
+// constraint - the first of those foreign keys stopped the delete with 23503 while SQLite deferred
+// every key and stayed green. These are the three shapes the verifier found, each one a company a
+// person could really have created by mistake.
+const freshCompany = async (label) => {
+  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  await db.setTenant(Number(seeded.id));
+  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?,?,?, '6201', ?)")
+    .run(label, label, '', new Date().toISOString());
+  return Number(ins.lastInsertRowid);
+};
+
+async function deleteAndCount(label, fill) {
+  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const other = Number(seeded.id);
+  const otherBefore = {};
+  for (const t of TENANT_TABLES) otherBefore[t] = await countFor(t, other);
+  const doomed = await freshCompany(label);
+  await db.setTenant(doomed);
+  await fill(doomed);
+  // The operator confirms with the company name, which is what the route sends as force.
+  const removed = await deleteCompany(db, doomed, { force: true });
+  assert.ok(removed.companies >= 1, `${label}: the company row was not removed`);
+  for (const t of TENANT_TABLES) assert.equal(await countFor(t, doomed), 0, `${label}: ${t} still holds rows`);
+  const company = await db.prepare('SELECT count(*) AS n FROM companies WHERE id = ?').get(doomed);
+  assert.equal(Number(company.n), 0, `${label}: the company row is still there`);
+  for (const t of TENANT_TABLES) assert.equal(await countFor(t, other), otherBefore[t], `${label}: ${t} lost rows of the other company`);
+  return removed;
+}
+
+test('a company holding an item and its tax code is deleted whole', async () => {
+  const removed = await deleteAndCount('شركة صنف', async (id) => {
+    const tc = await db.prepare("INSERT INTO tax_codes (company_id, code, eta_type, name_ar, name_en, rate_bp) VALUES (?, 'T1', 'T1', 'ضريبة', 'VAT', 1400)").run(id);
+    await db.prepare("INSERT INTO items (company_id, code, name_ar, name_en, tax_code_id) VALUES (?, 'IT1', 'صنف', 'Item', ?)")
+      .run(id, Number(tc.lastInsertRowid));
+  });
+  assert.equal(removed.items, 1, 'the item was not removed');
+  assert.equal(removed.tax_codes, 1, 'the tax code was not removed');
+});
+
+test('a company holding a partner and a draft invoice is deleted whole', async () => {
+  const removed = await deleteAndCount('شركة فاتورة', async (id) => {
+    const partner = await db.prepare("INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل', 'Customer')").run(id);
+    await db.prepare("INSERT INTO documents (company_id, doc_type, issue_datetime, partner_id, created_at) VALUES (?, 'invoice', ?, ?, ?)")
+      .run(id, new Date().toISOString(), Number(partner.lastInsertRowid), new Date().toISOString());
+  });
+  assert.equal(removed.documents, 1, 'the draft document was not removed');
+  assert.equal(removed.partners, 1, 'the partner was not removed');
+});
+
+test('a company holding only a partner is deleted whole', async () => {
+  const removed = await deleteAndCount('شركة شريك', async (id) => {
+    await db.prepare("INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'supplier', 'مورد', 'Supplier')").run(id);
+  });
+  assert.equal(removed.partners, 1, 'the partner was not removed');
+});

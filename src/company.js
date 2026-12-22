@@ -9,6 +9,55 @@
 // so the screen can say it in the owner's words instead of showing the driver's sentence.
 import { tx, setTenant, TENANT_TABLES } from './db.js';
 
+// The order rows are removed in comes from the foreign keys themselves, not from a list written by
+// hand. The hand-written list was the order of the export, and it put tax_codes before items and
+// partners before documents: on Postgres, where the only deferrable constraint in the schema is the
+// balance trigger, the first of those keys stopped the delete with 23503 - a company holding one
+// item and one tax code could not be deleted at all. SQLite never showed it because it defers every
+// key. Reading the graph means a table added later cannot reintroduce the same defect.
+const FK_ORDER = new Map();
+
+async function deleteOrder(db) {
+  const cached = FK_ORDER.get(db.driver);
+  if (cached) return cached;
+  const known = new Set(TENANT_TABLES);
+  const parents = new Map(TENANT_TABLES.map((t) => [t, new Set()]));
+  const bare = (name) => String(name).replace(/^public\./, '').replace(/"/g, '');
+  try {
+    if (db.driver === 'postgres') {
+      const rows = await db.prepare(`SELECT conrelid::regclass::text AS child, confrelid::regclass::text AS parent
+                                     FROM pg_constraint WHERE contype = 'f'`).all();
+      for (const r of rows) {
+        const child = bare(r.child);
+        const parent = bare(r.parent);
+        if (child !== parent && known.has(child) && known.has(parent)) parents.get(child).add(parent);
+      }
+    } else {
+      for (const t of TENANT_TABLES) {
+        const rows = await db.prepare(`PRAGMA foreign_key_list(${t})`).all();
+        for (const r of rows) if (r.table && r.table !== t && known.has(r.table)) parents.get(t).add(r.table);
+      }
+    }
+  } catch {
+    // No catalog to read: the hand-written list is the fallback, and the deferred checks are what
+    // the delete relied on before this.
+    return TENANT_TABLES;
+  }
+  // A table can go once nothing left to delete still points at it. Ties keep the list's own order,
+  // so the delete is the same on every run.
+  const remaining = new Set(TENANT_TABLES);
+  const order = [];
+  while (remaining.size) {
+    const free = TENANT_TABLES.filter((t) => remaining.has(t)
+      && ![...remaining].some((child) => child !== t && parents.get(child).has(t)));
+    if (!free.length) break; // a cycle: the rest goes in list order and the deferred checks decide
+    for (const t of free) { order.push(t); remaining.delete(t); }
+  }
+  for (const t of TENANT_TABLES) if (remaining.has(t)) order.push(t);
+  FK_ORDER.set(db.driver, order);
+  return order;
+}
+
 export async function deleteCompany(db, companyId, { force = false } = {}) {
   const id = Number(companyId);
   if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');
@@ -53,7 +102,7 @@ export async function deleteCompany(db, companyId, { force = false } = {}) {
       throw error;
     }
     const removed = {};
-    for (const table of TENANT_TABLES) {
+    for (const table of await deleteOrder(db)) {
       // The audit log is append-only for the application role (migration 008 revokes its DELETE),
       // so a company's log is removed through the one function allowed to do it. A plain DELETE here
       // is "permission denied for table audit_log", which is how the delete path was broken.
