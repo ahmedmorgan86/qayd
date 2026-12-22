@@ -54,7 +54,7 @@ import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
   startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig,
-  queueMessage as waQueueMessage, processQueue as waProcessQueue,
+  queueMessage as waQueueMessage, processQueue as waProcessQueue, deleteSession as waDeleteSession,
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
@@ -4246,6 +4246,18 @@ document.getElementById('f').addEventListener('load', function () {
         ? (lang === 'en' ? (error.messageEn || error.message) : (error.messageAr || error.message))
         : t(lang, 'الرسالة مش اتبعتت', 'The message did not go out');
       redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(String(msg)));
+    }
+    return;
+  }
+  if (url.pathname === '/settings/whatsapp/delete' && req.method === 'POST') {
+    try {
+      const out = await waDeleteSession(db, companyId);
+      const msg = out.deleted
+        ? t(lang, 'اتمسحت الجلسة من السيرفر.', 'The session was deleted from the server.')
+        : t(lang, 'الجلسة اتمسحت محليًا، والسيرفر ما أكدش المسح.', 'The session was cleared here, but the server did not confirm the delete.');
+      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(msg));
+    } catch (error) {
+      redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(String(error.messageAr || error.message || error)));
     }
     return;
   }

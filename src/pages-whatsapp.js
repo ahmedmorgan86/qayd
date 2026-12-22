@@ -55,6 +55,7 @@ export function whatsappBody({ lang, session, messages, configured }) {
       ${configured ? `<form method="post" action="/settings/whatsapp/start"><button class="btn sm">${esc(L(lang, 'ربط / كود جديد', 'Link / new code'))}</button></form>` : ''}
       ${configured ? `<form method="post" action="/settings/whatsapp/refresh"><button class="btn ghost sm">${esc(L(lang, 'تحديث الحالة', 'Refresh state'))}</button></form>` : ''}
       ${session.state === 'connected' ? `<form method="post" action="/settings/whatsapp/close"><button class="btn ghost sm">${esc(L(lang, 'فصل', 'Disconnect'))}</button></form>` : ''}
+      ${configured ? `<form method="post" action="/settings/whatsapp/delete"><button class="btn ghost sm" type="submit">${esc(L(lang, 'امسح الجلسة من السيرفر', 'Delete the session from the server'))}</button></form>` : ''}
     </div>
   </div>`;
 

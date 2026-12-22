@@ -401,6 +401,19 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
   return { state: row.state, phone: row.phone, has_qr: Boolean(row.qr_data_url) };
 }
 
+// Closing a session logs the phone out and leaves the session on the server, waiting. A session
+// waiting for a QR that nobody is going to scan is a door left open, so there is a second verb: this
+// one deletes it from the provider and puts the local row back to disconnected, which is the truth
+// about a company with no session at all.
+export async function deleteSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
+  const one = { ...config, session: sessionNameFor(companyId) };
+  const out = providerReady(one)
+    ? await waFetch(one, fetchImpl, 'DELETE', `/api/sessions/${encodeURIComponent(one.session)}`)
+    : { ok: false, code: 'provider_not_configured' };
+  const row = await setSessionState(db, companyId, 'disconnected', { error: out.ok ? null : out.code });
+  return { state: row.state, deleted: Boolean(out.ok), code: out.ok ? null : out.code };
+}
+
 export async function closeSession(db, companyId, config = waConfig(), fetchImpl = fetch) {
   const one = { ...config, session: sessionNameFor(companyId) };
   if (providerReady(one)) await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/logout`);
