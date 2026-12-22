@@ -136,8 +136,8 @@ export const INSURANCE_PERIODS = [
     // Published, not yet in the Official Gazette. The row exists so January 2027 is not run on 2026
     // numbers, and it carries the fact that it is not final.
     gazetted: false, announced_at: '2026-12-22',
-    source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 22 ديسمبر 2026: الحد الأدنى 3,200 والأقصى 19,300 من 1 يناير 2027، والنسب 9.5% و12.5%. لم يُنشر في الوقائع المصرية بعد',
-    source_en: 'National Authority for Social Insurance, 22 December 2026: floor 3,200 and ceiling 19,300 from 1 January 2027, shares 9.5% and 12.5%. Not yet published in the Official Gazette',
+    source_ar: 'معلن على موقع الهيئة القومية للتأمين الاجتماعي في 22 ديسمبر 2026: الحد الأدنى 3,200 والأقصى 19,300 من 1 يناير 2027، والنسب 9.5% و12.5%. لم يُنشر في الوقائع المصرية بعد، فالأرقام إعلان على موقع الهيئة لا نص صادر في الجريدة',
+    source_en: 'Announced on the National Authority for Social Insurance website on 22 December 2026: floor 3,200 and ceiling 19,300 from 1 January 2027, shares 9.5% and 12.5%. Not yet published in the Official Gazette, so these are the Authority\'s announcement and not a text issued in the Gazette',
     source_url: 'https://www.nosi.gov.eg/ar/News',
   },
 ];
