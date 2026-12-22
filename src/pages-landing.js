@@ -6,7 +6,7 @@
 // script runs; the one figure in the hero is a rate from the law, printed not counted; and
 // nothing is claimed that the product cannot show - no customers, no logos, no testimonials, and
 // no feature sold as working when the plans call it coming.
-import { PLANS, priceParts, annualLabel } from './plans.js';
+import { PLANS, TRIAL_DAYS, priceParts, annualLabel } from './plans.js';
 import { dir } from './i18n.js';
 import { esc, HEAD_ICONS } from './ui.js';
 import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
@@ -208,7 +208,12 @@ ${BRAND_SPRITE}
         <a class="btn" href="/signup">${L10('ابدأ الآن', 'Start now')} <svg class="ico" aria-hidden="true" focusable="false"><use href="#q-arrow"/></svg></a>
         <a class="btn light" href="#product">${L10('استكشف النظام', 'See the system')}</a>
       </div>
-      <div class="fine" data-intro style="--i:4">${L10('من غير بطاقة بنكية ومن غير تعاقد', 'No card, no contract')}</div>
+      <!-- The trial length is the product's own number, not a line of copy: it is printed from
+           TRIAL_DAYS, the same constant the sign-up page and the trial end date come from, so the
+           page cannot promise a length the product does not give. -->
+      <div class="fine" data-intro style="--i:4">${L10(
+        `تجربة ${TRIAL_DAYS} يومًا، من غير بطاقة بنكية ومن غير تعاقد`,
+        `${TRIAL_DAYS}-day trial, no card, no contract`)}</div>
       <div class="figures" data-intro style="--i:5">
         <!-- One figure, and it is a law rather than a tally: a module count next to six cards
              invites the question of which six, and a number that is typed by hand drifts from
