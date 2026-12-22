@@ -642,11 +642,18 @@ export async function handleWebhook(db, payload, config = waConfig()) {
     let error = null;
     if (state === 'failed') {
       error = `provider_event:${raw || '(none)'} ${JSON.stringify(data).slice(0, 200)}`;
-    } else if (state === 'waiting_scan') {
+    }
+    let qrDataUrl = null;
+    if (state === 'waiting_scan') {
+      // The same defect as the reason, one field over: this call passed no QR, and setSessionState
+      // writes what it is given - so the code the app had just fetched and stored was wiped by the
+      // provider's own status event a moment later. Measured 22 Dec: the provider returned a valid
+      // 9,760-byte PNG in 145ms while the screen showed no code at all and no reason either.
       const current = await getSession(db, companyId);
       error = current.last_error || null;
+      qrDataUrl = current.qr_data_url || null;
     }
-    await setSessionState(db, companyId, state, { phone: data.me || data.phone || null, error });
+    await setSessionState(db, companyId, state, { phone: data.me || data.phone || null, error, qrDataUrl });
     return { ok: true, code: 'session', state };
   }
   if (event === 'message' || event === 'message.any' || event === 'message_any') {

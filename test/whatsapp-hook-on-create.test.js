@@ -182,3 +182,22 @@ test('a session event does not erase the reason that was already recorded', { ti
   assert.equal(up.state, 'connected');
   assert.equal(up.last_error, null);
 });
+
+test('a session event does not wipe the QR the app just stored', { timeout: 60000 }, async () => {
+  // Measured 22 Dec: the provider returned a valid 9,760-byte PNG in 145ms, and the screen showed
+  // no code. The status event the provider sends right after creation wrote the row without a QR,
+  // and setSessionState writes what it is given - so the stored code was erased a moment later.
+  const cfg = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+  const png = `data:image/png;base64,${'A'.repeat(240)}`;
+  await W.setSessionState(db, 1, 'waiting_scan', { qrDataUrl: png });
+  await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c1', payload: { status: 'SCAN_QR_CODE' } }, cfg);
+  const row = await W.getSession(db, 1);
+  assert.equal(row.state, 'waiting_scan');
+  assert.equal(row.qr_data_url, png, 'the code survives the provider\'s own status event');
+
+  // Connected clears it: a linked phone needs no code on the screen.
+  await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c1', payload: { status: 'WORKING', me: '20100000000' } }, cfg);
+  const up = await W.getSession(db, 1);
+  assert.equal(up.state, 'connected');
+  assert.equal(up.qr_data_url, null, 'and a connected session keeps no stale code');
+});
