@@ -419,12 +419,13 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
 }
 
 // How long the code is waited for, in the background, and the number is measured, not chosen.
-// 22 Dec on the live screen, company 32: the press at 16:37:00, no code at +52s, the code on the
-// screen at +110s once the row was read again. So a wait of thirty seconds would give up seventy
-// seconds before the thing it is waiting for arrives, and tell the person there is no code while
-// the provider is still preparing one. 150 seconds is that measurement with room around it.
+// 22 Dec on the live screen, company 32, twice: no code at +52s and the code at +110s on one
+// attempt; no code at +177s on the next. So the provider's start is a variable delay on one vCPU,
+// not a failure and not a fixed number. The wait is 240 seconds: the longest we have watched is
+// 177, plus room. A shorter wait tells the person there is no code while the provider is still
+// making one, and a longer one keeps them looking at a screen for nothing.
 // Both numbers are environment-settable so a test does not pay the clock to watch a wait.
-export const qrWaitAttempts = () => Number(process.env.QAYD_WA_QR_POLLS ?? 30);
+export const qrWaitAttempts = () => Number(process.env.QAYD_WA_QR_POLLS ?? 48);
 export const qrWaitMs = () => Number(process.env.QAYD_WA_QR_WAIT_MS ?? 5000);
 // A plain timer, on purpose: an unref'd one lets a test that awaits this wait hang forever, because
 // nothing is left to wake the loop. The suite shortens the interval instead of the timer's nature.

@@ -50,38 +50,47 @@ export function whatsappBody({ lang, session, messages, configured }) {
     </div>` : ''}
     ${session.state === 'waiting_scan' && !session.qr_data_url ? `<div data-wa-wait data-url="/settings/whatsapp/state">
       <p class="small muted" data-wa-note style="margin:0 0 var(--s2)">${esc(L(lang,
-        'الجلسة بانتظار المسح، والكود لسه ما وصلش. بنجيب الكود هنا أول ما يوصل.',
-        'The session is waiting to be scanned and the code has not arrived yet. It appears here as soon as it does.'))}</p>
+        'بنجهّز الكود… ',
+        'Preparing the code… '))}<b data-wa-tick>0</b>${esc(L(lang, ' ثانية', 's'))}</p>
       <div data-wa-late hidden>
         <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
-          'الكود ما وصلش في 150 ثانية. المزوّد ما جابش كود، وده مش عيب في النت عندك: جرّب تاني، ولو ما جاش برضه يبقى المزوّد نفسه مش قادر يبدأ الجلسة.',
-          'No code in 150 seconds. The provider did not produce one, and that is not your connection: try again, and if it still does not come, the provider itself cannot start the session.'))}</p>
-        <form method="post" action="/settings/whatsapp/start" style="margin:0 0 var(--s2)">
-          <button class="btn sm" type="submit">${esc(L(lang, 'جرّب تاني', 'Try again'))}</button>
-        </form>
+          'المزوّد ما جابش كود في 240 ثانية. ده مش عيب في النت عندك، وده مش فشل: بدء الجلسة على السيرفر بياخد وقت متغيّر. جرّب تاني، ولو ما جاش برضه امسح الجلسة وابدأ من جديد.',
+          'The provider produced no code in 240 seconds. That is not your connection and not a failure: starting a session on the server takes a variable amount of time. Try again, and if it still does not come, delete the session and start over.'))}</p>
+        <div style="display:flex;gap:var(--s1);flex-wrap:wrap;margin:0 0 var(--s2)">
+          <form method="post" action="/settings/whatsapp/start" style="margin:0">
+            <button class="btn sm" type="submit">${esc(L(lang, 'جرّب تاني', 'Try again'))}</button>
+          </form>
+          <form method="post" action="/settings/whatsapp/delete" style="margin:0">
+            <button class="btn ghost sm" type="submit">${esc(L(lang, 'امسح الجلسة', 'Delete the session'))}</button>
+          </form>
+        </div>
       </div>
     </div>
     <script>(function(){
       var box=document.querySelector('[data-wa-wait]');if(!box)return;
       var url=box.getAttribute('data-url'),note=box.querySelector('[data-wa-note]'),late=box.querySelector('[data-wa-late]');
-      var tries=0,stopped=false;
+      var tick=box.querySelector('[data-wa-tick]');
+      var tries=0,stopped=false,secs=0;
+      // A count that moves. Three minutes of a still page is a page people leave, even when the work
+      // behind it is going fine - and this wait is normally a minute or two.
+      var clock=setInterval(function(){if(stopped){clearInterval(clock);return;}secs+=1;if(tick)tick.textContent=String(secs);},1000);
       var ask=function(){
         if(stopped)return;
         fetch(url,{headers:{'Accept':'application/json'},cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
           if(stopped)return;
           if(d&&d.has_qr&&d.qr){
-            stopped=true;
+            stopped=true;clearInterval(clock);
             var img=document.createElement('img');
-            img.src=d.qr;img.alt=note?note.textContent:'';img.width=240;img.height=240;
+            img.src=d.qr;img.alt='';img.width=240;img.height=240;
             img.style.cssText='max-width:100%;height:auto;background:#fff;padding:var(--s1);border-radius:var(--r-in);display:block;margin:0 auto var(--s2)';
             box.insertBefore(img,note);if(note)note.parentNode.removeChild(note);
             return;
           }
-          if(d&&d.state&&d.state!=='waiting_scan'){stopped=true;if(note)note.textContent=d.state;return;}
+          if(d&&d.state&&d.state!=='waiting_scan'){stopped=true;clearInterval(clock);if(note)note.textContent=d.state;return;}
           tries+=1;
-          if(tries>=75){stopped=true;if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
+          if(tries>=120){stopped=true;clearInterval(clock);if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
           setTimeout(ask,2000);
-        }).catch(function(){tries+=1;if(tries>=75){stopped=true;late.hidden=false;return;}setTimeout(ask,2000);});
+        }).catch(function(){tries+=1;if(tries>=120){stopped=true;clearInterval(clock);late.hidden=false;return;}setTimeout(ask,2000);});
       };
       setTimeout(ask,1000);
     })();</script>` : ''}

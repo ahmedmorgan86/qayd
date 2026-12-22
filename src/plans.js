@@ -166,9 +166,11 @@ export const defaultPlan = () => PLANS[0];
 // What a visitor is told about money, in the owner's words (2026-12-18): a 14-day trial, no
 // subscription and no payment details at signup, the first payment after the trial with a notice
 // before it, and an account that goes read-only rather than dark if the trial ends unpaid.
+// The number comes from TRIAL_DAYS, never typed twice: the sentence and the date a company is given
+// have to be the same number, and the day they disagree is the day a customer is told the wrong thing.
 export const subscriptionTerms = (lang) => lang === 'en'
-  ? 'Signing up creates no subscription and takes no payment details. The trial runs 14 days. The first payment comes after the trial, with a clear notice before it. If the trial ends without payment the account stays readable and its data stays, it is not closed.'
-  : 'إنشاء الحساب لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع. التجربة 14 يومًا. أول دفعة تكون بعد نهاية التجربة، وبإشعار واضح قبلها. ولو انتهت التجربة بدون دفع، الحساب يفضل للقراءة وبياناته تفضل موجودة — مش بيتقفل.';
+  ? `Signing up creates no subscription and takes no payment details. The trial runs ${TRIAL_DAYS} days. The first payment comes after the trial, with a clear notice before it. If the trial ends without payment the account stays readable and its data stays, it is not closed.`
+  : `إنشاء الحساب لا ينشئ اشتراكًا ولا يطلب أي بيانات دفع. التجربة ${TRIAL_DAYS} يومًا. أول دفعة تكون بعد نهاية التجربة، وبإشعار واضح قبلها. ولو انتهت التجربة بدون دفع، الحساب يفضل للقراءة وبياناته تفضل موجودة — مش بيتقفل.`;
 
 // A price is shown only once someone with the authority has set it. The slot exists so the page
 // has a place for the number; it does not guess one.

@@ -11,7 +11,7 @@
 //   * a paid plan opens what its card sells and nothing above it;
 //   * what a company already has stays readable. The gate decides what may be *entered*, not what may
 //     be seen: the screens that show old documents keep showing them.
-import { getSetting } from './ledger.js';
+import { planAccess } from './plan-change.js';
 import * as Sub from './subscription.js';
 import { FEATURES, featuresFor, planByCode } from './plans.js';
 
@@ -20,24 +20,27 @@ export const ALL = featuresFor('pro');
 // The state one company is in, and what that opens. `reason` is for the person reading a log, not for
 // a screen: a screen asks `locked()`.
 export async function companyFeatures(db, companyId, now = new Date()) {
-  const sub = await Sub.state(db, companyId, now);
-  const code = String(await getSetting(db, companyId, 'plan', '') || '');
-  const plan = planByCode(code);
-
-  // No plan row: a company from before plans were enforced, or a database restored from one.
-  if (!plan) {
-    return { code: '', plan: null, features: ALL, trial: sub.status === 'trial', reason: 'no_plan' };
-  }
-  // A trial, and an account that has never paid, open everything: the product is being tried.
-  if (sub.status === 'trial') {
-    return { code, plan, features: ALL, trial: true, reason: 'trial' };
-  }
-  // An account that is open but past its trial and not paid (a manual activation) still holds the
-  // plan it was given, so a person cannot buy Starter and keep the Pro modules by staying unpaid.
-  return { code, plan, features: featuresFor(code), trial: false, reason: sub.status };
+  // One decision, taken in plan-change.js: the module gate and the limits read the same answer.
+  const access = await planAccess(db, companyId, now);
+  if (access.unset) return { code: '', plan: null, features: ALL, trial: false, unset: true, reason: 'no_plan' };
+  if (access.trial) return { code: access.code, plan: access.plan, features: ALL, trial: true, unset: false, reason: 'trial' };
+  return { code: access.code, plan: access.plan, features: access.features, trial: false, unset: false, reason: access.status };
 }
 
+// Reading: a module outside the plan is closed to the screen, but a company with no plan row keeps
+// every module it already has.
 export const locked = (state, key) => Boolean(state) && !state.features.has(key);
+
+// Writing: a company with no plan row may create nothing at all, in every module - it reads what it
+// has and adds nothing new until somebody sets a plan. A company on a real plan is held to that plan.
+export const mayCreate = (state, key) => Boolean(state) && (state.unset === true || !state.features.has(key));
+
+// The sentence a company with no plan row reads when it tries to create something. Same words as
+// the limits use, so a person sees one explanation rather than three.
+export const UNSET_TEXT = {
+  ar: 'الباقة مش محددة على الشركة دي، فمفيش إضافة جديدة. اللي موجود شغال ومفتوح زي ما هو — كلّم الدعم لتحديد الباقة.',
+  en: 'No plan is set on this company, so nothing new can be added. What is already there works and stays open - talk to us to set the plan.',
+};
 
 // The sentence a locked screen shows. It names the module and the plan that sells it, and it says how
 // to buy it: there is no payment page, so promising a button would be a lie.

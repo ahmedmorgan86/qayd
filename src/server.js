@@ -644,7 +644,7 @@ import { sessionsBody, twoFactorBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
 import { billingBody } from './pages-billing.js';
-import { canAddMember, canAddCompany, canAddBranch } from './plan-limits.js';
+import { canAddMember, canAddCompany, canAddBranch, planOf } from './plan-limits.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -1548,7 +1548,9 @@ async function sequentially(list, fn) {
           companies: await sequentially(all, async (c) => {
             // The plan is a setting the company chose when it signed up. The console showed a
             // date and no plan, so the owner could not tell what he was activating.
-            const plan = planByCode(await L.getSetting(db, Number(c.id), 'plan', ''));
+            // Through planOf, not the row: a scheduled change is promoted there, so the console
+            // shows the plan the company is actually on, not the one it is waiting to leave.
+            const plan = await planOf(db, Number(c.id));
             return {
               ...c,
               members: byId.get(Number(c.id)) || 0,
@@ -1692,7 +1694,7 @@ async function sequentially(list, fn) {
           await ensureAccountingDefaults(db, newId);
           await mountHandsChart(db, newId);
           await Inv.ensureInventory(db, newId);
-          // The plan he chose, and the same 30-day trial a signup gets: a company made here is
+          // The plan he chose, and the same trial a signup gets (TRIAL_DAYS, 14 since 22 Dec): a company made here is
           // not left with no record at all, which is what "لا سجل اشتراك — مفتوح" was.
           const chosen = planByCode(String(body.plan || '')) || defaultPlan();
           const trialEnds = trialEndFor();
@@ -1777,7 +1779,9 @@ async function sequentially(list, fn) {
   // already recorded stays open: a company that drops a plan keeps its history, its payslips and its
   // stock counts, and only the new entry is closed. Returns true when it refused, so the route stops.
   const gateWrite = async (key) => {
-    if (!lockedModule(key)) return false;
+    // mayCreate, not locked: a company with no plan row keeps its screens and creates nothing, and
+    // the refusal it gets says that instead of naming a plan it never chose.
+    if (!ctx.features || !Feat.mayCreate(ctx.features, key)) return false;
     await refuseLocked(key);
     return true;
   };
@@ -1791,14 +1795,18 @@ async function sequentially(list, fn) {
       ownerEmail = row && row.email ? String(row.email) : '';
     } catch { ownerEmail = ''; }
     const ask = Feat.upgradeHref(ctx.features, key, lang, ownerEmail);
+    // No plan row is not "not in your plan": there is no plan to be outside of, and telling a company
+    // to upgrade would be selling it a plan it may already have paid for. It says what is true.
+    const unset = ctx.features && ctx.features.unset === true;
     send(res, 403, layout({
       lang, theme, company: ctx.company, companies, active: url.pathname, path: url.pathname,
-      title: t(lang, 'مش ضمن باقتك', 'Not in your plan'), subtitle: null,
+      title: unset ? t(lang, 'الباقة مش محددة', 'No plan is set') : t(lang, 'مش ضمن باقتك', 'Not in your plan'), subtitle: null,
       me: ctx.me, notif: ctx.notif || 0, sub: ctx.sub,
       body: refusalBody({
         lang,
-        title: t(lang, 'الميزة دي مش ضمن باقتك', 'This module is not part of your plan'),
-        body: Feat.lockedText(ctx.features, key, lang),
+        title: unset ? t(lang, 'الباقة مش محددة على الشركة دي', 'No plan is set on this company')
+          : t(lang, 'الميزة دي مش ضمن باقتك', 'This module is not part of your plan'),
+        body: unset ? t(lang, Feat.UNSET_TEXT.ar, Feat.UNSET_TEXT.en) : Feat.lockedText(ctx.features, key, lang),
         href: ask || '/pricing',
         cta: ask ? t(lang, 'اطلب الترقية', 'Ask for the upgrade') : t(lang, 'شوف الباقات', 'See the plans'),
       }),
@@ -2984,7 +2992,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/pos/sell' && req.method === 'POST') {
     // The till is refused before the body is read: a sale that was never going to be recorded must
     // not touch stock, a document or the drawer on its way to the refusal.
-    if (lockedModule('pos')) { await refuseLocked('pos'); return; }
+    if (await gateWrite('pos')) return;
     const body = await readBody(req);
     // Every sale carries the cart's token. A request without one did not come from the till, and a
     // till sale with no token is a sale nothing stops from happening twice.

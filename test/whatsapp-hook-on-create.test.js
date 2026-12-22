@@ -211,11 +211,11 @@ test('the wait outlasts the window the provider was measured in', () => {
   delete process.env.QAYD_WA_QR_WAIT_MS;
   delete process.env.QAYD_WA_QR_POLLS;
   try {
-    // Measured 22 Dec on the live screen: the code was there at +110s, not at +52s. A wait shorter
-    // than that tells the person there is no code while the provider is still making one.
+    // Measured 22 Dec on the live screen, twice: the code at +110s on one attempt, nothing at +177s
+    // on the next. The wait is the longest we have watched plus room, not a guess at a fixed number.
     assert.equal(W.qrWaitMs(), 5000);
-    assert.equal(W.qrWaitAttempts(), 30);
-    assert.ok(W.qrWaitMs() * W.qrWaitAttempts() >= 110000, 'the wait has to outlast the measured +110s');
+    assert.equal(W.qrWaitAttempts(), 48);
+    assert.equal(W.qrWaitMs() * W.qrWaitAttempts(), 240000, 'four minutes: 177 seconds seen, with room above it');
   } finally {
     if (ms !== undefined) process.env.QAYD_WA_QR_WAIT_MS = ms;
     if (polls !== undefined) process.env.QAYD_WA_QR_POLLS = polls;

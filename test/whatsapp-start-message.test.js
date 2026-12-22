@@ -86,8 +86,15 @@ test('an accepted session with no code yet says preparing, and the screen reload
     assert.doesNotMatch(page, /window\.location\.replace|location\.reload/, 'and it never reloads the page under the person');
     assert.doesNotMatch(page, /اضغط تحديث الحالة بعد لحظة|Press refresh in a moment/, 'it no longer asks the person to press refresh');
     // And it does not spin forever: thirty seconds without a code says so, and offers the retry.
-    assert.match(page, /150 ثانية|150 seconds/, 'the screen says when it has waited long enough, and the number is the measured one');
+    assert.match(page, /240 ثانية|240 seconds/, 'the screen says when it has waited long enough, and the number is the measured one');
     assert.match(page, /جرّب تاني|Try again/, 'and gives a button to try again');
+    assert.match(page, /امسح الجلسة|Delete the session/, 'and one to clear the session and start over');
+    // A still page for three minutes is a page people leave: the wait shows a count that moves.
+    assert.match(page, /data-wa-tick/, 'the waiting block carries a counter');
+    assert.match(page, /secs\+=1/, 'and the script moves it');
+    assert.match(page, /setInterval/, 'on a clock of its own, not on the poll');
+    // It says delay, not failure: nothing has failed.
+    assert.doesNotMatch(page, /(?:^|>)\s*فشل\s*(?:<|$)/, 'the message does not call a slow start a failure');
 
     // The row it asks for is the row the screen already reads: same auth, same company, JSON.
     const row = await fetch(`${base()}/settings/whatsapp/state`, { headers: { Cookie: cookie, Accept: 'application/json' } });

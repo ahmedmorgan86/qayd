@@ -4,10 +4,16 @@
 import { setTenant, boolFlag } from './db.js';
 import { planByCode, defaultPlan } from './plans.js';
 import { getSetting } from './ledger.js';
+import { planAccess, UNSET_MESSAGE } from './plan-change.js';
 
-export async function planOf(db, companyId) {
-  const code = await getSetting(db, companyId, 'plan', '');
-  return planByCode(code) || defaultPlan();
+// The plan a company is on, for screens that want its name. A company with no plan row gets a
+// placeholder that says so - never the cheapest plan, which would read as a real subscription.
+export async function planOf(db, companyId, now = new Date()) {
+  const access = await planAccess(db, companyId, now);
+  if (access.unset) {
+    return { code: '', nameAr: 'الباقة مش محددة', nameEn: 'No plan set', companies: 0, users: 0, branches: 0, unset: true };
+  }
+  return access.plan;
 }
 
 export async function membersIn(db, companyId) {
@@ -27,9 +33,14 @@ export async function branchesIn(db, companyId) {
   return Number(row && row.n) || 0;
 }
 
-export async function canAddBranch(db, companyId) {
-  const plan = await planOf(db, companyId);
+export async function canAddBranch(db, companyId, now = new Date()) {
+  const access = await planAccess(db, companyId, now);
   const count = await branchesIn(db, companyId);
+  if (access.unset) {
+    return { ok: false, plan: null, limit: 0, count, unset: true,
+      messageAr: UNSET_MESSAGE.ar, messageEn: UNSET_MESSAGE.en };
+  }
+  const plan = access.plan;
   if (plan.branches === null || plan.branches === undefined) return { ok: true, plan, limit: null, count };
   // One branch is the main one, so the allowance for extra branches is the plan's number less one.
   const limit = Math.max(0, Number(plan.branches) - 1);
@@ -45,8 +56,13 @@ export async function canAddBranch(db, companyId) {
 }
 
 // A seat beyond the plan is a thing the owner buys, not something the product silently allows.
-export async function canAddMember(db, companyId) {
-  const plan = await planOf(db, companyId);
+export async function canAddMember(db, companyId, now = new Date()) {
+  const access = await planAccess(db, companyId, now);
+  if (access.unset) {
+    return { ok: false, plan: null, limit: 0, count: await membersIn(db, companyId), unset: true,
+      messageAr: UNSET_MESSAGE.ar, messageEn: UNSET_MESSAGE.en };
+  }
+  const plan = access.plan;
   if (plan.users === null || plan.users === undefined) return { ok: true, plan, limit: null, count: await membersIn(db, companyId) };
   const count = await membersIn(db, companyId);
   if (count < plan.users) return { ok: true, plan, limit: plan.users, count };
@@ -71,11 +87,22 @@ export async function canAddCompany(db, userId) {
   const rows = await db.prepare(`SELECT c.id FROM companies c JOIN memberships m ON m.company_id = c.id
     WHERE m.user_id = ? AND m.role = 'owner'`).all(userId);
   const owned = rows.length;
-  let best = defaultPlan();
+  // A person whose companies all have no plan row has nothing to measure against, and inventing
+  // Starter for them would hand out a plan nobody chose. The same refusal as everywhere else.
+  let best = null;
+  let anyPlanned = false;
   for (const row of rows) {
-    const plan = await planOf(db, Number(row.id));
-    if ((plan.companies || 0) > (best.companies || 0)) best = plan;
+    const access = await planAccess(db, Number(row.id));
+    if (access.unset) continue;
+    anyPlanned = true;
+    const plan = access.plan;
+    if (!best || (plan.companies || 0) > (best.companies || 0)) best = plan;
   }
+  if (!anyPlanned) {
+    return { ok: false, plan: null, limit: 0, count: owned, unset: true,
+      messageAr: UNSET_MESSAGE.ar, messageEn: UNSET_MESSAGE.en };
+  }
+  best = best || defaultPlan();
   const limit = best.companies;
   if (limit === null || limit === undefined) return { ok: true, plan: best, limit: null, count: owned };
   if (owned < limit) return { ok: true, plan: best, limit, count: owned };
