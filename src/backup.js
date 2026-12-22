@@ -615,6 +615,37 @@ export async function backupSummary(db, config = backupConfig()) {
   };
 }
 
+// ---------- the watchdog ----------
+// failStaleRuns existed and nothing called it. A manual run started on 18 Dec was still 'running'
+// three days later, and the row on the screen was the only thing that ever said so - a backup that
+// dies in the middle was invisible until somebody opened a page. This is what calls it, on the
+// service, every few minutes, whether or not a backup key is configured: it only reads and writes
+// the index, so it works on an installation that cannot take a backup at all.
+export function startBackupWatchdog(db, { intervalMs = 5 * 60 * 1000, now = () => new Date(), olderThanMs = STALE_RUN_AFTER_MS } = {}) {
+  let running = false;
+  const tick = async () => {
+    if (running) return 0;
+    running = true;
+    try {
+      return await withConnection(db, () => failStaleRuns(db, { now: now(), olderThanMs }));
+    } catch (error) {
+      // The watchdog is not allowed to be the thing that breaks a boot: it says what it saw and
+      // tries again on the next tick.
+      console.error('backup watchdog:', (error && (error.code || error.message)) || error);
+      return 0;
+    } finally {
+      running = false;
+    }
+  };
+  // The first pass runs at boot and is awaitable: a service that restarted during a backup should
+  // not wait five minutes to say the run it interrupted is dead, and a test should not have to
+  // guess whether that first pass has happened.
+  const ready = tick().catch(() => 0);
+  const timer = setInterval(() => { tick().catch(() => {}); }, intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  return { stop: () => clearInterval(timer), tick, ready };
+}
+
 // ---------- schedule ----------
 // One check every few minutes rather than a timer set for 02:00: a process that was down
 // at two in the morning still writes its backup the moment it is back, which is the case

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { trialEndFor } from './subscription.js';
-import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, BackupError } from './backup.js';
+import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
@@ -4949,6 +4949,9 @@ const handler = createRequestHandler();
 const server = process.env.VERCEL ? null : http.createServer(handler);
 // A serverless host has no process to keep; the schedule lives where the process does.
 if (server && process.env.QAYD_BACKUP_SCHEDULE !== 'off') startBackupScheduler(db);
+// The watchdog runs even when the schedule is off and when no key is configured: a run that never
+// finished is a row nobody can see, and the point is that it stops being 'running' on its own.
+if (server && process.env.QAYD_BACKUP_WATCHDOG !== 'off') startBackupWatchdog(db);
 if (server) {
   server.listen(PORT, HOST, () => {
     console.log(`Qayd on http://localhost:${PORT}  (db: ${DB_FILE})`);
