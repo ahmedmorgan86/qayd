@@ -17,7 +17,9 @@ if (!process.env.DATABASE_URL) process.env.QAYD_DB = path.join(os.tmpdir(), `qay
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 process.env.PORT = '0';
-delete process.env.QAYD_SEED;
+// The seed stays on: on Postgres it is the only thing that makes a company, and on SQLite it runs
+// whatever this says. The test reads a baseline and compares deltas, so the demo books are harmless -
+// a reconciliation that only holds on an empty company would prove nothing about a real one.
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
