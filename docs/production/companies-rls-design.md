@@ -1,0 +1,85 @@
+# Putting row level security on `companies` - design, not applied
+
+**Drafted 23 December 2026.** Nothing here is executed yet. Measured facts first, then the policy,
+then what has to be true before it can be applied.
+
+## What is true now (measured)
+
+- `companies` is the only tenant-shaped table with `relrowsecurity = false`; the other 57 tables have
+  it on **and** forced. Measured on production 23 Dec (Neon, `neondb`) and on a database built from
+  `src/db/schema.pg.sql`.
+- The application connects as **`qayd_app`**, `rolbypassrls = false` (5 connections on production
+  when measured). The owner role `neondb_owner` has `rolbypassrls = true` and is only used by the
+  console and by migrations. So RLS does protect the application.
+- `memberships` already carries the read a policy needs:
+  `tenant_read` = `company_id = current_setting('qayd.company_id')` **or**
+  `user_id = current_setting('qayd.user_id')`.
+- `setTenant` / `setActor` in `src/db.js` set `qayd.company_id` / `qayd.user_id` transaction-locally
+  inside a request, and refuse to run outside `withConnection()`.
+
+## Who reads `companies`, and with what set
+
+| code path | what it reads | connection state |
+| --- | --- | --- |
+| `Auth` session load (`src/auth.js:187`, memberships join companies) | the companies the person belongs to | `qayd.user_id` |
+| `L.listCompanies` for the platform owner (`src/server.js:1213`) | every company | nothing |
+| `L.getCompany`, document headers, backup, chart-mount | one company | `qayd.company_id` |
+| signup (`src/server.js:937`) | INSERT one company | nothing yet - the row does not exist |
+| `plan-limits.js`, `company.js` archive/delete | one company | `qayd.company_id` |
+
+Two paths read more than one company row, and only one of them is the platform owner. The login path
+is legitimate for any person: it is how the company switcher knows what to offer.
+
+## The policy
+
+```sql
+ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE companies FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_read ON companies FOR SELECT
+  USING (
+    id = NULLIF(current_setting('qayd.company_id', true), '')::bigint
+    OR current_setting('qayd.platform', true) = 'on'
+    OR id IN (SELECT m.company_id FROM memberships m
+               WHERE m.user_id = NULLIF(current_setting('qayd.user_id', true), '')::bigint)
+  );
+
+CREATE POLICY tenant_write ON companies FOR ALL
+  USING (id = NULLIF(current_setting('qayd.company_id', true), '')::bigint
+         OR current_setting('qayd.platform', true) = 'on')
+  WITH CHECK (id = NULLIF(current_setting('qayd.company_id', true), '')::bigint
+              OR current_setting('qayd.platform', true) = 'on'
+              OR current_setting('qayd.company_new', true) = 'on');
+```
+
+The subquery on `memberships` is itself filtered by `memberships`' own policy, which is why it needs
+`qayd.user_id` set rather than a new grant: the two policies agree instead of one opening the other.
+
+## The two code changes that must land with it
+
+1. `qayd.platform = 'on'`, transaction-local, set in the same `withConnection` that lists companies
+   for the platform owner, and nowhere else. A session-level flag left on would open every row for
+   the rest of that connection's life, which is the mistake this whole item is about.
+2. `qayd.company_new = 'on'`, transaction-local, set only around the signup INSERT, so the one write
+   that legitimately has no tenant yet is named instead of being allowed by an empty `current_setting`.
+
+## What has to be measured before it is applied
+
+On a database built from `schema.pg.sql`, as `qayd_app`, never as the owner:
+
+1. Signup still creates a company (the `company_new` path), and the same signup read back with
+   `qayd.company_id` set finds it.
+2. `SELECT * FROM companies` with **no** setting returns 0 rows, not an error.
+3. With `qayd.company_id = 11`, only company 11's row comes back; company 32's row does not.
+4. With `qayd.user_id = <a member of 11 and 12>` and no tenant, exactly 11 and 12 come back - the
+   company switcher's query, unchanged.
+5. With `qayd.platform = 'on'`, every company comes back - the platform page.
+6. A write to another company's row (`UPDATE companies SET name_ar=... WHERE id=32` with tenant 11)
+   changes nothing and is refused, not silently ignored.
+7. The full suite on Postgres, and `/api/health` still green afterwards.
+
+## What this does not fix
+
+It does not stop the owner role from reading everything, and it should not: migrations need that. It
+narrows what a compromised **application** connection can read to the person's own companies, which
+is the exposure the verifier named.
