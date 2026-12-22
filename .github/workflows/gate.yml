@@ -242,3 +242,25 @@ jobs:
           done
           echo "::error::the service never served $EXPECTED. It last reported '${served:-nothing}'. Either the deploy failed or another push landed on the branch head first; check the Render deploys page before trusting this environment."
           exit 1
+
+      # The UI gate walks a server this run started. That is not the site: the site is another build,
+      # another database and another bundle, and a rule that resolves locally can resolve to nothing
+      # there - an open list under a select lost its padding exactly that way, and only a person with
+      # a browser found it. This step reads the deployed pages in a real browser and fails the job
+      # when the deployed page is not the product: a control the browser paints itself, a gradient, a
+      # select whose list the browser draws, an open list with no padding or shadow, a hero with no
+      # top padding, running text on a card, a page wider than the screen. It fails rather than
+      # reporting, because a check that only writes a line is not a check.
+      - name: The deployed site is the product, measured in a browser
+        env:
+          BASE: https://qayd-w27m.onrender.com
+        run: |
+          node scripts/live-check.mjs "$BASE" | tee live-check.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Live check ${{ github.sha }}"
+            echo '```'
+            cat live-check.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
