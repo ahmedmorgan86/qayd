@@ -1050,7 +1050,15 @@ export async function getDocument(db, companyId, id) {
                           FROM v_payments WHERE document_id = ? ORDER BY paid_on, id`).all(id)
     : [];
   const paidCents = payments.reduce((sum, p) => sum + Number(p.amount_cents), 0);
-  return { doc, lines, submissions, journal, credited, payments, paidCents };
+  // And what has been given back: a refund puts the money back on the invoice, so the credit the
+  // customer holds is paid plus credit notes less refunds, above the document total.
+  const refunds = (doc.doc_type === 'invoice')
+    ? await db.prepare(`SELECT id, paid_on, method, account_code, amount_cents, journal_entry_id, note
+                          FROM v_refunds WHERE document_id = ? ORDER BY paid_on, id`).all(id)
+    : [];
+  const refundedCents = refunds.reduce((sum, r) => sum + Number(r.amount_cents), 0);
+  const creditCents = Math.max(0, paidCents + Number(credited) - refundedCents - Number(doc.total_cents));
+  return { doc, lines, submissions, journal, credited, payments, paidCents, refunds, refundedCents, creditCents };
 }
 
 function docFilter(opts) {
@@ -1905,7 +1913,10 @@ export async function recordPayment(db, companyId, input, actor) {
     // be chased for money the books already gave back.
     const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
         WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
-    const remaining = Number(doc.total_cents) - paid - credited;
+    // Money already given back is not money still owed: without this a refunded invoice could be
+    // collected again, and the customer would pay for what they were refunded.
+    const refunded = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_refunds WHERE document_id = ?').get(docId)).n);
+    const remaining = Number(doc.total_cents) - paid + refunded - credited;
     if (amount > remaining) {
       throw new DomainError('overpaid',
         `المبلغ أكبر من المتبقي على الفاتورة: المتبقي ${(Math.max(0, remaining) / 100).toFixed(2)}`,
@@ -2004,6 +2015,77 @@ export async function recordPayment(db, companyId, input, actor) {
 // A sale at the counter: one invoice, issued, and its money collected in the same action.
 // The two entries are separate on purpose - the invoice says what was sold, the payment says
 // what was collected - so a day's cash can be counted against the payments alone.
+
+// Money back to the customer, against the invoice it came from.
+//
+// The credit balance is what the customer is owed: paid plus credit notes less refunds, above the
+// document total. A refund may take all of it or part of it and never more - the same rule the
+// collection side has, pointing the other way. The entry is the mirror of a collection: the
+// receivable goes up (the money we held for them is gone) and the cash or bank goes down.
+export async function refundPayment(db, companyId, input, actor) {
+  await setTenant(db, companyId);
+  const docId = Number(input.document_id);
+  const doc = docId ? await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId) : null;
+  if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
+  if (doc.status !== 'issued') throw new DomainError('not_issued', 'الاسترداد على مستند صادر', 'Only an issued document can be refunded', 409);
+  // A supplier refund is a different flow with its own approval; this one is the customer's money.
+  if (doc.doc_type !== 'invoice') {
+    throw new DomainError('not_refundable', 'الاسترداد على فواتير البيع', 'Refunds apply to sales invoices');
+  }
+  const method = PAY_METHODS[input.method] ? input.method : 'cash';
+  const amount = Math.round(Number(input.amount_cents) || 0);
+  if (amount <= 0) throw new DomainError('bad_amount', 'المبلغ لازم يكون أكبر من صفر', 'The amount must be more than zero');
+  const date = String(input.paid_on || doc.issue_datetime).slice(0, 10);
+  const account = input.account_code || PAY_METHODS[method];
+
+  return await tx(db, async () => {
+    // The document row is locked for the same reason a collection locks it: two refunds read the
+    // same credit balance and both pass, and the customer is paid twice.
+    await db.prepare(db.driver === 'postgres'
+      ? 'SELECT id FROM documents WHERE id = ? AND company_id = ? FOR UPDATE'
+      : 'SELECT id FROM documents WHERE id = ? AND company_id = ?').get(docId, companyId);
+    const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
+    const refunded = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_refunds WHERE document_id = ?').get(docId)).n);
+    const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
+        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
+    const credit = paid + credited - refunded - Number(doc.total_cents);
+    if (credit <= 0) {
+      throw new DomainError('nothing_to_refund',
+        'مفيش رصيد دائن على الفاتورة دي — مفيش فلوس تترد',
+        'There is no credit on this invoice, so there is nothing to pay back', 422);
+    }
+    if (amount > credit) {
+      throw new DomainError('refund_exceeds',
+        `المبلغ أكبر من الرصيد الدائن: الرصيد ${(credit / 100).toFixed(2)}`,
+        `That is more than the credit: ${(credit / 100).toFixed(2)} is what is owed back`, 422);
+    }
+    const ts = await nowIso();
+    const branch = doc.branch_id == null ? null : Number(doc.branch_id);
+    const note = String(input.note || '') || null;
+    const info = await db.prepare(`INSERT INTO refunds
+      (company_id, document_id, branch_id, paid_on, method, account_code, amount_cents, journal_entry_id, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?) RETURNING id`)
+      .run(companyId, docId, branch, date, method, account, amount, note, ts);
+    // RETURNING id because that is the only way this driver hands the new row's id back: without it
+    // the id is undefined, and the update that records the entry gets NaN.
+    const refundId = Number(info.lastInsertRowid);
+    // The mirror of a collection: what the customer was owed comes back to us as money owed, and the
+    // cash or bank it left from goes down.
+    const entry = await postEntry(db, companyId, {
+      date,
+      memo: `استرداد ${doc.doc_no || ''}`.trim(),
+      source: 'refund',
+      lines: [
+        { account_code: ACCOUNTS.ar, debit_cents: amount, credit_cents: 0, description: doc.doc_no || '' },
+        { account_code: account, debit_cents: 0, credit_cents: amount, description: doc.doc_no || '' },
+      ],
+    }, actor);
+    await db.prepare('UPDATE refunds SET journal_entry_id = ? WHERE id = ?').run(entry.id, refundId);
+    await audit(db, companyId, 'document', docId, 'refund', actor, { refund_id: refundId, amount_cents: amount, method });
+    return { id: refundId, amount_cents: amount, journal_entry_id: entry.id, credit_left: credit - amount };
+  });
+}
+
 export async function posSale(db, companyId, input, actor) {
   await setTenant(db, companyId);
   // One unit of work. The invoice, its issue and the payment either all happen or none do:

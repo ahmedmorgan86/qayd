@@ -49,6 +49,7 @@ export const TENANT_TABLES = [
   'notifications', 'notification_prefs', 'units', 'branches', 'stock_movements', 'payments',
   'payment_tokens', 'employees', 'payroll_runs', 'payroll_lines', 'invitations', 'recurring_entries', 'recurring_lines',
   'bank_accounts', 'bank_reconciliations', 'bank_recon_items', 'stock_counts', 'stock_count_lines',
+  'refunds',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
   'depreciation_line_answers',
@@ -336,6 +337,22 @@ CREATE TABLE IF NOT EXISTS payments (
   document_id      INTEGER NOT NULL,
   -- The branch the money came into. A document carries its branch; a payment that did not copy it
   -- made a per-branch cash report wrong by counting every collection everywhere.
+  branch_id        INTEGER,
+  paid_on          TEXT NOT NULL,
+  method           TEXT NOT NULL CHECK (method IN ('cash','card','bank','wallet')),
+  account_code     TEXT NOT NULL,
+  amount_cents     INTEGER NOT NULL CHECK (amount_cents > 0),
+  journal_entry_id INTEGER,
+  note             TEXT,
+  created_at       TEXT NOT NULL
+);
+
+-- Money given back against an invoice. A payment's amount is always above zero, so a refund is its
+-- own row: the sums that ask "what has been paid" subtract it, and the ledger keeps the two events.
+CREATE TABLE IF NOT EXISTS refunds (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  document_id      INTEGER NOT NULL,
   branch_id        INTEGER,
   paid_on          TEXT NOT NULL,
   method           TEXT NOT NULL CHECK (method IN ('cash','card','bank','wallet')),
@@ -1125,6 +1142,8 @@ function openSqlite(file) {
 // ---------- PostgreSQL driver ----------
 export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items',
   'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
+  // a refund reads its id back to point the row at the entry it posted
+  'refunds',
   // accounts slice: a new user needs its id back on Postgres too, or the row it just
   // wrote cannot be read back and the sign-up fails with a misleading error.
   'users',

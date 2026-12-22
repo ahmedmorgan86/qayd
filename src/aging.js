@@ -42,9 +42,14 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
     ORDER BY d.issue_datetime, d.id`).all(day);
   const payments = await db.prepare(`SELECT document_id, SUM(amount_cents) AS paid
     FROM v_payments GROUP BY document_id`).all();
+  // Money given back is money that is owed again: a refund puts the receivable back up, so it is
+  // subtracted from what was collected before the open balance is worked out.
+  const refunds = await db.prepare(`SELECT document_id, SUM(amount_cents) AS refunded
+    FROM v_refunds GROUP BY document_id`).all();
   const creditNotes = await db.prepare(`SELECT reference_document_id AS doc, total_cents, fx_rate
     FROM v_documents WHERE status = 'issued' AND doc_type = 'credit_note' AND reference_document_id IS NOT NULL`).all();
   const paidBy = new Map(payments.map((p) => [Number(p.document_id), Number(p.paid)]));
+  const refundedBy = new Map(refunds.map((r) => [Number(r.document_id), Number(r.refunded)]));
   // A credit note is its own document with its own rate, so it is converted with that rate.
   const creditBy = new Map();
   for (const c of creditNotes) {
@@ -72,7 +77,8 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
     // currency, and this report is in EGP, so the document's rate is what puts them on one scale.
     // Before this, a 100.00 USD invoice at 50 read as 100.00 owed and a withheld 50.00 was chased.
     const fxRate = Number(d.fx_rate) || 1;
-    const owedDoc = Number(d.total_cents) - Number(d.withheld_cents || 0) - (paidBy.get(Number(d.id)) || 0);
+    const owedDoc = Number(d.total_cents) - Number(d.withheld_cents || 0)
+      - (paidBy.get(Number(d.id)) || 0) + (refundedBy.get(Number(d.id)) || 0);
     const open = Math.round(owedDoc * fxRate) - (creditBy.get(Number(d.id)) || 0);
     if (open === 0) continue;
     const days = daysBetween(d.issue_datetime, day);

@@ -2285,6 +2285,28 @@ document.getElementById('f').addEventListener('load', function () {
       `Collected ${(paid.amount_cents / 100).toFixed(2)} and posted the entry`)));
     return;
   }
+  m = url.pathname.match(/^\/documents\/(\d+)\/refund$/);
+  if (m && req.method === 'POST') {
+    const body = await readBody(req);
+    const cents = parseAmount(body.amount);
+    if (!Number.isFinite(cents) || cents <= 0) {
+      throw new DomainError('bad_amount', 'اكتب مبلغًا صحيحًا أكبر من صفر', 'Enter an amount above zero');
+    }
+    // A refund is money leaving, so it is as repeatable as a collection by a double click: the form
+    // carries a token, and the engine refuses an amount above the credit, which is what a second
+    // submit would be.
+    const back = await L.refundPayment(db, companyId, {
+      document_id: Number(m[1]),
+      amount_cents: cents,
+      method: body.method,
+      paid_on: body.paid_on ? dayOrThrow(body.paid_on) : undefined,
+      note: body.note,
+    }, auditActor(ctx));
+    redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang,
+      `اترد ${(back.amount_cents / 100).toFixed(2)} للعميل وترحيل قيده`,
+      `Refunded ${(back.amount_cents / 100).toFixed(2)} to the customer and posted the entry`)));
+    return;
+  }
   m = url.pathname.match(/^\/documents\/(\d+)\/issue$/);
   if (m && req.method === 'POST') {
     const result = await L.issueDocument(db, companyId, Number(m[1]), auditActor(ctx));

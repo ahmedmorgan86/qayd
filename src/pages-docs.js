@@ -262,7 +262,9 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
   // the customer paid it, so every statement, portal and aging figure stayed at the full total.
   const paidCents = Number(detail.paidCents || 0);
   const creditedCents = Number(credited || 0);
-  const remainingCents = Math.max(0, Number(doc.total_cents) - creditedCents - paidCents);
+  const refundedCents = Number(detail.refundedCents || 0);
+  const creditCents = Number(detail.creditCents || 0);
+  const remainingCents = Math.max(0, Number(doc.total_cents) - creditedCents - paidCents + refundedCents);
   const PAY_LABEL = { cash: L(lang, 'نقدي', 'Cash'), card: L(lang, 'بطاقة', 'Card'), bank: L(lang, 'تحويل بنكي', 'Bank transfer'), wallet: L(lang, 'محفظة', 'Wallet') };
   const isPurchaseDoc = doc.doc_type === 'purchase_invoice';
   // A document in a foreign currency says what it is worth in EGP beside it. Without that line a
@@ -285,6 +287,24 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       </div>
       ${fxNote}
       ${creditedCents > 0 ? `<p class="small muted">${esc(L(lang, 'منها إشعارات دائن بقيمة', 'Credit notes against it:'))} <bdi class="mono">${esc(fmtMoney(creditedCents))}</bdi></p>` : ''}
+      ${creditCents > 0 ? `<form method="post" action="/documents/${doc.id}/refund" style="margin-top:var(--s2)">
+        <p class="small muted">${esc(L(lang,
+          `العميل دائن بـ${fmtMoney(creditCents)} على الفاتورة دي — ده مبلغ نردهوله.`,
+          `The customer holds a credit of ${fmtMoney(creditCents)} on this invoice, and it can be paid back.`))}</p>
+        <div class="row2">
+          <div class="field"><label for="refund-amount">${esc(L(lang, 'المبلغ المردود', 'Amount to refund'))}</label>
+            <input id="refund-amount" name="amount" inputmode="decimal" dir="ltr" required value="${esc((creditCents / 100).toFixed(2))}"></div>
+          <div class="field"><label for="refund-method">${esc(L(lang, 'طريقة الخروج', 'Paid back by'))}</label>
+            <select id="refund-method" name="method">${['cash', 'card', 'bank', 'wallet'].map((m) => `<option value="${m}">${esc(PAY_LABEL[m])}</option>`).join('')}</select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="refund-date">${esc(L(lang, 'تاريخ الرد', 'Date paid back'))}</label>
+            <input id="refund-date" name="paid_on" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today || String(doc.issue_datetime).slice(0, 10)))}"></div>
+          <div class="field"><label for="refund-note">${esc(L(lang, 'ملاحظة', 'Note'))}</label>
+            <input id="refund-note" name="note"></div>
+        </div>
+        <div class="actions"><button class="btn ghost">${esc(L(lang, 'اردد المبلغ للعميل', 'Pay the customer back'))}</button></div>
+      </form>` : ''}
       ${remainingCents > 0 ? `<form method="post" action="/documents/${doc.id}/pay" style="margin-top:var(--s2)">
         <input type="hidden" name="token" value="${esc(randomUUID())}">
         <div class="row2">
