@@ -628,6 +628,16 @@ export async function assertEntryBalanced(db, companyId, entryId, expectedLines,
 
 export async function postEntry(db, companyId, input, actor) {
   await setTenant(db, companyId);
+  // An archived company is read-only, and the fence belongs here rather than at the door: a job that
+  // posts a rent accrual or a recurring entry calls this function directly and never passes a route.
+  // The route still refuses every write on an archived company, so a person sees the same sentence
+  // from the screen; this is the half that holds when nobody is looking at a screen.
+  const archived = await db.prepare('SELECT archived_at FROM companies WHERE id = ?').get(companyId);
+  if (archived && archived.archived_at) {
+    throw new DomainError('archived',
+      'الشركة مؤرشفة — الكتب للقراءة بس. ارجعها من الإعدادات قبل أي تعديل.',
+      'This company is archived and read-only. Restore it from settings before changing anything.', 409);
+  }
   const date = String(input.date || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new DomainError('bad_date', 'التاريخ غير صحيح', 'Invalid date');
