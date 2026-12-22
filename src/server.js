@@ -46,7 +46,7 @@ import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import { bootFailureLines } from './boot-guard.js';
 import * as L from './ledger.js';
-import { archiveCompany, unarchiveCompany, isArchived, deleteCompany } from './company.js';
+import { archiveCompany, unarchiveCompany, isArchived, deleteCompany, describeDeleteFailure } from './company.js';
 import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
@@ -1436,7 +1436,15 @@ async function sequentially(list, fn) {
             ? t(lang,
               'الشركة فيها قيود أو مستندات صادرة مايتحذفوش. مفيش حذف — أرشفها من إعداداتها.',
               'The company holds entries or issued documents that are never deleted. Nothing was deleted; archive it from its settings.')
-          : t(lang, 'مقدرتش أحذف الشركة.', 'The company could not be deleted.');
+          : (() => {
+            // A foreign key that still points somewhere is the operator's problem to fix, so the
+            // sentence names what is in the way. Anything else keeps the short fallback rather than
+            // putting the driver's own words on the screen.
+            const related = describeDeleteFailure(error);
+            return related
+              ? t(lang, related.ar, related.en)
+              : t(lang, 'مقدرتش أحذف الشركة.', 'The company could not be deleted.');
+          })();
         redirect(res, '/platform?err=' + encodeURIComponent(code));
       }
       return;

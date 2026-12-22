@@ -58,6 +58,53 @@ async function deleteOrder(db) {
   return order;
 }
 
+// What a failed delete says to the person who pressed it. The driver's own sentence names a
+// constraint and a table in Postgres, and says nothing at all in SQLite; neither tells the operator
+// what to do. This turns the one shape we can act on - a foreign key that still points somewhere -
+// into words, and returns null for anything else so the route keeps its own fallback.
+const TABLE_WORDS = {
+  items: ['أصناف', 'items'],
+  tax_codes: ['أكواد ضريبية', 'tax codes'],
+  partners: ['عملاء وموردين', 'partners'],
+  documents: ['مستندات', 'documents'],
+  document_lines: ['سطور مستندات', 'document lines'],
+  payments: ['مدفوعات', 'payments'],
+  refunds: ['مرتجعات', 'refunds'],
+  journal_entries: ['قيود', 'entries'],
+  journal_lines: ['سطور قيود', 'entry lines'],
+  stock_movements: ['حركات مخزون', 'stock movements'],
+  fixed_assets: ['أصول ثابتة', 'fixed assets'],
+  employees: ['موظفين', 'employees'],
+  branches: ['فروع', 'branches'],
+  bank_accounts: ['حسابات بنكية', 'bank accounts'],
+  approval_requests: ['طلبات موافقة', 'approval requests'],
+  production_orders: ['أوامر إنتاج', 'production orders'],
+  payroll_runs: ['مسيرات رواتب', 'payroll runs'],
+};
+
+export function describeDeleteFailure(error) {
+  const message = String((error && error.message) || '');
+  const isForeignKey = (error && error.code === '23503') || /FOREIGN KEY constraint failed/.test(message)
+    || /violates foreign key constraint/.test(message);
+  if (!isForeignKey) return null;
+  // Postgres names the table the key points at in the message ("on table \"items\""), and the
+  // driver puts the referencing table on the error itself. SQLite says only that a key failed, so
+  // there the sentence names no table rather than guessing one.
+  const named = (error && error.table) ? String(error.table)
+    : (/on table "([^"]+)"/.exec(message) || [])[1] || '';
+  const words = TABLE_WORDS[named];
+  if (!words) {
+    return {
+      ar: 'الشركة فيها بيانات مرتبطة لسه، فمفيش حذف. شيل البيانات المرتبطة الأول أو أرشف الشركة.',
+      en: 'The company still has related rows, so nothing was deleted. Remove them first, or archive the company.',
+    };
+  }
+  return {
+    ar: `الشركة فيها بيانات مرتبطة لسه (${words[0]}), فمفيش حذف. شيلها الأول أو أرشف الشركة.`,
+    en: `The company still has related rows (${words[1]}), so nothing was deleted. Remove them first, or archive the company.`,
+  };
+}
+
 export async function deleteCompany(db, companyId, { force = false } = {}) {
   const id = Number(companyId);
   if (!Number.isInteger(id) || id <= 0) throw new Error('bad_company');

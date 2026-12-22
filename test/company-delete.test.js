@@ -172,3 +172,31 @@ test('a company holding only a partner is deleted whole', async () => {
   });
   assert.equal(removed.partners, 1, 'the partner was not removed');
 });
+
+// What the operator reads when the delete fails. The driver says a constraint and a table in
+// Postgres, and nothing at all in SQLite; neither is a sentence for a person, and "the company could
+// not be deleted" without a reason is the same defect as a delete that fails: the operator presses
+// the button and cannot tell what is in the way.
+test('a refused delete names what is in the way, in words and without the driver', async () => {
+  const { describeDeleteFailure } = await import('../src/company.js');
+  const pg = describeDeleteFailure({
+    code: '23503',
+    table: 'items',
+    message: 'update or delete on table "tax_codes" violates foreign key constraint "items_company_id_tax_code_id_fkey" on table "items"',
+  });
+  assert.ok(pg, 'a foreign key failure is described');
+  assert.match(pg.ar, /أصناف/, 'the Arabic sentence names the table in words');
+  assert.match(pg.en, /items/, 'the English sentence names the table in words');
+  for (const text of [pg.ar, pg.en]) {
+    assert.ok(!/23503|constraint|foreign key|violates/i.test(text), `no driver text in: ${text}`);
+    assert.ok(!/مقدرتش|could not be deleted/.test(text), `not the old dead end in: ${text}`);
+  }
+
+  // SQLite says only that a key failed. The sentence still names the state, and guesses no table.
+  const lite = describeDeleteFailure({ message: 'FOREIGN KEY constraint failed' });
+  assert.ok(lite, 'the SQLite shape is described too');
+  assert.match(lite.ar, /بيانات مرتبطة/);
+  assert.ok(!/FOREIGN KEY|constraint/i.test(lite.ar + lite.en), 'no driver text in the SQLite sentence');
+
+  assert.equal(describeDeleteFailure(new Error('boom')), null, 'anything else keeps the route fallback');
+});
