@@ -223,7 +223,9 @@ export async function linkBill(db, companyId, input, actor) {
         LEFT JOIN v_documents d ON d.id = l.document_id
        WHERE l.company_id = ? AND l.receipt_id = ? AND l.document_id <> ?`).get(companyId, receiptId, documentId);
     if (taken) {
-      const label = taken.doc_no ? `${taken.doc_no}` : `#${taken.document_id}`;
+      // A bill that has not been issued has no number yet, so the refusal names it as the draft it
+      // is rather than as a bare id nobody can look up.
+      const label = taken.doc_no ? `${taken.doc_no}` : (taken.document_id ? `مسودة #${taken.document_id}` : 'فاتورة تانية');
       throw new DomainError('receipt_already_billed',
         `إذن الاستلام ده مربوط بفاتورة تانية (${label}): الإذن الواحد بيتحاسب مرة واحدة`,
         `That receipt is already settled by another bill (${label}): one receipt is billed once`, 409);
@@ -243,7 +245,7 @@ export async function linkBill(db, companyId, input, actor) {
       const taken = await db.prepare(`SELECT l.document_id, d.doc_no FROM supplier_bill_links l
           LEFT JOIN v_documents d ON d.id = l.document_id
          WHERE l.company_id = ? AND l.receipt_id = ? AND l.document_id <> ?`).get(companyId, receiptId, documentId);
-      const label = taken && taken.doc_no ? `${taken.doc_no}` : 'فاتورة تانية';
+      const label = taken && taken.doc_no ? `${taken.doc_no}` : (taken && taken.document_id ? `مسودة #${taken.document_id}` : 'فاتورة تانية');
       throw new DomainError('receipt_already_billed',
         `إذن الاستلام ده مربوط بفاتورة تانية (${label}): الإذن الواحد بيتحاسب مرة واحدة`,
         `That receipt is already settled by another bill (${label}): one receipt is billed once`, 409);

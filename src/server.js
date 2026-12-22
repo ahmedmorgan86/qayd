@@ -2304,8 +2304,42 @@ document.getElementById('f').addEventListener('load', function () {
           emptyCta: t(lang, 'فاتورة بيع', 'Sales invoice') })}</div></div>
         <div class="split-detail">${D.documentViewBody({ lang, detail, company, etaCfg: cfg, payload, check, partner,
           today: todayIso(),
-          etaOn: await etaEnabled(db, companyId), showPayload: url.searchParams.get('payload') === '1' })}</div>
+          etaOn: await etaEnabled(db, companyId), showPayload: url.searchParams.get('payload') === '1' })}${detail.doc.doc_type === 'purchase_invoice'
+          ? PP.billLinkCard({
+            lang,
+            doc: detail.doc,
+            state: await P.billReceiptState(db, companyId, Number(m[1])),
+            orders: await withConnection(db, () => db.prepare(`SELECT id, year, po_no, order_date, status FROM purchase_orders
+                WHERE company_id = ? AND partner_id = ? AND status IN ('ordered', 'partially_received', 'received')
+                ORDER BY year DESC, po_no DESC LIMIT 50`).all(companyId, Number(detail.doc.partner_id))),
+            receipts: await withConnection(db, () => db.prepare(`SELECT r.*, po.year AS po_year, po.po_no AS po_no
+                FROM goods_receipts r JOIN purchase_orders po ON po.company_id = r.company_id AND po.id = r.po_id
+                WHERE r.company_id = ? AND po.partner_id = ? AND r.status = 'posted'
+                ORDER BY r.id DESC LIMIT 50`).all(companyId, Number(detail.doc.partner_id))),
+          })
+          : ''}</div>
       </div>`, flash);
+    return;
+  }
+  // The bill says which order it came from and which delivery it settles. One receipt settles one
+  // bill, and the refusal names the bill that took it (migration 028).
+  const linkOrder = url.pathname.match(/^\/invoices\/(\d+)\/link-order$/);
+  if (linkOrder && req.method === 'POST') {
+    const id = Number(linkOrder[1]);
+    const body = await readBody(req);
+    try {
+      const made = await P.linkBill(db, companyId, {
+        document_id: id,
+        po_id: Number(body.po_id),
+        receipt_id: body.receipt_id ? Number(body.receipt_id) : null,
+      }, auditActor(ctx));
+      redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(made.receipt_id
+        ? t(lang, 'تم ربط الفاتورة بالأمر والاستلام.', 'The bill is linked to the order and the receipt.')
+        : t(lang, 'تم ربط الفاتورة بالأمر، ولسه مستنية استلام مُرحّل.', 'The bill is linked to the order and waits for a posted receipt.')));
+    } catch (err) {
+      if (!(err instanceof L.DomainError)) throw err;
+      redirect(res, `/invoices/${id}?err=` + encodeURIComponent(err.messageFor(lang)));
+    }
     return;
   }
   // Collecting against an invoice. The engine could already record a payment - the till used it -
@@ -3122,9 +3156,77 @@ document.getElementById('f').addEventListener('load', function () {
         WHERE po.company_id = ? AND po.id = ?`).get(companyId, id));
     if (!order) { notFoundPage(t(lang, 'الأمر غير موجود', 'Order not found'), t(lang, 'مفيش أمر شراء بالرقم ده في الشركة.', 'No purchase order with that number in this company.'), '/purchase-orders', t(lang, 'إلى أوامر الشراء', 'To purchase orders')); return; }
     const lines = await withConnection(db, () => db.prepare('SELECT * FROM purchase_order_lines WHERE company_id = ? AND po_id = ? ORDER BY line_no').all(companyId, id));
-    const receipts = Number((await withConnection(db, () => db.prepare("SELECT COUNT(*) AS n FROM goods_receipts WHERE company_id = ? AND po_id = ? AND status = 'posted'").get(companyId, id))).n);
+    const receiptRows = await withConnection(db, () => db.prepare('SELECT * FROM goods_receipts WHERE company_id = ? AND po_id = ? ORDER BY id DESC').all(companyId, id));
+    const receipts = receiptRows.filter((r) => r.status === 'posted').length;
     page(res, ctx, `PO-${order.year}-${String(order.po_no).padStart(4, '0')}`,
-      t(lang, 'أمر شراء لمورد', 'A purchase order'), PP.purchaseOrderPage({ lang, order, lines, receipts }), flash);
+      t(lang, 'أمر شراء لمورد', 'A purchase order'), PP.purchaseOrderPage({ lang, order, lines, receipts, receiptRows }), flash);
+    return;
+  }
+  // Recording what arrived. The module could do it and no screen asked; the receipt is the step
+  // that lets the supplier bill post at all.
+  const grNew = url.pathname.match(/^\/purchase-orders\/(\d+)\/receipts\/new$/);
+  if (grNew && req.method === 'GET') {
+    const id = Number(grNew[1]);
+    const order = await withConnection(db, () => db.prepare(`SELECT po.*, p.name_ar AS supplier_ar, p.name_en AS supplier_en
+        FROM purchase_orders po JOIN partners p ON p.company_id = po.company_id AND p.id = po.partner_id
+        WHERE po.company_id = ? AND po.id = ?`).get(companyId, id));
+    if (!order) { notFoundPage(t(lang, 'الأمر غير موجود', 'Order not found'), t(lang, 'مفيش أمر شراء بالرقم ده في الشركة.', 'No purchase order with that number in this company.'), '/purchase-orders', t(lang, 'إلى أوامر الشراء', 'To purchase orders')); return; }
+    const lines = await withConnection(db, () => db.prepare('SELECT * FROM purchase_order_lines WHERE company_id = ? AND po_id = ? ORDER BY line_no').all(companyId, id));
+    const left = lines.some((l) => Number(l.quantity_milli) - Number(l.received_milli) > 0);
+    if (!left) {
+      redirect(res, `/purchase-orders/${id}?err=` + encodeURIComponent(t(lang, 'الأمر ده وصل بالكامل، مفيش باقي يستلم.', 'Everything on this order has arrived; there is nothing left to receive.')));
+      return;
+    }
+    page(res, ctx, t(lang, 'استلام', 'Receipt'),
+      t(lang, 'اللي وصل فعلاً، مش اللي اتطلب', 'What actually arrived, not what was ordered'),
+      PP.receiptForm({ lang, order, lines }), flash);
+    return;
+  }
+  const grPost = url.pathname.match(/^\/purchase-orders\/(\d+)\/receipts$/);
+  if (grPost && req.method === 'POST') {
+    const id = Number(grPost[1]);
+    const body = await readBody(req);
+    const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
+    const ids = arr(body.po_line_id);
+    const qtys = arr(body.qty);
+    const lines = [];
+    for (let i = 0; i < ids.length; i += 1) {
+      const raw = String(qtys[i] ?? '').trim();
+      if (!raw || Number(raw) === 0) continue;
+      lines.push({ po_line_id: Number(ids[i]), quantity_milli: parseQty(raw) });
+    }
+    try {
+      const made = await P.createReceipt(db, companyId, {
+        po_id: id,
+        received_at: dayOrThrow(body.received_at),
+        notes: body.notes,
+        client_token: String(body.client_token || '').trim(),
+        lines,
+      }, auditActor(ctx));
+      // A receipt that stays a draft moves nothing: the bill waits for a posted one. Posting it in
+      // the same submit is what a person means by "record what arrived".
+      const posted = await P.postReceipt(db, companyId, made.id, auditActor(ctx));
+      redirect(res, `/purchase-orders/${id}?ok=` + encodeURIComponent(t(lang,
+        `تم تسجيل الاستلام GR-${made.year}-${String(made.receipt_no).padStart(4, '0')} وترحيله.`,
+        `Receipt GR-${made.year}-${String(made.receipt_no).padStart(4, '0')} recorded and posted.`)));
+    } catch (err) {
+      if (!(err instanceof L.DomainError)) throw err;
+      redirect(res, `/purchase-orders/${id}/receipts/new?err=` + encodeURIComponent(err.messageFor(lang)));
+    }
+    return;
+  }
+  const grPostOne = url.pathname.match(/^\/goods-receipts\/(\d+)\/post$/);
+  if (grPostOne && req.method === 'POST') {
+    const id = Number(grPostOne[1]);
+    const receipt = await withConnection(db, () => db.prepare('SELECT po_id FROM goods_receipts WHERE company_id = ? AND id = ?').get(companyId, id));
+    try {
+      if (!receipt) throw new L.DomainError('missing', 'الإذن غير موجود', 'That receipt does not exist', 404);
+      await P.postReceipt(db, companyId, id, auditActor(ctx));
+      redirect(res, `/purchase-orders/${receipt.po_id}?ok=` + encodeURIComponent(t(lang, 'تم ترحيل الاستلام.', 'The receipt is posted.')));
+    } catch (err) {
+      if (!(err instanceof L.DomainError)) throw err;
+      redirect(res, `${receipt ? `/purchase-orders/${receipt.po_id}` : '/purchase-orders'}?err=` + encodeURIComponent(err.messageFor(lang)));
+    }
     return;
   }
   if (url.pathname === '/purchase-orders' && req.method === 'POST') {

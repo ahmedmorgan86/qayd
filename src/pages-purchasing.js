@@ -80,7 +80,7 @@ export function purchaseOrderForm({ lang, partners, taxCodes }) {
   </div>`;
 }
 
-export function purchaseOrderPage({ lang, order, lines, receipts }) {
+export function purchaseOrderPage({ lang, order, lines, receipts, receiptRows = [] }) {
   const actions = [];
   if (order.status === 'draft' || order.status === 'approved') actions.push(['ordered', L(lang, 'أرسلته للمورد', 'Sent to the supplier')]);
   if (order.status === 'draft') actions.push(['approved', L(lang, 'اعتمده', 'Approve it')]);
@@ -106,5 +106,94 @@ export function purchaseOrderPage({ lang, order, lines, receipts }) {
     </tr>`).join('')}</tbody></table>
     <div class="actions" style="margin-top:var(--s2)">${buttons}</div>
     <p class="small muted" style="margin-top:var(--s2)">${esc(L(lang, `إذون الاستلام: ${receipts}`, `Receipts recorded: ${receipts}`))}</p>
+    ${receiptBlock({ lang, order, receiptRows })}
+  </div>`;
+}
+
+// A receipt is the middle of the chain: the order says what was asked for, the receipt says what
+// arrived, and the supplier bill posts the entry. Without this block the module could record a
+// receipt but no screen asked for one.
+function receiptBlock({ lang, order, receiptRows }) {
+  const open = ['ordered', 'partially_received', 'received'].includes(order.status);
+  const rows = receiptRows.map((r) => `<tr>
+      <td data-label="${esc(L(lang, 'الإذن', 'Receipt'))}"><span class="q-num">GR-${esc(String(r.year))}-${esc(String(r.receipt_no).padStart(4, '0'))}</span></td>
+      <td data-label="${esc(L(lang, 'التاريخ', 'Date'))}"><span class="q-num q-muted">${esc(String(r.received_at || '').split('-').reverse().join('/'))}</span></td>
+      <td data-label="${esc(L(lang, 'الحالة', 'Status'))}"><span class="q-pill">${esc(r.status === 'posted' ? L(lang, 'مُرحّل', 'Posted') : L(lang, 'مسودة', 'Draft'))}</span></td>
+      <td>${r.status === 'posted' ? '' : `<form method="post" action="/goods-receipts/${esc(String(r.id))}/post" style="display:inline">
+        <button class="btn ghost sm" type="submit">${esc(L(lang, 'رحّله', 'Post it'))}</button></form>`}</td>
+    </tr>`).join('');
+  return `<div style="margin-top:var(--s3)">
+    <div class="actions" style="justify-content:space-between;align-items:center">
+      <h3 style="margin:0">${esc(L(lang, 'إذون الاستلام', 'Goods receipts'))}</h3>
+      ${open ? `<a class="btn ghost sm" href="/purchase-orders/${esc(String(order.id))}/receipts/new">${esc(L(lang, 'سجّل استلام', 'Record a receipt'))}</a>` : ''}
+    </div>
+    ${receiptRows.length ? `<table class="q-table" style="width:100%;margin-top:var(--s2)"><thead><tr>
+      <th>${esc(L(lang, 'الإذن', 'Receipt'))}</th><th>${esc(L(lang, 'التاريخ', 'Date'))}</th>
+      <th>${esc(L(lang, 'الحالة', 'Status'))}</th><th></th>
+    </tr></thead><tbody>${rows}</tbody></table>`
+      : `<p class="small muted" style="margin-top:var(--s2)">${esc(L(lang, 'مفيش استلام مسجّل. الفاتورة مش هتترحّل قبل إذن استلام مُرحّل.', 'Nothing has arrived yet. The bill will not post before a receipt is posted.'))}</p>`}
+  </div>`;
+}
+
+export function receiptForm({ lang, order, lines }) {
+  const open = lines.filter((l) => Number(l.quantity_milli) - Number(l.received_milli) > 0);
+  const rows = open.map((l) => {
+    const left = (Number(l.quantity_milli) - Number(l.received_milli)) / 1000;
+    return `<div class="entryline ln">
+      <input type="hidden" name="po_line_id" value="${esc(String(l.id))}">
+      <div class="field"><label>${esc(L(lang, `بند ${l.line_no}`, `Line ${l.line_no}`))}</label><input value="${esc(l.description)}" readonly></div>
+      <div class="field"><label>${esc(L(lang, 'الباقي', 'Remaining'))}</label><input value="${esc(String(left))}" readonly dir="ltr"></div>
+      <div class="field"><label>${esc(L(lang, 'وصل الآن', 'Arrived now'))}</label><input name="qty" inputmode="decimal" dir="ltr" placeholder="0" value="${esc(String(left))}"></div>
+    </div>`;
+  }).join('');
+  return `<div class="card">
+    <h2>${esc(L(lang, 'استلام على', 'A receipt against'))} PO-${esc(String(order.year))}-${esc(String(order.po_no).padStart(4, '0'))}</h2>
+    <form method="post" action="/purchase-orders/${esc(String(order.id))}/receipts">
+      <div class="row2">
+        <div class="field"><label>${esc(L(lang, 'تاريخ الاستلام', 'Received on'))}</label><input name="received_at" required dir="ltr" placeholder="dd/mm/yyyy" value="${esc(new Date().toISOString().slice(0, 10).split('-').reverse().join('/'))}"></div>
+        <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes" maxlength="500"></div>
+      </div>
+      <div class="entryhead"><span>${esc(L(lang, 'البند', 'Line'))}</span><span>${esc(L(lang, 'الباقي', 'Remaining'))}</span><span>${esc(L(lang, 'وصل الآن', 'Arrived now'))}</span></div>
+      <div class="entrylines">${rows}</div>
+      <p class="small muted">${esc(L(lang, 'الاستلام ما بيمسش الدفاتر. اللي بيمس الدفاتر فاتورة المورد، وهي بتستنى الاستلام ده يترحّل.', 'A receipt touches no books. The books move with the supplier bill, and that bill waits for this receipt to be posted.'))}</p>
+      <div class="actions"><button class="btn" type="submit">${esc(L(lang, 'سجّل الاستلام', 'Record the receipt'))}</button></div>
+    </form>
+  </div>`;
+}
+
+// The other end of the chain: the supplier bill points at an order and the receipt it settles. One
+// receipt settles one bill, so the card shows what is already taken rather than offering it again.
+export function billLinkCard({ lang, doc, state, orders, receipts }) {
+  const poLabel = (o) => `PO-${o.year}-${String(o.po_no).padStart(4, '0')}`;
+  const grLabel = (r) => `GR-${r.year}-${String(r.receipt_no).padStart(4, '0')} (PO-${r.po_year}-${String(r.po_no).padStart(4, '0')})`;
+  if (state && state.linked) {
+    const po = orders.find((o) => Number(o.id) === Number(state.po_id));
+    const gr = receipts.find((r) => Number(r.id) === Number(state.receipt_id));
+    return `<div class="card">
+      <h3>${esc(L(lang, 'أمر الشراء والاستلام', 'Order and receipt'))}</h3>
+      <p class="small">${esc(L(lang, 'الفاتورة مربوطة بـ', 'This bill is linked to'))} <b class="q-num">${esc(po ? poLabel(po) : `#${state.po_id}`)}</b>${state.receipt_id
+        ? ` · ${esc(L(lang, 'والاستلام', 'and receipt'))} <b class="q-num">${esc(gr ? grLabel(gr) : `#${state.receipt_id}`)}</b>`
+        : ` · ${esc(L(lang, 'ولسه مستنية إذن استلام', 'and is still waiting for a receipt'))}`}</p>
+      ${state.already_billed && state.receipt_id ? `<p class="small muted">${esc(L(lang, 'الإذن ده بيتحاسب مرة واحدة: لو فاتورة تانية حاولت تمسكه هتُرفض.', 'That receipt is billed once: another bill that tries to take it is refused.'))}</p>` : ''}
+    </div>`;
+  }
+  if (!orders.length) {
+    return `<div class="card">
+      <h3>${esc(L(lang, 'أمر الشراء والاستلام', 'Order and receipt'))}</h3>
+      <p class="small muted">${esc(L(lang, 'مفيش أمر شراء مفتوح للمورد ده. الفاتورة دي هتترحّل زي أي فاتورة شراء مربوطة بإذن استلام.', 'This supplier has no open purchase order. The bill posts like any purchase invoice, without a receipt behind it.'))}</p>
+    </div>`;
+  }
+  const poOptions = orders.map((o) => `<option value="${esc(String(o.id))}">${esc(poLabel(o))} · ${esc(String(o.order_date || '').split('-').reverse().join('/'))}</option>`).join('');
+  const grOptions = receipts.map((r) => `<option value="${esc(String(r.id))}">${esc(grLabel(r))} · ${esc(String(r.received_at || '').split('-').reverse().join('/'))}</option>`).join('');
+  return `<div class="card">
+    <h3>${esc(L(lang, 'أمر الشراء والاستلام', 'Order and receipt'))}</h3>
+    <form method="post" action="/invoices/${esc(String(doc.id))}/link-order">
+      <div class="row2">
+        <div class="field"><label>${esc(L(lang, 'أمر الشراء', 'Purchase order'))}</label><select name="po_id" required>${poOptions}</select></div>
+        <div class="field"><label>${esc(L(lang, 'إذن الاستلام', 'Goods receipt'))}</label><select name="receipt_id"><option value="">${esc(L(lang, 'لسه ماوصلش', 'Nothing arrived yet'))}</option>${grOptions}</select></div>
+      </div>
+      <p class="small muted">${esc(L(lang, 'الإذن الواحد بيتحاسب مرة واحدة. لو الإذن مربوط بفاتورة تانية، الربط بيترفض ويقول رقم الفاتورة الأولى.', 'One receipt is billed once. If it is already settled by another bill, the link is refused and names the first bill.'))}</p>
+      <div class="actions"><button class="btn ghost" type="submit">${esc(L(lang, 'اربط الفاتورة بالأمر', 'Link the bill to the order'))}</button></div>
+    </form>
   </div>`;
 }
