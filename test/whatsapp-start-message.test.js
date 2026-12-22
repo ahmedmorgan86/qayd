@@ -78,10 +78,6 @@ test('an accepted session with no code yet says preparing, and the screen reload
     assert.match(where, /بيجهّز الكود|Preparing the code/, `the press answers at once and says so: ${where}`);
     assert.doesNotMatch(where, /جاهز للمسح|ready to scan/, `a code that does not exist yet is not "ready to scan": ${where}`);
 
-    // The wait runs behind the answer, and on the single-connection Postgres the suite uses, a
-    // background write can land while this next request is reading. Let it settle first: what is
-    // being tested here is the page, not the race.
-    await new Promise((r) => { setTimeout(r, 150); });
     // The screen reads the stored row, so it has to come back for it - but by asking for the row, not
     // by reloading the page: a reload every few seconds cuts the scroll and anything half typed in
     // the test-message box below it.

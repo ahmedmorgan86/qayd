@@ -446,7 +446,10 @@ export function waitForCode(db, companyId, config = waConfig(), fetchImpl = fetc
       for (let attempt = 0; attempt < qrWaitAttempts(); attempt += 1) {
         await rest(qrWaitMs());
         if (!current()) return last;
-        last = await refreshSession(db, companyId, config, fetchImpl);
+        // Through withConnection, like the worker: a background write must take its turn with the
+        // requests around it. On the single-connection Postgres it would otherwise land in the
+        // middle of somebody else's read, which is how a screen shows the wrong company's row.
+        last = await withConnection(db, () => refreshSession(db, companyId, config, fetchImpl));
         // The code is in the row, or the session has moved on to connected or failed: either way
         // there is nothing left to wait for.
         if (last.has_qr || last.state !== 'waiting_scan') break;
