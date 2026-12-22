@@ -24,7 +24,10 @@ const VERB_AR = {
   reopen: ['إعادة فتح', 'reopened'], pay: ['سداد', 'paid'],
   merge_flat_codes: ['دمج أكواد الشجرة القديمة', 'merged the old chart codes'],
   activate: ['تفعيل', 'activated'], deactivate: ['إيقاف', 'deactivated'],
-  cancel_draft: ['إلغاء مسودة', 'cancelled a draft'], eta: ['إرسال للمصلحة', 'sent to the ETA'],
+  // The old rows keep cancel_draft: history is not rewritten, and the label says what was done at
+  // the time it was recorded, which was a delete under the old name.
+  delete_draft: ['حذف مسودة', 'deleted a draft'],
+  cancel_draft: ['حذف مسودة', 'deleted a draft'], eta: ['إرسال للمصلحة', 'sent to the ETA'],
   receive: ['إضافة مخزون', 'received stock'], issue: ['صرف مخزون', 'issued stock'],
   accept: ['قبول', 'accepted'], reject: ['رفض', 'rejected'],
   open: ['فتح وردية', 'opened a shift'], close: ['إقفال وردية', 'closed a shift'],

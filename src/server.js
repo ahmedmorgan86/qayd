@@ -2295,7 +2295,9 @@ document.getElementById('f').addEventListener('load', function () {
     const detail = await L.getDocument(db, companyId, id);
     await L.cancelDraft(db, companyId, id, ctx.me ? ctx.me.id : 'owner');
     const list = detail.doc.doc_type === 'purchase_invoice' ? '/purchases' : '/invoices';
-    redirect(res, list + '?ok=' + encodeURIComponent(t(lang, 'تم إلغاء المسودة', 'Draft cancelled')));
+    // The words match the code: the draft is deleted, and the screen says deleted. It used to say
+    // "cancelled" over a DELETE, which is a promise for a state the product never produces.
+    redirect(res, list + '?ok=' + encodeURIComponent(t(lang, 'تم حذف المسودة', 'Draft deleted')));
     return;
   }
 

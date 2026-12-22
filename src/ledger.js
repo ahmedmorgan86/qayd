@@ -1474,7 +1474,9 @@ export async function cancelDraft(db, companyId, id, actor) {
   await tx(db, async () => {
     await db.prepare('DELETE FROM document_lines WHERE document_id = ?').run(id);
     await db.prepare('DELETE FROM documents WHERE id = ?').run(id);
-    await audit(db, companyId, 'document', id, 'cancel_draft', actor, {});
+    // The action says what happened: the row is gone, so this is a delete, not a cancellation. A
+    // draft has no accounting effect, which is why removing it is allowed at all.
+    await audit(db, companyId, 'document', id, 'delete_draft', actor, {});
   });
 }
 
