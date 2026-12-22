@@ -615,6 +615,69 @@ export async function backupSummary(db, config = backupConfig()) {
   };
 }
 
+// ---------- what the alert reads ----------
+// A failed copy is a fact with a clock on it. The screen used to answer "when was the last backup"
+// and leave the reader to subtract: a row from three days ago read as a row. So the age is computed
+// here, once, in hours, and the same answer feeds the health check, which is what a monitor reads.
+// Thirty-six hours, not twenty-four: a daily copy written at 02:00 is 34 hours old just before the
+// next one, and an alert that cries every afternoon is an alert nobody reads.
+export const BACKUP_STALE_AFTER_MS = 36 * 60 * 60 * 1000;
+
+export async function backupAlert(db, { now = new Date(), staleAfterMs = BACKUP_STALE_AFTER_MS, config = backupConfig() } = {}) {
+  let runs;
+  try {
+    runs = await listBackups(db, 100);
+  } catch (error) {
+    // A database that has no index yet is not a backup failure, and /api/health must not turn red
+    // because a query it added could not run.
+    return { checked: false, problem: null, reason: String((error && (error.code || error.message)) || error).slice(0, 120) };
+  }
+  const lastOk = runs.find((r) => r.status === 'ok' && r.kind !== 'restore') || null;
+  const lastOkAt = lastOk ? String(lastOk.finished_at || lastOk.started_at) : null;
+  const lastOkMs = lastOkAt ? new Date(lastOkAt).getTime() : null;
+  const ageHours = Number.isFinite(lastOkMs) ? Math.floor((now.getTime() - lastOkMs) / 3600000) : null;
+  const lastFailure = runs.find((r) => r.status === 'failed') || null;
+  const lastFailureMs = lastFailure ? new Date(String(lastFailure.finished_at || lastFailure.started_at)).getTime() : null;
+  // A failure older than the last good copy was answered by that copy; only a failure newer than it
+  // is still an open question about whether this installation has a usable backup.
+  const failedSinceOk = Boolean(lastFailure && Number.isFinite(lastFailureMs)
+    && (!Number.isFinite(lastOkMs) || lastFailureMs > lastOkMs));
+  const running = runs.filter((r) => r.status === 'running').length;
+  const stale = Number.isFinite(lastOkMs) ? (now.getTime() - lastOkMs) > staleAfterMs : false;
+  // Nothing to alert on when nobody ever asked for a backup: an installation with no key has its
+  // own line on the screen, and a monitor does not need to be told about a choice.
+  const expected = Boolean(config.key) || runs.length > 0;
+  let problem = null;
+  if (expected && failedSinceOk) problem = 'failed';
+  else if (expected && !lastOk && runs.length) problem = 'never';
+  else if (expected && stale) problem = 'stale';
+  return {
+    checked: true,
+    problem,
+    stale,
+    age_hours: ageHours,
+    last_ok_at: lastOkAt,
+    last_ok_kind: lastOk ? String(lastOk.kind) : null,
+    last_failure_at: lastFailure ? String(lastFailure.finished_at || lastFailure.started_at) : null,
+    last_failure_kind: lastFailure ? String(lastFailure.kind) : null,
+    last_failure_error: lastFailure && lastFailure.error ? String(lastFailure.error).slice(0, 200) : null,
+    failed_since_ok: failedSinceOk,
+    running,
+    stale_after_hours: Math.round(staleAfterMs / 3600000),
+  };
+}
+
+// One line for /api/health's warnings, or null when there is nothing to say. Written here so the
+// sentence a monitor reads and the sentence on the screen cannot drift apart.
+export function backupAlertLine(alert) {
+  if (!alert || !alert.checked || !alert.problem) return null;
+  if (alert.problem === 'failed') {
+    return `backup: the last copy failed at ${alert.last_failure_at} (${alert.last_failure_error || 'no reason recorded'}) and no good copy is newer`;
+  }
+  if (alert.problem === 'never') return 'backup: no copy has ever succeeded on this installation';
+  return `backup: the last good copy is ${alert.age_hours} hours old (alert after ${alert.stale_after_hours})`;
+}
+
 // ---------- the watchdog ----------
 // failStaleRuns existed and nothing called it. A manual run started on 18 Dec was still 'running'
 // three days later, and the row on the screen was the only thing that ever said so - a backup that

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { trialEndFor } from './subscription.js';
-import { backupConfig, backupSummary, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
+import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
@@ -1053,6 +1053,12 @@ async function handle(req, res) {
     // windows on 22 Dec: a table the database has and the schema file has not learned yet stopped
     // the answer for work that was never in danger (src/schema-drift-class.js).
     const driftClass = (await import('./schema-drift-class.js')).classifyDrift(SCHEMA_DRIFT);
+    // A copy that failed, or one older than a day and a half, is found out only when somebody needs
+    // it - which is the worst possible moment. It is not schema drift and it does not stop the
+    // product, so it is a warning and a block of its own, never a red answer: `backup.problem` is
+    // what a monitor reads, and the same number is on the screen.
+    const backup = await backupAlert(db).catch(() => null);
+    const backupLine = backupAlertLine(backup);
     const body = JSON.stringify({
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
@@ -1063,7 +1069,8 @@ async function handle(req, res) {
       drift_level: driftClass.drift_level,
       impact: driftClass.impact,
       blocking: driftClass.drift_level,
-      warnings: driftClass.soft,
+      warnings: backupLine ? [...driftClass.soft, backupLine] : driftClass.soft,
+      backup,
       reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice(), append_only_update_grants: APPEND_ONLY_OPEN.slice() },
       unverified: DRIFT_UNCHECKED.slice(),
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
@@ -4334,9 +4341,12 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/settings/backup' && req.method === 'GET') {
     const config = backupConfig();
     const summary = await backupSummary(db, config);
+    // The same call /api/health makes, so the age on the screen and the number a monitor alerts on
+    // are one number.
+    const alert = await backupAlert(db, { config }).catch(() => null);
     page(res, ctx, t(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'),
       t(lang, 'نسخة مشفرة كل يوم، واستعادة بضغطة', 'An encrypted copy every day, and a restore in one step'),
-      backupBody({ lang, summary, restoreError: url.searchParams.get('rerr') || '' }), flash);
+      backupBody({ lang, summary, alert, restoreError: url.searchParams.get('rerr') || '' }), flash);
     return;
   }
   if (url.pathname === '/settings/backup/run' && req.method === 'POST') {
