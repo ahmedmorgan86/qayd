@@ -110,3 +110,18 @@ test('the refund form on the invoice page posts to the route', { timeout: 30000 
   const row = await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_refunds WHERE document_id = ?').get(inv);
   assert.equal(Number(row.n), 11400, 'the route did not record the refund');
 });
+
+test('the invoice page lists the refund and offers the form only while a credit is left', { timeout: 30000 }, async () => {
+  const inv = await invoice(10);
+  await post(`/documents/${inv}/pay`, { amount: '1140.00', method: 'cash', paid_on: '2026-12-12', token: randomUUID() });
+  const credit = await post('/invoices/credit', { partner_id: String(customer), reference_document_id: String(inv), issue_date: '2026-12-15', item_id: '', description: 'بند', qty: '2', price: '100', discount: '0', tax_code_id: String(tax.id) });
+  const creditId = Number(String(credit.headers.get('location') || '').match(/\/invoices\/(\d+)/)[1]);
+  await post(`/documents/${creditId}/issue`, {});
+  // 228.00 is owed back: the form is offered, and the page says so.
+  const before = await (await fetch(`${base}/invoices/${inv}`, { redirect: 'manual' })).text();
+  assert.match(before, /documents\/\d+\/refund/, 'the refund form is not on the page while a credit is owed');
+  await post(`/documents/${inv}/refund`, { amount: '228.00', method: 'cash', paid_on: '2026-12-18' });
+  const after = await (await fetch(`${base}/invoices/${inv}`, { redirect: 'manual' })).text();
+  assert.match(after, /المبالغ المردودة|Refunded/, 'the page does not list the refund it recorded');
+  assert.doesNotMatch(after, /documents\/\d+\/refund/, 'the refund form is still offered with no credit left');
+});

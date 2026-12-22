@@ -283,6 +283,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <div class="grid">
         <div class="kpi"><div class="k">${esc(L(lang, 'الإجمالي', 'Total'))}${foreign ? ` (${esc(doc.currency)})` : ''}</div><div class="v">${esc(fmtMoney(doc.total_cents))}</div></div>
         <div class="kpi"><div class="k">${esc(L(lang, 'مدفوع', 'Paid'))}</div><div class="v">${esc(fmtMoney(paidCents))}</div></div>
+        ${refundedCents > 0 ? `<div class="kpi"><div class="k">${esc(L(lang, 'مردود للعميل', 'Refunded'))}</div><div class="v">${esc(fmtMoney(refundedCents))}</div></div>` : ''}
         <div class="kpi"><div class="k">${esc(L(lang, 'المتبقي', 'Remaining'))}</div><div class="v">${esc(fmtMoney(remainingCents))}</div></div>
       </div>
       ${fxNote}
@@ -332,6 +333,20 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}"><bdi class="mono">${esc(fmtMoney(p.amount_cents))}</bdi></td>
         <td data-label="${esc(L(lang, 'القيد', 'Entry'))}">${p.journal_entry_id ? `<a class="mono" href="/entries/${esc(p.journal_entry_id)}">#${esc(p.journal_entry_id)}</a>` : '—'}</td>
         <td data-label="${esc(L(lang, 'ملاحظة', 'Note'))}">${esc(p.note || '')}</td>
+      </tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${detail.refunds && detail.refunds.length ? `<div class="hr"></div>
+      <h3 style="margin:0 0 var(--s1)">${esc(L(lang, 'المبالغ المردودة', 'Refunded'))}</h3>
+      <div class="tscroll"><table class="stack"><thead><tr>
+        <th>${esc(L(lang, 'التاريخ', 'Date'))}</th><th>${esc(L(lang, 'الطريقة', 'Method'))}</th>
+        <th class="num">${esc(L(lang, 'المبلغ', 'Amount'))}</th><th>${esc(L(lang, 'القيد', 'Entry'))}</th><th>${esc(L(lang, 'ملاحظة', 'Note'))}</th>
+      </tr></thead><tbody>
+      ${detail.refunds.map((r) => `<tr>
+        <td data-label="${esc(L(lang, 'التاريخ', 'Date'))}"><span class="mono">${esc(fmtDate(r.paid_on, lang))}</span></td>
+        <td data-label="${esc(L(lang, 'الطريقة', 'Method'))}">${esc(PAY_LABEL[r.method] || r.method)}</td>
+        <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}"><bdi class="mono">${esc(fmtMoney(r.amount_cents))}</bdi></td>
+        <td data-label="${esc(L(lang, 'القيد', 'Entry'))}">${r.journal_entry_id ? `<a class="mono" href="/entries/${esc(r.journal_entry_id)}">#${esc(r.journal_entry_id)}</a>` : '—'}</td>
+        <td data-label="${esc(L(lang, 'ملاحظة', 'Note'))}">${esc(r.note || '')}</td>
       </tr>`).join('')}
       </tbody></table></div>` : ''}
     </div>`
