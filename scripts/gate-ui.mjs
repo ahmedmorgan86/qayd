@@ -354,6 +354,12 @@ const MEASURE = `(() => {
     const name = (el.className ? '.' + String(el.className).split(' ')[0] + ' ' : '') + (el.textContent || '').trim().slice(0, 16);
     if (pk.padding === '0px') pickerBad.push(name + ' has no padding');
     if (!pk.boxShadow || pk.boxShadow === 'none') pickerBad.push(name + ' has no shadow');
+    // The arrow is ours too. It is a background image at 16px 16px in both bundles, and a bundle that
+    // swaps or drops the image leaves the field looking like the browser's again - the last thing the
+    // closed select still showed after the picker was taken over.
+    if (cs2.backgroundImage && cs2.backgroundImage !== 'none' && !/16px 16px/.test(cs2.backgroundSize)) {
+      pickerBad.push(name + ' arrow is ' + cs2.backgroundSize);
+    }
   }
   // A paragraph that sits on a card it does not belong to. The landing hero did exactly that and only
   // a person looking at the page caught it, so live-check has measured it on the five public pages
