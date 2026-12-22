@@ -113,7 +113,12 @@ For any table a migration adds:
    policy and no `tenant_guard` and the isolation check counts it as a hole.
 
 The checks that catch each one already exist (`schema-order`, `tenant-registry`, `tenant-rls`,
-`pg-parity`, `schema-drift`); read them before pushing rather than after. And the order still
+`pg-parity`, `schema-drift`); read them before pushing rather than after.
+
+**Changed an expression or a field name in `src/server.js`? Update `test/pg-parity.test.js` in the
+same commit.** That check pins the health answer's shape on purpose, and it went red three times on
+22 Dec for changes that were correct and left the guard to be surprised. The guard is doing its job;
+the commit is what has to move with it. And the order still
 matters: the commit that carries 1-5 has to be green before the migration is applied, because the
 deployed code compares the database against the schema file in both directions.
 
