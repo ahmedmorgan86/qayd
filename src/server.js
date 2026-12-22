@@ -4212,7 +4212,7 @@ document.getElementById('f').addEventListener('load', function () {
         : out.code === 'provider_not_configured'
           ? t(lang, 'مفيش مزوّد واتساب متظبط على السيرفر', 'No WhatsApp provider is set up on this server')
           : out.state === 'waiting_scan'
-            ? t(lang, 'الكود جاهز للمسح', 'The code is ready to scan')
+            ? t(lang, 'بيجهّز الكود، هيظهر على الشاشة في ثواني', 'Preparing the code - it appears on this screen in a few seconds')
             : out.state === 'failed'
               ? t(lang, `المزوّد رفض إنشاء الجلسة (${out.code || 'failed'})`, `The provider refused the session (${out.code || 'failed'})`)
               : t(lang, `حالة الجلسة: ${out.state}`, `The session is ${out.state}`);

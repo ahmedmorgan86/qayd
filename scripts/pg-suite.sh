@@ -26,6 +26,12 @@ FILES=${*:-test/*.test.js}
 psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN CREATE ROLE qayd_app LOGIN PASSWORD 'qayd'; END IF; END \$\$;" >/dev/null
 FAILED=0
 RAN=0
+# The WhatsApp wait for a code runs behind the answer, thirty seconds long by design (measured
+# 22 Dec: SCAN_QR_CODE from about +20s). No test measures that clock, and a test that leaves the
+# wait running would hold its process for half a minute, so the suite runs it at five milliseconds.
+QAYD_WA_QR_WAIT_MS=${QAYD_WA_QR_WAIT_MS:-5}
+QAYD_WA_QR_POLLS=${QAYD_WA_QR_POLLS:-12}
+export QAYD_WA_QR_WAIT_MS QAYD_WA_QR_POLLS
 for f in $FILES; do
   db="qayd_$(echo "$f" | tr -c 'a-zA-Z0-9' '_' | cut -c1-50)"
   psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true

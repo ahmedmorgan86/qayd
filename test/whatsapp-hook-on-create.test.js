@@ -202,9 +202,31 @@ test('a session event does not wipe the QR the app just stored', { timeout: 6000
   assert.equal(up.qr_data_url, null, 'and a connected session keeps no stale code');
 });
 
+test('the wait outlasts the window the provider was measured in', () => {
+  // 22 Dec on the micro: the session sat in SCAN_QR_CODE from about +20s, and the code came back in
+  // 145ms once it existed. A wait shorter than that window is a screen that gives up just before
+  // the thing it is waiting for. This pins the production numbers without spending the time.
+  const ms = process.env.QAYD_WA_QR_WAIT_MS;
+  const polls = process.env.QAYD_WA_QR_POLLS;
+  delete process.env.QAYD_WA_QR_WAIT_MS;
+  delete process.env.QAYD_WA_QR_POLLS;
+  try {
+    assert.equal(W.qrWaitMs(), 2500);
+    assert.equal(W.qrWaitAttempts(), 12);
+    assert.ok(W.qrWaitMs() * W.qrWaitAttempts() >= 20000, 'the wait has to outlast the measured +20s');
+  } finally {
+    if (ms !== undefined) process.env.QAYD_WA_QR_WAIT_MS = ms;
+    if (polls !== undefined) process.env.QAYD_WA_QR_POLLS = polls;
+  }
+});
+
 test('starting a session waits for the code instead of asking once and giving up', { timeout: 60000 }, async () => {
   // The provider has no code for the first moment after a session is created, and the screen reads
-  // the stored row: asking once stored "waiting" with no code, and nothing asked again.
+  // the stored row: asking once stored "waiting" with no code, and nothing asked again. The wait
+  // runs behind the answer now, not inside it, so this asks the returned promise how it ended.
+  // The interval is set to a millisecond: the test measures the waiting, not the clock.
+  process.env.QAYD_WA_QR_WAIT_MS = '1';
+  process.env.QAYD_WA_QR_POLLS = '12';
   const config = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
   let qrCalls = 0;
   const slowQr = async (url, init = {}) => {
@@ -222,8 +244,11 @@ test('starting a session waits for the code instead of asking once and giving up
     return { ok: true, text: async () => '{}' };
   };
   const out = await W.startSession(db, 1, config, slowQr);
+  assert.equal(out.state, 'waiting_scan');
+  assert.equal(out.preparing, true, 'the press answers at once, before the code exists');
+  assert.equal(out.has_qr, false, 'and it does not wait for the picture inside the request');
+  await out.ready;
   assert.ok(qrCalls >= 3, `the code was asked for until it arrived (asks: ${qrCalls})`);
-  assert.equal(out.has_qr, true, 'and the code is stored before the person looks');
   const row = await W.getSession(db, 1);
   assert.ok(row.qr_data_url && row.qr_data_url.startsWith('data:image/png;base64,'), 'a picture the page can draw');
 });

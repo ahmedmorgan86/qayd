@@ -49,8 +49,9 @@ export function whatsappBody({ lang, session, messages, configured }) {
         'Open WhatsApp on the company phone, Linked devices, Link a device, and scan the code.'))}</p>
     </div>` : ''}
     ${session.state === 'waiting_scan' && !session.qr_data_url ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
-      'الجلسة بانتظار المسح، والكود لسه ما وصلش. اضغط تحديث الحالة بعد لحظة.',
-      'The session is waiting to be scanned and the code has not arrived yet. Press refresh in a moment.'))}</p>` : ''}
+      'الجلسة بانتظار المسح، والكود لسه ما وصلش. الصفحة بتحدّث نفسها لحد ما الكود يظهر.',
+      'The session is waiting to be scanned and the code has not arrived yet. This page reloads itself until it does.'))}</p>
+    <script>setTimeout(function(){window.location.replace(window.location.pathname + '?waiting=1');}, 4000);</script>` : ''}
     <div class="q-page-actions" style="display:flex;gap:var(--s1);flex-wrap:wrap">
       ${configured ? `<form method="post" action="/settings/whatsapp/start"><button class="btn sm">${esc(L(lang, 'ربط / كود جديد', 'Link / new code'))}</button></form>` : ''}
       ${configured ? `<form method="post" action="/settings/whatsapp/refresh"><button class="btn ghost sm">${esc(L(lang, 'تحديث الحالة', 'Refresh state'))}</button></form>` : ''}

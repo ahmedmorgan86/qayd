@@ -402,19 +402,61 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
   // The provider needs a moment before it has a code to show, and the screen reads the stored row -
   // so asking once, immediately, stores "waiting" with no code and nothing asks again. Measured
   // 22 Dec: the provider listed SCAN_QR_CODE at +20s and +40s while the page showed no code at all.
-  // The first few seconds are polled here, and a code that arrives is stored before the person looks.
+  // That wait does not belong inside this call. Holding the HTTP request open for it is a request
+  // that any proxy, or a phone on a weak network, cuts before the answer arrives - and the person,
+  // seeing a button that did nothing, presses it again and starts the session a second time. So the
+  // press reads the truth once (a session that is already connected must read connected, not
+  // "preparing") and hands the waiting to waitForCode, which fills the row in behind the answer.
   let state = await refreshSession(db, companyId, config, fetchImpl);
-  for (let attempt = 0; attempt < 4 && !state.has_qr && state.state === 'waiting_scan'; attempt += 1) {
-    await new Promise((resolve) => { setTimeout(resolve, 2500); });
-    state = await refreshSession(db, companyId, config, fetchImpl);
-  }
   // A session the provider holds in FAILED does not come back from start ("session is already
   // running"); restart is the call that means it, and it is the one a person pressing "link" means.
   if (state.state === 'failed') {
     const restarted = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/restart`);
     if (restarted.ok || restarted.code === 'provider_422') state = await refreshSession(db, companyId, config, fetchImpl);
   }
-  return state;
+  if (state.state !== 'waiting_scan' || state.has_qr) return state;
+  return { ...state, preparing: true, ready: waitForCode(db, companyId, config, fetchImpl) };
+}
+
+// How long the code is waited for, in the background. Measured 22 Dec on the micro: SCAN_QR_CODE
+// from about +20s, and the code itself came back in 145ms once the session had it. Twelve reads
+// two and a half seconds apart covers that window; both numbers are environment-settable so a test
+// does not pay thirty seconds to watch a wait it can finish in milliseconds.
+export const qrWaitAttempts = () => Number(process.env.QAYD_WA_QR_POLLS ?? 12);
+export const qrWaitMs = () => Number(process.env.QAYD_WA_QR_WAIT_MS ?? 2500);
+// A plain timer, on purpose: an unref'd one lets a test that awaits this wait hang forever, because
+// nothing is left to wake the loop. The suite shortens the interval instead of the timer's nature.
+const rest = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// One wait per company at a time. A second press supersedes the first rather than stacking a second
+// loop on the same row: the older loop sees it is no longer the current one at its next tick and
+// stops without touching the provider. The newest press is the one whose answer the person is
+// looking at, so the newest one is the one that writes.
+const qrWaits = new Map();
+export function waitForCode(db, companyId, config = waConfig(), fetchImpl = fetch) {
+  const key = String(companyId);
+  const generation = (qrWaits.get(key) || 0) + 1;
+  qrWaits.set(key, generation);
+  const current = () => qrWaits.get(key) === generation;
+  return (async () => {
+    let last = null;
+    try {
+      for (let attempt = 0; attempt < qrWaitAttempts(); attempt += 1) {
+        await rest(qrWaitMs());
+        if (!current()) return last;
+        last = await refreshSession(db, companyId, config, fetchImpl);
+        // The code is in the row, or the session has moved on to connected or failed: either way
+        // there is nothing left to wait for.
+        if (last.has_qr || last.state !== 'waiting_scan') break;
+      }
+    } catch {
+      // The row keeps whatever the last read wrote. A background wait that throws must not become
+      // an unhandled rejection in the server.
+    } finally {
+      if (current()) qrWaits.delete(key);
+    }
+    return last;
+  })();
 }
 
 // One read of the truth: ask the provider what the session is doing, and write that down. The QR

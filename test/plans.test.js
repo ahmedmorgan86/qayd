@@ -54,8 +54,12 @@ test('the seat price and the ten-month year are proposals, and no page prints th
     assert.equal(annualLabel(p, 'ar'), '', 'no year is printed for ' + p.code);
     assert.equal(annualLabel(p, 'en'), '', 'no year is printed for ' + p.code);
   }
-  assert.equal(seatLabel('ar'), '', 'no seat price is printed');
-  assert.equal(seatLabel('en'), '', 'no seat price is printed');
+  // Saying nothing was the other failure: a missing line reads as an unfinished page, and the
+  // customer has to ask. The label now says the price is on request, in both languages, and still
+  // names no figure - so the unapproved number cannot reach a page while the answer is still given.
+  assert.equal(seatLabel('ar'), 'المقعد الزيادة عن حدود الباقة سعره عند الطلب.', 'the Arabic line asks for the price, and prints none');
+  assert.equal(seatLabel('en'), 'An extra seat beyond the plan is priced on request.', 'the English line does the same');
+  assert.doesNotMatch(seatLabel('ar') + seatLabel('en'), /\d/, 'and no digit appears in either');
 });
 
 test('the price, the name and the limits are untouched by the truthfulness fix', () => {
