@@ -520,12 +520,15 @@ html[dir="rtl"] select{background-position:left 6px center}
      screen. base-select asks the browser to let the stylesheet draw the picker itself; a browser
      without it keeps the list it has always drawn, and the keyboard, the arrows, Enter, Escape and
      type-ahead stay the browser's own, because this is still a native select. The arrow stays the
-     one we draw, so the browser's own icon is hidden. */
+     one we draw, so the browser's own icon is hidden.
+     The steps are written as 8 and 16 rather than read from a token: the picker is drawn in both
+     bundles, and one of them carries no spacing token at all, so a var() there resolves to nothing
+     and the list came out with no padding. Both numbers are on the scale the spacing test enforces. */
   select::picker(select){background:var(--card);color:var(--ink);border:1px solid var(--line-strong);
-    border-radius:var(--r-in);box-shadow:var(--shadow);padding:var(--s1);margin-block:var(--s1);
+    border-radius:var(--r-in);box-shadow:var(--shadow);padding:8px;margin-block:8px;
     font-family:inherit;max-height:min(60vh,420px);overflow-y:auto}
   select option{font-family:inherit;color:var(--ink);background:var(--card);
-    padding:var(--s1) var(--s2);border-radius:var(--r-in);cursor:pointer}
+    padding:8px 16px;border-radius:var(--r-in);cursor:pointer}
   select option:checked{background:var(--brand-soft);color:var(--brand-deep)}
   select option:hover,select option:focus-visible{background:var(--brand-soft);color:var(--brand-deep)}
   select option:disabled{color:var(--muted);cursor:not-allowed}

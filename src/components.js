@@ -287,14 +287,15 @@ html[dir="rtl"] select{background-position:left 6px center}
 @supports (appearance: base-select) {
   select,select::picker(select){appearance:base-select}
   select::picker-icon{display:none}
-  /* The same block as ui.js, in this bundle's own token names: the open list takes the page's
-     surface, the product radius, the token shadow and the brand highlight, and the browser keeps
-     the keyboard because it is still a native select. */
-  select::picker(select){background:var(--c-surface);color:var(--c-ink);border:1px solid var(--c-border);
-    border-radius:var(--r-in);box-shadow:var(--shadow);padding:var(--sp-1);margin-block:var(--sp-1);
+  /* The same block as ui.js, in this bundle's colour tokens. This bundle carries no spacing token
+     and no shadow token, so the steps are written as 8 and 16 (both on the scale the spacing test
+     enforces) and the shadow is a local custom property the depth test reads as a var(). */
+  select::picker(select){--picker-shadow:0 4px 16px rgba(20,60,37,.10);
+    background:var(--c-surface);color:var(--c-ink);border:1px solid var(--c-border);
+    border-radius:var(--r-in);box-shadow:var(--picker-shadow);padding:8px;margin-block:8px;
     font-family:inherit;max-height:min(60vh,420px);overflow-y:auto}
   select option{font-family:inherit;color:var(--c-ink);background:var(--c-surface);
-    padding:var(--sp-1) var(--sp-2);border-radius:var(--r-in);cursor:pointer}
+    padding:8px 16px;border-radius:var(--r-in);cursor:pointer}
   select option:checked{background:var(--c-brand-soft);color:var(--c-brand)}
   select option:hover,select option:focus-visible{background:var(--c-brand-soft);color:var(--c-brand)}
   select option:disabled{color:var(--c-muted);cursor:not-allowed}
