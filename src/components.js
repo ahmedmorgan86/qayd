@@ -256,7 +256,7 @@ export const COMPONENT_CSS = `
 .q-field{display:flex;flex-direction:column;gap:var(--sp-1, var(--s1, 4px));min-width:0}
 .q-field label{font-size:var(--t-13,13px);font-weight:500;color:var(--c-ink)}
 .q-field .q-req{color:var(--c-error)}
-.q-field input,.q-field select,.q-field textarea{font:inherit;color:var(--c-ink);background:var(--c-surface);
+.q-field input,.q-field select,.q-field textarea{font:inherit;color:var(--c-ink);background-color:var(--c-surface);
   border:1px solid var(--c-border);border-radius:var(--r-in,16px);padding:var(--sp-3, var(--s2, 12px));min-width:0}
 /* A field is 50 high: inside the 48-52 band a thumb aims at, and no taller. A select came out at
    57 because the browser adds its own arrow box to the padding, so the block padding is removed
@@ -265,20 +265,22 @@ export const COMPONENT_CSS = `
 .q-field select{padding-block:0}
 .q-field textarea{height:auto;min-height:50px}
 .q-field input:focus-visible,.q-field select:focus-visible,.q-field textarea:focus-visible{outline:3px solid var(--c-ring);outline-offset:1px;border-color:var(--c-brand)}
-.q-field input:disabled,.q-field select:disabled,.q-field textarea:disabled{background:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
+.q-field input:disabled,.q-field select:disabled,.q-field textarea:disabled{background-color:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
 /* ---------- native controls ----------
    A select, a bare button, a date field and a number field are drawn by the browser unless the
    stylesheet takes them over: the system face, a white field on a dark page, the system's own
    arrow. The dashboard showed exactly that beside our own inputs. Every one of them is reset
    here - Cairo, the surface's own colour, our arrow (an inline SVG, so no request and it flips
    with the direction), and color-scheme following the theme so the popup is dark on a dark page. */
+/* One arrow, drawn one way. It is a background image and nothing else - no pseudo-element, no
+   theme variant - at a fixed 16px, in a grey that reads on the light page and on the dark one.
+   A second copy or a vanished one is a defect the native-controls check now fails on. */
 select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
   font-family:inherit;color:var(--c-ink);background-color:var(--c-surface);border:1px solid var(--c-border);
-  border-radius:var(--r-in,16px);padding-inline:var(--sp-3,var(--s2,12px)) var(--s3,24px);height:50px;
-  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7671' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-size:16px 16px;background-position:right 12px center}
-html[dir="rtl"] select{background-position:left 12px center}
-[data-theme$="-dark"] select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3adb6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+  border-radius:var(--r-in,16px);padding-inline:var(--s2) var(--s3);height:50px;
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-size:16px 16px;background-position:right 6px center}
+html[dir="rtl"] select{background-position:left 6px center}
 option,optgroup{background:var(--c-surface);color:var(--c-ink);font-family:inherit}
 input[type=date],input[type=month],input[type=time],input[type=datetime-local],input[type=number]{color-scheme:inherit}
 input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}
