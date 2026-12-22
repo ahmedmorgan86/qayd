@@ -1078,7 +1078,20 @@ function addMissingColumns(raw) {
 function openSqlite(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const raw = new DatabaseSync(file);
-  raw.exec('PRAGMA journal_mode = WAL;');
+  // A busy database is a wait, not a failure. The WAL switch takes an exclusive lock for a moment,
+  // and a full parallel suite on a container filesystem made that moment collide: test/aging.test.js
+  // died before its first test with "database is locked" (CI, 22 Dec) and the job went red on a
+  // commit that only added a document. The timeout is set first, because a busy handler that is not
+  // there yet is the same as no wait at all.
+  raw.exec('PRAGMA busy_timeout = 5000;');
+  try {
+    raw.exec('PRAGMA journal_mode = WAL;');
+  } catch (error) {
+    // Busy after the whole timeout, or a filesystem that cannot do WAL: the default journal mode is
+    // slower, not wrong, and a database that opens is worth more than a service that will not start.
+    if (!error || error.errcode !== 5) throw error;
+    console.warn('qayd: the database stayed busy switching to WAL, so it runs in the default journal mode');
+  }
   raw.exec(SCHEMA);
   addMissingColumns(raw);
   // A payment made before the column existed takes its branch from the document it pays, once.
