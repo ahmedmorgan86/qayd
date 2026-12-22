@@ -74,7 +74,7 @@ export function printVatYearPage({ lang, report, company }) {
 *{box-sizing:border-box}
 body{margin:0;font-family:'Cairo',sans-serif;color:#101828;font-size:11pt;line-height:1.5;background:#fff}
 .sheet{max-width:700px;margin:0 auto}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;border-bottom:2px solid #3730a3;padding-bottom:14px}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;border-bottom:2px solid #19634d;padding-bottom:14px}
 .co b{display:block;font-size:14pt;font-weight:800}
 .co span{display:block;font-size:9pt;color:#475467}
 .doc{text-align:end}

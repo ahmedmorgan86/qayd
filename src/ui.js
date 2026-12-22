@@ -151,7 +151,7 @@ export const CSS = `
      they cast the same shadow. A surface that carries a border instead keeps none. */
   --shadow:0 4px 16px rgba(20,60,37,.10);
   --sh-1:var(--shadow); --sh-2:var(--shadow); --sh-3:var(--shadow);
-  --sh-ring:0 0 0 3px var(--ring-soft, rgba(67,60,214,.16));
+  --sh-ring:0 0 0 3px var(--ring-soft, rgba(25,99,77,.18));
   --sh-underline:inset 0 -2px 0 currentColor;
 
   /* motion: one scale of durations, an ease-out curve for anything that enters or moves,
@@ -715,20 +715,20 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --brand:#75d6af; --brand-ink:#08281e; --brand-soft:#15312a; --brand-deep:#a8ecd1;
   --ok:#22d3ee; --ok-soft:#0b2b33; --warn:#f0b45e; --warn-soft:#2b2213; --bad:#ff8a80; --bad-soft:#2c1717;
   --info:#8fb8ff; --info-soft:#131f36;
-  --side-bg:#0e1421; --side-ink:#a6b1c7; --side-strong:#eef2fb; --side-active-bg:#1b2340; --side-active-ink:#b9b5ff; --side-line:#1e2740;
+  --side-bg:#0e1421; --side-ink:#a6b1c7; --side-strong:#eef2fb; --side-active-bg:#15312a; --side-active-ink:#75d6af; --side-line:#1e2740;
   --card-border:1px solid var(--line); --card-shadow:none;
   --radius:var(--r-out); --pad:var(--card-pad); --side-w:236px; --gap:var(--card-gap);
   --kpi-bg:#131a29; --kpi-border:1px solid var(--line); --kpi-shadow:none;
   --nav-radius:8px; --ic-op:.95;
-  --ring:#8f8aff; --ring-soft:rgba(143,138,255,.30); --row-hover:rgba(143,138,255,.10);
+  --ring:#75d6af; --ring-soft:rgba(117,214,175,.28); --row-hover:rgba(117,214,175,.08);
   --sk-base:#1a2233; --sk-hi:rgba(255,255,255,.05);
-  --tint-violet:rgba(143,138,255,.16); --tint-pink:rgba(255,138,180,.14);
+  --tint-violet:rgba(143,184,255,.16); --tint-pink:rgba(255,138,180,.14);
   --tint-green:rgba(95,211,163,.13); --tint-teal:rgba(110,205,235,.13);
-  --tile-violet:#bcb8ff; --tile-violet-soft:rgba(143,138,255,.18);
+  --tile-violet:#8fb8ff; --tile-violet-soft:rgba(143,184,255,.18);
   --tile-pink:#ff9dc0; --tile-pink-soft:rgba(255,138,180,.16);
   --tile-green:#6fdcaa; --tile-green-soft:rgba(95,211,163,.15);
   --tile-teal:#8fd8ea; --tile-teal-soft:rgba(110,205,235,.15);
-  --chart-a:#8f8aff; --chart-b:#5fd3a3;
+  --chart-a:#8fb8ff; --chart-b:#5fd3a3;
 }
 [data-theme="console-light"]{
   /* The background is darker than the card on purpose: white on #f2f4fa measured 1.07 against the
@@ -738,20 +738,20 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
   --brand:#19634d; --brand-ink:#fdfcfa; --brand-soft:#e8f3ed; --brand-deep:#124b3a;
   --ok:#0b7285; --ok-soft:#e5f3f7; --warn:#8a5a15; --warn-soft:#fbf2e2; --bad:#a5342c; --bad-soft:#fbeceb;
   --info:#2b4fb8; --info-soft:#eaf0fd;
-  --side-bg:#fdfcfa; --side-ink:#55617b; --side-strong:#101728; --side-active-bg:#ecebfc; --side-active-ink:#3a34c4; --side-line:#dde3ee;
+  --side-bg:#fdfcfa; --side-ink:#55617b; --side-strong:#101728; --side-active-bg:#e8f3ed; --side-active-ink:#19634d; --side-line:#dde3ee;
   --card-border:1px solid var(--line); --card-shadow:var(--sh-1);
   --radius:var(--r-out); --pad:var(--card-pad); --side-w:236px; --gap:var(--card-gap);
   --kpi-bg:#fdfcfa; --kpi-border:1px solid var(--line); --kpi-shadow:var(--sh-1);
   --nav-radius:8px; --ic-op:.95;
-  --ring:#433cd6; --ring-soft:rgba(67,60,214,.16); --row-hover:rgba(67,60,214,.05);
+  --ring:#19634d; --ring-soft:rgba(25,99,77,.18); --row-hover:rgba(25,99,77,.04);
   --sk-base:#e9edf6; --sk-hi:rgba(255,255,255,.7);
-  --tint-violet:rgba(67,60,214,.10); --tint-pink:rgba(194,37,92,.08);
+  --tint-violet:rgba(43,79,184,.10); --tint-pink:rgba(194,37,92,.08);
   --tint-green:rgba(31,107,77,.09); --tint-teal:rgba(15,107,122,.09);
-  --tile-violet:#4b43d9; --tile-violet-soft:rgba(67,60,214,.12);
+  --tile-violet:#2b4fb8; --tile-violet-soft:rgba(43,79,184,.12);
   --tile-pink:#b3225a; --tile-pink-soft:rgba(194,37,92,.10);
   --tile-green:#1c6b4c; --tile-green-soft:rgba(31,107,77,.11);
   --tile-teal:#0d6b7a; --tile-teal-soft:rgba(15,107,122,.11);
-  --chart-a:#433cd6; --chart-b:#1f8f68;
+  --chart-a:#2b4fb8; --chart-b:#1f8f68;
 }
 
 /* ---------- icon rail (clean + glassy) ---------- */

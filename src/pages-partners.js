@@ -133,9 +133,9 @@ export function printPartnerStatementPage({ lang, statement, company, asOf }) {
 *{box-sizing:border-box}
 body{margin:0;font-family:'Cairo',sans-serif;color:#101828;font-size:12pt;line-height:1.5;background:#fff}
 .sheet{max-width:680px;margin:0 auto}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:32px;border-bottom:2px solid #3730a3;padding-bottom:16px}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:32px;border-bottom:2px solid #19634d;padding-bottom:16px}
 .who{display:flex;align-items:center;gap:8px}
-.mark{width:48px;height:48px;background:#3730a3;
+.mark{width:48px;height:48px;background:#19634d;
   -webkit-mask:url('/static/qayd-mark.svg') center/contain no-repeat;mask:url('/static/qayd-mark.svg') center/contain no-repeat}
 .co b{display:block;font-size:15pt;font-weight:800}
 .co span{display:block;font-size:9pt;color:#475467}
