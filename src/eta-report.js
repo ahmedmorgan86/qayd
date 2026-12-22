@@ -6,6 +6,7 @@
 // not guessed: an attempt that answered "pending_credentials" stored the missing pieces, and an
 // attempt that failed stored the authority's own message.
 import { setTenant } from './db.js';
+import { LIVE_SQL } from './document-status.js';
 
 export const ETA_STATES = ['not_submitted', 'pending_credentials', 'submitted', 'valid', 'invalid', 'rejected', 'cancelled', 'error'];
 
@@ -16,7 +17,7 @@ export async function etaReport(db, companyId, { from, to, state = null } = {}) 
   const docs = await db.prepare(`SELECT d.id, d.doc_no, d.doc_type, d.issue_datetime, d.total_cents, d.eta_state,
       d.eta_uuid, d.eta_submitted_at, p.name_ar, p.name_en
     FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
-    WHERE d.status = 'issued' AND substr(d.issue_datetime, 1, 10) BETWEEN ? AND ?
+    WHERE d.status IN ${LIVE_SQL} AND substr(d.issue_datetime, 1, 10) BETWEEN ? AND ?
     ORDER BY d.issue_datetime DESC, d.id DESC`).all(start, end);
 
   // The last attempt of each document, in one pass: the reason a document sits where it sits.
