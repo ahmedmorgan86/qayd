@@ -1363,6 +1363,14 @@ async function openPostgres(url) {
       const local = !!(store && store.client);
       await clientOf().query('SELECT set_config($1, $2, $3)', ['qayd.company_id', String(companyId), local]);
     },
+    // The two narrow grants the companies policy needs, and nothing else uses them: the platform
+    // owner's listing, and the one INSERT at signup that has no company yet. Same scoping rule as
+    // the tenant, for the same reason - a pooled connection must never inherit either.
+    setFlag: async (name, value) => {
+      const store = als.getStore();
+      const local = !!(store && store.client);
+      await clientOf().query('SELECT set_config($1, $2, $3)', [name, String(value), local]);
+    },
     async close() { if (single) { single.release(); single = null; } await pool.end(); },
   };
   return handle;
@@ -1501,6 +1509,19 @@ export function boolFlag(db, value) {
 
 export async function setTenant(db, companyId) {
   await db.setTenant(companyId);
+}
+
+// `companies` carries row level security like every other tenant table, and two reads are wider
+// than one company: the platform owner's list of every company, and the signup that inserts a row
+// before any tenant exists. Each is named, and each is scoped to the transaction it is set in.
+export async function setPlatformListing(db, on = true) {
+  if (db.driver !== 'postgres') return;
+  await db.setFlag('qayd.platform', on ? 'on' : '');
+}
+
+export async function setSignupWindow(db, on = true) {
+  if (db.driver !== 'postgres') return;
+  await db.setFlag('qayd.company_new', on ? 'on' : '');
 }
 
 const sqliteDepth = new WeakMap();

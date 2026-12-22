@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
+import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { trialEndFor, trialStartFor } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
@@ -923,9 +923,13 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     try {
       created = await tx(db, async () => {
         const user = await Auth.createUser(db, { email, password, name });
+        // The one INSERT into companies that has no company yet: the row being made. Named, not
+        // allowed by an empty setting, and closed again as soon as the id exists.
+        await setSignupWindow(db);
         const res2 = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
                                        VALUES (?, ?, ?, ?, ?)`)
           .run(companyName, companyName, '', '6201', new Date().toISOString());
+        await setSignupWindow(db, false);
         const companyId = Number(res2.lastInsertRowid);
         await ensureAccountingDefaults(db, companyId);
         await Inv.ensureInventory(db, companyId);
@@ -1210,7 +1214,7 @@ async function handle(req, res) {
     // reach is every company on the installation. Everyone else reaches only their own
     // memberships. Both branches end in the same place: one company id, checked below.
     companies = platformOwner
-      ? (await L.listCompanies(db)).map((c) => ({
+      ? (await withConnection(db, async () => { await setPlatformListing(db); return L.listCompanies(db); })).map((c) => ({
         id: Number(c.id), name_ar: c.name_ar, name_en: c.name_en, rin: c.rin,
       }))
       : session.memberships.map((m) => ({
@@ -1239,7 +1243,7 @@ async function handle(req, res) {
       return;
     }
   } else {
-    companies = await L.listCompanies(db);
+    companies = await withConnection(db, async () => { await setPlatformListing(db); return L.listCompanies(db); });
     companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
     if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
   }
@@ -1247,7 +1251,10 @@ async function handle(req, res) {
   // the way back to it is the switcher. So it is marked there instead of being removed, and every
   // write to it is refused further down.
   if (session && companies.length) {
-    const archivedIds = new Set((await withConnection(db, () => db.prepare('SELECT id FROM companies WHERE archived_at IS NOT NULL').all()))
+    const archivedIds = new Set((await withConnection(db, async () => {
+      if (platformOwner) await setPlatformListing(db);
+      return db.prepare('SELECT id FROM companies WHERE archived_at IS NOT NULL').all();
+    }))
       .map((r) => Number(r.id)));
     companies = companies.map((c) => ({ ...c, archived: archivedIds.has(Number(c.id)) }));
   }
@@ -1703,9 +1710,13 @@ async function sequentially(list, fn) {
       const ownerName = String(body.owner_name || '').trim();
       try {
         const made = await tx(db, async () => {
+          // The one INSERT into companies that has no company yet: the row being made. Named, not
+          // allowed by an empty setting, and closed again as soon as the id exists.
+          await setSignupWindow(db);
           const r = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
                                       VALUES (?, ?, ?, ?, ?)`)
             .run(nameAr, nameEn, rin, String(body.activity_code || '6201'), new Date().toISOString());
+          await setSignupWindow(db, false);
           const newId = Number(r.lastInsertRowid);
           await ensureAccountingDefaults(db, newId);
           await mountHandsChart(db, newId);

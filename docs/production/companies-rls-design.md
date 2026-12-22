@@ -78,6 +78,28 @@ On a database built from `schema.pg.sql`, as `qayd_app`, never as the owner:
    changes nothing and is refused, not silently ignored.
 7. The full suite on Postgres, and `/api/health` still green afterwards.
 
+## Found while preparing the code: three installation-wide readers
+
+Enabling the policy changes what `SELECT ... FROM companies` answers on a connection with nothing
+set, and three jobs read that table as an installation rather than as a company:
+
+| where | what it does | why it breaks under the policy |
+| --- | --- | --- |
+| `src/backup.js:196` | lists every company id to dump them | a dump with no grant would hold **no company at all** |
+| `src/chart-mount.js:81` | mounts the chart for every company | a first run would mount nothing |
+| `src/seed.js:10` | counts companies to decide whether to seed | an empty count on a database that has books |
+
+Each of them is the platform owner's work, not a company's, so each must set the same
+`qayd.platform` grant inside its own transaction before the read - and the backup one is the reason
+this cannot be applied in the same breath as the code: a policy that quietly turns backups into
+empty files is worse than the exposure it closes. They are listed here so the measurement list above
+grows by three before anything is applied:
+
+8. A backup taken under the policy still contains every company (row count compared with the same
+   dump before the policy).
+9. `chart-mount` on a fresh database mounts the chart for every company.
+10. `seed` sees the companies that exist.
+
 ## What this does not fix
 
 It does not stop the owner role from reading everything, and it should not: migrations need that. It
