@@ -40,7 +40,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // The WhatsApp screen's own actions: linking, refreshing, disconnecting and the one test message
   // all answer with a redirect, so there is no page for the walk to measure.
   '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close', '/settings/whatsapp/test',
-  '/settings/whatsapp/delete',
+  '/settings/whatsapp/delete', '/settings/whatsapp/state',
   // The platform owner's WhatsApp diagnostic answers JSON, not a page.
   '/platform/whatsapp-probe',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect

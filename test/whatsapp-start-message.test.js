@@ -78,11 +78,25 @@ test('an accepted session with no code yet says preparing, and the screen reload
     assert.match(where, /بيجهّز الكود|Preparing the code/, `the press answers at once and says so: ${where}`);
     assert.doesNotMatch(where, /جاهز للمسح|ready to scan/, `a code that does not exist yet is not "ready to scan": ${where}`);
 
-    // The screen reads the stored row, so it has to come back for it: waiting with no code reloads
-    // itself rather than telling the person to press refresh and hoping they do.
+    // The screen reads the stored row, so it has to come back for it - but by asking for the row, not
+    // by reloading the page: a reload every few seconds cuts the scroll and anything half typed in
+    // the test-message box below it.
     const page = await (await fetch(`${base()}/settings/whatsapp`, { headers: { Cookie: cookie } })).text();
-    assert.match(page, /window\.location\.replace/, 'the waiting screen comes back for the code on its own');
-    assert.doesNotMatch(page, /اضغط تحديث الحالة بعد لحظة|Press refresh in a moment/, 'and it no longer asks the person to do it');
+    assert.match(page, /data-wa-wait data-url="\/settings\/whatsapp\/state"/, 'the waiting block asks for the row');
+    assert.doesNotMatch(page, /window\.location\.replace|location\.reload/, 'and it never reloads the page under the person');
+    assert.doesNotMatch(page, /اضغط تحديث الحالة بعد لحظة|Press refresh in a moment/, 'it no longer asks the person to press refresh');
+    // And it does not spin forever: thirty seconds without a code says so, and offers the retry.
+    assert.match(page, /30 ثانية|30 seconds/, 'the screen says when it has waited long enough');
+    assert.match(page, /جرّب تاني|Try again/, 'and gives a button to try again');
+
+    // The row it asks for is the row the screen already reads: same auth, same company, JSON.
+    const row = await fetch(`${base()}/settings/whatsapp/state`, { headers: { Cookie: cookie, Accept: 'application/json' } });
+    assert.equal(row.status, 200);
+    const data = await row.json();
+    assert.equal(data.state, 'waiting_scan');
+    assert.equal(data.has_qr, false, 'no code exists yet, and the answer does not pretend one does');
+    const anon = await fetch(`${base()}/settings/whatsapp/state`, { redirect: 'manual' });
+    assert.ok(anon.status === 302 || anon.status === 401, `a signed-out ask does not read the session: ${anon.status}`);
   } finally {
     globalThis.fetch = before;
   }

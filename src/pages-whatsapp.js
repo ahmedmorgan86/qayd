@@ -48,10 +48,43 @@ export function whatsappBody({ lang, session, messages, configured }) {
         'افتح واتساب على تليفون الشركة، الأجهزة المرتبطة، ربط جهاز، وامسح الكود.',
         'Open WhatsApp on the company phone, Linked devices, Link a device, and scan the code.'))}</p>
     </div>` : ''}
-    ${session.state === 'waiting_scan' && !session.qr_data_url ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
-      'الجلسة بانتظار المسح، والكود لسه ما وصلش. الصفحة بتحدّث نفسها لحد ما الكود يظهر.',
-      'The session is waiting to be scanned and the code has not arrived yet. This page reloads itself until it does.'))}</p>
-    <script>setTimeout(function(){window.location.replace(window.location.pathname + '?waiting=1');}, 4000);</script>` : ''}
+    ${session.state === 'waiting_scan' && !session.qr_data_url ? `<div data-wa-wait data-url="/settings/whatsapp/state">
+      <p class="small muted" data-wa-note style="margin:0 0 var(--s2)">${esc(L(lang,
+        'الجلسة بانتظار المسح، والكود لسه ما وصلش. بنجيب الكود هنا أول ما يوصل.',
+        'The session is waiting to be scanned and the code has not arrived yet. It appears here as soon as it does.'))}</p>
+      <div data-wa-late hidden>
+        <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
+          'الكود ما وصلش في 30 ثانية. المزوّد ما جابش كود، وده مش عيب في النت عندك: جرّب تاني، ولو ما جاش برضه يبقى المزوّد نفسه مش قادر يبدأ الجلسة.',
+          'No code in 30 seconds. The provider did not produce one, and that is not your connection: try again, and if it still does not come, the provider itself cannot start the session.'))}</p>
+        <form method="post" action="/settings/whatsapp/start" style="margin:0 0 var(--s2)">
+          <button class="btn sm" type="submit">${esc(L(lang, 'جرّب تاني', 'Try again'))}</button>
+        </form>
+      </div>
+    </div>
+    <script>(function(){
+      var box=document.querySelector('[data-wa-wait]');if(!box)return;
+      var url=box.getAttribute('data-url'),note=box.querySelector('[data-wa-note]'),late=box.querySelector('[data-wa-late]');
+      var tries=0,stopped=false;
+      var ask=function(){
+        if(stopped)return;
+        fetch(url,{headers:{'Accept':'application/json'},cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+          if(stopped)return;
+          if(d&&d.has_qr&&d.qr){
+            stopped=true;
+            var img=document.createElement('img');
+            img.src=d.qr;img.alt=note?note.textContent:'';img.width=240;img.height=240;
+            img.style.cssText='max-width:100%;height:auto;background:#fff;padding:var(--s1);border-radius:var(--r-in);display:block;margin:0 auto var(--s2)';
+            box.insertBefore(img,note);if(note)note.parentNode.removeChild(note);
+            return;
+          }
+          if(d&&d.state&&d.state!=='waiting_scan'){stopped=true;if(note)note.textContent=d.state;return;}
+          tries+=1;
+          if(tries>=15){stopped=true;if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
+          setTimeout(ask,2000);
+        }).catch(function(){tries+=1;if(tries>=15){stopped=true;late.hidden=false;return;}setTimeout(ask,2000);});
+      };
+      setTimeout(ask,1000);
+    })();</script>` : ''}
     <div class="q-page-actions" style="display:flex;gap:var(--s1);flex-wrap:wrap">
       ${configured ? `<form method="post" action="/settings/whatsapp/start"><button class="btn sm">${esc(L(lang, 'ربط / كود جديد', 'Link / new code'))}</button></form>` : ''}
       ${configured ? `<form method="post" action="/settings/whatsapp/refresh"><button class="btn ghost sm">${esc(L(lang, 'تحديث الحالة', 'Refresh state'))}</button></form>` : ''}

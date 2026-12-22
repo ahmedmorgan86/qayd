@@ -4201,6 +4201,21 @@ document.getElementById('f').addEventListener('load', function () {
       whatsappBody({ lang, session, messages, configured: waProviderReady() }), flash);
     return;
   }
+  // The waiting screen reads the row through this instead of reloading the page. A full reload every
+  // few seconds cuts whatever the person is doing on the screen - the scroll, and anything half typed
+  // in the test-message box below - and the code only has to appear in one place. One source of
+  // truth: the same row the server renders.
+  if (url.pathname === '/settings/whatsapp/state' && req.method === 'GET') {
+    const session = await waGetSession(db, companyId);
+    sendJson(res, 200, {
+      state: session.state,
+      has_qr: Boolean(session.qr_data_url),
+      qr: session.qr_data_url || null,
+      error: session.last_error || null,
+      phone: session.phone || null,
+    });
+    return;
+  }
   if (url.pathname === '/settings/whatsapp/start' && req.method === 'POST') {
     try {
       const out = await waStartSession(db, companyId);
