@@ -146,21 +146,17 @@ jobs:
       # run and taught everyone that red here means nothing. Now the run summary carries SKIPPED with
       # the reason, and the step is green because it is not claiming a measurement it did not make.
       # With the secret, a real drift fails this job and the deploy waits.
-      # Migrations are applied here, as the owner connection, before the drift check and before the
-      # deploy. On 22 Dec a migration shipped without this and the app could not run it: the boot
-      # check said 'migration 026_document_states cannot run as this role (must be owner of table
-      # documents)' and the product went to blocking:"work" - reads served, writes refused - until
-      # someone ran the runbook command by hand. A deploy that carries a migration has to carry the
-      # step that applies it.
-      - name: Apply the migrations as the owner
+      # Migrations are applied by hand, as the owner connection (docs/deploy-runbook.md:182), and
+      # that stays: an automatic apply from CI would put a migration nobody read straight into the
+      # database, and the role that cannot alter the tables is the same guard that keeps a bad one
+      # out. What this step does is refuse to deploy when the code needs a migration the database
+      # does not have. On 22 Dec that check did not exist, migration 026 shipped unapplied, and
+      # production went to blocking:"work" - reads served, writes refused - until someone ran the
+      # runbook command by hand.
+      - name: Refuse to deploy a migration the database does not have
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::error::DATABASE_URL is not set, so the migrations cannot be applied and a migration in this commit would block every write in production"
-            exit 1
-          fi
-          npm run migrate
+        run: node scripts/migrate-preflight.mjs
 
       - name: The production database carries everything schema.pg.sql declares
         env:
