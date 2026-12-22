@@ -34,6 +34,7 @@ export class DomainError extends Error {
 }
 
 import { ACCOUNTS } from './accounts.js';
+import { LIVE_SQL } from './document-status.js';
 
 export async function nowIso() {
   return new Date().toISOString();
@@ -427,7 +428,7 @@ export async function closePeriod(db, companyId, period, actor) {
       `${drafts} draft document(s) in the period; issue or cancel them first`, 409);
   }
   const unsubmitted = (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents
-                                  WHERE status = 'issued' AND doc_type IN ('invoice','credit_note')
+                                  WHERE status IN ${LIVE_SQL} AND doc_type IN ('invoice','credit_note')
                                     AND eta_state = 'not_submitted' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
 
   // A closing entry that has already been reversed does not close anything any more, so a
@@ -882,7 +883,7 @@ export async function computeLines(db, companyId, rawLines, opts = {}) {
 // and revenue, VAT and the receivable all went negative by its value.
 async function assertCreditNoteFits(db, companyId, docType, reference, lines) {
   const already = (await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-                              WHERE reference_document_id = ? AND status = 'issued' AND doc_type = ?`).get(reference.id, docType)).n;
+                              WHERE reference_document_id = ? AND status IN ${LIVE_SQL} AND doc_type = ?`).get(reference.id, docType)).n;
   const total = lines.reduce((s, l) => s + Number(l.total_cents || 0), 0);
   if (Number(already) + total > Number(reference.total_cents)) {
     throw new DomainError('credit_exceeds',
@@ -896,7 +897,7 @@ async function assertCreditNoteFits(db, companyId, docType, reference, lines) {
       FROM v_document_lines WHERE document_id = ?`).all(reference.id);
   const credited = await db.prepare(`SELECT l.item_id, l.description, SUM(l.quantity_milli) AS q
       FROM v_document_lines l JOIN v_documents d ON d.id = l.document_id AND d.company_id = l.company_id
-      WHERE d.reference_document_id = ? AND d.status = 'issued' AND d.doc_type = ?
+      WHERE d.reference_document_id = ? AND d.status IN ${LIVE_SQL} AND d.doc_type = ?
       GROUP BY l.item_id, l.description`).all(reference.id, docType);
   const same = (a, b) => (a.item_id && b.item_id ? Number(a.item_id) === Number(b.item_id) : String(a.description).trim() === String(b.description).trim());
   for (const line of lines) {
@@ -1041,7 +1042,7 @@ export async function getDocument(db, companyId, id) {
     : null;
   const credited = doc.doc_type === 'invoice'
     ? (await db.prepare(`SELECT COALESCE(SUM(total_cents),0) AS n FROM v_documents
-                  WHERE reference_document_id = ? AND status = 'issued' AND doc_type = 'credit_note'`).get(id)).n
+                  WHERE reference_document_id = ? AND status IN ${LIVE_SQL} AND doc_type = 'credit_note'`).get(id)).n
     : 0;
   // What has been collected against this document, newest last: the detail page shows the money
   // that came in, and the figure it offers to collect is the total less both credits and payments.
@@ -1076,7 +1077,7 @@ function docFilter(opts) {
     params.push(needle, needle);
   }
   if (opts.status) { where.push('d.status = ?'); params.push(opts.status); }
-  if (opts.etaState) { where.push("d.status <> 'draft' AND d.eta_state = ?"); params.push(opts.etaState); }
+  if (opts.etaState) { where.push(`d.status IN ${LIVE_SQL} AND d.eta_state = ?`); params.push(opts.etaState); }
   if (opts.partnerId) { where.push('d.partner_id = ?'); params.push(opts.partnerId); }
   if (opts.from) { where.push('substr(d.issue_datetime, 1, 10) >= ?'); params.push(opts.from); }
   if (opts.to) { where.push('substr(d.issue_datetime, 1, 10) <= ?'); params.push(opts.to); }
@@ -1637,7 +1638,7 @@ export async function defaultPeriod(db, companyId, now = new Date()) {
 
 export async function vatReport(db, companyId, period) {
   await setTenant(db, companyId);
-  const docs = await db.prepare(`SELECT * FROM v_documents WHERE status = 'issued' AND substr(issue_datetime, 1, 7) = ?`).all(period);
+  const docs = await db.prepare(`SELECT * FROM v_documents WHERE status IN ${LIVE_SQL} AND substr(issue_datetime, 1, 7) = ?`).all(period);
   const sales = docs.filter((d) => d.doc_type === 'invoice');
   const credits = docs.filter((d) => d.doc_type === 'credit_note');
   const purchases = docs.filter((d) => d.doc_type === 'purchase_invoice');
@@ -1658,7 +1659,7 @@ export async function vatReport(db, companyId, period) {
   const byRate = await db.prepare(`SELECT d.doc_type, l.tax_rate_bp AS tax_rate_bp,
       SUM(l.net_cents) AS net_cents, SUM(l.tax_cents) AS tax_cents
     FROM v_documents d JOIN v_document_lines l ON l.document_id = d.id
-    WHERE d.status = 'issued' AND substr(d.issue_datetime, 1, 7) = ?
+    WHERE d.status IN ${LIVE_SQL} AND substr(d.issue_datetime, 1, 7) = ?
     GROUP BY d.doc_type, l.tax_rate_bp`).all(period);
   for (const row of byRate) {
     if (row.doc_type === 'invoice') addLine(outRate, row, 1);
@@ -1690,7 +1691,7 @@ export async function vatReport(db, companyId, period) {
   const withheld = purchases.reduce((s, d) => s + Number(d.withheld_cents || 0), 0);
   const withheldByPartner = await db.prepare(`SELECT p.name_ar, p.name_en, p.rin, SUM(d.withheld_cents) AS amount
       FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
-      WHERE d.company_id = ? AND d.doc_type = 'purchase_invoice' AND d.status = 'issued'
+      WHERE d.company_id = ? AND d.doc_type = 'purchase_invoice' AND d.status IN ${LIVE_SQL}
         AND substr(d.issue_datetime, 1, 7) = ? AND d.withheld_cents > 0
       GROUP BY p.id, p.name_ar, p.name_en, p.rin ORDER BY amount DESC`).all(companyId, period);
 
@@ -1828,7 +1829,7 @@ export async function balanceSheet(db, companyId, asOf) {
 // What the bar's bell counts: issued documents the tax authority has not received yet.
 export async function countUnsubmitted(db, companyId) {
   await setTenant(db, companyId);
-  const row = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status = 'issued' AND eta_state = 'not_submitted'").get();
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM v_documents WHERE status IN ${LIVE_SQL} AND eta_state = 'not_submitted'").get();
   return Number((row && row.n) || 0);
 }
 
@@ -1912,7 +1913,7 @@ export async function recordPayment(db, companyId, input, actor) {
     // collected: without this a returned sale could still be paid in full, and the customer would
     // be chased for money the books already gave back.
     const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
+        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status IN ${LIVE_SQL}`).get(docId)).n);
     // Money already given back is not money still owed: without this a refunded invoice could be
     // collected again, and the customer would pay for what they were refunded.
     const refunded = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_refunds WHERE document_id = ?').get(docId)).n);
@@ -2047,7 +2048,7 @@ export async function refundPayment(db, companyId, input, actor) {
     const paid = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_payments WHERE document_id = ?').get(docId)).n);
     const refunded = Number((await db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM v_refunds WHERE document_id = ?').get(docId)).n);
     const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents), 0) AS n FROM v_documents
-        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status = 'issued'`).get(docId)).n);
+        WHERE reference_document_id = ? AND doc_type = 'credit_note' AND status IN ${LIVE_SQL}`).get(docId)).n);
     const credit = paid + credited - refunded - Number(doc.total_cents);
     if (credit <= 0) {
       throw new DomainError('nothing_to_refund',

@@ -776,7 +776,7 @@ CREATE TABLE IF NOT EXISTS documents (
   net_cents     INTEGER NOT NULL DEFAULT 0,
   tax_cents     INTEGER NOT NULL DEFAULT 0,
   total_cents   INTEGER NOT NULL DEFAULT 0,
-  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued','cancelled')),
+  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','issued','submitted','accepted','cancelled','returned')),
   eta_state     TEXT NOT NULL DEFAULT 'not_submitted',
   internal_id   TEXT,
   branch_id     INTEGER,
