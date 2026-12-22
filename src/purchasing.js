@@ -168,8 +168,17 @@ export async function postReceipt(db, companyId, id, actor) {
     if (Number(line.quantity_milli) > left) {
       throw new DomainError('over_receipt', 'المستلم أكبر من المتبقي في الأمر', 'More received than the order has left', 409);
     }
-    await db.prepare('UPDATE purchase_order_lines SET received_milli = received_milli + ? WHERE company_id = ? AND id = ?')
-      .run(Number(line.quantity_milli), companyId, Number(line.po_line_id));
+    try {
+      await db.prepare('UPDATE purchase_order_lines SET received_milli = received_milli + ? WHERE company_id = ? AND id = ?')
+        .run(Number(line.quantity_milli), companyId, Number(line.po_line_id));
+    } catch (err) {
+      // Two receipts racing for the last of a line: the loser hits the CHECK that keeps
+      // received_milli <= quantity_milli. That is an over-receipt, and it says so in words.
+      if (String(err && err.code) === '23514' || /check constraint/i.test(String(err && err.message))) {
+        throw new DomainError('over_receipt', 'المستلم أكبر من المتبقي في الأمر', 'More received than the order has left', 409);
+      }
+      throw err;
+    }
   }
   await db.prepare("UPDATE goods_receipts SET status = 'posted' WHERE company_id = ? AND id = ?").run(companyId, Number(id));
   const poLines = await db.prepare('SELECT quantity_milli, received_milli FROM purchase_order_lines WHERE company_id = ? AND po_id = ?')
@@ -206,11 +215,41 @@ export async function linkBill(db, companyId, input, actor) {
       throw new DomainError('receipt_not_posted', 'الإذن لسه مسودة', 'That receipt is still a draft', 409);
     }
   }
+  // One receipt settles one bill. Without this the same goods are billed twice, paid twice and
+  // stocked twice, and every later check agrees with itself because both bills point at the same
+  // receipt (measured on 22 Dec: two bills of 1,000.00 on receipt 1, both accepted).
+  if (receiptId) {
+    const taken = await db.prepare(`SELECT l.document_id, d.doc_no, d.year FROM supplier_bill_links l
+        LEFT JOIN v_documents d ON d.id = l.document_id
+       WHERE l.company_id = ? AND l.receipt_id = ? AND l.document_id <> ?`).get(companyId, receiptId, documentId);
+    if (taken) {
+      const label = taken.doc_no ? `${taken.doc_no}` : `#${taken.document_id}`;
+      throw new DomainError('receipt_already_billed',
+        `إذن الاستلام ده مربوط بفاتورة تانية (${label}): الإذن الواحد بيتحاسب مرة واحدة`,
+        `That receipt is already settled by another bill (${label}): one receipt is billed once`, 409);
+    }
+  }
   const now = new Date().toISOString();
-  await db.prepare(`INSERT INTO supplier_bill_links (company_id, document_id, po_id, receipt_id, created_at)
-                    VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT (company_id, document_id) DO UPDATE SET po_id = ?, receipt_id = ?`)
-    .run(companyId, documentId, Number(po.id), receiptId, now, Number(po.id), receiptId);
+  try {
+    await db.prepare(`INSERT INTO supplier_bill_links (company_id, document_id, po_id, receipt_id, created_at)
+                      VALUES (?, ?, ?, ?, ?)
+                      ON CONFLICT (company_id, document_id) DO UPDATE SET po_id = ?, receipt_id = ?`)
+      .run(companyId, documentId, Number(po.id), receiptId, now, Number(po.id), receiptId);
+  } catch (err) {
+    // Two bills linking the same receipt at the same instant both pass the check above; the
+    // unique index ux_supplier_bill_links_receipt is what stops the second. Say so in words
+    // instead of letting a raw 23505 reach the screen.
+    if (receiptId && (String(err && err.code) === '23505' || /unique constraint/i.test(String(err && err.message)))) {
+      const taken = await db.prepare(`SELECT l.document_id, d.doc_no FROM supplier_bill_links l
+          LEFT JOIN v_documents d ON d.id = l.document_id
+         WHERE l.company_id = ? AND l.receipt_id = ? AND l.document_id <> ?`).get(companyId, receiptId, documentId);
+      const label = taken && taken.doc_no ? `${taken.doc_no}` : 'فاتورة تانية';
+      throw new DomainError('receipt_already_billed',
+        `إذن الاستلام ده مربوط بفاتورة تانية (${label}): الإذن الواحد بيتحاسب مرة واحدة`,
+        `That receipt is already settled by another bill (${label}): one receipt is billed once`, 409);
+    }
+    throw err;
+  }
   await audit(db, companyId, 'supplier_bill', documentId, receiptId ? 'link' : 'link_awaiting_receipt', actor || 0,
     { po_id: Number(po.id), receipt_id: receiptId });
   return { document_id: documentId, po_id: Number(po.id), receipt_id: receiptId, awaiting_receipt: !receiptId };
@@ -222,8 +261,16 @@ export async function billReceiptState(db, companyId, documentId) {
   await setTenant(db, companyId);
   const link = await db.prepare('SELECT * FROM supplier_bill_links WHERE company_id = ? AND document_id = ?')
     .get(companyId, Number(documentId));
-  if (!link) return { linked: false, awaiting_receipt: false };
-  return { linked: true, awaiting_receipt: !link.receipt_id, po_id: Number(link.po_id), receipt_id: link.receipt_id ? Number(link.receipt_id) : null };
+  if (!link) return { linked: false, awaiting_receipt: false, already_billed: false };
+  return {
+    linked: true,
+    awaiting_receipt: !link.receipt_id,
+    // The receipt this bill points at is settled by this bill and no other; the flag exists so a
+    // reader can ask the question rather than assume the answer.
+    already_billed: !!link.receipt_id,
+    po_id: Number(link.po_id),
+    receipt_id: link.receipt_id ? Number(link.receipt_id) : null,
+  };
 }
 
 export async function listPurchaseOrders(db, companyId, { status = '', partnerId = '', limit = 100 } = {}) {

@@ -437,6 +437,10 @@ CREATE TABLE IF NOT EXISTS supplier_bill_links (
   CHECK (receipt_id IS NULL OR po_id IS NOT NULL),
   UNIQUE (company_id, document_id)
 );
+-- One receipt settles one supplier bill (migration 028). Partial: a bill with no receipt yet may
+-- wait, and any number of bills may wait.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_supplier_bill_links_receipt
+  ON supplier_bill_links (company_id, receipt_id) WHERE receipt_id IS NOT NULL;
 
 -- Employees, and the payroll runs that pay them. A run is a record of one month: the
 -- figures it computed, the entry it posted, and nothing that can be edited afterwards.

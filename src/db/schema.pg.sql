@@ -869,6 +869,12 @@ CREATE TABLE IF NOT EXISTS supplier_bill_links (
   FOREIGN KEY (company_id, receipt_id) REFERENCES goods_receipts(company_id, id)
 );
 
+-- One receipt settles one supplier bill: the index is partial because a bill may arrive before
+-- the goods (receipt_id NULL) and wait. Migration 028.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_supplier_bill_links_receipt
+  ON supplier_bill_links (company_id, receipt_id)
+  WHERE receipt_id IS NOT NULL;
+
 -- The same fence as the fifty-two tenant tables: row level security, forced, a policy that reads the
 -- session's company, and the guard trigger that refuses a row written for another company. A table
 -- added without these is the defect the isolation check exists to catch.
