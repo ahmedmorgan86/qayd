@@ -4,7 +4,7 @@
 // nobody has written down why. That note is the whole point: a difference that is explained is
 // information, and a difference that is not is a number someone will discover later.
 import { setTenant } from './db.js';
-import { DomainError, ensurePeriodOpen, nowIso } from './ledger.js';
+import { DomainError, ensurePeriodOpen, nowIso, postEntry } from './ledger.js';
 
 const fail = (code, ar, en) => new DomainError(code, ar, en);
 
@@ -32,6 +32,50 @@ export async function addBankAccount(db, companyId, input, actor = 'owner') {
     .run(companyId, code, nameAr, String(input.name_en || nameAr), accountCode,
       String(input.currency || 'EGP').toUpperCase().slice(0, 3), await nowIso());
   return { id: Number(info.lastInsertRowid), code };
+}
+
+// A transfer between two of the company's own accounts. The money does not leave the company, it
+// changes place, so there is no counterparty and no payment: one entry, two asset lines, the same
+// amount on each side. Without it the only way to move cash between the till and the bank was a
+// manual journal entry, which is the one place a person can move money between two accounts and get
+// the direction wrong with nothing on screen to catch it.
+export async function recordTransfer(db, companyId, input, actor = 'owner') {
+  await setTenant(db, companyId);
+  const from = String(input.from_account || '').trim();
+  const to = String(input.to_account || '').trim();
+  const amount = Number(input.amount_cents || 0);
+  const date = String(input.date || '').slice(0, 10);
+  if (!from || !to) throw fail('transfer_accounts_required', 'اختر الحساب اللي منه واللي إليه', 'Choose the account it leaves and the account it reaches');
+  if (from === to) throw fail('transfer_same_account', 'الحسابين نفس الحساب، مفيش تحويل', 'Both sides are the same account');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw fail('transfer_amount_invalid', 'المبلغ لازم يكون أكبر من صفر', 'The amount has to be more than zero');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw fail('transfer_date_invalid', 'التاريخ غير صحيح', 'Invalid date');
+  for (const code of [from, to]) {
+    const acc = await db.prepare('SELECT code, type, postable FROM v_accounts WHERE code = ?').get(code);
+    if (!acc) throw fail('transfer_account_missing', `الحساب ${code} مش موجود في الدليل`, `Account ${code} is not in the chart`);
+    if (String(acc.type) !== 'asset') throw fail('transfer_not_asset', 'التحويل بين حسابات الأصول بس (خزنة أو بنك)', 'A transfer moves between asset accounts only (a till or a bank)');
+    if (!(Number(acc.postable) || acc.postable === true)) throw fail('transfer_not_postable', `الحساب ${code} حساب رئيسي مش بيتحرك`, `${code} is a header account and cannot take postings`);
+  }
+  const note = String(input.note || '').trim();
+  const entry = await postEntry(db, companyId, {
+    date,
+    memo: note || `تحويل من ${from} إلى ${to}`,
+    source: 'transfer',
+    client_token: input.client_token ? String(input.client_token) : null,
+    lines: [
+      { account_code: to, debit_cents: amount, credit_cents: 0, description: note || `تحويل وارد من ${from}` },
+      { account_code: from, debit_cents: 0, credit_cents: amount, description: note || `تحويل صادر إلى ${to}` },
+    ],
+  }, actor);
+  return { entry, from, to, amount_cents: amount, date };
+}
+
+// The accounts a transfer can use: the postable asset accounts, which is where a till and a bank
+// both live. The screen names them the way the chart does.
+export async function transferAccounts(db, companyId) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare(`SELECT code, name_ar, name_en, type FROM v_accounts
+                                  WHERE type = 'asset' AND postable = TRUE ORDER BY code`).all();
+  return rows;
 }
 
 // What the books say the account holds at the end of a day, from posted entries only.

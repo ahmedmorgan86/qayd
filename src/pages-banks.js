@@ -37,7 +37,7 @@ function bridgeBlock(movements, lang, money2) {
   </div>`;
 }
 
-export function banksBody({ lang, accounts, reconciliations, assets, period, today, movements = null }) {
+export function banksBody({ lang, accounts, reconciliations, assets, period, today, movements = null, transferTo = [] }) {
   const money2 = (cents) => money(Number(cents || 0));
   const acctName = (a) => (lang === 'en' ? a.name_en || a.name_ar : a.name_ar);
   const byId = new Map(accounts.map((a) => [String(a.id), a]));
@@ -62,7 +62,30 @@ export function banksBody({ lang, accounts, reconciliations, assets, period, tod
   const accountOpts = assets.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('');
   const bankOpts = accounts.map((a) => `<option value="${esc(String(a.id))}">${esc(a.code)} — ${esc(acctName(a))}</option>`).join('');
 
-  return `<div class="two">
+  return `  ${transferTo.length >= 2 ? `<div class="card">
+    <h2>${esc(L(lang, 'تحويل بين حسابين', 'Transfer between accounts'))}</h2>
+    <p class="small muted" style="margin:0 0 var(--s1)">${esc(L(lang,
+      'الفلوس بتتحرك بين خزنة وحساب بنكي أو بين حسابين للشركة. مش مصروف ومش تحصيل: قيد واحد، سطر مدين وسطر دائن بنفس المبلغ.',
+      "Money moving between the till and a bank account, or between two of the company's accounts. Not an expense and not a receipt: one entry, one debit and one credit for the same amount."))}</p>
+    <form method="post" action="/banks/transfer">
+      <div class="two">
+        <div class="field"><label>${esc(L(lang, 'من حساب', 'From'))}</label>
+          <select name="from_account" required>${transferTo.map((a) => `<option value="${esc(a.code)}">${esc(`${a.code} · ${lang === 'en' ? (a.name_en || a.name_ar) : a.name_ar}`)}</option>`).join('')}</select></div>
+        <div class="field"><label>${esc(L(lang, 'إلى حساب', 'To'))}</label>
+          <select name="to_account" required>${transferTo.map((a) => `<option value="${esc(a.code)}">${esc(`${a.code} · ${lang === 'en' ? (a.name_en || a.name_ar) : a.name_ar}`)}</option>`).join('')}</select></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>${esc(L(lang, 'المبلغ', 'Amount'))}</label>
+          <input name="amount" inputmode="decimal" required dir="ltr" placeholder="0.00"></div>
+        <div class="field"><label>${esc(L(lang, 'التاريخ', 'Date'))}</label>
+          <input name="date" type="date" required value="${esc(today || '')}"></div>
+      </div>
+      <div class="field"><label>${esc(L(lang, 'بيان (اختياري)', 'Note (optional)'))}</label>
+        <input name="note" maxlength="200"></div>
+      <button class="btn">${esc(L(lang, 'سجّل التحويل', 'Post the transfer'))}</button>
+    </form>
+  </div>` : ''}
+<div class="two">
     <div class="card">
       <div class="actions">
         <h2>${esc(L(lang, 'الحسابات البنكية', 'Bank accounts'))}</h2>

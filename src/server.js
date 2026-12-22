@@ -3706,6 +3706,7 @@ document.getElementById('f').addEventListener('load', function () {
       accounts.push({ ...a, book_cents: book });
     }
     const reconciliations = await BK.listReconciliations(db, companyId, null);
+    const transferTo = await BK.transferAccounts(db, companyId);
     const chart = await L.listAccounts(db, companyId);
     const postable = chart.filter((a) => a.postable && String(a.type) === 'asset');
     // The movements behind the balance, for the account and month asked for. Nothing is drawn until
@@ -3714,8 +3715,29 @@ document.getElementById('f').addEventListener('load', function () {
     const movements = askedAcct ? await BK.reconMovements(db, companyId, askedAcct, month) : null;
     page(res, ctx, t(lang, 'البنوك والتسويات', 'Banks and reconciliation'),
       t(lang, 'كل حساب بنكي، اللي الدفاتر بتقوله، وكشف البنك جنبه', 'Each bank account, what the books say, and the statement beside it'),
-      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements })
+      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements, transferTo })
         + importPanel({ lang, entity: 'banks', title: 'banks' }), flash);
+    return;
+  }
+  // A transfer between two of the company's own accounts. It posts one balanced entry and nothing
+  // else: the money does not leave, so there is no payment and no counterparty to record.
+  if (url.pathname === '/banks/transfer' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await BK.recordTransfer(db, companyId, {
+        from_account: body.from_account, to_account: body.to_account,
+        amount_cents: Math.round(Number(String(body.amount || '0').replace(/,/g, '')) * 100),
+        date: body.date, note: body.note, client_token: body.client_token,
+      }, auditActor(ctx));
+      await L.audit(db, companyId, 'journal_entries', made.entry.id, 'transfer', auditActor(ctx),
+        { from: made.from, to: made.to, amount_cents: made.amount_cents, date: made.date });
+      redirect(res, '/banks?ok=' + encodeURIComponent(t(lang,
+        `تم التحويل: ${(made.amount_cents / 100).toFixed(2)} من ${made.from} إلى ${made.to}`,
+        `Transfer posted: ${(made.amount_cents / 100).toFixed(2)} from ${made.from} to ${made.to}`)));
+    } catch (err) {
+      const msg = err && err.messageFor ? err.messageFor(lang) : (err.message || String(err));
+      redirect(res, '/banks?err=' + encodeURIComponent(msg));
+    }
     return;
   }
   if (url.pathname === '/banks' && req.method === 'POST') {
