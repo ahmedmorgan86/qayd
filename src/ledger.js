@@ -1963,17 +1963,26 @@ export async function recordPayment(db, companyId, input, actor) {
             'This payment is already recorded: the page was submitted twice, and the money was recorded once', 409);
         }
         if ((err && (err.code === '42P01' || err.code === '42501')) || /no such table|permission denied/i.test(why)) {
+          // Fail closed. Without the guard a double submit can record the same money twice, and the
+          // second record is a customer paying twice for one invoice. The weaker fallback below
+          // (same document, amount, day and method) refuses two genuine identical collections on the
+          // same day, so it is wrong in the other direction and is not the same guarantee. A
+          // database that cannot hold the guard therefore does not take payments: it says what is
+          // missing and who can fix it, and /api/health says it too. See
+          // docs/decisions/payments-fail-closed.md.
           PAYMENT_TOKEN_MISSING = true;
-        } else {
-          throw err;
+          throw new DomainError('payment_guard_missing',
+            'قاعدة البيانات ناقصة جدول حماية التحصيل (payment_tokens)، والتحصيل مرفوض حتى لا يتسجل المبلغ مرتين. اطلب من مسؤول قاعدة البيانات تشغيل الترحيلات.',
+            'This database has no payment guard table (payment_tokens), so the collection is refused rather than risk recording the same money twice. Ask the database owner to run the migrations.', 503);
         }
+        throw err;
       }
     }
-    // No token, or no guard table: the only duplicate check left that needs no new object is the
+    // No token on the request: the only duplicate check left that needs no new object is the
     // payment itself, read under the document lock taken above - same document, amount, day and
     // method. It is weaker than a token: two genuine identical collections on one day would be
-    // refused. It is a fallback for a database whose role cannot create the guard table, and it
-    // says so here rather than pretending to be the same guarantee.
+    // refused. It says so here rather than pretending to be the same guarantee. A database with no
+    // guard table never reaches this line: the payment was refused above.
     if (!guardHeld) {
       const dup = await db.prepare(`SELECT id FROM payments
           WHERE company_id = ? AND document_id = ? AND amount_cents = ? AND paid_on = ? AND method = ?`)

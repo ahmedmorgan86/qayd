@@ -1,7 +1,8 @@
-// Production answered every payment with 500 'column "token" of relation "payments" does not exist'
-// because the column never reached the database, and nothing but /api/health noticed. A payment
-// still has to be recorded: the row lock and the balance check are inside the transaction and do
-// not need the column. This drops the column from a real database and pays an invoice.
+// Production once answered every payment with 500 'column "token" of relation "payments" does not
+// exist' because the column never reached the database, and nothing but /api/health noticed. The
+// guard moved to its own table. This drops that table out from under a real database and pays an
+// invoice: the answer is a named refusal and no payment, not a payment with a weaker check.
+// Decided 23 Dec 2026 - docs/decisions/payments-fail-closed.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -17,11 +18,10 @@ const { setTenant } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-test('a payment is recorded when the guard table is not there', { timeout: 30000 }, async (t) => {
-  if (db.driver !== 'postgres') { t.skip('the column is dropped with ALTER TABLE, which only Postgres has here'); return; }
+test('a payment is refused, not weakened, when the guard table is not there', { timeout: 30000 }, async () => {
   const res = await fetch(`${'http://127.0.0.1:'}${mod.server.address().port}/signup`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
-    body: new URLSearchParams({ name: 'أحمد', company: 'شركة بلا عمود', email: 'notoken@qayd.example', password: 'notoken-pass-1' }).toString(),
+    body: new URLSearchParams({ name: 'أحمد', company: 'شركة بلا جدول', email: 'notoken@qayd.example', password: 'notoken-pass-1' }).toString(),
   });
   assert.equal(res.status, 302);
   const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
@@ -34,25 +34,38 @@ test('a payment is recorded when the guard table is not there', { timeout: 30000
   }, 'owner'));
   await L.issueDocument(db, companyId, docId, 'owner');
 
-  // The guard table cannot be dropped here either (the database belongs to another role), so the
-  // driver's answer is staged: 42P01 / relation "payment_tokens" does not exist, which is what a
-  // database that refused the guard migration answers.
-  const realPrepare = db.prepare.bind(db);
-  let tripped = false;
-  db.prepare = (sql) => {
-    if (!tripped && /INSERT INTO payment_tokens/.test(String(sql))) {
-      tripped = true;
-      return { run: async () => { const e = new Error('relation "payment_tokens" does not exist'); e.code = '42P01'; throw e; } };
-    }
-    return realPrepare(sql);
-  };
+  // The table is taken away the way a database that refused the guard migration has it: gone on
+  // SQLite, and on Postgres the driver's answer is staged as 42P01 because the database belongs to
+  // another role and DROP is not this test's to run.
+  let tripped = true;
+  let restore = () => {};
+  if (db.driver === 'postgres') {
+    const realPrepare = db.prepare.bind(db);
+    tripped = false;
+    db.prepare = (sql) => {
+      if (!tripped && /INSERT INTO payment_tokens/.test(String(sql))) {
+        tripped = true;
+        return { run: async () => { const e = new Error('relation "payment_tokens" does not exist'); e.code = '42P01'; throw e; } };
+      }
+      return realPrepare(sql);
+    };
+    restore = () => { db.prepare = realPrepare; };
+  } else {
+    await db.exec('DROP TABLE payment_tokens');
+  }
+  let refused = null;
   try {
-    await L.recordPayment(db, companyId, { document_id: docId, amount_cents: 57000, method: 'cash', paid_on: '2027-12-14', token: 'tok-no-column' }, 'owner');
+    await L.recordPayment(db, companyId, { document_id: docId, amount_cents: 57000, method: 'cash', paid_on: '2027-12-14', token: 'tok-no-table' }, 'owner');
+  } catch (error) {
+    refused = error;
   } finally {
-    db.prepare = realPrepare;
+    restore();
   }
   assert.equal(tripped, true, 'the guard insert was never attempted');
+  assert.ok(refused, 'the payment was recorded on a database with no guard table');
+  assert.equal(refused.code, 'payment_guard_missing', `the refusal was ${refused.code || refused.message}`);
+  assert.equal(refused.status, 503, 'the refusal does not tell the caller this is a database problem');
   const n = Number((await db.prepare('SELECT count(*) AS n FROM payments WHERE document_id = ?').get(docId)).n);
-  assert.equal(n, 1, 'the payment was not recorded without the token column');
-  assert.equal(L.paymentTokenMissing(), true, 'the missing column was not recorded for /api/health');
+  assert.equal(n, 0, 'a payment row survived a refusal that happened before it');
+  assert.equal(L.paymentTokenMissing(), true, 'the missing guard was not recorded for /api/health');
 });
