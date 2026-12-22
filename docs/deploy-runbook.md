@@ -93,6 +93,30 @@ Note that the console role is the table owner and bypasses row level security, s
 cannot prove that the app role is isolated. Isolation is proved by the schema (RLS enabled and
 forced, a policy present) and by the app role's own attributes (not owner, no BYPASSRLS).
 
+### A new table is five places, not two
+
+Measured the hard way on 2026-12-22, twice: the morning shipped migration 026 with no ledger row and
+the preflight refused the deploy; the afternoon shipped migration 027 with the ledger row but no
+schema entry, and the health check read five tables it had never heard of and refused every write
+(`blocking:"work"`, reads served). Both were the same mistake - a table recorded in two of the five
+places that have to agree.
+
+For any table a migration adds:
+
+1. `migrations/0NN_*.sql` - the statement that creates it.
+2. A row in `schema_migrations` with the checksum `src/migrations.js` computes from that file.
+3. `src/db/schema.pg.sql` - the same DDL, **declared above the pass that turns row level security
+   on**, because that pass loops over a list of table names and reaches them in order. A table
+   declared after the loop fails the build with `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`.
+4. `ID_TABLES` in `src/db.js` - or a new row's id comes back undefined on Postgres.
+5. `TENANT_TABLES` in `src/db.js` **and** the array in the schema's fence pass, or the table has no
+   policy and no `tenant_guard` and the isolation check counts it as a hole.
+
+The checks that catch each one already exist (`schema-order`, `tenant-registry`, `tenant-rls`,
+`pg-parity`, `schema-drift`); read them before pushing rather than after. And the order still
+matters: the commit that carries 1-5 has to be green before the migration is applied, because the
+deployed code compares the database against the schema file in both directions.
+
 ### The console runs the statements; it does not write the ledger
 
 **A deploy is refused while that ledger row is missing, and the check that fails is
