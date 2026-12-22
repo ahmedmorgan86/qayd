@@ -7,7 +7,6 @@
 // why the page shows nothing beyond the partner the link names.
 import crypto from 'node:crypto';
 import { setTenant } from './db.js';
-import { LIVE_SQL } from './document-status.js';
 
 // The theme travels with the link: a customer who is sent a statement from a dark session should
 // not open a white page. It is inside the signature, so the link cannot be repainted by editing it,
@@ -87,7 +86,7 @@ export async function partnerStatement(db, companyId, partnerId) {
   const side = partner.kind === 'supplier' ? 'purchase_invoice' : 'invoice';
   const docs = await db.prepare(`SELECT id, doc_type, doc_no, issue_datetime, currency,
       net_cents, tax_cents, total_cents
-    FROM v_documents WHERE partner_id = ? AND status IN ${LIVE_SQL}
+    FROM v_documents WHERE partner_id = ? AND status = 'issued'
     ORDER BY issue_datetime DESC, id DESC`).all(partnerId);
   const payments = await db.prepare(`SELECT document_id, SUM(amount_cents) AS paid_cents, MAX(paid_on) AS last_paid
     FROM v_payments GROUP BY document_id`).all();

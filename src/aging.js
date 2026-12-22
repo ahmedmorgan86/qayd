@@ -4,7 +4,6 @@
 // The age is counted from the invoice date, not from a due date, because Qayd has no payment terms
 // yet - and the screen says so in words rather than drawing a column that looks like a deadline.
 import { setTenant } from './db.js';
-import { LIVE_SQL } from './document-status.js';
 
 const BUCKETS = [30, 60, 90];
 
@@ -38,7 +37,7 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
       d.withheld_cents, d.fx_rate, d.currency,
       d.partner_id, p.name_ar, p.name_en, p.code, p.kind
     FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
-    WHERE d.status IN ${LIVE_SQL} AND d.doc_type IN ('invoice', 'purchase_invoice')
+    WHERE d.status = 'issued' AND d.doc_type IN ('invoice', 'purchase_invoice')
       AND substr(d.issue_datetime, 1, 10) <= ?
     ORDER BY d.issue_datetime, d.id`).all(day);
   const payments = await db.prepare(`SELECT document_id, SUM(amount_cents) AS paid
@@ -48,7 +47,7 @@ export async function agingReport(db, companyId, { asOf, side = 'all' } = {}) {
   const refunds = await db.prepare(`SELECT document_id, SUM(amount_cents) AS refunded
     FROM v_refunds GROUP BY document_id`).all();
   const creditNotes = await db.prepare(`SELECT reference_document_id AS doc, total_cents, fx_rate
-    FROM v_documents WHERE status IN ${LIVE_SQL} AND doc_type = 'credit_note' AND reference_document_id IS NOT NULL`).all();
+    FROM v_documents WHERE status = 'issued' AND doc_type = 'credit_note' AND reference_document_id IS NOT NULL`).all();
   const paidBy = new Map(payments.map((p) => [Number(p.document_id), Number(p.paid)]));
   const refundedBy = new Map(refunds.map((r) => [Number(r.document_id), Number(r.refunded)]));
   // A credit note is its own document with its own rate, so it is converted with that rate.

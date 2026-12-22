@@ -10,7 +10,6 @@
 import { setTenant } from './db.js';
 import * as L from './ledger.js';
 import { partnerStatement } from './portal.js';
-import { LIVE_SQL } from './document-status.js';
 
 export const GUIDE = [
   {
@@ -157,7 +156,7 @@ export async function answerData(db, companyId, question, lang = 'ar') {
 
   if (/غير مسدد|متاخر|مفتوح|open|unpaid|overdue/.test(q)) {
     const rows = await db.prepare(`SELECT d.id, d.total_cents - COALESCE((SELECT SUM(p.amount_cents) FROM v_payments p WHERE p.document_id = d.id), 0) AS open_cents
-        FROM v_documents d WHERE d.doc_type = 'invoice' AND d.status IN ${LIVE_SQL}`).all();
+        FROM v_documents d WHERE d.doc_type = 'invoice' AND d.status = 'issued'`).all();
     const open = rows.filter((r) => Number(r.open_cents) > 0);
     const total = open.reduce((s, r) => s + Number(r.open_cents), 0);
     return {
