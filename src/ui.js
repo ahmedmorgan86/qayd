@@ -490,6 +490,38 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-sm);padding:var(--s
   border-radius:var(--r-in);background:var(--card);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
 [data-theme="editorial"] input,[data-theme="editorial"] select,[data-theme="editorial"] textarea{border-radius:0;background:#fdfcfa}
 [data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:#0f141a}
+/* ---------- native controls ----------
+   A select, a date field and a bare button are drawn by the browser unless they are told not
+   to be, and the browser draws them with the system font, a white field and the system's own
+   arrow - which is what a dark screen was showing beside our own inputs. Every one of them is
+   reset here: the face is Cairo, the field is the card's own surface, the arrow is ours (an
+   inline SVG, so it costs no request and flips with the direction), and color-scheme follows
+   the theme so the popup a person opens is dark on a dark screen. */
+select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
+  padding-inline-end:var(--s3);
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7671' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-size:16px 16px;background-position:right var(--s1) center}
+html[dir="rtl"] select{background-position:left var(--s1) center}
+[data-theme$="-dark"] select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3adb6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+/* Chrome on Windows paints an option with the system's own colours unless it is told both. */
+option,optgroup{background:var(--card);color:var(--ink);font-family:inherit}
+/* The calendar glyph and the number spinners belong to the field, so they follow its theme. */
+input[type=date],input[type=month],input[type=time],input[type=datetime-local],input[type=number]{color-scheme:inherit}
+input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}
+[data-theme$="-dark"] input::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.8}
+input[type="number"]::-webkit-inner-spin-button{opacity:.6}
+[data-theme$="-dark"] input[type="number"]::-webkit-inner-spin-button{filter:invert(1)}
+/* color-scheme is the switch the browser reads for scrollbars, popups and the caret. */
+[data-theme$="-dark"],:root{color-scheme:light}
+[data-theme$="-dark"]{color-scheme:dark}
+/* A button with no class of its own still gets the product's button, never the browser's. */
+/* A button with no class of its own takes the ghost button's shape, not a grey system box: the
+   same outline, the same ink, and it reads as ours on a light page and on a dark one. */
+button{font-family:inherit;font-size:var(--fs-sm);color:var(--brand);background:transparent;
+  border:1px solid var(--line-strong);border-radius:var(--r-in);padding:0 var(--s2);cursor:pointer;
+  appearance:none;-webkit-appearance:none}
+button:hover{background:var(--row-hover);border-color:var(--brand)}
+button:disabled{opacity:.55;cursor:not-allowed}
 /* One ring, visible on every interactive element, keyboard or not. */
 /* A 2px ring and a soft halo, so the focused control is obvious on a dark surface as well as
    a light one: the ring carries the contrast, the halo carries the glow. */
@@ -899,7 +931,24 @@ body[data-menu="open"] .menu-sheet{display:block}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.kpis{grid-template-columns:1fr 1fr;gap:var(--s1)}}
 .card.chart{margin-top:var(--gap)}
-.theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:var(--s1)}
+/* Appearance is one row of the settings grid, not a column: twelve colours as six across and
+   two down on a desktop, four across and three down on a phone, and the same 28px swatch in
+   both so the tiles do not change size with the screen. */
+.theme-card{grid-column:1 / -1}
+.theme-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--s1)}
+@media (max-width:900px){.theme-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.theme-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:0}
+.theme-head .theme-modes{margin-bottom:0}
+.theme-swatch{flex-direction:row;align-items:center;justify-content:flex-start;gap:var(--s1);
+  padding:var(--s1);min-width:0}
+/* No clipping box on the label: Cairo's ink is taller than its line, so a box that clips the
+   label cuts the top of the letters. The tile is wide enough for the longest name in either
+   language at four across, so the label is not truncated either. */
+.theme-swatch b{font-size:var(--fs-sm);line-height:var(--lh-6);white-space:nowrap}
+/* The tick is white with a dark edge, so the same mark is readable on the lightest dot and on
+   the darkest one without knowing which colour the tile carries. */
+.theme-check{width:16px;height:16px;color:#fff;
+  filter:drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 1px 0 rgba(0,0,0,.75))}
 .theme-modes{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-in);overflow:hidden;margin-bottom:var(--s2)}
 .theme-mode{padding:var(--s1) var(--s3);color:var(--muted);font-size:var(--fs-sm)}
 .theme-mode+.theme-mode{border-inline-start:1px solid var(--line)}
@@ -912,7 +961,7 @@ body[data-menu="open"] .menu-sheet{display:block}
 .theme-opt:hover{text-decoration:none;border-color:var(--line-strong)}
 .theme-opt.on{border-color:var(--brand);box-shadow:var(--sh-ring)}
 .theme-opt b{font-size:var(--fs-sm);font-weight:var(--w-label)}
-.theme-dot{width:18px;height:18px;border-radius:var(--r-in);flex:0 0 18px;border:1px solid rgba(0,0,0,.06)}
+.theme-dot{width:28px;height:28px;border-radius:var(--r-in);flex:0 0 28px;border:1px solid rgba(0,0,0,.06);display:grid;place-items:center}
 .theme-dot[data-t="clean"]{background:linear-gradient(135deg,#fdfcfa 50%,#3f63d6 50%)}
 .theme-dot[data-t="glassy"]{background:#0a0b0d;border-color:#2b323b}
 .theme-dot[data-t="neutral"]{background:linear-gradient(135deg,#fdfcfa 50%,#0f172a 50%)}
@@ -1345,7 +1394,10 @@ body:has(main form[method="post"][action="/invoices"], main form[method="post"][
    own layout; only a div stacks. */
 .console div.stack{display:flex;flex-direction:column;gap:var(--gap)}
 /* two theme chips are chips, not half-page buttons */
-.console .theme-grid{grid-template-columns:repeat(auto-fit,minmax(150px,220px))}
+/* The console shell carried its own track sizing for this grid, which overrode the six-across
+   rule and left four columns of 220 in a card a full row wide. One rule for both shells now. */
+.console .theme-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:900px){.console .theme-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .console .chip{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);border-radius:var(--r-in);
   border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
 
