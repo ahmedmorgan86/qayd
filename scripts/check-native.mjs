@@ -51,6 +51,24 @@ const MEASURE = `(() => {
     const tag = el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '');
     if ((el.tagName === 'SELECT' || el.tagName === 'BUTTON') && ap !== 'none') out.push('appearance:' + ap + ' ' + tag);
     if (!/Cairo/i.test(fam)) out.push('font:' + fam.slice(0, 24) + ' ' + tag);
+    // The arrow: exactly one, drawn one way, at one size. A second copy comes from drawing it twice
+    // (a background image and a pseudo-element, say); none comes from a rule that resets the image
+    // somewhere else in the cascade, which is how a light theme lost it while the dark one kept it.
+    if (el.tagName === 'SELECT') {
+      let arrows = (cs.backgroundImage.match(/url\\(/g) || []).length;
+      if (arrows === 1 && cs.backgroundSize.replace(/\\s+/g, ' ') !== '16px 16px') out.push('arrow-size:' + cs.backgroundSize + ' ' + tag);
+      const pseudos = [[el, ''], [el.parentElement, 'up ']];
+      for (const [host, where] of pseudos) {
+        if (!host) continue;
+        for (const which of ['::before', '::after']) {
+          const ps = getComputedStyle(host, which);
+          if (!ps || ps.content === 'none' || ps.content === 'normal') continue;
+          const draws = /url\\(/.test(ps.backgroundImage || '') || /[\\u25BE\\u25BC\\u2304\\u02C5]/.test(ps.content);
+          if (draws) arrows += 1;
+        }
+      }
+      if (arrows !== 1) out.push('arrows:' + arrows + ' ' + tag);
+    }
   }
   return JSON.stringify([...new Set(out)].slice(0, 8));
 })()`;
@@ -74,6 +92,12 @@ for (const route of ROUTES) {
         await sleep(150);
         const r = await send('Runtime.evaluate', { expression: MEASURE, returnByValue: true });
         checked += 1;
+        // A measure that throws must never read as a pass: that is the one way a check like this
+        // goes green while the defect it exists for is still on the page.
+        if (r.result.exceptionDetails) {
+          failures.push(`${route} ${lang} ${theme} ${width}: measure threw ${(r.result.exceptionDetails.exception || {}).description || 'error'}`.slice(0, 160));
+          continue;
+        }
         const bad = JSON.parse(r.result.result.value || '[]');
         if (bad.length) failures.push(`${route} ${lang} ${theme} ${width}: ${bad.join(', ')}`);
       }
