@@ -319,3 +319,24 @@ store, is still the parent's call and is not implemented.
 
 **A missing column is a stop, not a warning.** A deploy whose instance exits on boot has not
 deployed, whatever the dashboard's deploy list says. Read `/api/version`; it is the only answer.
+
+## Before you say production is stopped, write to production
+
+`/api/health` reports what the schema check found. It does not prove a person was affected. On
+2026-12-22 a drift of five tables the schema file had not learned yet set `blocking:"work"` and two
+reports to the owner said production was closed for writing. Measured at the time: a draft invoice
+was created through the form at 10:12:07Z while the same minute's health answer read `ok:false`,
+`blocking:"work"`, `columns_extra: 5`. The write went through; the report was wrong.
+
+So the claim needs a write, not an inference:
+
+1. Read `/api/health` and note `commit` and `checked_at`.
+2. Make one real, reversible write on a test company through the product's own form (a draft
+   document is the cheapest: it posts no entry and carries no number).
+3. Report both: the health answer and the write's result, with the two timestamps.
+
+The answer now says what it measures. `drift_level` is how much work is left (`none` / `work`);
+`impact` is what it costs a person (`none` / `reads_degraded` / `writes_degraded`); `blocking` is the
+old name for `drift_level`, kept until the monitors that read it move. Nothing in the code refuses a
+write because of drift - only a query that names a missing column or object fails, which is
+`writes_degraded`, not "blocked".

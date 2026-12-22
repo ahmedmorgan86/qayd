@@ -25,6 +25,10 @@ const SOFT = [
   /\(table not in the schema file\)$/,
 ];
 
+// What a person can actually do differently, as opposed to how much paperwork is left. `blocking`
+// was read by everyone - including two reports to the owner - as "the product is stopped", while a
+// write went through in the same minute the field said "work" (measured on production on 22 Dec).
+// The field is named for what it measures now, and this says what it costs.
 export function classifyDrift(lines = []) {
   const hard = [];
   const soft = [];
@@ -34,5 +38,11 @@ export function classifyDrift(lines = []) {
     else if (HARD.some((re) => re.test(text))) hard.push(text);
     else hard.push(text); // an unrecognised line is treated as serious: silence is how a hole ships
   }
-  return { hard, soft, blocking: hard.length > 0 };
+  const level = hard.length > 0 ? 'work' : 'none';
+  // `none` - nothing anyone does is affected. `reads_degraded` - a view is older than its table, so
+  // a screen can show yesterday's columns. `writes_degraded` - a write that names the missing column
+  // or object will fail; writes that do not name it still go through, which is why this is not
+  // called "blocked".
+  const impact = hard.length > 0 ? 'writes_degraded' : soft.length > 0 ? 'reads_degraded' : 'none';
+  return { hard, soft, blocking: hard.length > 0, drift_level: level, impact };
 }

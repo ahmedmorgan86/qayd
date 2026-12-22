@@ -71,7 +71,10 @@ test('every reason a red health answer can carry is named in the answer', async 
   // The blocking flag comes from the classifier now, not from "any drift at all": an extra table the
   // code never reads is a warning, a missing column is not (src/schema-drift-class.js, and
   // test/schema-drift-class.test.js holds the split itself).
-  assert.match(server, /blocking: driftClass\.blocking \? 'work' : 'none'/);
+  assert.match(server, /drift_level: driftClass\.drift_level/);
+  assert.match(server, /impact: driftClass\.impact/);
+  // The old name stays as an alias until the monitors reading it move; it carries the same value.
+  assert.match(server, /blocking: driftClass\.drift_level/);
   assert.match(server, /classifyDrift\(SCHEMA_DRIFT\)/);
   assert.match(server, /serving: true/);
   assert.match(server, /columns_extra: COLUMN_EXTRA\.slice\(\)/);

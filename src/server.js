@@ -1012,7 +1012,12 @@ async function handle(req, res) {
     const body = JSON.stringify({
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
-      blocking: driftClass.blocking ? 'work' : 'none',
+      // `drift_level` is the honest name for what this measures: how much work is left, not whether
+      // the product is stopped. `impact` says what it costs a person. `blocking` stays for the
+      // monitors already reading it, and is the same value as drift_level until they move.
+      drift_level: driftClass.drift_level,
+      impact: driftClass.impact,
+      blocking: driftClass.drift_level,
       warnings: driftClass.soft,
       reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice(), append_only_update_grants: APPEND_ONLY_OPEN.slice() },
       unverified: DRIFT_UNCHECKED.slice(),
