@@ -68,7 +68,11 @@ test('every reason a red health answer can carry is named in the answer', async 
   for (const tag of ['migrations', 'columns', 'id_tables', 'missing_object', 'grants']) {
     assert.match(server, new RegExp(`tag === '${tag}'`), `health must name the ${tag} reason`);
   }
-  assert.match(server, /blocking: SCHEMA_DRIFT\.length \? 'work' : 'none'/);
+  // The blocking flag comes from the classifier now, not from "any drift at all": an extra table the
+  // code never reads is a warning, a missing column is not (src/schema-drift-class.js, and
+  // test/schema-drift-class.test.js holds the split itself).
+  assert.match(server, /blocking: driftClass\.blocking \? 'work' : 'none'/);
+  assert.match(server, /classifyDrift\(SCHEMA_DRIFT\)/);
   assert.match(server, /serving: true/);
   assert.match(server, /columns_extra: COLUMN_EXTRA\.slice\(\)/);
 });
