@@ -34,7 +34,7 @@ export class DomainError extends Error {
 }
 
 import { ACCOUNTS } from './accounts.js';
-import { LIVE_SQL } from './document-status.js';
+import { LIVE_SQL, isLiveDocument } from './document-status.js';
 
 export async function nowIso() {
   return new Date().toISOString();
@@ -760,8 +760,6 @@ export async function getEntry(db, companyId, id) {
 
 // ---------- documents ----------
 
-const DOC_STATUS = ['draft', 'issued', 'cancelled'];
-
 // The account a line posts to depends on what the document is. A sales line earns revenue, a
 // purchase line brings stock in: using the sales account for a purchase made the inventory
 // account stand still and revenue fall by the amount bought.
@@ -959,7 +957,7 @@ export async function createDocument(db, companyId, input, actor) {
     // types so each keeps its own numbering, its own side of the VAT report, and its own party.
     const reverses = docType === 'credit_note' ? 'invoice' : 'purchase_invoice';
     reference = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(input.reference_document_id);
-    if (!reference || reference.doc_type !== reverses || reference.status !== 'issued') {
+    if (!reference || reference.doc_type !== reverses || !isLiveDocument(reference.status)) {
       throw new DomainError('no_reference',
         reverses === 'invoice'
           ? 'الإشعار الدائن لازم يشير إلى فاتورة بيع صادرة'
@@ -1224,7 +1222,7 @@ export async function issueDocument(db, companyId, id, actor) {
         ? 'SELECT * FROM v_documents WHERE id = ? FOR UPDATE'
         : 'SELECT * FROM v_documents WHERE id = ?';
       const ref = await db.prepare(lockSql).get(doc.reference_document_id);
-      if (!ref || ref.status !== 'issued') {
+      if (!ref || !isLiveDocument(ref.status)) {
         throw new DomainError('no_reference',
           'الفاتورة الأصلية مش صادرة، فمفيش إشعار عليها',
           'The original document is not issued, so there is nothing to credit', 422);
@@ -1870,7 +1868,9 @@ export async function recordPayment(db, companyId, input, actor) {
   const docId = Number(input.document_id);
   const doc = docId ? await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId) : null;
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
-  if (doc.status !== 'issued') throw new DomainError('not_issued', 'لا يُسدَّد إلا مستند صادر', 'Only an issued document can be paid', 409);
+  // One standard for "a real document", asked in one place: a submitted, accepted or returned
+  // invoice is live in every report, so it is payable too (src/document-status.js).
+  if (!isLiveDocument(doc.status)) throw new DomainError('not_issued', 'لا يُسدَّد إلا مستند صادر', 'Only a live document can be paid', 409);
   // Both sides of the book take money: a customer pays us against a sales invoice, we pay a supplier
   // against a purchase invoice. Refusing the second one left a purchase invoice that could be marked
   // received and never paid, so the payables and the cash flow were missing every supplier payment.
@@ -2028,7 +2028,7 @@ export async function refundPayment(db, companyId, input, actor) {
   const docId = Number(input.document_id);
   const doc = docId ? await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId) : null;
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
-  if (doc.status !== 'issued') throw new DomainError('not_issued', 'الاسترداد على مستند صادر', 'Only an issued document can be refunded', 409);
+  if (!isLiveDocument(doc.status)) throw new DomainError('not_issued', 'الاسترداد على مستند صادر', 'Only a live document can be refunded', 409);
   // A supplier refund is a different flow with its own approval; this one is the customer's money.
   if (doc.doc_type !== 'invoice') {
     throw new DomainError('not_refundable', 'الاسترداد على فواتير البيع', 'Refunds apply to sales invoices');

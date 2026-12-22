@@ -1,3 +1,5 @@
+import { isLiveDocument } from './document-status.js';
+
 // ETA (Egyptian Tax Authority) integration.
 //
 // What is built here, against the official SDK documentation
@@ -212,7 +214,7 @@ async function callSigner(cfg, payload) {
 export async function submitDocument(db, companyId, docId) {
   const detail = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(docId);
   if (!detail) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
-  if (detail.status !== 'issued') {
+  if (!isLiveDocument(detail.status)) {
     throw new DomainError('not_issued', 'لا يُرسل إلا مستند صادر', 'Only an issued document can be submitted', 409);
   }
   // Only the documents this company issues are its to declare. A purchase invoice is the supplier's

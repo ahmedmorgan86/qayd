@@ -7,6 +7,7 @@ import { COLOURS, MODES, parseTheme, tokensFor } from './palette.js';
 import { fmtMoney, fmtQty, parseFixed, roundHalfUp } from './money.js';
 import { documentQr } from './qr.js';
 import { explainCheck, whyText } from './eta-schema.js';
+import { isLiveDocument } from './document-status.js';
 
 // The list of documents, on the component library: one header, one table, one pager. The data
 // is the same rows the old list drew; only the frame changed, so nothing here is a claim the
@@ -286,7 +287,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       `المستند بعملة ${doc.currency}: ${fmtMoney(doc.total_cents)} ${doc.currency} = ${fmtMoney(egpValue)} جنيه عند سعر ${doc.fx_rate}، وهو المبلغ اللي بيتسجل في الدفاتر.`,
       `This document is in ${doc.currency}: ${fmtMoney(doc.total_cents)} ${doc.currency} = ${fmtMoney(egpValue)} EGP at ${doc.fx_rate}, and that is the figure the books record.`))}</p>`
     : '';
-  const moneyBlock = (doc.doc_type === 'invoice' || isPurchaseDoc) && doc.status === 'issued'
+  const moneyBlock = (doc.doc_type === 'invoice' || isPurchaseDoc) && isLiveDocument(doc.status)
     ? `<div class="card">
       <h2>${esc(isPurchaseDoc ? L(lang, 'السداد للمورد', 'Paid to the supplier') : L(lang, 'التحصيل', 'Payment'))}</h2>
       <div class="grid">
@@ -421,9 +422,9 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
     </div>
     ${journal ? `<div class="hr"></div><div class="small">${esc(L(lang, 'القيد المحاسبي', 'Journal entry'))}:
       <a class="mono" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
-    ${doc.doc_type === 'invoice' && doc.status === 'issued' && credited < doc.total_cents
+    ${doc.doc_type === 'invoice' && isLiveDocument(doc.status) && credited < doc.total_cents
       ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/invoices/${doc.id}/credit">${esc(L(lang, 'إشعار دائن', 'Credit note'))}</a></div>` : ''}
-    ${doc.doc_type === 'purchase_invoice' && doc.status === 'issued' && credited < doc.total_cents
+    ${doc.doc_type === 'purchase_invoice' && isLiveDocument(doc.status) && credited < doc.total_cents
       ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/purchases/${doc.id}/credit">${esc(L(lang, 'إشعار خصم من المورد', 'Supplier credit note'))}</a></div>` : ''}
   </div>
 
@@ -437,7 +438,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         <dt>longId</dt><dd class="mono small">${esc(doc.eta_long_id || '—')}</dd>
         <dt>${esc(L(lang, 'البيئة', 'Environment'))}</dt><dd class="mono">${esc(etaCfg.env)}</dd>
       </dl>
-      ${doc.status === 'issued' ? `<form method="post" action="/documents/${doc.id}/submit" style="margin-top:var(--s1)">
+      ${isLiveDocument(doc.status) ? `<form method="post" action="/documents/${doc.id}/submit" style="margin-top:var(--s1)">
         <button class="btn sm">${esc(L(lang, 'إرسال إلى المصلحة', 'Submit to ETA'))}</button></form>` : ''}
       ${doc.eta_state === 'pending_credentials' ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'المستند مبني بالحقول المطلوبة كلها، لكن الإرسال متوقف على بيانات الاعتماد والختم الإلكتروني. الرد المسجل يسمّي الناقص.',

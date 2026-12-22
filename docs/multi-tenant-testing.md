@@ -44,3 +44,16 @@ isolation test was green the whole time, because it never asked the page.
   Results append to `/tmp/qayd-par-out/results.txt`, so a sweep killed by a timeout keeps what it
   found. `PG_SINGLE=1` (default) matches CI; `PG_SINGLE=0` is the pool production runs.
 - One file on Postgres: `sh scripts/pg-parallel.sh --one test/whatever.test.js`.
+
+## Proving a refusal on Postgres
+
+A refused statement aborts the transaction it ran in, and every statement after it on that
+connection fails with `25P02` whatever it was. A test that attempts several refusals in one
+transaction therefore reports four refusals where it measured one, and a green run can mean the
+first refusal worked and nothing after it was tried.
+
+Give each attempt its own connection. Measured on 22 December while checking that a posted entry
+cannot take new lines: on one connection the insert was refused by the trigger and the three
+statements after it failed as `25P02`; on one connection each, the trigger refused the insert, the
+grant refused the update (`permission denied for table journal_lines`), the trigger refused the
+entry update and the line delete, and `audit_log` refused its update the same way.
