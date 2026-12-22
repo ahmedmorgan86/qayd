@@ -296,7 +296,7 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 .price p{font-size:var(--t-14);color:var(--muted);margin:3px 0 var(--sp-4)}
 .amount{font-size:var(--t-35);font-weight:700;line-height:var(--lh-5);letter-spacing:-1px;
   font-variant-numeric:tabular-nums;color:var(--ink)}
-.amount small{font-size:var(--t-sm);color:var(--muted);font-weight:400;letter-spacing:0}
+.amount small{font-size:var(--t-sm);color:var(--muted);font-weight:400;letter-spacing:0;white-space:nowrap}
 /* The year beside the month: smaller than the price, and it wraps rather than pushing the card. */
 .price .annual{font-size:var(--t-13);color:var(--muted);line-height:1.5;margin:0 0 var(--sp-2)}
 .price ul{padding:0;list-style:none;margin:var(--sp-5) 0 var(--sp-7);flex:1;font-size:var(--t-14);color:var(--muted)}
