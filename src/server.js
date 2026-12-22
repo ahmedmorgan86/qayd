@@ -644,7 +644,7 @@ import { sessionsBody, twoFactorBody } from './pages-security.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
 import { billingBody } from './pages-billing.js';
-import { canAddMember, canAddCompany } from './plan-limits.js';
+import { canAddMember, canAddCompany, canAddBranch } from './plan-limits.js';
 import { ask } from './assistant.js';
 import { assistantBody } from './pages-assistant.js';
 
@@ -3315,6 +3315,13 @@ document.getElementById('f').addEventListener('load', function () {
   }
   if (url.pathname === '/inventory/branch' && req.method === 'POST') {
     if (await gateWrite('stock')) return;
+    // The plan's branch count is checked where a branch is created, like seats: a refusal in words,
+    // not a button that opens a form which then fails.
+    const room = await canAddBranch(db, companyId);
+    if (!room.ok) {
+      redirect(res, '/inventory?err=' + encodeURIComponent(t(lang, room.messageAr, room.messageEn)));
+      return;
+    }
     const body = await readBody(req);
     try {
       await Inv.addBranch(db, companyId, { code: body.code, name_ar: body.name_ar, name_en: body.name_en });

@@ -14,6 +14,8 @@ export const PLANS = [
     priceConfirmed: true,
     companies: 1,
     users: 1,
+    // A company always has its main branch, so a plan that cannot use stock still has one.
+    branches: 1,
     blurbAr: 'لمن يبدأ الدفاتر الآن',
     blurbEn: 'For a business starting its books',
     featuresAr: [
@@ -41,6 +43,7 @@ export const PLANS = [
     priceConfirmed: true,
     companies: 3,
     users: 3,
+    branches: 3,
     blurbAr: 'لشركة فيها محاسب وأكثر من مركز تكلفة',
     blurbEn: 'For a company with an accountant and cost centres',
     featuresAr: [
@@ -48,7 +51,7 @@ export const PLANS = [
       'ثلاث شركات وثلاثة مستخدمين',
       'مراكز التكلفة',
       'إغلاق الفترات',
-      'المخزون والفروع',
+      'المخزون وثلاثة فروع',
       'الخزينة والورديات',
     ],
     featuresEn: [
@@ -56,7 +59,7 @@ export const PLANS = [
       'Three companies and three users',
       'Cost centres',
       'Period close',
-      'Stock and branches',
+      'Stock and three branches',
       'Cash drawer and shifts',
     ],
     comingAr: [],
@@ -70,11 +73,13 @@ export const PLANS = [
     priceConfirmed: true,
     companies: 10,
     users: null,
+    branches: null,
     blurbAr: 'لشركة تُصدر بكثافة ولها فريق كبير',
     blurbEn: 'For heavy invoicing and a large team',
     featuresAr: [
       'كل ما في النمو',
       'عشر شركات ومستخدمون بلا حد',
+      'فروع بلا حد',
       'نقطة البيع',
       'المساعد داخل التطبيق',
       'الرواتب ومسير الرواتب',
@@ -82,6 +87,7 @@ export const PLANS = [
     featuresEn: [
       'Everything in Growth',
       'Ten companies and unlimited users',
+      'Branches with no limit',
       'Point of sale',
       'The in-app assistant',
       'Payroll and payslips',

@@ -79,7 +79,10 @@ test('no seat price is named in the refusal or the response until the owner sets
   assert.match(src, /extraUserEgp:\s*null/, 'the response carries no seat price');
   const { canAddMember } = await import('../src/plan-limits.js');
   assert.equal(typeof canAddMember, 'function');
-  const msg = src.match(/messageAr: `([^`]+)`/)[1] + src.match(/messageEn: `([^`]+)`/)[1];
+  // The member refusal specifically: the file holds more than one refusal now (branches next to
+  // seats), and reading the first message in the file read the wrong one.
+  const member = src.slice(src.indexOf('export async function canAddMember'));
+  const msg = member.match(/messageAr: `([^`]+)`/)[1] + member.match(/messageEn: `([^`]+)`/)[1];
   assert.ok(!/\d+\s*(جنيه|EGP)/.test(msg), 'no price in the refusal: ' + msg);
   assert.match(msg, /كلّمنا لزيادة الحد|talk to us to raise it/, 'the refusal still says what to do');
 });

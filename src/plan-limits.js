@@ -16,6 +16,32 @@ export async function membersIn(db, companyId) {
   return Number(row && row.n) || 0;
 }
 
+// Branches are the same shape as seats: counted where a branch is created, refused in words, and
+// never a number on a page nobody approved. The main branch is not a choice, so the count starts
+// from the branches the company actually made.
+export async function branchesIn(db, companyId) {
+  await setTenant(db, companyId);
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM branches WHERE company_id = ? AND COALESCE(is_default, 0) = 0').get(companyId);
+  return Number(row && row.n) || 0;
+}
+
+export async function canAddBranch(db, companyId) {
+  const plan = await planOf(db, companyId);
+  const count = await branchesIn(db, companyId);
+  if (plan.branches === null || plan.branches === undefined) return { ok: true, plan, limit: null, count };
+  // One branch is the main one, so the allowance for extra branches is the plan's number less one.
+  const limit = Math.max(0, Number(plan.branches) - 1);
+  if (count < limit) return { ok: true, plan, limit, count };
+  return {
+    ok: false,
+    plan,
+    limit,
+    count,
+    messageAr: `باقة ${plan.nameAr} بتسمح بـ${plan.branches} ${plan.branches === 1 ? 'فرع' : 'فروع'}، والفرع الأساسي واحد منهم وعندك ${count} ${count === 1 ? 'فرع زيادة' : 'فروع زيادة'} بالفعل — اترقّى لباقة أعلى لإضافة فرع.`,
+    messageEn: `The ${plan.nameEn} plan covers ${plan.branches} branch${plan.branches === 1 ? '' : 'es'}, the main one among them, and you already have ${count} more - move to a higher plan to add another.`,
+  };
+}
+
 // A seat beyond the plan is a thing the owner buys, not something the product silently allows.
 export async function canAddMember(db, companyId) {
   const plan = await planOf(db, companyId);
