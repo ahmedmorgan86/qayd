@@ -184,6 +184,58 @@ drift looks like from the outside: a green Gate run, a healthy site, and the new
 It is idempotent: it applies the whole schema with `IF NOT EXISTS`, creates or updates the app role
 when the provider allows it, and exits non-zero if isolation is not fully in place. Then deploy.
 
+### Who can apply a migration, and why the answer is not "the CI"
+
+On 2026-12-22 migration `026_document_states` shipped without being applied. The app booted, found
+it pending, could not run it as its own role, and refused every write for twelve minutes
+(`blocking:"work"`, reads served) until `main` was reverted. The schema and the data were untouched:
+the migration never ran.
+
+The lesson is not "let the CI apply it". The app role's inability to alter tables is the guard that
+keeps a bad migration out, and handing that ability to a workflow would remove the guard. What was
+missing was the step that refuses to deploy a migration the database does not have — and that step
+exists now:
+
+    scripts/migrate-preflight.mjs   # runs in the schema job, read-only, fails the deploy
+
+It connects with the `DATABASE_URL` secret, which today is the read-only role **`qayd_drift`** — the
+preflight only reads `schema_migrations`, so that secret is enough for it and **is not enough to
+apply a migration**, and the two must stay different secrets. The preflight prints the role it
+connected as, as a `::notice::`, so the answer to "what is this secret" comes from a run rather than
+from anyone reading a secret.
+
+### The migrator role: designed, waiting for the owner connection
+
+Nothing below can be executed by an agent: it needs the owner connection, which only the owner
+holds. Steps, ready for the day it exists:
+
+1. **Create the role, as the owner** (Neon console → SQL editor on the project, or any owner
+   connection):
+
+        CREATE ROLE qayd_migrator LOGIN PASSWORD '<generated>';
+        GRANT USAGE ON SCHEMA public TO qayd_migrator;
+        GRANT CREATE, ALTER ON SCHEMA public TO qayd_migrator;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO qayd_migrator;
+        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qayd_migrator;
+        GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO qayd_migrator;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO qayd_migrator;
+
+   It is `ALTER` on the schema's own objects, not `SUPERUSER`, and not the owner role itself.
+
+2. **Store it as a separate secret**, `MIGRATE_DATABASE_URL`, never as `DATABASE_URL`: the deploy
+   preflight must keep running as `qayd_drift`.
+
+3. **Add a manual workflow**, `.github/workflows/migrate.yml`, `on: workflow_dispatch` only, that
+   checks out, runs `npm run migrate` with `MIGRATE_DATABASE_URL`, and prints which migration it
+   applied. No `push:` trigger, no schedule: a migration happens when a person asks for it, and the
+   run records who asked and when.
+
+4. **After it runs**, the ordinary Gate deploy goes through, because the preflight finds nothing
+   pending.
+
+**Until then:** a unit that needs a schema change is blocked. `9ccee72` holds the document-states
+unit, waiting on `026_document_states`.
+
 **What the app does about it now (applied 2026-12-18, commit 5337786):**
 
 - At boot it applies `schema.pg.sql` when the connection is allowed to, and when the role cannot
