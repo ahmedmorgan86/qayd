@@ -95,6 +95,10 @@ forced, a policy present) and by the app role's own attributes (not owner, no BY
 
 ### The console runs the statements; it does not write the ledger
 
+**A deploy is refused while that ledger row is missing, and the check that fails is
+`schema drift on production` - not a schema error.** Read the failure that way: the schema is
+usually fine and the row is what is absent.
+
 The SQL editor applies DDL and records nothing in `schema_migrations`. The preflight that guards
 every deploy reads that table, so a migration applied from the console and not recorded looks
 *unapplied* to CI: the deploy is refused with `migration(s) in this commit are not applied to

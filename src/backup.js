@@ -352,6 +352,24 @@ export async function recordFinish(db, id, fields) {
     fields.bytes ?? null, fields.sha256 ?? null, fields.rows ?? null, fields.error ?? null, id);
 }
 
+// A row that never left 'running' is not a swallowed error: every failing path in createBackup
+// records 'failed'. It is a process that ended before the catch - a deploy, a restart, a kill. The
+// row then sits in the history for ever, and whoever reads it has to guess. So the rule is written
+// here, once: a run older than an hour with no finish is failed, with the reason, the next time a
+// backup starts. Found on production on 2026-12-22: a manual run started 2026-12-18T17:20:55Z was
+// still 'running' three days later, and a deploy landed eight minutes after it began.
+export const STALE_RUN_AFTER_MS = 60 * 60 * 1000;
+export const STALE_RUN_REASON = 'stale: the run never recorded a finish (the process ended during the backup)';
+
+export async function failStaleRuns(db, { now = new Date(), olderThanMs = STALE_RUN_AFTER_MS } = {}) {
+  const cutoff = new Date(now.getTime() - olderThanMs).toISOString();
+  const info = await db.prepare(`UPDATE ${BACKUP_TABLE}
+                                    SET status = 'failed', finished_at = ?, error = ?
+                                  WHERE status = 'running' AND started_at < ?`)
+    .run(now.toISOString(), STALE_RUN_REASON, cutoff);
+  return Number(info && info.changes ? info.changes : 0);
+}
+
 // Two runs inside the same second are two files, not one overwriting the other: the
 // random tail is what keeps a quick second click from erasing the copy just written.
 const fileName = (at, kind) => `qayd-${at.replaceAll(':', '').replaceAll('-', '').slice(0, 15)}-${kind}-${crypto.randomBytes(3).toString('hex')}.qayd`;
@@ -363,6 +381,11 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
       'التشفير غير مهيأ: عيّن QAYD_BACKUP_KEY أولًا، فلن تُكتب نسخة مكشوفة',
       'Encryption is not configured: set QAYD_BACKUP_KEY first; no unprotected backup is written');
   }
+  // Before this run writes its own row: anything left running from a process that ended is closed,
+  // so the history never grows a row that lies about a backup still being in progress.
+  try {
+    await onOwnConnection(db, (h) => failStaleRuns(h, { now }));
+  } catch { /* the sweep is housekeeping; a backup is not refused because it could not run */ }
   // The history row is written first. If that fails, the whole run fails, and the reason has to be
   // the one Postgres gave: "25P02" on its own is a transaction that was already aborted, and the
   // person reading it learns nothing.
