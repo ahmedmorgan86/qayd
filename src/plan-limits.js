@@ -1,7 +1,7 @@
 // What a plan allows, checked where the thing is created rather than shown as a promise on a
 // page. Two limits matter today: how many people work inside one company, and how many
 // companies one person can carry. A limit of null means no limit.
-import { setTenant } from './db.js';
+import { setTenant, boolFlag } from './db.js';
 import { planByCode, defaultPlan } from './plans.js';
 import { getSetting } from './ledger.js';
 
@@ -21,7 +21,9 @@ export async function membersIn(db, companyId) {
 // from the branches the company actually made.
 export async function branchesIn(db, companyId) {
   await setTenant(db, companyId);
-  const row = await db.prepare('SELECT COUNT(*) AS n FROM branches WHERE company_id = ? AND COALESCE(is_default, 0) = 0').get(companyId);
+  // is_default is a BOOLEAN on Postgres and 0/1 in SQLite: boolFlag writes the value each driver
+  // accepts, because COALESCE(is_default, 0) is a type error on Postgres and green on SQLite.
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM branches WHERE company_id = ? AND is_default = ?').get(companyId, boolFlag(db, false));
   return Number(row && row.n) || 0;
 }
 
