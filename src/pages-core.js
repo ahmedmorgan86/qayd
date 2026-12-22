@@ -250,7 +250,7 @@ export function dashboardBody({ lang, data, company, me, eta, drift = null }) {
     <form method="get" action="/" class="q-period-pick">
       <label for="dash-period">${esc(L(lang, 'شهر تاني', 'Another month'))}</label>
       <select id="dash-period" name="period">${(series || []).slice().reverse().map((s) => `<option value="${esc(s.period)}"${s.period === vat.period ? ' selected' : ''}>${esc(fmtPeriod(s.period, lang))}</option>`).join('')}</select>
-      <button class="btn ghost sm" type="submit">${esc(L(lang, 'اعرض', 'Show'))}</button>
+      <button class="q-btn q-btn-ghost q-btn-sm" type="submit">${esc(L(lang, 'اعرض', 'Show'))}</button>
     </form>
   </div>
   <div class="q-kpi-row">${kpiRow}</div>
@@ -814,7 +814,7 @@ export function notificationsBody({ lang, rows, prefs = null }) {
         <input type="hidden" name="kind" value="${esc(kind)}">
         <input type="hidden" name="enabled" value="${prefs[kind] ? '0' : '1'}">
         <span>${esc(label)} ${prefs[kind] ? `<span class="pill ok">${esc(L(lang, 'مفتوح', 'On'))}</span>` : `<span class="pill">${esc(L(lang, 'مقفول', 'Off'))}</span>`}</span>
-        <button class="btn ghost sm" type="submit">${esc(prefs[kind] ? L(lang, 'أطفئه', 'Turn it off') : L(lang, 'شغّله', 'Turn it on'))}</button>
+        <button class="q-btn q-btn-ghost q-btn-sm" type="submit">${esc(prefs[kind] ? L(lang, 'أطفئه', 'Turn it off') : L(lang, 'شغّله', 'Turn it on'))}</button>
       </form>`).join('')}
     </div>` : '';
 

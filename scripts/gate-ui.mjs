@@ -315,7 +315,22 @@ const MEASURE = `(() => {
       }
     }
   }
-  return { surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  // A control the browser paints itself. Chrome's own button face is rgb(239, 239, 239); a product
+  // button is painted by the product in every theme. The dashboard's "Show" shipped as a system
+  // button because the legacy .btn class was not in that page's stylesheet, and nothing else could
+  // see it: the control was the right size, the text was readable, the theme was correct.
+  const systemBtn = [];
+  for (const el of document.querySelectorAll('button,a[class*="btn"],[role="button"],input[type="submit"]')) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    const cs2 = getComputedStyle(el);
+    if (cs2.visibility === 'hidden' || cs2.display === 'none') continue;
+    if (cs2.backgroundColor === 'rgb(239, 239, 239)') {
+      systemBtn.push(el.tagName.toLowerCase() + '.' + String(el.className || '(none)').split(' ')[0]
+        + ' "' + (el.textContent || el.value || '').trim().slice(0, 18) + '"');
+    }
+  }
+  return { systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
     tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6),
     cardLinks: cardLinks.length,
@@ -464,6 +479,7 @@ async function check(route, lang, theme, width) {
   if (v.tight.length) failures.push(`${where}: Arabic lines closer than 1.35x the type size -> ${v.tight.join(', ')}`);
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
+  if (v.systemBtn && v.systemBtn.length) failures.push(`${where}: painted by the browser, not the product -> ${v.systemBtn.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   if (v.cardLinks > 0 && v.cardLinksMeasured === 0) {

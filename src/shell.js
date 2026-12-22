@@ -164,7 +164,7 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-co>summary b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.86}
 .q-co .rin{color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .q-co .dot{width:8px;height:8px;border-radius:50%;background:var(--c-ok);flex:0 0 auto}
-.q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in);box-shadow:0 12px 30px rgba(0,0,0,.18);padding:8px}
+.q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in);box-shadow:var(--shadow, 0 4px 16px rgba(20,60,37,.10));padding:8px}
 .q-co-menu a,.q-user-menu a,.q-user-menu button{display:block;width:100%;text-align:start;padding:8px 16px;border-radius:var(--r-in);color:var(--c-ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
 .q-co-menu a:hover,.q-user-menu a:hover,.q-user-menu button:hover{background:var(--c-surface-2)}
 .q-menu-lbl{font-size:11px;color:var(--c-muted);padding:8px 16px;font-weight:600}

@@ -129,8 +129,8 @@ button{font:inherit;cursor:pointer}
 
 /* ---------- hero ---------- */
 .lp-hero{padding:var(--sp-22) 0 var(--sp-12);text-align:center;position:relative;overflow:hidden}
-.lp-hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
-  background:radial-gradient(ellipse at 50% 80%,#dff0e3 0%,transparent 63%)}
+/* No wash behind the hero: a hardcoded light green radial glow was a soft tint in the light theme
+   and a bright blob in the dark one, and the brief allows neither a gradient nor a glow. */
 .lp-hero > *{position:relative;z-index:1}
 .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:var(--t-13);font-weight:600;
   color:var(--brand);padding:var(--sp-2) var(--sp-4);background:var(--green-tint);

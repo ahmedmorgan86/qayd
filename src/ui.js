@@ -1365,8 +1365,7 @@ body:has(main form[method="post"][action="/invoices"], main form[method="post"][
 .console .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
 .console .kcard{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:var(--s1);
   padding:var(--s2);background:var(--kpi-bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:none}
-.console .kcard::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(130% 110% at 100% 0,var(--tint) 0%,transparent 62%)}
+/* A flat tint, not a radial glow: the corner wash was a gradient, and the brief allows none. */
 .console .kcard>*{position:relative;z-index:1}
 .console .kcard[data-accent="violet"]{--tint:var(--tint-violet);--tile:var(--tile-violet);--tile-bg:var(--tile-violet-soft)}
 .console .kcard[data-accent="pink"]{--tint:var(--tint-pink);--tile:var(--tile-pink);--tile-bg:var(--tile-pink-soft)}
