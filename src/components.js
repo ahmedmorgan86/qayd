@@ -266,6 +266,25 @@ export const COMPONENT_CSS = `
 .q-field textarea{height:auto;min-height:50px}
 .q-field input:focus-visible,.q-field select:focus-visible,.q-field textarea:focus-visible{outline:3px solid var(--c-ring);outline-offset:1px;border-color:var(--c-brand)}
 .q-field input:disabled,.q-field select:disabled,.q-field textarea:disabled{background:var(--c-surface-2);color:var(--c-muted);cursor:not-allowed}
+/* ---------- native controls ----------
+   A select, a bare button, a date field and a number field are drawn by the browser unless the
+   stylesheet takes them over: the system face, a white field on a dark page, the system's own
+   arrow. The dashboard showed exactly that beside our own inputs. Every one of them is reset
+   here - Cairo, the surface's own colour, our arrow (an inline SVG, so no request and it flips
+   with the direction), and color-scheme following the theme so the popup is dark on a dark page. */
+select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
+  font-family:inherit;color:var(--c-ink);background-color:var(--c-surface);border:1px solid var(--c-border);
+  border-radius:var(--r-in,16px);padding-inline:var(--sp-3,var(--s2,12px)) var(--s3,24px);height:50px;
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7671' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-size:16px 16px;background-position:right 12px center}
+html[dir="rtl"] select{background-position:left 12px center}
+[data-theme$="-dark"] select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3adb6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+option,optgroup{background:var(--c-surface);color:var(--c-ink);font-family:inherit}
+input[type=date],input[type=month],input[type=time],input[type=datetime-local],input[type=number]{color-scheme:inherit}
+input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}
+[data-theme$="-dark"] input::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.85}
+[data-theme$="-dark"]{color-scheme:dark}
+button{font-family:inherit;appearance:none;-webkit-appearance:none}
 .q-field .q-hint{font-size:var(--t-xs,12px);color:var(--c-muted);margin:0}
 .q-field .q-err{font-size:var(--t-xs,12px);color:var(--c-error);margin:0;font-weight:500}
 .q-field.q-field-error input,.q-field.q-field-error select,.q-field.q-field-error textarea{border-color:var(--c-error)}

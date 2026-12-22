@@ -634,11 +634,13 @@ export function themeCard({ lang, theme }) {
   const swatches = COLOURS.map((c) => {
     const key = `${c.key}-${mode}`;
     const on = c.key === colourKey;
+    // The current colour is marked on the swatch itself, not by a word under it: a tick drawn
+    // white with a dark edge reads on a light dot and on a dark one, and it costs no line, so
+    // twelve colours stay two rows of tiles.
     return `<a class="theme-swatch ${on ? 'on' : ''}" href="/switch?theme=${key}"
-        title="${esc(L(lang, c.ar, c.en))}" aria-label="${esc(L(lang, c.ar, c.en))}">
-        <span class="theme-dot" style="background:${tokensFor(key)['--brand']}"></span>
+        title="${esc(L(lang, c.ar, c.en))}" aria-label="${esc(L(lang, c.ar, c.en))}"${on ? ' aria-current="true"' : ''}>
+        <span class="theme-dot" style="background:${tokensFor(key)['--brand']}">${on ? '<svg class="theme-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5.2 5.2L20 6.6"/></svg>' : ''}</span>
         <b>${esc(L(lang, c.ar, c.en))}</b>
-        ${on ? `<span class="small">${esc(L(lang, 'الحالي', 'Current'))}</span>` : ''}
       </a>`;
   }).join('');
   const modes = MODES.map((m) => {
@@ -646,12 +648,14 @@ export function themeCard({ lang, theme }) {
     return `<a class="theme-mode ${m === mode ? 'on' : ''}" href="/switch?theme=${key}">
       ${esc(L(lang, m === 'light' ? 'فاتح' : 'غامق', m === 'light' ? 'Light' : 'Dark'))}</a>`;
   }).join('');
-  return `<div class="card">
-    <h2>${esc(L(lang, 'المظهر', 'Appearance'))}</h2>
+  return `<div class="card theme-card">
+    <div class="theme-head">
+      <h2>${esc(L(lang, 'المظهر', 'Appearance'))}</h2>
+      <div class="theme-modes">${modes}</div>
+    </div>
     <p class="small muted" style="margin-top:0">${esc(L(lang,
-      'يُحفظ اختيارك في هذا المتصفح، ويُطبَّق على كل الشاشات. اللون والوضع اختيارين منفصلين.',
-      'Your choice is remembered in this browser and applies to every screen. Colour and mode are two separate choices.'))}</p>
-    <div class="theme-modes">${modes}</div>
+      'يُحفظ اختيارك في هذا المتصفح ويُطبَّق على كل الشاشات.',
+      'Your choice is remembered in this browser and applies to every screen.'))}</p>
     <div class="theme-grid">${swatches}</div>
   </div>`;
 }
