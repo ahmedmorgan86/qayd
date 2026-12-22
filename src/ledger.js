@@ -1162,6 +1162,17 @@ export async function issueDocument(db, companyId, id, actor) {
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
   if (doc.status !== 'draft') throw new DomainError('already_issued', 'المستند صادر بالفعل', 'Document is already issued', 409);
+  // A bill that came from a purchase order waits for the goods. Without this, the order, the receipt
+  // and the bill are three independent papers and the chain the client asked for is decoration.
+  if (doc.doc_type === 'purchase_invoice') {
+    const { billReceiptState } = await import('./purchasing.js');
+    const state = await billReceiptState(db, companyId, id);
+    if (state.awaiting_receipt) {
+      throw new DomainError('awaiting_receipt',
+        'الفاتورة مربوطة بأمر شراء مستلمه لسه ما اتسجلش: سجّل إذن الاستلام الأول',
+        'This bill is linked to a purchase order with no receipt: post the receipt first', 409);
+    }
+  }
   const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(id);
   const date = String(doc.issue_datetime).slice(0, 10);
   const period = await periodOf(date);

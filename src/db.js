@@ -363,6 +363,80 @@ CREATE TABLE IF NOT EXISTS refunds (
   created_at       TEXT NOT NULL
 );
 
+-- Buying: the order, what arrived, and the link from a supplier bill to both. The Postgres shape is
+-- migration 027; this is the same five tables for the SQLite database the demo runs on, because a
+-- demo that cannot buy is a demo that cannot show the chain.
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id            INTEGER PRIMARY KEY,
+  company_id    INTEGER NOT NULL,
+  year          INTEGER NOT NULL,
+  po_no         INTEGER NOT NULL,
+  partner_id    INTEGER NOT NULL,
+  order_date    TEXT NOT NULL,
+  expected_date TEXT,
+  status        TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft','approved','ordered','partially_received','received','cancelled')),
+  currency      TEXT NOT NULL DEFAULT 'EGP',
+  notes         TEXT,
+  created_at    TEXT NOT NULL,
+  created_by    INTEGER,
+  client_token  TEXT,
+  UNIQUE (company_id, year, po_no)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_purchase_orders_client_token ON purchase_orders (company_id, client_token);
+
+CREATE TABLE IF NOT EXISTS purchase_order_lines (
+  id               INTEGER PRIMARY KEY,
+  company_id       INTEGER NOT NULL,
+  po_id            INTEGER NOT NULL,
+  line_no          INTEGER NOT NULL,
+  item_id          INTEGER,
+  description      TEXT NOT NULL,
+  quantity_milli   INTEGER NOT NULL CHECK (quantity_milli > 0),
+  unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+  tax_code_id      INTEGER,
+  account_code     TEXT,
+  received_milli   INTEGER NOT NULL DEFAULT 0 CHECK (received_milli >= 0),
+  CHECK (received_milli <= quantity_milli),
+  UNIQUE (company_id, po_id, line_no)
+);
+
+CREATE TABLE IF NOT EXISTS goods_receipts (
+  id           INTEGER PRIMARY KEY,
+  company_id   INTEGER NOT NULL,
+  year         INTEGER NOT NULL,
+  receipt_no   INTEGER NOT NULL,
+  po_id        INTEGER NOT NULL,
+  partner_id   INTEGER NOT NULL,
+  received_at  TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled')),
+  notes        TEXT,
+  created_at   TEXT NOT NULL,
+  created_by   INTEGER,
+  client_token TEXT,
+  UNIQUE (company_id, year, receipt_no)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_goods_receipts_client_token ON goods_receipts (company_id, client_token);
+
+CREATE TABLE IF NOT EXISTS goods_receipt_lines (
+  id             INTEGER PRIMARY KEY,
+  company_id     INTEGER NOT NULL,
+  receipt_id     INTEGER NOT NULL,
+  po_line_id     INTEGER NOT NULL,
+  quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0)
+);
+
+CREATE TABLE IF NOT EXISTS supplier_bill_links (
+  id          INTEGER PRIMARY KEY,
+  company_id  INTEGER NOT NULL,
+  document_id INTEGER NOT NULL,
+  po_id       INTEGER,
+  receipt_id  INTEGER,
+  created_at  TEXT NOT NULL,
+  CHECK (receipt_id IS NULL OR po_id IS NOT NULL),
+  UNIQUE (company_id, document_id)
+);
+
 -- Employees, and the payroll runs that pay them. A run is a record of one month: the
 -- figures it computed, the entry it posted, and nothing that can be edited afterwards.
 CREATE TABLE IF NOT EXISTS employees (
