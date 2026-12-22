@@ -355,7 +355,27 @@ const MEASURE = `(() => {
     if (pk.padding === '0px') pickerBad.push(name + ' has no padding');
     if (!pk.boxShadow || pk.boxShadow === 'none') pickerBad.push(name + ' has no shadow');
   }
-  return { systemSelect: [...new Set(systemSelect)].slice(0, 4), pickerBad: [...new Set(pickerBad)].slice(0, 4), systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  // A paragraph that sits on a card it does not belong to. The landing hero did exactly that and only
+  // a person looking at the page caught it, so live-check has measured it on the five public pages
+  // since 873dc54. It is not a clipping case - the text is whole and the card is whole - so none of
+  // the cut/overflow checks above see it. Measured here on every screen, including the ones behind
+  // sign-in that the live check cannot open.
+  const textOnCard = [];
+  const cardBoxes = [...document.querySelectorAll('.plan,.card,[class*="plan"],[class*="price"],[class*="kcard"]')]
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 120 && r.height > 120; });
+  for (const t of document.querySelectorAll('p,li,small,h1,h2,h3')) {
+    if ((t.textContent || '').trim().length <= 24) continue;
+    const tr = t.getBoundingClientRect();
+    if (!tr.width || !tr.height) continue;
+    for (const c of cardBoxes) {
+      if (c.contains(t) || t.contains(c)) continue;
+      const cr = c.getBoundingClientRect();
+      const ox = Math.min(tr.right, cr.right) - Math.max(tr.left, cr.left);
+      const oy = Math.min(tr.bottom, cr.bottom) - Math.max(tr.top, cr.top);
+      if (ox > 4 && oy > 4) textOnCard.push((t.textContent || '').trim().slice(0, 20) + ' over .' + String(c.className).split(' ')[0]);
+    }
+  }
+  return { systemSelect: [...new Set(systemSelect)].slice(0, 4), pickerBad: [...new Set(pickerBad)].slice(0, 4), textOnCard: [...new Set(textOnCard)].slice(0, 4), systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
     tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6),
     cardLinks: cardLinks.length,
@@ -507,6 +527,7 @@ async function check(route, lang, theme, width) {
   if (v.systemBtn && v.systemBtn.length) failures.push(`${where}: painted by the browser, not the product -> ${v.systemBtn.join(', ')}`);
   if (v.systemSelect && v.systemSelect.length) failures.push(`${where}: the open list is the browser's, not the product -> ${v.systemSelect.join(', ')}`);
   if (v.pickerBad && v.pickerBad.length) failures.push(`${where}: the open list is not the product's -> ${v.pickerBad.join(', ')}`);
+  if (v.textOnCard && v.textOnCard.length) failures.push(`${where}: text sitting on a card -> ${v.textOnCard.join(' | ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   if (v.cardLinks > 0 && v.cardLinksMeasured === 0) {
