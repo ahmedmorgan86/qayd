@@ -383,11 +383,23 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
   const status = await waFetch(one, fetchImpl, 'GET', `/api/sessions/${encodeURIComponent(one.session)}`);
   if (!status.ok) {
     const failed = status.code === 'provider_unreachable' || String(status.code).startsWith('provider_5');
-    await setSessionState(db, companyId, failed ? 'failed' : 'disconnected', { error: status.code });
-    return { state: failed ? 'failed' : 'disconnected', code: status.code };
+    // The provider's own words travel with the code. "failed" with nothing after it is a screen that
+    // looks like it knows why and does not.
+    const reason = status.detail ? `${status.code} ${String(status.detail).slice(0, 200)}` : status.code;
+    await setSessionState(db, companyId, failed ? 'failed' : 'disconnected', { error: reason });
+    return { state: failed ? 'failed' : 'disconnected', code: status.code, detail: status.detail };
   }
   const payload = status.data || {};
-  const state = mapProviderStatus(payload.status || payload.state || '');
+  const rawStatus = String(payload.status || payload.state || '');
+  const state = mapProviderStatus(rawStatus);
+  if (state === 'failed') {
+    // Measured 22 Dec: a session came back failed with last_error null, because the state was read
+    // from the provider and the reason was not. The raw status and the body are recorded here, with
+    // nothing masked but credentials (the provider's session body carries none).
+    const reason = `provider_state:${rawStatus || '(none)'} ${JSON.stringify(payload).slice(0, 240)}`;
+    const row = await setSessionState(db, companyId, 'failed', { error: reason });
+    return { state: row.state, phone: row.phone, has_qr: false, code: 'provider_state' };
+  }
   const phone = String(payload.me?.id || payload.phone || payload.me || payload.wid || '') || null;
   let qr = null;
   if (state === 'waiting_scan') {

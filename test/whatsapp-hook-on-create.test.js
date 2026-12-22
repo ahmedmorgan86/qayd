@@ -104,3 +104,33 @@ test('creating is a POST; a provider that answers 422 gets the PUT instead', { t
   assert.ok(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/sessions')), 'the create is tried first');
   assert.ok(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/api/sessions/qayd-c1')), 'a 422 turns it into a PUT');
 });
+
+test('a failed state carries the provider\'s own words, never a silent null', { timeout: 60000 }, async () => {
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+  // The provider answers a status the app does not recognise: the screen must be able to say what it
+  // was, because "failed" with no reason is a screen that looks like it knows why and does not.
+  const odd = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (String(url).endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => '[]' };
+    if (String(url).endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'SOMETHING_ODD', engine: 'NOWEB' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  await W.refreshSession(db, 1, config, odd);
+  const row = await W.getSession(db, 1);
+  assert.equal(row.state, 'failed');
+  assert.ok(row.last_error, 'a failed state always carries a reason');
+  assert.match(String(row.last_error), /SOMETHING_ODD/, `the provider's status is recorded: ${row.last_error}`);
+  assert.match(String(row.last_error), /NOWEB/, 'and the body it came in');
+
+  // A provider that answers 500 with a body: the code and the body both land in the row.
+  const broken = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (String(url).endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => '[]' };
+    return { ok: false, status: 500, text: async () => 'engine crashed: NOWEB' };
+  };
+  await W.refreshSession(db, 1, config, broken);
+  const after = await W.getSession(db, 1);
+  assert.equal(after.state, 'failed');
+  assert.match(String(after.last_error), /provider_500/);
+  assert.match(String(after.last_error), /engine crashed/, 'the body is kept, not just the code');
+});
