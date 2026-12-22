@@ -78,3 +78,19 @@ test('the platform owner still opens the same screen', async () => {
   assert.equal(res.status, 200, `the platform owner got ${res.status}`);
   assert.match(body, /1558/, 'the platform owner does not see the run');
 });
+
+// The button that makes a backup by hand belongs to the platform owner, and it answered 403 to
+// him: the guard asked for the company role, and his row in the company he had entered was not
+// 'owner'. A backup is one dump of the whole installation, so the question is who he is, not what
+// rank he holds inside one company's books.
+test('the platform owner can start a run by hand', async () => {
+  await db.prepare('UPDATE users SET is_platform_owner = 1 WHERE email = ?').run('a@nile.example');
+  const run = await post('/settings/backup/run', {}, cookieA);
+  assert.notEqual(run.status, 403, 'the platform owner was refused his own backup button');
+  assert.equal(run.status, 302, `the run answered ${run.status}`);
+  const where = decodeURIComponent(String(run.headers.get('location') || ''));
+  assert.match(where, /^\/settings\/backup\?/, `it landed on ${where}`);
+  // Either it wrote the file or it says why not - a refusal with a reason is not the 403 that was
+  // the defect. What must not happen is the guard turning him away before the attempt.
+  assert.match(where, /[?&](ok|err)=/, `the attempt reported nothing: ${where}`);
+});

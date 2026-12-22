@@ -1286,7 +1286,13 @@ async function handle(req, res) {
     // at a time. It used to be a rank floor as well, and a rank puts a cashier, a storekeeper, an
     // accountant and a manager on the same number: a role added later would have inherited every
     // write in the app by sharing that number. A rank is a label now, not a key.
-    if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && role !== 'owner') {
+    // The platform owner is the operator of the installation: a backup is one encrypted dump of
+    // every company, not one company's books, and the button that makes it by hand belongs to him.
+    // The company role is the wrong question for it - he enters a company from /platform with
+    // owner rights, and his own row in that company can be anything or nothing - so the guard asks
+    // who he is, not what rank he holds inside the company he happens to be looking at. Measured on
+    // the deployed build: pressing that button as the platform owner answered 403.
+    if (OWNER_ONLY.some((p) => url.pathname.startsWith(p)) && role !== 'owner' && !platformOwner) {
       send(res, 403, 'forbidden');
       return;
     }
@@ -2686,6 +2692,13 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/account/sessions/revoke-others' && req.method === 'POST') {
     if (!session || !session.user) { redirect(res, '/account/sessions'); return; }
     const ended = await revokeOtherSessions(db, session.user.id, cookies.qayd_session || '');
+    // Ending somebody's other sessions is a security act, and the person who did it, how many
+    // sessions ended and when belong in the log next to every other change to who can get in. The
+    // flash message told the person; the row is what an audit reads months later, when the message
+    // is long gone. Measured on the deployed build: sessions were revoked correctly and the audit
+    // log held no row for it.
+    await withConnection(db, () => L.audit(db, companyId, 'session', session.user.id, 'revoke_others',
+      auditActor(ctx), { revoked: ended }));
     redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang,
       `تم إنهاء ${ended} جلسة أخرى`, `${ended} other sessions ended`)));
     return;
