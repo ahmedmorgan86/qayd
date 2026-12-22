@@ -201,3 +201,29 @@ test('a session event does not wipe the QR the app just stored', { timeout: 6000
   assert.equal(up.state, 'connected');
   assert.equal(up.qr_data_url, null, 'and a connected session keeps no stale code');
 });
+
+test('starting a session waits for the code instead of asking once and giving up', { timeout: 60000 }, async () => {
+  // The provider has no code for the first moment after a session is created, and the screen reads
+  // the stored row: asking once stored "waiting" with no code, and nothing asked again.
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+  let qrCalls = 0;
+  const slowQr = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const target = String(url);
+    if (target.endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => '[]' };
+    if (target.endsWith('/api/sessions') && method === 'POST') return { ok: true, status: 201, text: async () => '{}' };
+    if (target.includes('/auth/qr')) {
+      qrCalls += 1;
+      // The first two asks have nothing yet; the third has the picture.
+      if (qrCalls < 3) return { ok: false, status: 404, text: async () => 'not ready' };
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ mimetype: 'image/png', data: 'A'.repeat(400) }) };
+    }
+    if (target.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'SCAN_QR_CODE' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  const out = await W.startSession(db, 1, config, slowQr);
+  assert.ok(qrCalls >= 3, `the code was asked for until it arrived (asks: ${qrCalls})`);
+  assert.equal(out.has_qr, true, 'and the code is stored before the person looks');
+  const row = await W.getSession(db, 1);
+  assert.ok(row.qr_data_url && row.qr_data_url.startsWith('data:image/png;base64,'), 'a picture the page can draw');
+});

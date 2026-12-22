@@ -399,7 +399,15 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     await setSessionState(db, companyId, 'failed', { error: saved.code });
     return { state: 'failed', code: saved.code, detail: saved.detail };
   }
+  // The provider needs a moment before it has a code to show, and the screen reads the stored row -
+  // so asking once, immediately, stores "waiting" with no code and nothing asks again. Measured
+  // 22 Dec: the provider listed SCAN_QR_CODE at +20s and +40s while the page showed no code at all.
+  // The first few seconds are polled here, and a code that arrives is stored before the person looks.
   let state = await refreshSession(db, companyId, config, fetchImpl);
+  for (let attempt = 0; attempt < 4 && !state.has_qr && state.state === 'waiting_scan'; attempt += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 2500); });
+    state = await refreshSession(db, companyId, config, fetchImpl);
+  }
   // A session the provider holds in FAILED does not come back from start ("session is already
   // running"); restart is the call that means it, and it is the one a person pressing "link" means.
   if (state.state === 'failed') {
