@@ -330,7 +330,22 @@ const MEASURE = `(() => {
         + ' "' + (el.textContent || el.value || '').trim().slice(0, 18) + '"');
     }
   }
-  return { systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
+  // A select whose open list is the browser's own. The closed field has been ours for a while; the
+  // list that opens under it was a white box with a blue highlight until the stylesheet asked for
+  // base-select, which is the only way a page may draw that list itself. A select that does not
+  // report base-select here is one whose list the browser will draw, whatever the field looks like.
+  const systemSelect = [];
+  for (const el of document.querySelectorAll('select')) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    const cs2 = getComputedStyle(el);
+    if (cs2.visibility === 'hidden' || cs2.display === 'none') continue;
+    if (cs2.appearance !== 'base-select') {
+      systemSelect.push((el.className ? '.' + String(el.className).split(' ')[0] + ' ' : '')
+        + 'appearance:' + cs2.appearance + ' ' + (el.textContent || '').trim().slice(0, 16));
+    }
+  }
+  return { systemSelect: [...new Set(systemSelect)].slice(0, 4), systemBtn: [...new Set(systemBtn)].slice(0, 6), surface: (() => { const c = parse(getComputedStyle(document.body).backgroundColor); return c && c.a > 0.5 ? c.rgb : null; })(), tapSmall: [...new Set(tapSmall)].slice(0, 6), theme: document.documentElement.dataset.theme, lowCount: low.length, raw: [...new Set(raw)].slice(0, 6), scrollWidth: document.documentElement.scrollWidth, innerWidth, off: [...new Set(off)].slice(0, 8),
     cut: [...new Set(cut)].slice(0, 8), vcut: [...new Set(vcut)].slice(0, 8), clamped: [...new Set(clamped)].slice(0, 8),
     tight: [...new Set(tight)].slice(0, 8), inkcut: [...new Set(inkcut)].slice(0, 8), axis: [...new Set(axisBad)].slice(0, 6), low: [...new Set(low)].slice(0, 6),
     cardLinks: cardLinks.length,
@@ -480,6 +495,7 @@ async function check(route, lang, theme, width) {
   if (v.axis.length) failures.push(`${where}: chart labels touching -> ${v.axis.join(', ')}`);
   if (v.tapSmall && v.tapSmall.length) failures.push(`${where}: target under its floor -> ${v.tapSmall.join(', ')}`);
   if (v.systemBtn && v.systemBtn.length) failures.push(`${where}: painted by the browser, not the product -> ${v.systemBtn.join(', ')}`);
+  if (v.systemSelect && v.systemSelect.length) failures.push(`${where}: the open list is the browser's, not the product -> ${v.systemSelect.join(', ')}`);
   if (v.raw && v.raw.length) failures.push(`${where}: markup printed as text -> ${v.raw.join(', ')}`);
   if (v.low.length) failures.push(`${where}: text under the contrast floor -> ${v.low.join(', ')}`);
   if (v.cardLinks > 0 && v.cardLinksMeasured === 0) {

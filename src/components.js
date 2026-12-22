@@ -281,6 +281,24 @@ select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:point
   background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-size:16px 16px;background-position:right 6px center}
 html[dir="rtl"] select{background-position:left 6px center}
+
+/* The open list, drawn by us: see the same block in ui.js for why this is asked for inside
+   @supports and why the browser keeps the keyboard. */
+@supports (appearance: base-select) {
+  select,select::picker(select){appearance:base-select}
+  select::picker-icon{display:none}
+  /* The same block as ui.js, in this bundle's own token names: the open list takes the page's
+     surface, the product radius, the token shadow and the brand highlight, and the browser keeps
+     the keyboard because it is still a native select. */
+  select::picker(select){background:var(--c-surface);color:var(--c-ink);border:1px solid var(--c-border);
+    border-radius:var(--r-in);box-shadow:var(--shadow);padding:var(--sp-1);margin-block:var(--sp-1);
+    font-family:inherit;max-height:min(60vh,420px);overflow-y:auto}
+  select option{font-family:inherit;color:var(--c-ink);background:var(--c-surface);
+    padding:var(--sp-1) var(--sp-2);border-radius:var(--r-in);cursor:pointer}
+  select option:checked{background:var(--c-brand-soft);color:var(--c-brand)}
+  select option:hover,select option:focus-visible{background:var(--c-brand-soft);color:var(--c-brand)}
+  select option:disabled{color:var(--c-muted);cursor:not-allowed}
+}
 option,optgroup{background:var(--c-surface);color:var(--c-ink);font-family:inherit}
 input[type=date],input[type=month],input[type=time],input[type=datetime-local],input[type=number]{color-scheme:inherit}
 input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}

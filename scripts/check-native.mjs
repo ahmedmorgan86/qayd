@@ -49,7 +49,11 @@ const MEASURE = `(() => {
     const ap = cs.appearance || cs.webkitAppearance;
     const fam = cs.fontFamily || '';
     const tag = el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '');
-    if ((el.tagName === 'SELECT' || el.tagName === 'BUTTON') && ap !== 'none') out.push('appearance:' + ap + ' ' + tag);
+    // Both none and base-select mean the product draws the control: base-select is what a select
+    // asks for when it also draws the list that opens under it, so it passes here and the UI gate
+    // checks the list itself. Anything else is the browser's own widget.
+    const drawn = ap === 'none' || (el.tagName === 'SELECT' && ap === 'base-select');
+    if ((el.tagName === 'SELECT' || el.tagName === 'BUTTON') && !drawn) out.push('appearance:' + ap + ' ' + tag);
     if (!/Cairo/i.test(fam)) out.push('font:' + fam.slice(0, 24) + ' ' + tag);
     // The arrow: exactly one, drawn one way, at one size. A second copy comes from drawing it twice
     // (a background image and a pseudo-element, say); none comes from a rule that resets the image

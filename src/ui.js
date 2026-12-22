@@ -503,6 +503,33 @@ select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:point
   background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-size:16px 16px;background-position:right 6px center}
 html[dir="rtl"] select{background-position:left 6px center}
+
+/* ---------- the open list ----------
+   Until now only the closed field was ours: the list that opens under it was the browser's white
+   box with a blue highlight, which on a dark screen is the same defect as a browser-drawn button.
+   base-select asks the browser to let the stylesheet draw the picker itself, so the list takes the
+   card's surface, the product's radius, the token shadow and the brand's highlight. It is asked for
+   inside @supports, so a browser without it keeps the list it has always drawn and nothing breaks;
+   the field, the keyboard, the arrows, Enter/Escape and type-ahead stay the browser's own, because
+   this is still a native select. The arrow stays the one we draw, so the browser's icon is hidden. */
+@supports (appearance: base-select) {
+  select,select::picker(select){appearance:base-select}
+  select::picker-icon{display:none}
+  /* The list a person opens is the product's too. Until this block it was the browser's white box
+     with a blue highlight - the same defect as a browser-drawn button, and just as visible on a dark
+     screen. base-select asks the browser to let the stylesheet draw the picker itself; a browser
+     without it keeps the list it has always drawn, and the keyboard, the arrows, Enter, Escape and
+     type-ahead stay the browser's own, because this is still a native select. The arrow stays the
+     one we draw, so the browser's own icon is hidden. */
+  select::picker(select){background:var(--card);color:var(--ink);border:1px solid var(--line-strong);
+    border-radius:var(--r-in);box-shadow:var(--shadow);padding:var(--s1);margin-block:var(--s1);
+    font-family:inherit;max-height:min(60vh,420px);overflow-y:auto}
+  select option{font-family:inherit;color:var(--ink);background:var(--card);
+    padding:var(--s1) var(--s2);border-radius:var(--r-in);cursor:pointer}
+  select option:checked{background:var(--brand-soft);color:var(--brand-deep)}
+  select option:hover,select option:focus-visible{background:var(--brand-soft);color:var(--brand-deep)}
+  select option:disabled{color:var(--muted);cursor:not-allowed}
+}
 /* Chrome on Windows paints an option with the system's own colours unless it is told both. */
 option,optgroup{background:var(--card);color:var(--ink);font-family:inherit}
 /* The calendar glyph and the number spinners belong to the field, so they follow its theme. */
