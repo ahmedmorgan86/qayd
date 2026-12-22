@@ -796,6 +796,11 @@ CREATE TABLE IF NOT EXISTS journal_entries (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
 
+-- A payroll run posts exactly one entry, and the entry carries the run's id in source_id: the second
+-- entry for one run is refused by the database, not by the code path that happened to ask.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_payroll_one_entry_per_run ON journal_entries (company_id, source_id)
+  WHERE source = 'payroll' AND source_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS eta_notifications (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id    INTEGER NOT NULL,

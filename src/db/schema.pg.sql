@@ -417,6 +417,15 @@ BEGIN
     CREATE UNIQUE INDEX IF NOT EXISTS ux_entries_client_token ON journal_entries (company_id, client_token);
   END IF;
 END $$;
+
+-- A payroll run posts exactly one entry, and the entry carries the run's id. The run row's own
+-- uniqueness only covers the claim: two concurrent runs could both read it as 'draft' and both post,
+-- which doubled a month's salary expense on the deployed build. This index is what makes the second
+-- entry impossible rather than unlikely. Partial, because payroll entries written before migration
+-- 029 have no source_id and must not be judged by it.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_payroll_one_entry_per_run
+  ON journal_entries (company_id, source_id)
+  WHERE source = 'payroll' AND source_id IS NOT NULL;
 -- Cost centres: a company's own list, so a line can say which part of the business it
 -- belongs to. The code is unique per company and is what journal lines carry, the same way
 -- account codes work, so a report by cost centre is a join and not a lookup table.

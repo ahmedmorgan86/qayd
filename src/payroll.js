@@ -348,63 +348,68 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
   const [y, m] = period.split('-').map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 
-  // Claim the period BEFORE anything is written to the books. The read above decides nothing: two
-  // requests both read "not posted" and both posted, which put a doubled salary expense in the books
-  // on 21 Dec - two entries of 1,068,750 for one month, one of them orphaned when the run row's
-  // UNIQUE refused the second insert inside a savepoint that did not take the entry down with it.
-  // The claim is the uniqueness itself: an insert that cannot succeed twice, or an update that only
-  // matches a run that is not posted yet. A conflict then aborts the request before any entry
-  // exists, instead of after.
+  // The claim and the posting are one transaction, and the period row is locked inside it. The
+  // earlier shape claimed the period in one transaction and posted the entry in a later one, which
+  // left a window: a second request read the run row as 'draft' (the status only changes at the very
+  // end), took the row lock, took the id, and posted a second entry for the same month. The books
+  // carried two salary expenses for one month and the run row still said one. Measured on the
+  // deployed build: 2 of 4 concurrent attempts doubled the month.
+  //
+  // Two things close it. The row lock is held until this transaction commits, so the second request
+  // waits and then reads the status the first one committed - the only read that decides anything.
+  // And the entry carries the run's id in source_id, so the database itself refuses a second payroll
+  // entry for the same run (ux_payroll_one_entry_per_run, migration 029) even if a code path we have
+  // not thought of gets that far.
   const ts = await nowIso();
-  let runId;
+  let out;
   try {
-    runId = await tx(db, async () => {
-      if (existing) {
-        // Serialise on the run row itself. A status write is not a claim here: the row is already
-        // 'draft', so setting it to 'draft' matches for both requests and both go on to post. The row
-        // lock is held until this request's transaction ends, so the second request reads the status
-        // the first one committed, which is the only read that decides anything.
-        const locked = db.driver === 'postgres'
-          ? await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ? FOR UPDATE').get(companyId, period)
-          : await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ?').get(companyId, period);
-        if (!locked || locked.status === 'posted') return null;
-        return Number(locked.id);
+    out = await tx(db, async () => {
+      // A read outside a lock decides nothing: it is kept only to refuse an obviously posted month
+      // without computing the slips. The decision is the locked read below.
+      const locked = db.driver === 'postgres'
+        ? await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ? FOR UPDATE').get(companyId, period)
+        : await db.prepare('SELECT id, status FROM payroll_runs WHERE company_id = ? AND period = ?').get(companyId, period);
+      let runId;
+      if (locked) {
+        if (locked.status === 'posted') throw new Error('payroll_already_posted');
+        runId = Number(locked.id);
+      } else {
+        const info = await db.prepare(`INSERT INTO payroll_runs (company_id, period, status, gross_cents, insurance_cents, tax_cents, net_cents, employer_insurance_cents, journal_entry_id, created_at)
+                                       VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, NULL, ?)`)
+          .run(companyId, period, gross, insurance, tax, net, employerInsurance, ts);
+        runId = Number(info.lastInsertRowid);
       }
-      const info = await db.prepare(`INSERT INTO payroll_runs (company_id, period, status, gross_cents, insurance_cents, tax_cents, net_cents, employer_insurance_cents, journal_entry_id, created_at)
-                                     VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, NULL, ?)`)
-        .run(companyId, period, gross, insurance, tax, net, employerInsurance, ts);
-      return Number(info.lastInsertRowid);
+
+      const entry = await postEntry(db, companyId, {
+        date: lastDay,
+        memo: `رواتب ${period}`,
+        source: 'payroll',
+        source_id: runId,
+        lines: [
+          { account_code: SALARY_EXPENSE, debit_cents: gross, description: `رواتب ${period}` },
+          { account_code: EMPLOYER_INSURANCE_EXPENSE, debit_cents: employerInsurance, description: `تأمينات صاحب العمل ${period}` },
+          { account_code: TAX_PAYABLE, credit_cents: tax, description: `ضريبة كسب العمل ${period}` },
+          { account_code: INSURANCE_PAYABLE, credit_cents: insurance + employerInsurance, description: `تأمينات ${period} (${ins.employee_bp / 100}% عامل + ${ins.employer_bp / 100}% صاحب عمل)` },
+          { account_code: NET_PAYABLE, credit_cents: net, description: `صافي مستحقات ${period}` },
+        ].filter((l) => l.debit_cents || l.credit_cents),
+      }, actor);
+
+      await db.prepare(`UPDATE payroll_runs SET status='posted', gross_cents=?, insurance_cents=?, tax_cents=?, net_cents=?, employer_insurance_cents=?, journal_entry_id=? WHERE id=?`)
+        .run(gross, insurance, tax, net, employerInsurance, entry.id, runId);
+      await db.prepare('DELETE FROM payroll_lines WHERE run_id = ?').run(runId);
+      for (const s of slips) {
+        await db.prepare(`INSERT INTO payroll_lines (company_id, run_id, employee_id, gross_cents, insurance_cents, tax_cents, net_cents)
+                          VALUES (?, ?, ?, ?, ?, ?, ?)`)
+          .run(companyId, runId, s.employee.id, s.gross_cents, s.insurance_cents, s.tax_cents, s.net_cents);
+      }
+      return { runId, entry };
     });
   } catch (err) {
+    // The database's own refusal is the same answer as the locked read's: this month is posted.
     if (/unique|duplicate key/i.test(String((err && err.message) || ''))) throw new Error('payroll_already_posted');
     throw err;
   }
-  if (!runId) throw new Error('payroll_already_posted');
-
-  const entry = await postEntry(db, companyId, {
-    date: lastDay,
-    memo: `رواتب ${period}`,
-    source: 'payroll',
-    lines: [
-      { account_code: SALARY_EXPENSE, debit_cents: gross, description: `رواتب ${period}` },
-      { account_code: EMPLOYER_INSURANCE_EXPENSE, debit_cents: employerInsurance, description: `تأمينات صاحب العمل ${period}` },
-      { account_code: TAX_PAYABLE, credit_cents: tax, description: `ضريبة كسب العمل ${period}` },
-      { account_code: INSURANCE_PAYABLE, credit_cents: insurance + employerInsurance, description: `تأمينات ${period} (${ins.employee_bp / 100}% عامل + ${ins.employer_bp / 100}% صاحب عمل)` },
-      { account_code: NET_PAYABLE, credit_cents: net, description: `صافي مستحقات ${period}` },
-    ].filter((l) => l.debit_cents || l.credit_cents),
-  }, actor);
-
-  await tx(db, async () => {
-    await db.prepare(`UPDATE payroll_runs SET status='posted', gross_cents=?, insurance_cents=?, tax_cents=?, net_cents=?, employer_insurance_cents=?, journal_entry_id=? WHERE id=?`)
-      .run(gross, insurance, tax, net, employerInsurance, entry.id, runId);
-    await db.prepare('DELETE FROM payroll_lines WHERE run_id = ?').run(runId);
-
-    for (const s of slips) {
-      await db.prepare(`INSERT INTO payroll_lines (company_id, run_id, employee_id, gross_cents, insurance_cents, tax_cents, net_cents)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(companyId, runId, s.employee.id, s.gross_cents, s.insurance_cents, s.tax_cents, s.net_cents);
-    }
-  });
+  const { runId, entry } = out;
   return { run_id: runId, entry_id: entry.id, entry_no: entry.entry_no, gross_cents: gross, insurance_cents: insurance,
            employer_insurance_cents: employerInsurance, tax_cents: tax, net_cents: net, lines: slips.length };
 }
