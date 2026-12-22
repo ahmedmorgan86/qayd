@@ -156,13 +156,14 @@ export const REPORTS = {
             { label: '61-90', type: 'money', width: 14 },
             { label: lang === 'en' ? 'Over 90' : 'أكثر من 90', type: 'money', width: 14 },
             { label: lang === 'en' ? 'Total' : 'الإجمالي', type: 'money', width: 14 },
+            { label: lang === 'en' ? 'Credit' : 'رصيد دائن', type: 'money', width: 14 },
           ],
           rows: [
             ...report.rows.map((r) => [nameOf(r, lang),
               r.side === 'receivable' ? (lang === 'en' ? 'Owed to us' : 'مستحق لنا') : (lang === 'en' ? 'Owed by us' : 'مستحق علينا'),
-              cents(r.b0), cents(r.b1), cents(r.b2), cents(r.b3), cents(r.total)]),
+              cents(r.b0), cents(r.b1), cents(r.b2), cents(r.b3), cents(r.total), cents(r.credit)]),
             ['', lang === 'en' ? 'Total' : 'الإجمالي', cents(report.totals.b0), cents(report.totals.b1),
-              cents(report.totals.b2), cents(report.totals.b3), cents(report.totals.all)],
+              cents(report.totals.b2), cents(report.totals.b3), cents(report.totals.all), cents(report.credits.all)],
           ],
         }],
       };

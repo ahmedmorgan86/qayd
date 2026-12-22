@@ -26,6 +26,9 @@ export function agingBody({ lang, report }) {
     `<span class="q-muted q-small">${esc(String(r.documents))}</span>`,
     ...['b0', 'b1', 'b2', 'b3'].map((b) => (r[b] ? `<span class="q-num">${esc(fmtMoney(r[b]))}</span>` : `<span class="q-num q-muted">—</span>`)),
     `<span class="q-num"><b>${esc(fmtMoney(r.total))}</b></span>`,
+    // A credit balance sits in its own column: it is money owed to the other side, not a smaller
+    // amount to collect, and adding it into a bucket would read as if the invoice were still open.
+    r.credit ? `<span class="q-num">${esc(fmtMoney(r.credit))}</span>` : `<span class="q-num q-muted">—</span>`,
   ]);
   const table = (list) => C.table({
     caption: null,
@@ -34,6 +37,7 @@ export function agingBody({ lang, report }) {
       { label: L(lang, 'مستندات', 'Docs') },
       ...[0, 1, 2, 3].map((i) => ({ label: BUCKET_LABEL(lang, i), num: true })),
       { label: L(lang, 'الإجمالي', 'Total'), num: true },
+      { label: L(lang, 'رصيد دائن', 'Credit'), num: true },
     ],
     rows: rowsFor(list),
   });
@@ -60,12 +64,13 @@ export function agingBody({ lang, report }) {
     </div>
     <p class="q-muted q-small" style="margin-top:var(--s1)">${esc(L(lang,
       `العمر محسوب من تاريخ الفاتورة حتى ${fmtDate(report.asOf, lang)}، وليس من تاريخ استحقاق: قيد لا يسجّل شروط دفع بعد. الرصيد المفتوح هو إجمالي المستند ناقص ما سُدد عليه وناقص إشعارات الدائن الصادرة ضده.`,
-      `The age is counted from the invoice date to ${fmtDate(report.asOf, lang)}, not from a due date: Qayd does not record payment terms yet. The open balance is the document total less what has been paid against it and less the credit notes issued against it.`))}</p>
+      `The age is counted from the invoice date to ${fmtDate(report.asOf, lang)}, not from a due date: Qayd does not record payment terms yet. The open balance is the document total less what has been paid against it and less the credit notes issued against it. A negative balance is a credit - money the other side is owed - and it is shown in its own column instead of being left out, so the total here and the receivable account in the ledger agree.`))}</p>
   </div>
   <div class="grid" style="margin-bottom:var(--card-gap)">
     ${C.kpi({ label: L(lang, 'مستحق لنا', 'Owed to us'), value: fmtMoney(report.bySide.receivable.all) })}
     ${C.kpi({ label: L(lang, 'مستحق علينا', 'Owed by us'), value: fmtMoney(report.bySide.payable.all) })}
-    ${C.kpi({ label: L(lang, 'الصافي', 'Net'), value: fmtMoney(report.bySide.receivable.all - report.bySide.payable.all) })}
+    ${C.kpi({ label: L(lang, 'أرصدة دائنة للعملاء', 'Credits we owe customers'), value: fmtMoney(report.credits.receivable) })}
+    ${C.kpi({ label: L(lang, 'الصافي', 'Net'), value: fmtMoney(report.bySide.receivable.all - report.credits.receivable - report.bySide.payable.all + report.credits.payable) })}
     ${C.kpi({ label: L(lang, 'مستندات مفتوحة', 'Open documents'), value: String(report.documentCount) })}
   </div>
   ${showReceivable ? C.card({
