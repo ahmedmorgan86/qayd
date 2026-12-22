@@ -59,7 +59,7 @@ test('an uninsured employee pays no insurance and a low wage pays no tax', () =>
 
 test('the shipped rates cover the law figures, and a run still refuses until the company confirms', async () => {
   assert.equal(Pay.PAYROLL_RATES.verified, true, 'the tax table and the basic shares are sourced');
-  assert.equal(Pay.PAYROLL_RATES.branches_verified, false, 'other insurance branches are not covered');
+  assert.equal(Pay.PAYROLL_RATES.branches_verified, true, 'every branch is covered with its own rate and source');
   await Pay.addEmployee(db, COMPANY, { code: 'E1', name_ar: 'موظف اختبار', gross_cents: 900_000 }, 'owner');
   await assert.rejects(
     () => Pay.runPayroll(db, COMPANY, '2026-11', 'owner'),

@@ -29,18 +29,21 @@ const EMPLOYER_INSURANCE_EXPENSE = ACCOUNTS.employerInsurance;
 // before it is used; the flag below is what stops a run from posting until then.
 // ---------------------------------------------------------------------------
 export const PAYROLL_RATES = {
-  // The tax table is read from the law itself. The insurance share is not: see the note below,
-  // and until it is, a run still refuses to post.
+  // The tax table is read from the law itself. The insurance shares are a sum of branches, each
+  // quoted from its own source (INSURANCE_BRANCHES), and a run still refuses to post until the
+  // company confirms its own rate for itself: the law's 9% / 12% is the pension branch alone, not
+  // what a payslip charges.
   // True once the figures a run actually uses are sourced and tested: the tax table from Law 7 of
-  // 2024, and the law's own insurance shares (9% / 12%) with a per-company confirmation in front of
-  // them. Other insurance branches are NOT covered: branches_verified stays false until an official
-  // document lists them.
+  // 2024, and the insurance branches that add up to the year's shares.
   verified: true,
   tax_verified: true,
-  branches_verified: false,
+  // The branches are covered now, each with its own rate and source (INSURANCE_BRANCHES). The one
+  // branch a company must still set for itself is the establishment risk rate, because no official
+  // table of degrees is published.
+  branches_verified: true,
   consulted_at: '2026-12-18',
-  note_ar: 'جدول الضريبة من نص القانون، وحصة التأمينات الأساسية 9% على العامل و12% على صاحب العمل من المادة 19 ولائحتها. الفروع التانية للتأمينات مش مغطاة، فالشركة تؤكد نسبتها قبل أول ترحيل.',
-  note_en: "The tax table is read from the law, and the basic insurance shares (9% employee, 12% employer) come from Article 19 and its regulations. Other insurance branches are not covered, so the company confirms its own rate before the first run.", 
+  note_ar: 'جدول الضريبة من نص القانون. التأمينات مجموع فروع: المؤمن عليه 11% (معاش 9 + مرض 1 + مكافأة 1) وصاحب العمل 18.75% (معاش 12 + إصابات 1 + مخاطر المنشأة 0.5 + مرض 3.25 + بطالة 1 + مكافأة 1)، وترتفع في 2027 لـ11.5% و19.25%. نسبة مخاطر المنشأة (0.5–1%) تدخلها الشركة، ومفيش جدول درجات منشور رسميًا. والشركة تؤكد نسبتها قبل أول ترحيل.',
+  note_en: "The tax table is read from the law. Insurance is a sum of branches: 11% from the insured person (pension 9 + illness 1 + bonus 1) and 18.75% from the employer (pension 12 + injuries 1 + establishment risk 0.5 + illness 3.25 + unemployment 1 + bonus 1), rising to 11.5% and 19.25% in 2027. The establishment risk rate (0.5-1%) is the company's to enter; no official table of degrees is published. The company confirms its own rate before the first run.", 
   source_ar: 'قانون 7 لسنة 2024 بتعديل قانون الضريبة على الدخل 91 لسنة 2005 — المادة 8 (جدول الأسعار) والمادة 13 بند 1 (الإعفاء الشخصي)، الجريدة الرسمية العدد 7 مكرر (أ) في 21 فبراير 2024',
   source_en: 'Law 7 of 2024 amending the Income Tax Law 91 of 2005 — Article 8 (the rate table) and Article 13 item 1 (the personal exemption), Official Gazette no. 7 bis (a), 21 February 2024',
   source_url: 'https://www.investinegypt.gov.eg/Documents/%D9%82%D8%A7%D9%86%D9%88%D9%86%20%D8%B1%D9%82%D9%85%207%20%D9%84%D8%B3%D9%86%D8%A9%202024.pdf',

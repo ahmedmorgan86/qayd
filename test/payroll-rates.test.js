@@ -3,7 +3,7 @@
 // figures themselves, so a typo in the table is a wrong payslip, not a wrong label.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAYROLL_RATES, annualTax, computePayslip } from '../src/payroll.js';
+import { PAYROLL_RATES, INSURANCE_PERIODS, insurancePeriodFor, annualTax, computePayslip } from '../src/payroll.js';
 
 test('the shipped brackets are the seven slices in Article 8', () => {
   const expected = [
@@ -25,9 +25,19 @@ test('the table is quoted with its source and the date it was read, and it is st
   assert.match(PAYROLL_RATES.consulted_at, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(PAYROLL_RATES.tax_verified, true);
   assert.equal(PAYROLL_RATES.verified, true, 'the law figures a run uses are sourced and tested');
-  assert.equal(PAYROLL_RATES.branches_verified, false, 'other insurance branches are not covered');
-  assert.equal(PAYROLL_RATES.insurance.employee_rate_bp, 900, "the law's 9% is the default a company starts from");
-  assert.equal(PAYROLL_RATES.insurance.employer_rate_bp, 1200, "and the law's 12% is the employer's share");
+  assert.equal(PAYROLL_RATES.branches_verified, true, 'every branch of the share is quoted, so the shares are a sum and not a guess');
+  // The 9% / 12% in `insurance` is Article 19's pension branch on its own. It is not what a payslip
+  // charges: a run takes the year's band, and the band is the sum of the branches.
+  assert.equal(PAYROLL_RATES.insurance.employee_rate_bp, 900, "the law's 9% is the insured person's pension branch alone");
+  assert.equal(PAYROLL_RATES.insurance.employer_rate_bp, 1200, "and the law's 12% is the employer's pension branch alone");
+  const band2026 = insurancePeriodFor('2026-05');
+  assert.equal(band2026.employee_rate_bp, 1100, '2026 charges 11% from the insured person: 9 + 1 + 1');
+  assert.equal(band2026.employer_rate_bp, 1875, '2026 charges the employer 18.75%: 12 + 1 + 0.5 + 3.25 + 1 + 1');
+  const band2027 = insurancePeriodFor('2027-01');
+  assert.equal(band2027.employee_rate_bp, 1150, '2027 is half a point higher, per the same law');
+  assert.equal(band2027.employer_rate_bp, 1925, 'and the employer rises by half a point too');
+  assert.equal(band2027.gazetted, false, '2027 is announced and not yet in the Official Gazette, and the row says so');
+  assert.equal(INSURANCE_PERIODS.length, 2, 'two years are stored, so neither is silently used for the other');
 });
 
 test('tax walks the slices the way the law does', () => {
