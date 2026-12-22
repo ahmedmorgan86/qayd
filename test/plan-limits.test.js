@@ -39,13 +39,17 @@ test('the Starter plan takes one person and then says how to get another', async
   assert.equal(first.ok, false, 'the owner already fills the one seat');
   assert.equal(first.limit, 1);
   assert.match(first.messageAr, /مستخدم/);
-  assert.match(first.messageAr, /150/, 'it names the price of a seat');
+  // The limit is enforced; the price is not named. The seat price is a proposal the owner never
+  // approved, so the refusal says what to do and no number appears - on the page or in the response.
+  assert.ok(!/150|جنيه في الشهر/.test(first.messageAr), 'the refusal names no price: ' + first.messageAr);
+  assert.equal(first.extraUserEgp, null, 'the response carries no seat price');
+  assert.match(first.messageAr, /كلّمنا لزيادة الحد/, 'it says how to get another seat');
   // The form refuses too, and the refusal reaches the page as a sentence.
   const invited = await fetch(base + '/people/invite', { ...form({ email: 'second@limits.example', role: 'accountant' }), headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie } });
   assert.equal(invited.status, 302);
   const where = decodeURIComponent(invited.headers.get('location') || '');
   assert.match(where, /err=/, 'the seat is refused');
-  assert.match(where, /150/, 'with the way to buy one');
+  assert.ok(!/150/.test(where), 'and no price is named on the way back: ' + where);
   const people = await withMembers(db, companyId);
   assert.equal(people, 1, 'and nobody was added');
 });
