@@ -74,8 +74,11 @@ export const PLANS = [
     companies: 10,
     users: null,
     branches: null,
-    blurbAr: 'لشركة تُصدر بكثافة ولها فريق كبير',
-    blurbEn: 'For heavy invoicing and a large team',
+    // The line said "for heavy invoicing", and invoicing is in every plan: it sold the one thing
+    // that does not change between them. What changes is the number of people, the branches, and
+    // the two modules only this plan opens.
+    blurbAr: 'لفريق أكبر من 3، أو شركة بتصرف مرتبات أو بتستخدم نقطة بيع',
+    blurbEn: 'For a team larger than 3, or a company running payroll or a till',
     featuresAr: [
       'كل ما في النمو',
       'عشر شركات ومستخدمون بلا حد',

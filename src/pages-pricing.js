@@ -101,6 +101,12 @@ ${BRAND_SPRITE}
         ${plans}
     </div>
     <p class="pub-note">${L('ما يظهر داخل كل خطة هو ما يعمل على الموقع اليوم.', 'What each plan lists is what works on the site today.')}</p>
+    <!-- Two lines a person deciding needs, and both are facts rather than persuasion: the trial is
+         free and asks for no card, and the opening balances can be brought in from a sheet that
+         the product already reads (src/import.js). Nothing is called a gift here unless it is
+         something the customer actually receives. -->
+    <p class="price-note">${L('التجربة 14 يوم مجانًا، من غير بيانات دفع.', 'The 14-day trial is free, with no payment details.')}</p>
+    <p class="price-note">${L('وترحيل الأرصدة الافتتاحية من شيت: بنعمله معاك، من غير مقابل.', 'Opening balances from a sheet: we do that with you, at no charge.')}</p>
     <p class="price-note">${esc(seatLabel(lang))}</p>
     <p class="price-note">${L('مسير الرواتب بيترحّل بعد ما الشركة تأكد نسبة التأمينات بتاعتها.', 'A payroll run posts after the company confirms its own insurance rate.')}</p>
   </section>
