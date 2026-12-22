@@ -57,9 +57,14 @@ export async function accumulatedFor(db, companyId, asset) {
   // ledger trigger refuses an UPDATE that would set fixed_asset_id on one.
   // A charge is two lines - the expense and the accumulated - and the answer names one of them, so the
   // match is on the entry: every line of an entry an accountant linked to this asset is this asset's.
+  // Only lines that name no asset are read through the answer. A line can hold both - the answer came
+  // first, and the backfill then filled the id in without knowing about this table (017 was written
+  // before 020 created it) - and adding the two sums counted the same charge twice: 100,000 where the
+  // books hold 50,000. The id wins, so the answer is read for what it was for: the lines the id missed.
   const linked = await db.prepare(`SELECT count(*) AS n, COALESCE(SUM(l.credit_cents), 0) - COALESCE(SUM(l.debit_cents), 0) AS acc
     FROM v_journal_lines l JOIN v_journal_entries e ON e.id = l.entry_id
     WHERE l.account_code = ? AND e.source = 'depreciation' AND e.status = 'posted'
+      AND l.fixed_asset_id IS NULL
       AND EXISTS (SELECT 1 FROM depreciation_line_answers x JOIN journal_lines l2 ON l2.id = x.line_id
                    WHERE l2.entry_id = e.id AND x.company_id = ? AND x.kind = 'link' AND x.asset_id = ?)`)
     .get(asset.accumulated_code, companyId, asset.id);
