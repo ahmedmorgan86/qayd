@@ -17,6 +17,7 @@ delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
 const { db } = mod;
+const { withConnection, setTenant } = await import('../src/db.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -40,23 +41,38 @@ test('revoking the other sessions writes who did it, how many, and when', async 
   const third = cookieOf(await post('/signin', { email, password }));
   assert.ok(first && second && third, 'three sessions were not opened');
 
-  const user = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
-  const company = await db.prepare('SELECT company_id FROM memberships WHERE user_id = ?').get(user.id);
-  const before = Number((await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get()).n);
+  // Every read on Postgres goes through a connection with the tenant set: a bare db.prepare() in a
+  // test is refused there and green on SQLite, which is how this file passed locally and failed the
+  // Postgres job.
+  const user = await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get(email));
+  // The company the sign-up just made, read the way the other tests read it: memberships are
+  // behind the tenant policy, so asking them before a tenant is set answers nothing.
+  const company = await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get());
+  const before = Number((await withConnection(db, async () => {
+    await setTenant(db, Number(company.id));
+    return await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get();
+  })).n);
 
   // The press happens on the session that stays.
   const res = await post('/account/sessions/revoke-others', {}, second);
   assert.equal(res.status, 302, `the press answered ${res.status}`);
 
-  const after = await db.prepare("SELECT * FROM audit_log WHERE action = 'revoke_others' ORDER BY id DESC LIMIT 1").get();
+  const after = await withConnection(db, async () => {
+    await setTenant(db, Number(company.id));
+    return await db.prepare("SELECT * FROM audit_log WHERE action = 'revoke_others' ORDER BY id DESC LIMIT 1").get();
+  });
   assert.ok(after, 'no audit row was written for ending the sessions');
-  assert.equal(Number(after.company_id), Number(company.company_id), 'the row is on the company the person belongs to');
+  assert.equal(Number(after.company_id), Number(company.id), 'the row is on the company the person belongs to');
   assert.equal(String(after.entity), 'session');
   assert.equal(String(after.entity_id), String(user.id), 'the row names whose sessions ended');
   assert.equal(String(after.actor), String(user.id), 'and who ended them');
   assert.ok(after.at, 'with the time');
   assert.equal(JSON.parse(after.details).revoked, 2, 'and how many: the two other devices, not the one that pressed');
-  assert.equal(Number((await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get()).n), before + 1, 'exactly one row');
+  const rows = Number((await withConnection(db, async () => {
+    await setTenant(db, Number(company.id));
+    return await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get();
+  })).n);
+  assert.equal(rows, before + 1, 'exactly one row');
 
   // The session that pressed still reads a protected page; the two it ended do not.
   assert.equal((await get('/invoices', second)).status, 200, 'the session that pressed was signed out too');
