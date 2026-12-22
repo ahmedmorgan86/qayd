@@ -73,9 +73,12 @@ export async function recordTransfer(db, companyId, input, actor = 'owner') {
 // both live. The screen names them the way the chart does.
 export async function transferAccounts(db, companyId) {
   await setTenant(db, companyId);
-  const rows = await db.prepare(`SELECT code, name_ar, name_en, type FROM v_accounts
-                                  WHERE type = 'asset' AND postable = TRUE ORDER BY code`).all();
-  return rows;
+  // postable is an integer column, not a boolean: `postable = TRUE` is "operator does not exist:
+  // integer = boolean" on Postgres and the screen answers 500. Filtered in code so both engines
+  // read the same row shape they already return.
+  const rows = await db.prepare(`SELECT code, name_ar, name_en, type, postable FROM v_accounts
+                                  WHERE type = 'asset' ORDER BY code`).all();
+  return rows.filter((a) => Number(a.postable) === 1 || a.postable === true);
 }
 
 // What the books say the account holds at the end of a day, from posted entries only.
