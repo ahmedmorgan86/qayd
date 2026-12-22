@@ -41,6 +41,8 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // all answer with a redirect, so there is no page for the walk to measure.
   '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close', '/settings/whatsapp/test',
   '/settings/whatsapp/delete',
+  // The platform owner's WhatsApp diagnostic answers JSON, not a page.
+  '/platform/whatsapp-probe',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',

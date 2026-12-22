@@ -317,6 +317,44 @@ export function qrDataUrlFrom(payload) {
   return null;
 }
 
+// A diagnostic the platform owner can run when a company says "the code never appears": three calls
+// to the provider, and the facts only. The API key never leaves this function - it goes into the
+// header and nothing else - and no session token or customer detail is returned. Delete this
+// function and its one route and the product is exactly as it was.
+export async function probeProvider(config = waConfig(), sessionName = '', fetchImpl = fetch) {
+  if (!providerReady(config)) return { configured: false };
+  const call = async (pathName) => {
+    const started = Date.now();
+    try {
+      const res = await fetchImpl(`${config.url}${pathName}`, {
+        headers: wahaHeaders(config),
+        signal: AbortSignal.timeout(15000),
+      });
+      const type = String((res.headers && res.headers.get && res.headers.get('content-type')) || '');
+      const text = await res.text();
+      return {
+        path: pathName,
+        status: res.status,
+        content_type: type,
+        ms: Date.now() - started,
+        bytes: Buffer.byteLength(text),
+        // An image is bytes: the size and the type are the facts, never the bytes themselves.
+        body: type.startsWith('image/') ? '(image)' : text.slice(0, 200),
+      };
+    } catch (error) {
+      return { path: pathName, error: String((error && error.message) || error).slice(0, 120), ms: Date.now() - started };
+    }
+  };
+  const name = encodeURIComponent(sessionName || config.session || '');
+  return {
+    configured: true,
+    session: String(sessionName || config.session || ''),
+    version: await call('/api/version'),
+    state: await call(`/api/sessions/${name}`),
+    qr: await call(`/api/${name}/auth/qr?format=image`),
+  };
+}
+
 // One session per company, and the name is how that is kept: qayd-c<id>. A session left on the
 // provider under another name - the old shared default, or one a person started by hand - is closed
 // here, so the provider does not accumulate sessions nobody owns.

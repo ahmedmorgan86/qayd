@@ -55,6 +55,7 @@ import { getSession as waGetSession, listMessages as waListMessages, startSessio
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
   startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig,
   queueMessage as waQueueMessage, processQueue as waProcessQueue, deleteSession as waDeleteSession,
+  probeProvider as waProbeProvider,
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
 import { HEAD_ICONS } from './ui.js';
@@ -1404,6 +1405,15 @@ async function sequentially(list, fn) {
           href: '/', cta: t(lang, 'العودة إلى لوحة التحكم', 'Back to the dashboard'),
         }),
       }));
+      return;
+    }
+    // The owner's own diagnostic: what the provider actually answers, for the three questions that
+    // decide whether a missing QR is a timing problem or a wrong endpoint. Facts only - the key goes
+    // into the header and never into the answer, and nothing here identifies a customer.
+    if (url.pathname === '/platform/whatsapp-probe' && req.method === 'GET') {
+      const row = await waGetSession(db, companyId);
+      const facts = await waProbeProvider(waConfig(), row.session_name);
+      send(res, 200, JSON.stringify(facts));
       return;
     }
     if (url.pathname === '/platform/company/delete' && req.method === 'POST') {
