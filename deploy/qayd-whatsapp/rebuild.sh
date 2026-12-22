@@ -36,7 +36,12 @@ http://$HOST {
 CADDY
 docker compose up -d
 sleep 40
-K=$(grep '^WAHA_API_KEY=' .env | cut -d= -f2)
-curl -s -X POST http://127.0.0.1:3000/api/sessions/ -H "X-Api-Key: $K" -H 'Content-Type: application/json' \
-  -d '{"name":"qayd","start":true}' >/dev/null || true
-echo "Server up. Open https://$HOST and link the phone by QR."
+# No session is created here, on purpose.
+#
+# This script used to create one named "qayd". The app never reads that name: it asks for
+# qayd-c<companyId> (sessionNameFor in src/whatsapp.js), one session per company, and it logs out
+# any session that is not of that shape. So the session this script made was a session nobody
+# owned - built on every rebuild, read by nobody, and logged out the first time a company pressed
+# link. The session is created by the app when a company asks to link its phone, with the webhook
+# set on it at that moment; a rebuild only has to leave the provider running and empty.
+echo "Server up. Nothing is linked: each company creates its own session (qayd-c<companyId>) from the Qayd screen."
