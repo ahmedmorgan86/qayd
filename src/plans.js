@@ -187,7 +187,10 @@ export const priceParts = (plan, lang) => (plan.priceConfirmed
 export const annualLabel = (plan, lang) => '';
 
 // A seat past the plan's own limit. Pro has no user limit, so its card never needs this line.
-// The seat price is enforced in the product but not advertised on the page: the same number the
-// owner never approved. Empty until he does, and the pricing page prints the line only when it says
-// something.
-export const seatLabel = (lang) => '';
+// The seat price is enforced in the product but not advertised on the page: the number the owner
+// never approved does not get printed. Saying nothing at all was the other failure - a customer
+// reads a missing line as an unfinished page and has to ask. So the line says the price is on
+// request, in both languages, and no figure appears until he sets one.
+export const seatLabel = (lang) => (lang === 'en'
+  ? 'An extra seat beyond the plan is priced on request.'
+  : 'المقعد الزيادة عن حدود الباقة سعره عند الطلب.');
