@@ -93,6 +93,44 @@ Note that the console role is the table owner and bypasses row level security, s
 cannot prove that the app role is isolated. Isolation is proved by the schema (RLS enabled and
 forced, a policy present) and by the app role's own attributes (not owner, no BYPASSRLS).
 
+### The console runs the statements; it does not write the ledger
+
+The SQL editor applies DDL and records nothing in `schema_migrations`. The preflight that guards
+every deploy reads that table, so a migration applied from the console and not recorded looks
+*unapplied* to CI: the deploy is refused with `migration(s) in this commit are not applied to
+production`. That happened on 2026-12-22 with `026_document_states` - the constraint was in the
+database and the deploy was still blocked.
+
+So applying a migration is two statements in the console, not one:
+
+```sql
+-- 1. the migration, exactly as the file carries it
+ALTER TABLE documents DROP CONSTRAINT IF EXISTS documents_status_check;
+ALTER TABLE documents ADD CONSTRAINT documents_status_check
+  CHECK (status IN ('draft','approved','issued','submitted','accepted','cancelled','returned'));
+
+-- 2. the ledger row, with the checksum the migrator computes from the file
+INSERT INTO schema_migrations (version, applied_at, checksum)
+VALUES ('026_document_states', '2026-12-22T09:25:00.000Z', '<sha256 of the file text>')
+ON CONFLICT (version) DO NOTHING;
+```
+
+The checksum is not invented and the file is never edited to match: it is
+`crypto.createHash('sha256').update(<file text>).digest('hex')`, the same line the migrator runs
+(`src/migrations.js:39`). Get it with:
+
+```sh
+node -e 'import("./src/migrations.js").then(m => console.log(m.listMigrations().map(x => `${x.version} ${x.checksum}`).join("\n")))'
+```
+
+Then prove both: the object the migration creates (catalog query) **and** the row
+(`SELECT version, checksum FROM schema_migrations WHERE version = '...'`). A deploy that follows
+must show `schema drift on production: success`; that check failing is the ledger row missing, not
+a schema problem.
+
+**Every migration is therefore a manual step by whoever holds the console.** `qayd_drift` is
+read-only and `qayd_app` does not own the tables, so CI cannot do it and must never try.
+
 ## What production held on 2026-12-18
 
 Measured in the Neon SQL editor after the cleanup of the accidental role-test company (id 20,
