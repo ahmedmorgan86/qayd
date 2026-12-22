@@ -39,15 +39,21 @@ test('the landing page carries an absolute og:image at 1200x630, in the right lo
   assert.equal(meta('twitter:image'), image, 'the twitter image and the og image disagree');
 });
 
-test('the image the preview points at is served, as a PNG, without a session', async () => {
-  const res = await fetch(`http://127.0.0.1:${port}/static/qayd-og-1200x630.png`);
+test('the image the preview points at is served, as a JPEG, without a session', async () => {
+  const res = await fetch(`http://127.0.0.1:${port}/static/qayd-og-20261222.jpg`);
   assert.equal(res.status, 200, 'the preview image is not served');
-  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
   const bytes = Buffer.from(await res.arrayBuffer());
-  assert.equal(bytes.subarray(1, 4).toString('ascii'), 'PNG', 'the file is not a PNG');
-  // The header carries the real size: 1200x630 is what the meta tags promise.
-  const width = bytes.readUInt32BE(16);
-  const height = bytes.readUInt32BE(20);
+  assert.equal(bytes[0], 0xff, 'the file is not a JPEG');
+  assert.equal(bytes[1], 0xd8, 'the file is not a JPEG');
+  // The SOF0 segment carries the real size: 1200x630 is what the meta tags promise.
+  let width = 0, height = 0;
+  for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) break;
+    const marker = bytes[i + 1], len = bytes.readUInt16BE(i + 2);
+    if (marker === 0xc0 || marker === 0xc2) { height = bytes.readUInt16BE(i + 5); width = bytes.readUInt16BE(i + 7); break; }
+    i += 2 + len;
+  }
   assert.equal(`${width}x${height}`, '1200x630', `the file is ${width}x${height}`);
 });
 
