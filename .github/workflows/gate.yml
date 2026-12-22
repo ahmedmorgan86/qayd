@@ -262,6 +262,15 @@ jobs:
         env:
           BASE: https://qayd-w27m.onrender.com
         run: |
+          # The step above already waited for this sha, and this step still asks again. A check that
+          # depends on its neighbour's order is one reordering away from measuring an older build and
+          # passing: it says which commit it is about to measure, and refuses anything else.
+          served=$(curl -sS "$BASE/api/version?t=$(date +%s%N)" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
+          if [ "$served" != "${{ github.sha }}" ]; then
+            echo "::error::the browser check would measure '${served:-nothing}', not ${{ github.sha }}; measuring another build is not a check"
+            exit 1
+          fi
+          echo "measuring $served in a browser"
           node scripts/live-check.mjs "$BASE" | tee live-check.txt
           status=${PIPESTATUS[0]}
           {
