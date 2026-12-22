@@ -54,8 +54,8 @@ export function whatsappBody({ lang, session, messages, configured }) {
         'The session is waiting to be scanned and the code has not arrived yet. It appears here as soon as it does.'))}</p>
       <div data-wa-late hidden>
         <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
-          'الكود ما وصلش في 30 ثانية. المزوّد ما جابش كود، وده مش عيب في النت عندك: جرّب تاني، ولو ما جاش برضه يبقى المزوّد نفسه مش قادر يبدأ الجلسة.',
-          'No code in 30 seconds. The provider did not produce one, and that is not your connection: try again, and if it still does not come, the provider itself cannot start the session.'))}</p>
+          'الكود ما وصلش في 150 ثانية. المزوّد ما جابش كود، وده مش عيب في النت عندك: جرّب تاني، ولو ما جاش برضه يبقى المزوّد نفسه مش قادر يبدأ الجلسة.',
+          'No code in 150 seconds. The provider did not produce one, and that is not your connection: try again, and if it still does not come, the provider itself cannot start the session.'))}</p>
         <form method="post" action="/settings/whatsapp/start" style="margin:0 0 var(--s2)">
           <button class="btn sm" type="submit">${esc(L(lang, 'جرّب تاني', 'Try again'))}</button>
         </form>
@@ -79,9 +79,9 @@ export function whatsappBody({ lang, session, messages, configured }) {
           }
           if(d&&d.state&&d.state!=='waiting_scan'){stopped=true;if(note)note.textContent=d.state;return;}
           tries+=1;
-          if(tries>=15){stopped=true;if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
+          if(tries>=75){stopped=true;if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
           setTimeout(ask,2000);
-        }).catch(function(){tries+=1;if(tries>=15){stopped=true;late.hidden=false;return;}setTimeout(ask,2000);});
+        }).catch(function(){tries+=1;if(tries>=75){stopped=true;late.hidden=false;return;}setTimeout(ask,2000);});
       };
       setTimeout(ask,1000);
     })();</script>` : ''}

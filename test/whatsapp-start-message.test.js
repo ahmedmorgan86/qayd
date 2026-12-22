@@ -86,7 +86,7 @@ test('an accepted session with no code yet says preparing, and the screen reload
     assert.doesNotMatch(page, /window\.location\.replace|location\.reload/, 'and it never reloads the page under the person');
     assert.doesNotMatch(page, /اضغط تحديث الحالة بعد لحظة|Press refresh in a moment/, 'it no longer asks the person to press refresh');
     // And it does not spin forever: thirty seconds without a code says so, and offers the retry.
-    assert.match(page, /30 ثانية|30 seconds/, 'the screen says when it has waited long enough');
+    assert.match(page, /150 ثانية|150 seconds/, 'the screen says when it has waited long enough, and the number is the measured one');
     assert.match(page, /جرّب تاني|Try again/, 'and gives a button to try again');
 
     // The row it asks for is the row the screen already reads: same auth, same company, JSON.
