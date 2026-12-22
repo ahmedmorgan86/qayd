@@ -105,6 +105,46 @@ export function annualTax(taxableCents, brackets) {
   return tax;
 }
 
+// The insured wage floor and ceiling, and the shares, travel with the year they belong to. Two rows,
+// because from 1 January 2027 both the bounds and the shares change: 2,700/16,700 and 9%/12% for
+// 2026, then 3,200/19,300 and 9.5%/12.5%. A single row is a payroll that is right this month and
+// wrong in January, and nobody notices until the first 2027 payslip is printed.
+//
+// The 2027 row is published by the National Authority for Social Insurance (22 Dec 2026) and has not
+// been confirmed in the Official Gazette yet, so it says so: the numbers are stored with their
+// source and their date, and `gazetted: false` is the fact a person needs before relying on them.
+// The shares rise by law: Law 148 of 2019 and its regulations raise them half a point a year.
+export const INSURANCE_PERIODS = [
+  {
+    from: '2026-01-01', to: '2026-12-31',
+    min_base_cents: 270_000, max_base_cents: 1_670_000,
+    employee_rate_bp: 900, employer_rate_bp: 1200,
+    gazetted: true, announced_at: '2025-11-30',
+    source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 30 نوفمبر 2025: الحد الأدنى 2,700 والأقصى 16,700 لأجر الاشتراك من 1 يناير 2026',
+    source_en: 'National Authority for Social Insurance, 30 November 2025: the insured wage floor is 2,700 and the ceiling 16,700 from 1 January 2026',
+    source_url: 'https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx',
+  },
+  {
+    from: '2027-01-01', to: '2027-12-31',
+    min_base_cents: 320_000, max_base_cents: 1_930_000,
+    employee_rate_bp: 950, employer_rate_bp: 1250,
+    // Published, not yet in the Official Gazette. The row exists so January 2027 is not run on 2026
+    // numbers, and it carries the fact that it is not final.
+    gazetted: false, announced_at: '2026-12-22',
+    source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 22 ديسمبر 2026: الحد الأدنى 3,200 والأقصى 19,300 من 1 يناير 2027، والنسب 9.5% و12.5%. لم يُنشر في الوقائع المصرية بعد',
+    source_en: 'National Authority for Social Insurance, 22 December 2026: floor 3,200 and ceiling 19,300 from 1 January 2027, shares 9.5% and 12.5%. Not yet published in the Official Gazette',
+    source_url: 'https://www.nosi.gov.eg/ar/News',
+  },
+];
+
+// The row that covers a payroll month. A month no row covers is refused rather than paid on last
+// year's numbers: a wage figure that quietly came from the wrong year is the defect this prevents.
+export function insurancePeriodFor(period, table = INSURANCE_PERIODS) {
+  const month = `${String(period || '').slice(0, 7)}-01`;
+  if (!/^\d{4}-\d{2}-01$/.test(month)) return null;
+  return table.find((r) => month >= r.from && (!r.to || month <= r.to)) || null;
+}
+
 // One employee's month. gross is what the contract says; insurance is the employee's own
 // share (the employer's share is a separate cost and is not netted off the payslip), and
 // tax is charged on gross less that share.
@@ -141,8 +181,8 @@ const readSetting = async (db, companyId, key) => {
   return row ? row.value : null;
 };
 
-export async function insuranceSettings(db, companyId) {
-  const fallback = PAYROLL_RATES.insurance;
+export async function insuranceSettings(db, companyId, band = PAYROLL_RATES.insurance) {
+  const fallback = band;
   const num = (raw, def) => {
     const n = Number(raw);
     return raw == null || raw === '' || !Number.isFinite(n) ? def : Math.round(n);
@@ -244,13 +284,15 @@ export async function runPayroll(db, companyId, period, actor, rates = PAYROLL_R
   await setTenant(db, companyId);
   if (!/^\d{4}-\d{2}$/.test(String(period || ''))) throw new Error('bad_period');
   if (!rates.verified) throw new Error('payroll_rates_unverified');
-  const ins = await insuranceSettings(db, companyId);
+  const band = insurancePeriodFor(period);
+  if (!band) throw new Error('payroll_insurance_period_unpublished');
+  const ins = await insuranceSettings(db, companyId, band);
   if (!ins.confirmed_at) throw new Error('payroll_insurance_unconfirmed');
   // The company's confirmed share replaces the law's default for this company, and the employer's
   // share is charged on the same insured base.
   const effective = {
     ...rates,
-    insurance: { ...rates.insurance, employee_rate_bp: ins.employee_bp, min_base_cents: ins.min_base_cents, max_base_cents: ins.max_base_cents },
+    insurance: { ...band, employee_rate_bp: ins.employee_bp, min_base_cents: ins.min_base_cents, max_base_cents: ins.max_base_cents },
   };
   await ensurePayrollAccounts(db, companyId, actor);
   const employees = await listEmployees(db, companyId, { activeOnly: true });
