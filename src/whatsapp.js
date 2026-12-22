@@ -348,9 +348,15 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
       },
     };
   }
-  // PUT, not POST: the provider answers 422 "already exists. Use PUT to update it" for a session
-  // that is already there, and a company pressing link for the second time is the normal case.
-  const saved = await waFetch(one, fetchImpl, 'PUT', `/api/sessions/${encodeURIComponent(one.session)}`, body);
+  // Creating is a POST; updating an existing session is a PUT. This used to be PUT only, on the
+  // assumption that the provider answers 422 for a session that is already there - measured 22 Dec
+  // on the micro: a PUT for a session that did NOT exist answered 404, so a company pressing link
+  // for the first time never got a session and never got a QR. The create is tried first, and the
+  // PUT is the fallback for a provider that does answer 422 to a second create.
+  let saved = await waFetch(one, fetchImpl, 'POST', '/api/sessions', { ...body });
+  if (!saved.ok && saved.code === 'provider_422') {
+    saved = await waFetch(one, fetchImpl, 'PUT', `/api/sessions/${encodeURIComponent(one.session)}`, body);
+  }
   if (!saved.ok && saved.code !== 'provider_422') {
     await setSessionState(db, companyId, 'failed', { error: saved.code });
     return { state: 'failed', code: saved.code, detail: saved.detail };

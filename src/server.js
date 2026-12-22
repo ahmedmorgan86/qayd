@@ -4194,12 +4194,21 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/settings/whatsapp/start' && req.method === 'POST') {
     try {
       const out = await waStartSession(db, companyId);
+      // The message is the state the provider answered, not the state the button hoped for. It used
+      // to fall through to "the code is ready to scan" for every outcome that was not connected, so a
+      // provider that refused the session (404 on 22 Dec) read as success on the screen.
       const msg = out.state === 'connected'
         ? t(lang, 'الجلسة متصلة', 'The session is connected')
         : out.code === 'provider_not_configured'
           ? t(lang, 'مفيش مزوّد واتساب متظبط على السيرفر', 'No WhatsApp provider is set up on this server')
-          : t(lang, 'الكود جاهز للمسح', 'The code is ready to scan');
-      redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(msg));
+          : out.state === 'waiting_scan'
+            ? t(lang, 'الكود جاهز للمسح', 'The code is ready to scan')
+            : out.state === 'failed'
+              ? t(lang, `المزوّد رفض إنشاء الجلسة (${out.code || 'failed'})`, `The provider refused the session (${out.code || 'failed'})`)
+              : t(lang, `حالة الجلسة: ${out.state}`, `The session is ${out.state}`);
+      // A refusal goes in the error flash, not the success one: the colour is part of the message.
+      const failed = out.state === 'failed' || out.code === 'provider_not_configured';
+      redirect(res, `/settings/whatsapp?${failed ? 'err' : 'ok'}=` + encodeURIComponent(msg));
     } catch (error) {
       redirect(res, '/settings/whatsapp?err=' + encodeURIComponent(error.messageAr || error.message || String(error)));
     }

@@ -1,0 +1,49 @@
+// The screen said "the code is ready to scan" for a provider that had just refused the session with
+// 404 (measured 22 Dec on the micro). A success message on a failure is the defect class this
+// project keeps paying for, so the route's words are pinned here: failed says failed, and names the
+// reason the provider gave.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+
+if (!process.env.DATABASE_URL) process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-wastart-${Date.now()}.db`);
+process.env.PORT = '0';
+process.env.QAYD_SINGLE_CLIENT = '1';
+delete process.env.QAYD_SEED;
+process.env.QAYD_WA_URL = 'https://wa.example';
+process.env.QAYD_WA_TOKEN = 'test-token-1';
+
+const mod = await import('../src/server.js');
+const db = mod.db;
+await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
+test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
+const base = () => `http://127.0.0.1:${mod.server.address().port}`;
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const target = String(url);
+  if (target.startsWith('http://127.0.0.1')) return realFetch(url, init);
+  const method = init.method || 'GET';
+  if (target.endsWith('/api/sessions') && method === 'GET') return { ok: true, status: 200, text: async () => '[]' };
+  if (target.endsWith('/api/sessions') && method === 'POST') return { ok: false, status: 404, text: async () => '{"message":"not found"}' };
+  return { ok: true, status: 200, text: async () => '{}' };
+};
+
+const form = (fields, cookie) => {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) body.append(k, v);
+  return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}) }, body: body.toString(), redirect: 'manual' };
+};
+
+test('a refused session is reported as refused, not as a code ready to scan', { timeout: 120000 }, async () => {
+  const signup = await fetch(`${base()}/signup`, form({ name: 'سمر', company: 'شركة الربط', email: 'wastart@qayd.example', password: 'whatsapp-start-pass-1' }));
+  assert.equal(signup.status, 302);
+  const cookie = String(signup.getSetCookie ? signup.getSetCookie()[0] : signup.headers.getSetCookie()[0] || '').split(';')[0];
+
+  const started = await fetch(`${base()}/settings/whatsapp/start`, form({}, cookie));
+  assert.equal(started.status, 302);
+  const where = decodeURIComponent(String(started.headers.get('location')));
+  assert.doesNotMatch(where, /الكود جاهز للمسح|ready to scan/, `a refusal must not read as success: ${where}`);
+  assert.match(where, /err=|%D8%B1%D9%81%D8%B6|refused|failed/i, `the refusal is on the screen: ${where}`);
+});

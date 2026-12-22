@@ -207,15 +207,20 @@ test('the provider is called the way WAHA is called, and the key travels in the 
   // The list comes first, so a session left under another name is closed before a new one starts.
   assert.equal(calls[0].url, 'https://wa.example/api/sessions');
   assert.equal(calls[0].method, 'GET');
-  assert.equal(calls[1].url, 'https://wa.example/api/sessions/qayd-c1');
-  assert.equal(calls[1].method, 'PUT', 'PUT creates or updates; POST answers 422 for an existing session');
+  // Creating is a POST, and a 422 ("already exists") turns it into a PUT. This used to be PUT only,
+  // and the provider answered 404 to a PUT for a session that did not exist yet (measured 22 Dec).
+  assert.equal(calls[1].url, 'https://wa.example/api/sessions');
+  assert.equal(calls[1].method, 'POST', 'the create is a POST');
   assert.deepEqual(calls[1].body, { name: 'qayd-c1', start: true });
-  assert.equal(calls[2].url, 'https://wa.example/api/sessions/qayd-c1', 'a 422 is "already there", then the status is read');
+  assert.equal(calls[2].url, 'https://wa.example/api/sessions/qayd-c1');
+  assert.equal(calls[2].method, 'PUT', 'a 422 means it is already there, so the update is a PUT');
+  assert.equal(calls[3].url, 'https://wa.example/api/sessions/qayd-c1', 'then the status is read');
 
   calls.length = 0;
   await W.refreshSession(db, COMPANY, config, fake(200, { name: 'qayd-c1', status: 'SCAN_QR_CODE' }));
   assert.equal(calls[0].url, 'https://wa.example/api/sessions/qayd-c1');
-  assert.equal(calls[1].url, 'https://wa.example/api/qayd-c1/auth/qr?format=image', 'the code is asked for only while waiting to be scanned');
+  const qrCall = calls.find((c) => String(c.url).includes('/auth/qr'));
+  assert.equal(qrCall && qrCall.url, 'https://wa.example/api/qayd-c1/auth/qr?format=image', 'the code is asked for only while waiting to be scanned');
 });
 
 test('the session is created with the webhook that comes back to us, and only when there is one', async () => {

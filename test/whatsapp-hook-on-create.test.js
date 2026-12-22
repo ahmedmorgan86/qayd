@@ -30,6 +30,7 @@ after(async () => {
 const recorder = (calls) => async (url, init = {}) => {
   calls.push({ url, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
   if (String(url).endsWith('/api/sessions') && (init.method || 'GET') === 'GET') return { ok: true, text: async () => '[]' };
+  if (String(url).endsWith('/api/sessions') && init.method === 'POST') return { ok: true, text: async () => '{}' };
   if (String(url).endsWith('/api/sessions/qayd-c1') && init.method === 'PUT') return { ok: true, text: async () => '{}' };
   if (String(url).endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'SCAN_QR_CODE' }) };
   return { ok: true, text: async () => '{}' };
@@ -46,9 +47,12 @@ test('the session is created with the webhook and its secret already on it', { t
   };
   await W.startSession(db, 1, config, recorder(calls));
 
-  const put = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/api/sessions/qayd-c1'));
-  assert.ok(put, 'the session is created by a PUT to the company\'s own name');
-  assert.equal(put.body.name, 'qayd-c1', 'never a shared name from the environment');
+  // Creating is a POST: the provider answered 404 to a PUT for a session that did not exist yet
+  // (measured 22 Dec on the micro), so the create is the POST and the PUT is only the fallback.
+  const created = calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/sessions'));
+  assert.ok(created, 'the session is created by a POST');
+  assert.equal(created.body.name, 'qayd-c1', 'never a shared name from the environment');
+  const put = created;
   assert.ok(put.body.config && put.body.config.webhook, 'the create body carries the webhook, or no event ever arrives');
   assert.equal(put.body.config.webhook.url, config.hookUrl);
   assert.deepEqual(put.body.config.webhook.events, ['message', 'message.any', 'session.status'],
@@ -61,13 +65,42 @@ test('the session is created with the webhook and its secret already on it', { t
 test('a company linking a second time updates the same session instead of creating a twin', { timeout: 60000 }, async () => {
   const calls = [];
   await W.startSession(db, 1, { ...W.waConfig({}), url: 'https://wa.example', token: 't', hookUrl: 'https://qayd.example/api/whatsapp/webhook', hookSecret: 's' }, recorder(calls));
-  const puts = calls.filter((c) => c.method === 'PUT');
-  assert.equal(puts.length, 1, 'one PUT per press, to the same name');
-  assert.ok(!calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/sessions/')), 'no second session is created');
+  const creates = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/api/sessions'));
+  assert.equal(creates.length, 1, 'one create per press');
+  assert.equal(creates[0].body.name, 'qayd-c1', 'and it is the same name every time');
 });
 
 test('the rebuild script creates no session of its own', () => {
   const script = fs.readFileSync(new URL('../deploy/qayd-whatsapp/rebuild.sh', import.meta.url), 'utf8');
   assert.doesNotMatch(script, /api\/sessions\//,
     'a session made by the script is one the app never reads: the app creates qayd-c<companyId> when a company links');
+});
+
+test('creating is a POST; a provider that answers 422 gets the PUT instead', { timeout: 60000 }, async () => {
+  const calls = [];
+  const provider = (createStatus) => async (url, init = {}) => {
+    const method = init.method || 'GET';
+    calls.push({ url: String(url), method, body: init.body ? JSON.parse(init.body) : null });
+    if (String(url).endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => '[]' };
+    if (String(url).endsWith('/api/sessions') && method === 'POST') {
+      return createStatus === 422
+        ? { ok: false, status: 422, text: async () => '{"message":"already exists"}' }
+        : { ok: true, status: 201, text: async () => '{}' };
+    }
+    if (String(url).endsWith('/api/sessions/qayd-c1') && method === 'PUT') return { ok: true, status: 200, text: async () => '{}' };
+    if (String(url).endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'SCAN_QR_CODE' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+
+  // A session that does not exist yet: the POST is the create, and no PUT is sent after it.
+  await W.startSession(db, 1, config, provider(201));
+  assert.ok(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/sessions')), 'a new session is created with a POST');
+  assert.ok(!calls.some((c) => c.method === 'PUT'), 'and nothing is updated for a session that was just created');
+
+  // A session that is already there: the provider answers 422, and the update goes out as a PUT.
+  calls.length = 0;
+  await W.startSession(db, 1, config, provider(422));
+  assert.ok(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/sessions')), 'the create is tried first');
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/api/sessions/qayd-c1')), 'a 422 turns it into a PUT');
 });
