@@ -3,6 +3,7 @@
 // underselling is a smaller fault than a customer finding it missing after paying.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PLANS, annualEgp, yearlySavingEgp, annualLabel, seatLabel, EXTRA_USER_EGP, YEAR_PAYS_MONTHS } from '../src/plans.js';
 
 const byCode = (code) => PLANS.find((p) => p.code === code);
@@ -64,4 +65,17 @@ test('the price, the name and the limits are untouched by the truthfulness fix',
   assert.match(byCode('starter').featuresAr.join(' '), /شركة واحدة ومستخدم واحد/);
   assert.match(byCode('growth').featuresAr.join(' '), /ثلاث شركات وثلاثة مستخدمين/);
   assert.match(byCode('pro').featuresAr.join(' '), /عشر شركات ومستخدمون بلا حد/);
+});
+
+test('no seat price is named in the refusal or the response until the owner sets one', async () => {
+  // The limit stays enforced; the money does not appear. A number in the message would be a price
+  // nobody approved, and it would reach a customer through the API rather than a page.
+  const src = readFileSync(new URL('../src/plan-limits.js', import.meta.url), 'utf8');
+  assert.ok(!/EXTRA_USER_EGP/.test(src), 'the refusal no longer reads the seat price');
+  assert.match(src, /extraUserEgp:\s*null/, 'the response carries no seat price');
+  const { canAddMember } = await import('../src/plan-limits.js');
+  assert.equal(typeof canAddMember, 'function');
+  const msg = src.match(/messageAr: `([^`]+)`/)[1] + src.match(/messageEn: `([^`]+)`/)[1];
+  assert.ok(!/\d+\s*(جنيه|EGP)/.test(msg), 'no price in the refusal: ' + msg);
+  assert.match(msg, /كلّمنا لزيادة الحد|talk to us to raise it/, 'the refusal still says what to do');
 });

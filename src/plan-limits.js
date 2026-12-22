@@ -2,7 +2,7 @@
 // page. Two limits matter today: how many people work inside one company, and how many
 // companies one person can carry. A limit of null means no limit.
 import { setTenant } from './db.js';
-import { planByCode, defaultPlan, EXTRA_USER_EGP } from './plans.js';
+import { planByCode, defaultPlan } from './plans.js';
 import { getSetting } from './ledger.js';
 
 export async function planOf(db, companyId) {
@@ -27,9 +27,13 @@ export async function canAddMember(db, companyId) {
     plan,
     limit: plan.users,
     count,
-    extraUserEgp: EXTRA_USER_EGP,
-    messageAr: `باقة ${plan.nameAr} بتسمح بـ${plan.users} ${plan.users === 1 ? 'مستخدم' : 'مستخدمين'}، وفيه ${count} بالفعل. زوّد مستخدم بـ${EXTRA_USER_EGP} جنيه في الشهر، أو اترقّى لباقة أعلى.`,
-    messageEn: `The ${plan.nameEn} plan allows ${plan.users} user${plan.users === 1 ? '' : 's'} and there ${count === 1 ? 'is' : 'are'} ${count}. Add a seat for ${EXTRA_USER_EGP} EGP a month, or move to a higher plan.`,
+    // The limit is real and stays enforced. The seat price is not the owner's - it appeared in the
+    // agent's own message ten seconds after his approval of the three plans - so neither the message
+    // nor the response names a number until he sets one. extraUserEgp is null for that reason: a
+    // number here would be a price on a page nobody approved.
+    extraUserEgp: null,
+    messageAr: `وصلت حد المستخدمين في باقة ${plan.nameAr} (${plan.users} ${plan.users === 1 ? 'مستخدم' : 'مستخدمين'}، وفيه ${count} بالفعل) — كلّمنا لزيادة الحد.`,
+    messageEn: `You have reached the user limit on the ${plan.nameEn} plan (${plan.users} user${plan.users === 1 ? '' : 's'}, ${count} already) - talk to us to raise it.`,
   };
 }
 
