@@ -2118,7 +2118,12 @@ function subState(sub, ar) {
       : { tone: 'ok', text: esc(ar ? 'مفعّل بلا تاريخ انتهاء' : 'Active, no end date') };
   }
   if (sub.status === 'trial') {
-    return { tone: 'warn', text: `${esc(ar ? 'تجربة تنتهي' : 'Trial ends')} ${dateOut(sub.endsAt)}` };
+    // Both ends of the trial, because "ends 2 January" alone cannot answer "when did this company
+    // start" - and the person reading the console is usually asking exactly that.
+    const from = sub.startsAt
+      ? `${esc(ar ? 'بدأت' : 'started')} ${dateOut(sub.startsAt)} · `
+      : '';
+    return { tone: 'warn', text: `${esc(ar ? 'تجربة' : 'Trial')} ${from}${esc(ar ? 'تنتهي' : 'ends')} ${dateOut(sub.endsAt)}` };
   }
   return {
     tone: 'bad',

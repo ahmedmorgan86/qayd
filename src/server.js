@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
-import { trialEndFor } from './subscription.js';
+import { trialEndFor, trialStartFor } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { auditBody } from './pages-audit.js';
@@ -936,6 +936,9 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
         const chosen = planByCode(String(body.plan || '')) || defaultPlan();
         const trialEnds = trialEndFor();
         await L.setSetting(db, companyId, 'plan', chosen.code);
+        // Both dates, written together: the trial is a period, and a screen that can only say when
+        // it ends cannot answer "when did this company start".
+        await L.setSetting(db, companyId, 'trial_starts_at', trialStartFor());
         await L.setSetting(db, companyId, 'trial_ends_at', trialEnds);
         await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
         // The lock goes on with the first account and stays on.
@@ -1712,6 +1715,7 @@ async function sequentially(list, fn) {
           const chosen = planByCode(String(body.plan || '')) || defaultPlan();
           const trialEnds = trialEndFor();
           await L.setSetting(db, newId, 'plan', chosen.code);
+          await L.setSetting(db, newId, 'trial_starts_at', trialStartFor());
           await L.setSetting(db, newId, 'trial_ends_at', trialEnds);
           // Nobody's password is set here and none is handed over: an email that already has an
           // account is made the owner, and a new one gets an invitation to set its own password.

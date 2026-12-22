@@ -47,6 +47,8 @@ test('a paid company reads as paid, and a trial reads as a trial', { timeout: 30
   await L.setSetting(db, company, 'paid_until', '');
   await L.setSetting(db, company, 'trial_ends_at', Sub.addDays(today, 5));
   const trial = await card();
-  assert.match(trial, /data-sub-state="trial">Trial ends/, 'a trial company is not labelled a trial');
+  // The pill carries both ends of the trial: the end alone could not answer "when did this company
+  // start", which is the question the console is usually opened to answer.
+  assert.match(trial, /data-sub-state="trial">Trial started \S+ \S+ · ends /, 'the trial pill does not carry both dates');
   assert.ok(!/data-sub-state="active"/.test(trial), 'a trial company is drawn as paid');
 });

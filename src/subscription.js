@@ -39,6 +39,14 @@ export function trialEndFor(now = new Date(), days = TRIAL_DAYS) {
   return addDays(todayCairo(now), days);
 }
 
+// A trial is a pair of dates, not an end. The end alone answers "when does it stop" and nothing
+// else: the platform screen could say a trial ends on 2 January and could not say it began on 19
+// December, so "11 days left" was the only shape of the fact anyone could read. The start is the
+// day the company was made, in the office's calendar, and it is stored with the end from now on.
+export function trialStartFor(now = new Date()) {
+  return todayCairo(now);
+}
+
 // trial | active | expired. `readOnly` is the single field the write lock reads.
 // A date stored as a setting is compared as text, so the one shape that compares correctly is
 // YYYY-MM-DD. A row written day first ("02/01/2027") compares as smaller than any ISO date, which
@@ -61,6 +69,10 @@ export async function state(db, companyId, now = new Date()) {
   const status = await getSetting(db, companyId, 'subscription_status', '');
   const paidUntil = asIso(await getSetting(db, companyId, 'paid_until', ''));
   const trialEnds = asIso(await getSetting(db, companyId, 'trial_ends_at', ''));
+  const trialStartsStored = asIso(await getSetting(db, companyId, 'trial_starts_at', ''));
+  // A row written before the start was stored still answers: the end of a trial and its length
+  // are the start, and the length is the product's own constant, not a guess about the customer.
+  const trialStarts = trialStartsStored || (trialEnds ? addDays(trialEnds, -TRIAL_DAYS) : '');
 
   if (paidUntil && paidUntil >= today) {
     const daysLeft = daysBetween(today, paidUntil);
@@ -72,7 +84,7 @@ export async function state(db, companyId, now = new Date()) {
   }
   if (trialEnds && trialEnds >= today) {
     const daysLeft = daysBetween(today, trialEnds);
-    return { status: 'trial', today, endsAt: trialEnds, daysLeft, readOnly: false, warning: daysLeft <= WARN_DAYS, source: 'trial' };
+    return { status: 'trial', today, startsAt: trialStarts, startStored: Boolean(trialStartsStored), endsAt: trialEnds, daysLeft, readOnly: false, warning: daysLeft <= WARN_DAYS, source: 'trial' };
   }
   // A company with no date at all has no subscription record: it predates this rule, or it was
   // made by hand on the platform. Nothing here may lock books it never agreed to a date for, so
@@ -83,6 +95,8 @@ export async function state(db, companyId, now = new Date()) {
   return {
     status: 'expired',
     today,
+    startsAt: trialStarts,
+    startStored: Boolean(trialStartsStored),
     endsAt: trialEnds || '',
     daysLeft: trialEnds ? daysBetween(today, trialEnds) : null,
     readOnly: true,
