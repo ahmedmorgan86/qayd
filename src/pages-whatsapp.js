@@ -29,7 +29,7 @@ export function whatsappBody({ lang, session, messages, configured }) {
   const state = `<div class="q-card" style="margin:0">
     <div class="q-card-head">
       <h2>${esc(L(lang, 'جلسة واتساب الشركة', "The company's WhatsApp session"))}</h2>
-      ${badge({ label: L(lang, stateLabel.ar, stateLabel.en), tone: configured ? (STATE_TONE[session.state] || 'info') : 'bad' })}
+      <span data-wa-badge>${badge({ label: L(lang, stateLabel.ar, stateLabel.en), tone: configured ? (STATE_TONE[session.state] || 'info') : 'bad' })}</span>
     </div>
     <p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang,
       `الجلسة اسمها ${session.session_name}. كل شركة ليها جلسة لوحدها، والرسايل بتخرج من تليفون الشركة بس.`,
@@ -48,7 +48,14 @@ export function whatsappBody({ lang, session, messages, configured }) {
         'افتح واتساب على تليفون الشركة، الأجهزة المرتبطة، ربط جهاز، وامسح الكود.',
         'Open WhatsApp on the company phone, Linked devices, Link a device, and scan the code.'))}</p>
     </div>` : ''}
-    ${session.state === 'waiting_scan' && !session.qr_data_url ? `<div data-wa-wait data-url="/settings/whatsapp/state">
+    ${session.state === 'waiting_scan' && !session.qr_data_url ? `<div data-wa-wait data-url="/settings/whatsapp/state" data-wa-labels="${esc(JSON.stringify({
+      connected: L(lang, WA_STATE_LABEL.connected.ar, WA_STATE_LABEL.connected.en),
+      failed: L(lang, WA_STATE_LABEL.failed.ar, WA_STATE_LABEL.failed.en),
+      disconnected: L(lang, WA_STATE_LABEL.disconnected.ar, WA_STATE_LABEL.disconnected.en),
+      failedNote: L(lang, 'المزوّد فشل في بدء الجلسة. جرّب تاني، ولو فشل برضه امسح الجلسة وابدأ من جديد.',
+        'The provider failed to start the session. Try again, and if it fails again delete the session and start over.'),
+      connectedNote: L(lang, 'الجلسة اتصلت.', 'The session is connected.'),
+    }))}">
       <p class="small muted" data-wa-note style="margin:0 0 var(--s2)">${esc(L(lang,
         'بنجهّز الكود… ',
         'Preparing the code… '))}<b data-wa-tick>0</b>${esc(L(lang, ' ثانية', 's'))}</p>
@@ -70,6 +77,18 @@ export function whatsappBody({ lang, session, messages, configured }) {
       var box=document.querySelector('[data-wa-wait]');if(!box)return;
       var url=box.getAttribute('data-url'),note=box.querySelector('[data-wa-note]'),late=box.querySelector('[data-wa-late]');
       var tick=box.querySelector('[data-wa-tick]');
+      var labels={};try{labels=JSON.parse(box.getAttribute('data-wa-labels')||'{}');}catch(e){labels={};}
+      var badgeEl=document.querySelector('[data-wa-badge]');
+      // The state the provider reports is an internal name. A screen that prints "failed" in the
+      // middle of an Arabic page is a screen that stopped speaking the language it was written in.
+      var showState=function(d){
+        var word=labels[d.state]||d.state;
+        if(badgeEl){var b=badgeEl.querySelector('.q-pill,span,div');if(b)b.textContent=word;else badgeEl.textContent=word;}
+        if(!note)return;
+        if(d.state==='failed'){note.textContent=labels.failedNote||word;if(d.error)note.textContent+=' ('+d.error+')';}
+        else if(d.state==='connected'){note.textContent=labels.connectedNote||word;}
+        else {note.textContent=word;}
+      };
       var tries=0,stopped=false,secs=0;
       // A count that moves. Three minutes of a still page is a page people leave, even when the work
       // behind it is going fine - and this wait is normally a minute or two.
@@ -86,7 +105,13 @@ export function whatsappBody({ lang, session, messages, configured }) {
             box.insertBefore(img,note);if(note)note.parentNode.removeChild(note);
             return;
           }
-          if(d&&d.state&&d.state!=='waiting_scan'){stopped=true;clearInterval(clock);if(note)note.textContent=d.state;return;}
+          if(d&&d.state&&d.state!=='waiting_scan'){
+            stopped=true;clearInterval(clock);showState(d);
+            // A failure or a dropped session is not a wait: the person gets the two ways out now,
+            // not after four minutes of a counter that is no longer waiting for anything.
+            if((d.state==='failed'||d.state==='disconnected')&&late)late.hidden=false;
+            return;
+          }
           tries+=1;
           if(tries>=120){stopped=true;clearInterval(clock);if(note)note.parentNode.removeChild(note);late.hidden=false;return;}
           setTimeout(ask,2000);

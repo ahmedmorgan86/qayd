@@ -93,8 +93,15 @@ test('an accepted session with no code yet says preparing, and the screen reload
     assert.match(page, /data-wa-tick/, 'the waiting block carries a counter');
     assert.match(page, /secs\+=1/, 'and the script moves it');
     assert.match(page, /setInterval/, 'on a clock of its own, not on the poll');
-    // It says delay, not failure: nothing has failed.
+    // It says delay, not failure: nothing has failed yet.
     assert.doesNotMatch(page, /(?:^|>)\s*فشل\s*(?:<|$)/, 'the message does not call a slow start a failure');
+    // And when the provider does report a state, the screen says it in the page's own language:
+    // "failed" typed into an Arabic screen is the defect the last measurement found.
+    assert.match(page, /data-wa-labels=/, 'the block carries the words for each state');
+    // The attribute is HTML-escaped, which is what makes it safe to put JSON in an attribute at all.
+    assert.match(page, /&quot;failed&quot;:&quot;الربط فشل&quot;/, 'including the Arabic words for a failed session');
+    assert.match(page, /data-wa-badge/, 'the badge can be updated with it');
+    assert.match(page, /showState/, 'and the script uses it instead of printing the internal name');
 
     // The row it asks for is the row the screen already reads: same auth, same company, JSON.
     const row = await fetch(`${base()}/settings/whatsapp/state`, { headers: { Cookie: cookie, Accept: 'application/json' } });
