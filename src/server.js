@@ -1005,10 +1005,15 @@ async function handle(req, res) {
     if (L.paymentTokenMissing() && !reasons.other.some((l) => /replay guard/.test(l))) {
       reasons.other.push('payments: recorded without the replay guard - this database has no payment_tokens table');
     }
+    // Not every drift line is the same size of problem, and saying they are cost production two red
+    // windows on 22 Dec: a table the database has and the schema file has not learned yet stopped
+    // the answer for work that was never in danger (src/schema-drift-class.js).
+    const driftClass = (await import('./schema-drift-class.js')).classifyDrift(SCHEMA_DRIFT);
     const body = JSON.stringify({
       ok: SCHEMA_DRIFT.length === 0,
       serving: true,
-      blocking: SCHEMA_DRIFT.length ? 'work' : 'none',
+      blocking: driftClass.blocking ? 'work' : 'none',
+      warnings: driftClass.soft,
       reasons: { ...reasons, function_body_stale: FUNCTION_STALE.slice(), unverified: DRIFT_UNCHECKED.slice(), append_only_update_grants: APPEND_ONLY_OPEN.slice() },
       unverified: DRIFT_UNCHECKED.slice(),
       commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
