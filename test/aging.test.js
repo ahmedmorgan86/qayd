@@ -10,7 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-${Date.now()}.db`);
+// The process id is in the name because the clock is not enough: two processes started in the same
+// millisecond share a path, and then two servers write the same fixture at once. On CI that showed
+// up twice - first as "database is locked" at the WAL switch, then as an invoice that came back with
+// no id because the other process had the row. Found in run 50930527650.
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-${process.pid}-${Date.now()}.db`);
 process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
@@ -48,7 +52,11 @@ const supplier = (await db.prepare(`INSERT INTO partners (company_id, kind, name
 async function invoice(partnerId, date, qty, kind = 'sale') {
   const route = kind === 'purchase' ? '/purchases' : '/invoices';
   const res = await post(route, { partner_id: String(partnerId), issue_date: date, item_id: '', description: 'بند', qty: String(qty), price: '100', discount: '0', tax_code_id: String(tax.id) });
-  const id = Number(String(res.headers.get('location') || '').match(/\/invoices\/(\d+)/)[1]);
+  const landed = String(res.headers.get('location') || '');
+  const found = landed.match(/\/invoices\/(\d+)/);
+  // A refusal says why here, instead of a TypeError on null three lines later.
+  if (!found) throw new Error(`invoice ${kind} for ${date} did not land: HTTP ${res.status} to ${landed || '(no location)'}`);
+  const id = Number(found[1]);
   await post(`/documents/${id}/issue`, {});
   return id;
 }
