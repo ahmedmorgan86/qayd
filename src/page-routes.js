@@ -7,6 +7,7 @@ export const PAGE_ROUTES = [
   '/', '/landing', '/accounts', '/cost-centers', '/assets', '/approvals', '/entries', '/entries/new', '/entries/1',
   '/invoices', '/invoices/new', '/invoices/1',
   '/purchases', '/purchases/new', '/purchases/1/credit', '/documents/1',
+  '/purchase-orders', '/purchase-orders/new', '/purchase-orders/1',
   '/people', '/people/add', '/partners/1', '/audit',
   '/reports/balance-sheet', '/reports/cost-centers', '/reports/income',
   '/reports/trial-balance', '/reports/vat', '/reports/aging', '/reports/cash-flow', '/reports/ledger', '/reports/eta', '/reports/vat-year', `/reports/account/${ACCOUNTS.sales}`,

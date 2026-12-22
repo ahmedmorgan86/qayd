@@ -38,6 +38,10 @@ export const GROUPS = (lang, people, platform) => [
     ['/shift', ['الخزينة', 'Cash drawer'], 'wallet'],
     ['/invoices', ['فواتير البيع', 'Sales invoices'], 'invoices'],
     ['/purchases', ['فواتير الشراء', 'Purchase invoices'], 'invoices'],
+    // The second copy of the navigation lives here, not in ui.js's navGroups - a screen added to
+    // one and not the other answers on its address and appears nowhere (which is how five screens
+    // went missing once). Added to both on 22 Dec when purchase orders arrived.
+    ['/purchase-orders', ['أوامر الشراء', 'Purchase orders'], 'invoices'],
     ['/partners', ['العملاء والموردون', 'Customers and suppliers'], 'people'],
     ['/reports/vat', ['الإقرار الضريبي', 'VAT summary'], 'chart'],
   ] },

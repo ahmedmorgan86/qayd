@@ -46,6 +46,8 @@ import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
 import { bootFailureLines } from './boot-guard.js';
 import * as L from './ledger.js';
+import * as P from './purchasing.js';
+import * as PP from './pages-purchasing.js';
 import { archiveCompany, unarchiveCompany, isArchived, deleteCompany, describeDeleteFailure } from './company.js';
 import * as COMPONENTS from './components-demo.js';
 import { whatsappBody } from './pages-whatsapp.js';
@@ -3047,6 +3049,72 @@ document.getElementById('f').addEventListener('load', function () {
       inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift })
         + importPanel({ lang, entity: 'branches', title: 'branches' })
         + importPanel({ lang, entity: 'opening-stock', title: 'opening-stock' }), flash);
+    return;
+  }
+  // Purchase orders: the list, the form, one order, and the two writes that move it.
+  if (url.pathname === '/purchase-orders' && req.method === 'GET') {
+    const orders = await withConnection(db, () => db.prepare(`SELECT po.*, p.name_ar AS supplier_ar, p.name_en AS supplier_en,
+        (SELECT COALESCE(SUM(l.quantity_milli), 0) FROM purchase_order_lines l WHERE l.company_id = po.company_id AND l.po_id = po.id) AS ordered_milli,
+        (SELECT COALESCE(SUM(l.received_milli), 0) FROM purchase_order_lines l WHERE l.company_id = po.company_id AND l.po_id = po.id) AS received_milli,
+        (SELECT COALESCE(SUM(l.quantity_milli * l.unit_price_cents), 0) / 1000 FROM purchase_order_lines l WHERE l.company_id = po.company_id AND l.po_id = po.id) AS total_cents
+      FROM purchase_orders po JOIN partners p ON p.company_id = po.company_id AND p.id = po.partner_id
+      WHERE po.company_id = ? ORDER BY po.year DESC, po.po_no DESC LIMIT 200`).all(companyId));
+    page(res, ctx, t(lang, 'أوامر الشراء', 'Purchase orders'),
+      t(lang, 'الأمر اللي بيتبعت للمورد، وإيه اللي وصل منه', 'What was ordered from a supplier, and what has arrived'),
+      PP.purchaseOrdersBody({ lang, orders }), flash);
+    return;
+  }
+  if (url.pathname === '/purchase-orders/new' && req.method === 'GET') {
+    page(res, ctx, t(lang, 'أمر شراء جديد', 'New purchase order'),
+      t(lang, 'الأمر ما بيمسش الدفاتر: القيد بيتولد من فاتورة المورد بعد الاستلام', 'An order touches no books: the entry comes from the supplier bill, after the receipt'),
+      PP.purchaseOrderForm({
+        lang,
+        partners: await L.listPartners(db, companyId, 'supplier'),
+        taxCodes: await L.listTaxCodes(db, companyId),
+      }), flash);
+    return;
+  }
+  const poMatch = url.pathname.match(/^\/purchase-orders\/(\d+)$/);
+  if (poMatch && req.method === 'GET') {
+    const id = Number(poMatch[1]);
+    const order = await withConnection(db, () => db.prepare(`SELECT po.*, p.name_ar AS supplier_ar, p.name_en AS supplier_en
+        FROM purchase_orders po JOIN partners p ON p.company_id = po.company_id AND p.id = po.partner_id
+        WHERE po.company_id = ? AND po.id = ?`).get(companyId, id));
+    if (!order) { notFoundPage(t(lang, 'الأمر غير موجود', 'Order not found'), t(lang, 'مفيش أمر شراء بالرقم ده في الشركة.', 'No purchase order with that number in this company.'), '/purchase-orders', t(lang, 'إلى أوامر الشراء', 'To purchase orders')); return; }
+    const lines = await withConnection(db, () => db.prepare('SELECT * FROM purchase_order_lines WHERE company_id = ? AND po_id = ? ORDER BY line_no').all(companyId, id));
+    const receipts = Number((await withConnection(db, () => db.prepare("SELECT COUNT(*) AS n FROM goods_receipts WHERE company_id = ? AND po_id = ? AND status = 'posted'").get(companyId, id))).n);
+    page(res, ctx, `PO-${order.year}-${String(order.po_no).padStart(4, '0')}`,
+      t(lang, 'أمر شراء لمورد', 'A purchase order'), PP.purchaseOrderPage({ lang, order, lines, receipts }), flash);
+    return;
+  }
+  if (url.pathname === '/purchase-orders' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await P.createPurchaseOrder(db, companyId, {
+        partner_id: Number(body.partner_id),
+        order_date: dayOrThrow(body.order_date),
+        expected_date: body.expected_date ? dayOrThrow(body.expected_date) : null,
+        notes: body.notes,
+        client_token: String(body.client_token || '').trim(),
+        lines: listLines(body),
+      }, auditActor(ctx));
+      redirect(res, `/purchase-orders?ok=` + encodeURIComponent(t(lang, `تم حفظ الأمر PO-${made.year}-${String(made.po_no).padStart(4, '0')}.`, `Order PO-${made.year}-${String(made.po_no).padStart(4, '0')} saved.`)));
+    } catch (err) {
+      if (!(err instanceof L.DomainError)) throw err;
+      redirect(res, '/purchase-orders/new?err=' + encodeURIComponent(err.messageFor(lang)));
+    }
+    return;
+  }
+  const poStatus = url.pathname.match(/^\/purchase-orders\/(\d+)\/status$/);
+  if (poStatus && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await P.setPurchaseOrderStatus(db, companyId, Number(poStatus[1]), String(body.status || ''), auditActor(ctx));
+      redirect(res, `/purchase-orders/${poStatus[1]}?ok=` + encodeURIComponent(t(lang, 'تم تحديث حالة الأمر.', 'Order status updated.')));
+    } catch (err) {
+      if (!(err instanceof L.DomainError)) throw err;
+      redirect(res, `/purchase-orders/${poStatus[1]}?err=` + encodeURIComponent(err.messageFor(lang)));
+    }
     return;
   }
   if (url.pathname === '/items' && req.method === 'GET') {

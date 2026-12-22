@@ -156,6 +156,9 @@ const ROUTE_RULES = [
   ['/billing', 'settings'],
   ['/invoices', 'invoices'],
   ['/purchases', 'invoices'],
+  // Buying starts before the bill: an order and a receipt are the invoices area's own work, and a
+  // path that matches no rule is refused, so leaving this out answered 403 on the screen.
+  ['/purchase-orders', 'invoices'],
   // A write on a document is an invoice-area write. These paths used to match no rule, so a
   // viewer with read-only access could issue a document or record a payment on it.
   ['/documents', 'invoices'],
