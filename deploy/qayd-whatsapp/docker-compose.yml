@@ -1,0 +1,55 @@
+# Reconstructed from deploy/qayd-whatsapp/runbook.md, NOT measured against the box.
+#
+# The server at 92.6.128.157 has a /opt/qayd-wa/docker-compose.yml that this file has never been
+# compared with: it was written from the runbook's description (WAHA on the NOWEB engine bound to
+# 127.0.0.1:3000, Caddy on the host network for 80/443, sessions kept on the boot volume) because
+# rebuild.sh called `docker compose up -d` on a file that was not in the repository at all, so a
+# fresh box stopped at that line. The first time there is SSH to the micro, diff this against the
+# running file and fix the difference; until then read it as "rebuilt", not "matching".
+services:
+  waha:
+    image: devlikeapro/waha:noweb
+    container_name: qayd-waha
+    restart: unless-stopped
+    # Only Caddy talks to it, over the loopback, so the API is never reachable from outside
+    # without the TLS front and its key.
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - .env
+    environment:
+      # The engine the runbook names. Pinned here rather than left to the image default, because a
+      # default that changes with the tag changes how a session is stored.
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      # After a reboot nothing has to be done by hand: the stack comes back and the sessions
+      # resume themselves (verified once on 19 Dec, 2026).
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      # The API key comes from .env, which rebuild.sh creates with a fresh value. WAHA reads
+      # WAHA_API_KEY directly.
+    volumes:
+      # The session lives here. If the boot volume survives (instance stopped, not terminated), a
+      # restart brings the session back with no QR scan; there is no free copy off the box.
+      - ./sessions:/app/.sessions
+    # 1 GB of RAM with 2 GB of swap: a swap-happy container that is killed silently is worse than
+    # one that waits, so the limit is left to the host and only the healthcheck is set.
+    healthcheck:
+      # A 401 is the healthy answer: the key is set, so an unauthenticated call is refused and the
+      # process is up. This is the same test the watchdog in /etc/cron.d/qayd-wa-health uses.
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/health | grep -q 401"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: qayd-caddy
+    restart: unless-stopped
+    # Host networking so 80 and 443 are the host's own: the certificate is issued over HTTP-01 on
+    # port 80, and a bridged port mapping would make that answer come from the wrong place.
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+      - ./caddy_config:/config
+    depends_on:
+      - waha
