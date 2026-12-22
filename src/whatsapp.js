@@ -594,8 +594,21 @@ export async function handleWebhook(db, payload, config = waConfig()) {
   }
   const data = payload?.payload || {};
   if (event.includes('session') || event === 'status') {
-    const state = mapProviderStatus(data.status || data.state || '');
-    await setSessionState(db, companyId, state, { phone: data.me || data.phone || null, error: null });
+    const raw = String(data.status || data.state || '');
+    const state = mapProviderStatus(raw);
+    // This is who was erasing the reason. Every session.status event the provider sends wrote
+    // `error: null` over the row, so a reason recorded by the QR call was gone by the next read -
+    // measured 22 Dec: 167 seconds of waiting_scan with a null last_error after the recording was
+    // already live. A failure now carries the provider's own words, and a waiting state keeps the
+    // reason it already had instead of clearing it.
+    let error = null;
+    if (state === 'failed') {
+      error = `provider_event:${raw || '(none)'} ${JSON.stringify(data).slice(0, 200)}`;
+    } else if (state === 'waiting_scan') {
+      const current = await getSession(db, companyId);
+      error = current.last_error || null;
+    }
+    await setSessionState(db, companyId, state, { phone: data.me || data.phone || null, error });
     return { ok: true, code: 'session', state };
   }
   if (event === 'message' || event === 'message.any' || event === 'message_any') {

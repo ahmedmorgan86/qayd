@@ -156,3 +156,29 @@ test('waiting to be scanned with no code records why, and never a null reason', 
   assert.match(String(row.last_error), /provider_404/, 'and what it answered');
   assert.equal(row.qr_data_url, null, 'no picture is stored, so the screen shows none');
 });
+
+test('a session event does not erase the reason that was already recorded', { timeout: 60000 }, async () => {
+  const cfg = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+  // Who was erasing it: every session.status event wrote error:null over the row, so the reason the
+  // QR call recorded was gone by the next read. Measured 22 Dec, 167 seconds of waiting_scan with a
+  // null last_error after the recording was live.
+  await W.setSessionState(db, 1, 'waiting_scan', { error: 'qr_provider_404 /api/qayd-c1/auth/qr?format=image' });
+  const ok = await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c1', payload: { status: 'SCAN_QR_CODE' } }, cfg);
+  assert.equal(ok.ok, true);
+  const row = await W.getSession(db, 1);
+  assert.equal(row.state, 'waiting_scan');
+  assert.match(String(row.last_error), /auth\/qr/, 'the reason survives a status event');
+
+  const failed = await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c1', payload: { status: 'FAILED', engine: 'NOWEB' } }, cfg);
+  assert.equal(failed.ok, true);
+  const after = await W.getSession(db, 1);
+  assert.equal(after.state, 'failed');
+  assert.match(String(after.last_error), /FAILED/, 'a failure carries the provider status');
+  assert.match(String(after.last_error), /NOWEB/, 'and the body it came in');
+
+  // Connected is the one state that clears it: there is nothing wrong to report.
+  await W.handleWebhook(db, { event: 'session.status', session: 'qayd-c1', payload: { status: 'WORKING', me: '20100000000' } }, cfg);
+  const up = await W.getSession(db, 1);
+  assert.equal(up.state, 'connected');
+  assert.equal(up.last_error, null);
+});
