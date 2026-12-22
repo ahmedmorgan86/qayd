@@ -73,7 +73,10 @@ const MEASURE = `(() => {
     if (!pk.boxShadow || pk.boxShadow === 'none') out.failures.push('open list has no shadow');
     if (cs.backgroundImage && !/16px 16px/.test(cs.backgroundSize)) out.failures.push('select arrow is not 16px: ' + cs.backgroundSize);
   }
-  // 4. the hero of a public page carries its own vertical room
+  // 4. the hero of a public page carries its own vertical room.
+  // Deliberate exception, and the only check here with no counterpart in gate-ui.mjs: the screens
+  // behind sign-in have no hero, so there is nothing there to measure. It stays here on purpose -
+  // do not read its absence from the tree gate as an oversight.
   const hero = document.querySelector('section') || document.body.firstElementChild;
   if (hero) {
     const hs = getComputedStyle(hero);
