@@ -134,3 +134,25 @@ test('a failed state carries the provider\'s own words, never a silent null', { 
   assert.match(String(after.last_error), /provider_500/);
   assert.match(String(after.last_error), /engine crashed/, 'the body is kept, not just the code');
 });
+
+test('waiting to be scanned with no code records why, and never a null reason', { timeout: 60000 }, async () => {
+  const config = { ...W.waConfig({}), url: 'https://wa.example', token: 't' };
+  // The provider says the session is waiting for a scan, and the QR endpoint answers 404: the row
+  // must carry the endpoint and the code, because the screen has to explain an empty box.
+  const noQr = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const target = String(url);
+    if (target.endsWith('/api/sessions') && method === 'GET') return { ok: true, text: async () => '[]' };
+    if (target.includes('/auth/qr')) return { ok: false, status: 404, text: async () => 'no such route' };
+    if (target.endsWith('/api/sessions/qayd-c1')) return { ok: true, text: async () => JSON.stringify({ name: 'qayd-c1', status: 'SCAN_QR_CODE' }) };
+    return { ok: true, text: async () => '{}' };
+  };
+  const out = await W.refreshSession(db, 1, config, noQr);
+  assert.equal(out.state, 'waiting_scan');
+  assert.equal(out.has_qr, false);
+  const row = await W.getSession(db, 1);
+  assert.ok(row.last_error, 'a waiting state with no code still says why there is no code');
+  assert.match(String(row.last_error), /auth\/qr/, 'the endpoint that was called is recorded');
+  assert.match(String(row.last_error), /provider_404/, 'and what it answered');
+  assert.equal(row.qr_data_url, null, 'no picture is stored, so the screen shows none');
+});

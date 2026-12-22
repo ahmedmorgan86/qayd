@@ -411,7 +411,16 @@ export async function refreshSession(db, companyId, config = waConfig(), fetchIm
     // A code the provider sent and we could not read is a fact worth keeping: without it the screen
     // says "the code has not arrived", which blames the wrong side of the wire.
     if (!qr) {
-      const row = await setSessionState(db, companyId, state, { phone, error: code.ok ? 'qr_unreadable' : code.code });
+      // Waiting to be scanned with no code on the screen is a state the person has to be able to
+      // understand, so the call itself is recorded: which endpoint answered, with what, and how much.
+      // Measured 22 Dec: 30 seconds of waiting_scan with no QR and a null reason - the screen knew
+      // nothing and said nothing.
+      const endpoint = `/api/${one.session}/auth/qr?format=image`;
+      const bodySize = code.data ? JSON.stringify(code.data).length : 0;
+      const reason = code.ok
+        ? `qr_unreadable ${endpoint} ${bodySize}b`
+        : `qr_${code.code} ${endpoint}${code.detail ? ` ${String(code.detail).slice(0, 120)}` : ''}`;
+      const row = await setSessionState(db, companyId, state, { phone, error: reason });
       return { state: row.state, phone: row.phone, has_qr: false, code: code.ok ? 'qr_unreadable' : code.code };
     }
   }
