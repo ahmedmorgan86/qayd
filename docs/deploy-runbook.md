@@ -337,6 +337,7 @@ So the claim needs a write, not an inference:
 
 The answer now says what it measures. `drift_level` is how much work is left (`none` / `work`);
 `impact` is what it costs a person (`none` / `reads_degraded` / `writes_degraded`); `blocking` is the
-old name for `drift_level`, kept until the monitors that read it move. Nothing in the code refuses a
+old name for `drift_level`, kept until the monitors that read it move, and **removed on 29 Dec
+2026** - a field that says "stopped" while the product writes is worse than no field. Nothing in the code refuses a
 write because of drift - only a query that names a missing column or object fails, which is
 `writes_degraded`, not "blocked".
