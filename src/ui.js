@@ -498,11 +498,11 @@ input,select,textarea{font-family:inherit;font-size:var(--fs-sm);padding:var(--s
    inline SVG, so it costs no request and flips with the direction), and color-scheme follows
    the theme so the popup a person opens is dark on a dark screen. */
 select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
-  padding-inline-end:var(--s3);
-  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7671' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-size:16px 16px;background-position:right var(--s1) center}
-html[dir="rtl"] select{background-position:left var(--s1) center}
-[data-theme$="-dark"] select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3adb6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+  font-family:inherit;color:var(--c-ink);background-color:var(--c-surface);border:1px solid var(--c-border);
+  border-radius:var(--r-in,16px);padding-inline:var(--s2) var(--s3);height:50px;
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-size:16px 16px;background-position:right 6px center}
+html[dir="rtl"] select{background-position:left 6px center}
 /* Chrome on Windows paints an option with the system's own colours unless it is told both. */
 option,optgroup{background:var(--card);color:var(--ink);font-family:inherit}
 /* The calendar glyph and the number spinners belong to the field, so they follow its theme. */
