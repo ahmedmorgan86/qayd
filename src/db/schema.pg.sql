@@ -782,7 +782,8 @@ BEGIN
                            'journal_entries','journal_lines','documents','document_lines',
                            'eta_submissions','audit_log','company_settings','cost_centers','eta_notifications','notifications',
                            'eta_callbacks','wa_messages','wa_optins','wa_sessions','cash_shifts','payment_claims','notification_prefs',
-                           'recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','bank_recon_items','stock_counts','stock_count_lines','fixed_assets','depreciation_runs','approval_rules','approval_requests','currencies','fx_rates','projects','bom_lines','production_orders','stock_layers']
+                           'recurring_entries','recurring_lines','bank_accounts','bank_reconciliations','bank_recon_items','stock_counts','stock_count_lines','fixed_assets','depreciation_runs','approval_rules','approval_requests','currencies','fx_rates','projects','bom_lines','production_orders','stock_layers',
+                           'purchase_orders','purchase_order_lines','goods_receipts','goods_receipt_lines','supplier_bill_links']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);

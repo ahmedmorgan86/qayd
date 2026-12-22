@@ -52,6 +52,7 @@ export const TENANT_TABLES = [
   'refunds',
   'fixed_assets', 'depreciation_runs', 'approval_rules', 'approval_requests',
   'currencies', 'fx_rates', 'projects', 'bom_lines', 'production_orders', 'stock_layers',
+  'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'supplier_bill_links',
   'depreciation_line_answers',
   // A callback token names a company to the authority, which holds no session with us. The row
   // is tenant-scoped like every other one; the one lookup that crosses tenants is the SQL
@@ -1218,6 +1219,9 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
   // a refund reads its id back to point the row at the entry it posted
   'refunds',
+  // the purchasing tables take their ids back the same way: an order is created and its lines
+  // written against the id the database returned.
+  'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'supplier_bill_links',
   // accounts slice: a new user needs its id back on Postgres too, or the row it just
   // wrote cannot be read back and the sign-up fails with a misleading error.
   'users',
