@@ -2163,7 +2163,7 @@ function daysLeft(sub, ar) {
 //   2. every company on this installation, and where its subscription stands;
 //   3. a way to make a new one, which is a page of its own (/platform/new): a form of eight
 //      fields sitting open at the bottom of a list is a form nobody reads.
-export function platformBody({ lang, companies, claims = [], ok, err, invite = '', inviteSent = false, deletedId = null }) {
+export function platformBody({ lang, companies, claims = [], ok, err, invite = '', inviteSent = false, deletedId = null, alerts = [], alertRecipient = false }) {
   const ar = lang === 'ar';
   // A company that was just deleted has no row to click any more. Its audit trail still exists and
   // is the only record of what was removed, so the confirmation carries the link.
@@ -2171,6 +2171,31 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
     ? 'اتحذفت الشركة. سجلها لسه موجود، وفيه اللي كان جواها وقت الحذف.'
     : 'The company was deleted. Its audit trail is still there, and it records what was inside it at the time.')}</p>
     <p><a href="/audit?company=${esc(String(deletedId))}">${esc(ar ? 'افتح سجل الشركة المحذوفة' : 'Open the deleted company audit trail')}</a></p></div>` : '';
+  // The service owes someone a message when the health answer goes red or a backup has a problem.
+  // The console is where the owner already looks, so the record of those messages belongs here -
+  // and so does the one fact that makes the difference between "sent" and "written down and
+  // nobody told": whether a recipient is configured at all.
+  const alertRows = alerts.map((a) => `<tr>
+    <td data-label="${esc(ar ? 'النوع' : 'Kind')}">${esc(a.kind === 'backup' ? (ar ? 'نسخة احتياطية' : 'Backup') : (ar ? 'صحة الخدمة' : 'Health'))}</td>
+    <td data-label="${esc(ar ? 'الوقت' : 'When')}" class="mono" dir="ltr">${esc(String(a.sent_at || '').slice(0, 16).replace('T', ' '))}</td>
+    <td data-label="${esc(ar ? 'الرسالة' : 'Message')}">${esc(String(a.reason || '').slice(0, 90))}</td>
+    <td data-label="${esc(ar ? 'الوصول' : 'Delivery')}">${a.delivered
+      ? `<span class="pill ok">${esc(ar ? 'اتبعتت' : 'Sent')}</span>`
+      : `<span class="pill warn">${esc(ar ? 'ماوصلتش' : 'Not sent')}</span> <span class="small muted mono" dir="ltr">${esc(a.code || '')}</span>`}</td>
+  </tr>`).join('');
+  const alertsCard = `<div class="card"><h2>${esc(ar ? 'تنبيهات الخدمة' : 'Service alerts')}</h2>
+    <p class="muted">${esc(ar
+      ? 'لما فحص الصحة يبقى أحمر أو النسخة الاحتياطية يبقى فيها مشكلة، الخدمة بتسجّل تنبيه هنا وبتحاول تبعته.'
+      : 'When the health check goes red or a backup has a problem, the service records an alert here and tries to send it.')}</p>
+    ${alertRecipient ? '' : `<p class="pill warn">${esc(ar
+      ? 'مفيش عنوان مستلم متظبط (QAYD_ALERT_EMAIL)، فالتنبيهات بتتسجل ومحدش بيوصله حاجة.'
+      : 'No recipient is configured (QAYD_ALERT_EMAIL), so alerts are recorded and nobody is told.')}</p>`}
+    ${alerts.length ? `<table class="t"><thead><tr>
+      <th>${esc(ar ? 'النوع' : 'Kind')}</th><th>${esc(ar ? 'الوقت' : 'When')}</th>
+      <th>${esc(ar ? 'الرسالة' : 'Message')}</th><th>${esc(ar ? 'الوصول' : 'Delivery')}</th>
+    </tr></thead><tbody>${alertRows}</tbody></table>`
+      : `<p class="muted">${esc(ar ? 'مفيش تنبيهات مسجّلة.' : 'No alerts recorded.')}</p>`}
+  </div>`;
   const claimRows = claims.map((c) => `<tr>
     <td class="mono" dir="ltr" data-label="${esc(ar ? 'رقم العملية' : 'Transaction')}">${esc(c.reference)}
       <span class="small muted">${esc(c.method === 'instapay' ? (ar ? 'انستاباي' : 'InstaPay') : (ar ? 'محفظة' : 'Wallet'))}</span></td>
@@ -2264,6 +2289,7 @@ ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
 ${deletedNote}
 ${inviteCard}
 ${claimsBlock}
+${alertsCard}
 <div class="pf-head">
   <h2>${esc(ar ? `الشركات (${companies.length})` : `Companies (${companies.length})`)}</h2>
   <a class="btn ghost" href="/platform/new">${esc(ar ? 'شركة جديدة' : 'New company')}</a>

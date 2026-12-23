@@ -1688,6 +1688,11 @@ async function sequentially(list, fn) {
           }),
           ok: url.searchParams.get('ok'),
           err: url.searchParams.get('err'),
+          // What the service tried to tell someone, and whether a recipient exists at all. An alert
+          // nobody can receive is still recorded, and this is the screen where that is visible.
+          alerts: await withConnection(db, () => db.prepare(
+            'SELECT kind, reason, sent_at, delivered, code FROM alerts ORDER BY id DESC LIMIT 10').all()),
+          alertRecipient: Boolean(process.env.QAYD_ALERT_EMAIL),
         }));
       return;
     }
