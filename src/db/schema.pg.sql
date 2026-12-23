@@ -68,6 +68,21 @@ DROP POLICY IF EXISTS tenant_isolation ON api_keys;
 CREATE POLICY tenant_isolation ON api_keys
   USING (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint)
   WITH CHECK (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint);
+
+-- The trial as a row of dates. The length of a trial lives in TRIAL_DAYS and nowhere else.
+CREATE TABLE IF NOT EXISTS trials (
+  company_id INTEGER PRIMARY KEY,
+  starts_at  TEXT NOT NULL,
+  ends_at    TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+ALTER TABLE trials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trials FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON trials;
+CREATE POLICY tenant_isolation ON trials
+  USING (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint)
+  WITH CHECK (company_id = nullif(current_setting('qayd.company_id', true), '')::bigint);
+CREATE OR REPLACE VIEW v_trials WITH (security_invoker = true) AS SELECT * FROM trials;
 -- A queue row is a company's work, so it is fenced like the rest: the worker asks which companies
 -- exist and then takes one job inside a company's own scope.
 ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;

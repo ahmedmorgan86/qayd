@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
-import { trialEndFor, trialStartFor } from './subscription.js';
+import { startTrial, trialDates } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { memoryBody } from './pages-memory.js';
@@ -943,14 +943,12 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
         // A company made now gets the workbook's chart now: waiting for the next restart would
         // leave the new books on the old 25 accounts.
         await mountHandsChart(db, companyId);
-        // The stored date is available for subscription management. Signup collects no payment.
+        // The stored dates are available for subscription management. Signup collects no payment.
         const chosen = planByCode(String(body.plan || '')) || defaultPlan();
-        const trialEnds = trialEndFor();
         await L.setSetting(db, companyId, 'plan', chosen.code);
-        // Both dates, written together: the trial is a period, and a screen that can only say when
-        // it ends cannot answer "when did this company start".
-        await L.setSetting(db, companyId, 'trial_starts_at', trialStartFor());
-        await L.setSetting(db, companyId, 'trial_ends_at', trialEnds);
+        // Both dates in one row: the trial is a period, and a screen that can only say when it ends
+        // cannot answer "when did this company start". The length is TRIAL_DAYS, inside startTrial.
+        const trial = await startTrial(db, companyId);
         await Auth.addMember(db, { userId: user.id, companyId, role: 'owner' });
         // The lock goes on with the first account and stays on.
         await Auth.lockAuth(db);
@@ -1769,10 +1767,8 @@ async function sequentially(list, fn) {
           // The plan he chose, and the same trial a signup gets (TRIAL_DAYS, 14 since 22 Dec): a company made here is
           // not left with no record at all, which is what "لا سجل اشتراك — مفتوح" was.
           const chosen = planByCode(String(body.plan || '')) || defaultPlan();
-          const trialEnds = trialEndFor();
+          const trial = await startTrial(db, newId);
           await L.setSetting(db, newId, 'plan', chosen.code);
-          await L.setSetting(db, newId, 'trial_starts_at', trialStartFor());
-          await L.setSetting(db, newId, 'trial_ends_at', trialEnds);
           // Nobody's password is set here and none is handed over: an email that already has an
           // account is made the owner, and a new one gets an invitation to set its own password.
           let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
@@ -1963,8 +1959,9 @@ document.getElementById('f').addEventListener('load', function () {
     // are saved and which are missing. It never claims a connection nobody has made.
     const cfg = await etaConfig(db, companyId);
     const missing = await missingCredentials(cfg);
+    // The trial's own row, not a setting: the dashboard asks the same question the write lock asks.
     const trialEnds = role === 'owner' && !company.rin
-      ? await L.getSetting(db, companyId, 'trial_ends_at', '') : '';
+      ? (await trialDates(db, companyId)).endsAt : '';
     const setup = trialEnds ? `<section class="card">
       <h2>${esc(t(lang, 'ابدأ إعداد شركتك', 'Set up your company'))}</h2>
       <p>${esc(t(lang, 'تاريخ انتهاء التجربة', 'Trial end date'))} · ${esc(trialEnds)}</p>

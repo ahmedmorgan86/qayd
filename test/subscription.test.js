@@ -54,7 +54,10 @@ const cookie = `${session}; qayd_company=${companyId}`;
 test('a fresh trial runs its course without a warning on the page', async () => {
   const sub = await Sub.state(db, companyId);
   assert.equal(sub.status, 'trial');
-  assert.equal(sub.daysLeft, 14, 'the trial is 14 days, as the terms say');
+  // The length comes from TRIAL_DAYS, never typed here: a test that repeats the number would keep
+  // passing after somebody changed the term.
+  const { TRIAL_DAYS } = await import('../src/plans.js');
+  assert.equal(sub.daysLeft, TRIAL_DAYS, 'the trial runs for the length the terms name');
   assert.equal(sub.readOnly, false);
   assert.equal(sub.warning, false, 'no banner on day one');
   const html = await (await fetch(base + '/', { headers: { cookie } })).text();
@@ -62,8 +65,9 @@ test('a fresh trial runs its course without a warning on the page', async () => 
 });
 
 test('the last week says so, in days a person can count', async () => {
-  await db.prepare('UPDATE company_settings SET value = ? WHERE company_id = ? AND key = ?')
-    .run(day(3), companyId, 'trial_ends_at');
+  // The trial is a row of dates now, and this is the row a person's trial actually lives in.
+  await db.prepare('UPDATE trials SET ends_at = ? WHERE company_id = ?')
+    .run(day(3), companyId);
   const html = await (await fetch(base + '/', { headers: { cookie } })).text();
   assert.match(html, /data-sub-banner/);
   assert.match(html, /data-sub-state="trial"/);
@@ -71,8 +75,8 @@ test('the last week says so, in days a person can count', async () => {
 });
 
 test('past the end the books stay readable and stop taking work', async () => {
-  await db.prepare('UPDATE company_settings SET value = ? WHERE company_id = ? AND key = ?')
-    .run(day(-1), companyId, 'trial_ends_at');
+  await db.prepare('UPDATE trials SET ends_at = ? WHERE company_id = ?')
+    .run(day(-1), companyId);
   const sub = await Sub.state(db, companyId);
   assert.equal(sub.status, 'expired');
   assert.equal(sub.readOnly, true);

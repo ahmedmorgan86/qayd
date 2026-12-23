@@ -6,6 +6,7 @@
 // and an account with no date left is readable and closed to new writing until a person turns it
 // back on. That is the whole state machine.
 import { getSetting } from './ledger.js';
+import { setTenant } from './db.js';
 import { TRIAL_DAYS } from './plans.js';
 
 // How many days before the end the account starts saying so, on every page, in its own banner.
@@ -47,6 +48,36 @@ export function trialStartFor(now = new Date()) {
   return todayCairo(now);
 }
 
+// The trial as a row: the day it began and the day it ends, written once when the company is made.
+// The length is TRIAL_DAYS, used here and nowhere else, so a 15-day trial is one number in one file.
+export async function startTrial(db, companyId, now = new Date()) {
+  const startsAt = trialStartFor(now);
+  const endsAt = trialEndFor(now);
+  await setTenant(db, Number(companyId));
+  await db.prepare(`INSERT INTO trials (company_id, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?)
+                    ON CONFLICT (company_id) DO NOTHING`)
+    .run(Number(companyId), startsAt, endsAt, now.toISOString());
+  return { startsAt, endsAt };
+}
+
+// What the row says, in the order a company actually has it: the row first, then the two settings a
+// company written before this table may still be living on. Nothing is computed back out of the
+// length unless neither exists, which after the backfill is no company at all.
+export async function trialDates(db, companyId) {
+  await setTenant(db, Number(companyId));
+  const row = await db.prepare('SELECT starts_at, ends_at FROM trials WHERE company_id = ?').get(Number(companyId));
+  if (row) {
+    return { startsAt: asIso(row.starts_at), endsAt: asIso(row.ends_at), stored: true };
+  }
+  const ends = asIso(await getSetting(db, companyId, 'trial_ends_at', ''));
+  const starts = asIso(await getSetting(db, companyId, 'trial_starts_at', ''));
+  return {
+    startsAt: starts || (ends ? addDays(ends, -TRIAL_DAYS) : ''),
+    endsAt: ends,
+    stored: Boolean(starts),
+  };
+}
+
 // trial | active | expired. `readOnly` is the single field the write lock reads.
 // A date stored as a setting is compared as text, so the one shape that compares correctly is
 // YYYY-MM-DD. A row written day first ("02/01/2027") compares as smaller than any ISO date, which
@@ -68,11 +99,12 @@ export async function state(db, companyId, now = new Date()) {
   const today = todayCairo(now);
   const status = await getSetting(db, companyId, 'subscription_status', '');
   const paidUntil = asIso(await getSetting(db, companyId, 'paid_until', ''));
-  const trialEnds = asIso(await getSetting(db, companyId, 'trial_ends_at', ''));
-  const trialStartsStored = asIso(await getSetting(db, companyId, 'trial_starts_at', ''));
-  // A row written before the start was stored still answers: the end of a trial and its length
-  // are the start, and the length is the product's own constant, not a guess about the customer.
-  const trialStarts = trialStartsStored || (trialEnds ? addDays(trialEnds, -TRIAL_DAYS) : '');
+  // The trial is one row of two dates now. A company written before that table keeps answering from
+  // its two settings until the backfill reaches it, and the fallback is in trialDates, not here.
+  const trial = await trialDates(db, companyId);
+  const trialEnds = trial.endsAt;
+  const trialStartsStored = trial.startsAt;
+  const trialStarts = trial.startsAt;
 
   if (paidUntil && paidUntil >= today) {
     const daysLeft = daysBetween(today, paidUntil);

@@ -64,6 +64,8 @@ export const TENANT_TABLES = [
   'wa_messages', 'wa_optins', 'wa_sessions', 'jobs',
   // A key is one company's, and the only read that crosses tenants is the hash lookup on Postgres.
   'api_keys',
+  // A trial belongs to one company and is read by that company's own scope.
+  'trials',
   // The cash drawer: one open shift at a time, and its counted total at the close.
   'cash_shifts',
   // A subscription paid by transfer: the claim a company files, and the owner's decision on it.
@@ -221,6 +223,14 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_api_keys_company ON api_keys (company_id, created_at);
+
+-- The trial as a row of dates: it began on a day and it ends on a day.
+CREATE TABLE IF NOT EXISTS trials (
+  company_id INTEGER PRIMARY KEY,
+  starts_at  TEXT NOT NULL,
+  ends_at    TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id INTEGER NOT NULL,
