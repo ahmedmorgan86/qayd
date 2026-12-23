@@ -8,6 +8,7 @@
 // and every number are the same in all three.
 import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
+import { NAV_JS } from './app-nav.js';
 import { fmtMoney } from './money.js';
 // Escaping and money are shared with the shell and the component library; re-exported here so
 // the screens that still import them from this file do not change while they wait their turn.
@@ -2333,7 +2334,7 @@ ${notice ? `<div class="card">
 </div>` : `<div class="card">
   <h2>${esc(ar ? 'تسجيل الخروج؟' : 'Sign out?')}</h2>
   <p class="muted">${esc(ar ? 'الجلسة تنتهي هنا. لا بد من كلمة المرور للدخول من جديد.' : 'This ends the session. Signing back in needs your password.')}</p>
-  <form method="post" action="/signout"><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
+  <form method="post" action="/signout" data-full-nav><button class="btn" type="submit">${esc(ar ? 'تسجيل الخروج' : 'Sign out')}</button></form>
   <a class="so-back" href="/landing">${esc(ar ? 'العودة إلى الموقع' : 'Back to the site')}</a>
 </div>`}
 </main></body></html>`;
@@ -2658,7 +2659,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
     <nav class="menu-nav">${navHtml}</nav>
     <div class="menu-foot">${me ? `<span class="small muted">${esc(me.email || '')}</span>` : ''}
       <a class="small" href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
-      <form class="inline-form" method="post" action="/signout"><button class="linkbtn small" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form></div>
+      <form class="inline-form" method="post" action="/signout" data-full-nav><button class="linkbtn small" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form></div>
   </div>`;
   const initial = (me && (me.name || me.email) ? String(me.name || me.email).trim().charAt(0) : '').toUpperCase();
   const topbar = `
@@ -2677,7 +2678,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
             <div class="um-mail">${esc(me.email || '')}</div>
             <a href="/settings">${esc(L(lang, 'الإعدادات والمظهر', 'Settings and appearance'))}</a>
             <a href="/lang/${otherLang}">${lang === 'en' ? 'العربية' : 'English'}</a>
-            <form method="post" action="/signout"><button class="linkbtn" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form>
+            <form method="post" action="/signout" data-full-nav><button class="linkbtn" type="submit">${esc(L(lang, 'تسجيل الخروج', 'Sign out'))}</button></form>
           </div>
         </details>` : ''}
         ${menuButton}
@@ -2796,7 +2797,7 @@ ${HEAD_ICONS}
   if(b.getAttribute('data-dev')==='1'&&location.search.indexOf('skel=1')>-1)busy();
 })();
 </script>
-<script>${FAB_JS}</script>
+<script>${FAB_JS}</script><script>${NAV_JS}</script>
 </body>
 </html>`;
 }

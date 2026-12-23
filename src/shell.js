@@ -15,6 +15,7 @@ import { demoBanner, subBanner } from './components.js';
 // dashboard drawing its light surface with a green accent on top.
 import { themeCssFrom } from './palette.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
+import { NAV_JS } from './app-nav.js';
 
 export const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -285,7 +286,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
       <div class="q-co-menu">
         <div class="q-menu-lbl">${esc(L('أنت داخل', 'You are in'))}</div>
         <div class="q-menu-cur"><b>${esc(coName)}</b>${company.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(company.rin || '')}</span></div>
-        ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}">${esc(ar ? c.name_ar : c.name_en)}${c.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
+        ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}" data-full-nav>${esc(ar ? c.name_ar : c.name_en)}${c.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
       </div>
     </details>` : '';
   const user = (me || meEmail) ? `<details class="q-user">
@@ -295,7 +296,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
         <div class="q-um-mail">${esc(meEmail)}</div>
         <a href="/settings">${esc(L('الإعدادات والمظهر', 'Settings and appearance'))}</a>
         <a href="/lang/${otherLang}" hreflang="${otherLang}">${ar ? 'English' : 'العربية'}</a>
-        <form method="post" action="/signout"><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
+        <form method="post" action="/signout" data-full-nav><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
       </div>
     </details>` : '';
   const skeleton = `<div class="navsk" data-skel="${esc(skel)}" aria-hidden="true">
@@ -310,7 +311,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
         <div class="q-more-foot">
           ${meEmail ? `<span>${esc(meEmail)}</span>` : ''}
           <a href="/lang/${otherLang}" hreflang="${otherLang}">${ar ? 'English' : 'العربية'}</a>
-          <form method="post" action="/signout"><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
+          <form method="post" action="/signout" data-full-nav><button type="submit">${esc(L('تسجيل الخروج', 'Sign out'))}</button></form>
         </div>
       </div></div>
     </details>`;
@@ -393,6 +394,6 @@ ${head}
   });
   addEventListener('pageshow', function(){ document.body.removeAttribute('data-loading'); });
 })();
-</script><script>${FAB_JS}</script></body>
+</script><script>${FAB_JS}</script><script>${NAV_JS}</script></body>
 </html>`;
 }
