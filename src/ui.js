@@ -293,8 +293,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
   /* The primary action sits above the tab bar, never inside it: at bottom:8 it was drawn under
      the bar on every form in the product, so the button that sends the page was invisible. */
+  /* It sits ON the tab bar, with no gap: measured on the live build at 390, an 8px gap between the
+     button and the bar let the cart's own text scroll through it - "الفرع الرئيسي" appeared in the
+     strip under the pay button, which reads as content drawn over the button even though the button
+     was on top at every point of its own box. Zero gap means nothing can leak. */
   .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);
-    bottom:calc(var(--tabbar-h) + var(--s1) + env(safe-area-inset-bottom,0px));
+    bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px));
     z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}
   body{padding-bottom:var(--bar-clear)}
 }
@@ -1518,6 +1522,10 @@ body:has(main form[method="post"][action="/invoices"], main form[method="post"][
 .pos-total div{display:flex;justify-content:space-between;padding:var(--s1) 0;border-bottom:1px solid var(--line)}
 .pos-total .grand{font-weight:var(--w-display);font-size:var(--fs-md)}
 .pos-pay{width:100%}
+/* The fixed rule above sets width:auto so inset-inline is what decides the width; this width:100%
+   comes later in the file and used to win, which is why the pay button ran from -8 to 382 on a 390
+   screen: 8px off the edge on one side and past it on the other. On a phone the insets rule. */
+@media (max-width:717px){.pos-pay{width:auto}}
 .pos-done{display:flex;gap:var(--s1);align-items:center;margin-top:var(--s2);flex-wrap:wrap}
 .receipt{max-width:80mm;margin:0 auto;padding:var(--s2);font-size:var(--fs-sm)}
 .r-head{text-align:center;margin-bottom:var(--s2)}
