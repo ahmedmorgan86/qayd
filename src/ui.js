@@ -293,10 +293,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:#6366f1;color-scheme:in
   /* Fixed, not sticky: a sticky button still sits below the fold until you scroll to it. */
   /* The primary action sits above the tab bar, never inside it: at bottom:8 it was drawn under
      the bar on every form in the product, so the button that sends the page was invisible. */
-  /* It sits ON the tab bar, with no gap: measured on the live build at 390, an 8px gap between the
-     button and the bar let the cart's own text scroll through it - "الفرع الرئيسي" appeared in the
-     strip under the pay button, which reads as content drawn over the button even though the button
-     was on top at every point of its own box. Zero gap means nothing can leak. */
+  /* It sits ON the tab bar with no space between them. Measured on the live build at 390, an 8px
+     space there let the cart's own text scroll through it - "الفرع الرئيسي" appeared in the strip
+     under the pay button, which reads as content drawn over the button even though the button was
+     on top at every point of its own box. No space means nothing can leak. */
   .pos-pay,.form-primary{position:fixed;inset-inline:var(--s1);
     bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px));
     z-index:6;width:auto;margin:0;box-shadow:var(--sh-2)}

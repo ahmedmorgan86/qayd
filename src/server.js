@@ -1145,6 +1145,11 @@ async function handle(req, res) {
     res.writeHead(SCHEMA_DRIFT.length ? 500 : 200, { 'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
     res.end(body);
+    // The answer above is on its way before any mail is attempted, so a slow mail server can never
+    // slow a health check and a failed send can never turn a green answer red. The alert itself is
+    // the point: until now this number was computed here and read by nobody.
+    const alertPayload = JSON.parse(body);
+    import('./alerts.js').then(({ maybeAlert }) => maybeAlert(db, alertPayload)).catch(() => {});
     return;
   }
   if (url.pathname === '/api/version') {

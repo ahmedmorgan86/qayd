@@ -35,6 +35,7 @@ const GLOBAL = {
   pending_2fa: 'the minutes between a password and a code, before any company is chosen',
   user_recovery_codes: 'one-time codes for a lost phone, which belong to the person, not a company',
   backup_runs: 'one run of a whole-database copy, which is the operator\'s business',
+  alerts: 'a message the service owed a person about the service itself, not about one company\'s books',
 };
 
 test('every table in the schema is either a tenant table or named as a global one', () => {

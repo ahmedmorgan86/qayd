@@ -176,6 +176,14 @@ INSERT OR IGNORE INTO tenant_ctx (id, company_id) VALUES (1, NULL);
 
 -- Backup history. Installation-wide, not per company: one file holds every company's
 -- books, so the record of the runs belongs above the tenant line.
+CREATE TABLE IF NOT EXISTS alerts (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind      TEXT NOT NULL,
+  reason    TEXT NOT NULL,
+  sent_at   TEXT NOT NULL,
+  delivered INTEGER NOT NULL,
+  code      TEXT
+);
 CREATE TABLE IF NOT EXISTS backup_runs (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at  TEXT NOT NULL,
@@ -1301,7 +1309,7 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   // answered 500 with in production while the SQLite suite was green. A test now holds this list
   // and the schema file to the same rule in both directions.
   'cost_centers', 'employees', 'payroll_runs', 'payroll_lines', 'eta_notifications',
-  'invitations', 'backup_runs']);
+  'invitations', 'backup_runs', 'alerts']);
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.
