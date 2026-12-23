@@ -148,6 +148,8 @@ const ROUTE_RULES = [
   ['/platform', 'people'],
   ['/audit', 'people'],
   ['/settings', 'settings'],
+  // A second set of books is a company-level act: whoever runs the company may make another.
+  ['/companies', 'settings'],
   ['/payroll', 'payroll'],
   ['/pos', 'pos'],
   ['/shift', 'cash'],

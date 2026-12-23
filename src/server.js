@@ -79,7 +79,7 @@ import { pricingPage } from './pages-pricing.js';
 import { REASONS, MIN_PASSWORD, passwordProblem } from './password-rule.js';
 
 const BOOTED_AT = new Date().toISOString();
-import { layout, esc, authPage, platformBody, platformNewBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList, passwordBody } from './ui.js';
+import { layout, esc, authPage, platformBody, platformNewBody, companyNewBody, refusalPage, refusalBody, signOutPage, money, THEMES, docList, passwordBody } from './ui.js';
 import * as C from './pages-core.js';
 import { shellPage } from './shell.js';
 import * as D from './pages-docs.js';
@@ -2588,6 +2588,99 @@ document.getElementById('f').addEventListener('load', function () {
       return;
     }
     redirect(res, `/invoices/${m[1]}?ok=` + encodeURIComponent(t(lang, `حالة الإرسال: ${result.state}`, `Submission state: ${result.state}`)));
+    return;
+  }
+
+  // ---- a second set of books, for the person who already runs one
+  // Qayd is multi-company by design and the cards say so (1 / 3 / 10), but the only way to make a
+  // company was the platform owner's screen. So the number on the card promised something no
+  // customer could do. This is that path, and it goes through canAddCompany: the limit is the
+  // person's own plan, counted across the companies they own.
+  if (url.pathname === '/companies/new' && (req.method === 'GET' || req.method === 'POST')) {
+    // The session itself is the gate's business, not this route's: with auth off (the demo, the
+    // ui gate) there is no account to be the owner of, and a screen that refuses to draw is a
+    // screen nobody measured.
+    const me = session && session.user ? session.user : null;
+    if (req.method === 'GET') {
+      const room = me ? await withConnection(db, () => canAddCompany(db, me.id)) : { ok: true, plan: null, limit: null, count: 0 };
+      // The way to ask for more is the same one every locked feature offers: a message already
+      // written, addressed to whoever runs the platform. With no address there is still the
+      // subscription screen, so the refusal never ends in a dead end.
+      let askHref = '';
+      if (room && room.ok === false) {
+        try {
+          const row = await withConnection(db, () => db.prepare('SELECT email FROM users WHERE is_platform_owner = 1 ORDER BY id LIMIT 1').get());
+          const to = row && row.email ? String(row.email) : '';
+          const planName = room.plan ? (lang === 'en' ? room.plan.nameEn : room.plan.nameAr) : '';
+          if (to) askHref = `mailto:${to}?subject=${encodeURIComponent(t(lang, 'ترقية باقة لإضافة شركة', 'A plan upgrade to add a company'))}&body=${encodeURIComponent(t(lang,
+            `أنا على باقة ${planName}، ومسموح لي بـ${room.limit} شركة، وعندي ${room.count}. محتاج باقة تسمح بشركة كمان.`,
+            `I am on the ${planName} plan, which covers ${room.limit} companies, and I have ${room.count}. I need a plan that allows one more.`))}`;
+        } catch { askHref = ''; }
+      }
+      page(res, ctx, t(lang, 'شركة جديدة', 'New company'),
+        t(lang, 'دفاتر تانية تحت نفس حسابك، وبياناتها لوحدها',
+          'Another set of books under your account, with its own data'),
+        companyNewBody({
+          lang,
+          room,
+          askHref,
+          denied: me && role !== 'owner'
+            ? t(lang, 'إنشاء شركة جديدة لمالك الشركة بس.', 'Only the company owner can create another company.')
+            : '',
+        }), flash);
+      return;
+    }
+    if (!me) { redirect(res, '/?err=' + encodeURIComponent(t(lang, 'إنشاء شركة جديدة محتاج حساب.', 'Creating a company needs an account.'))); return; }
+    if (role !== 'owner') {
+      redirect(res, '/?err=' + encodeURIComponent(t(lang,
+        'إنشاء شركة جديدة لمالك الشركة بس.', 'Only the company owner can create another company.')));
+      return;
+    }
+    const room = await withConnection(db, () => canAddCompany(db, me.id));
+    // The refusal is the page, not a redirect with a sentence: the person sees the number their
+    // plan covers and the way to ask for more, in the same shape as every other locked feature.
+    if (!room.ok) { redirect(res, '/companies/new?err=' + encodeURIComponent(t(lang, room.messageAr, room.messageEn))); return; }
+    const body = await readBody(req);
+    const nameAr = String(body.name_ar || '').trim();
+    const nameEn = String(body.name_en || '').trim() || nameAr;
+    const rin = String(body.rin || '').trim();
+    if (!nameAr || !rin) {
+      redirect(res, '/companies/new?err=' + encodeURIComponent(t(lang,
+        'اسم الشركة ورقم التسجيل الضريبي مطلوبان.', 'The company name and tax number are required.')));
+      return;
+    }
+    let made;
+    try {
+      made = await tx(db, async () => {
+        // The one INSERT into companies that has no company yet: the row being made. Named, not
+        // allowed by an empty setting, and closed again as soon as the id exists.
+        await setSignupWindow(db);
+        const r = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
+                                    VALUES (?, ?, ?, ?, ?)`)
+          .run(nameAr, nameEn, rin, String(body.activity_code || '6201'), new Date().toISOString());
+        await setSignupWindow(db, false);
+        const newId = Number(r.lastInsertRowid);
+        await ensureAccountingDefaults(db, newId);
+        await mountHandsChart(db, newId);
+        await Inv.ensureInventory(db, newId);
+        // The plan the person already holds covers the new company - the limit is counted per
+        // person - so the new books sit on the same plan instead of starting a second trial.
+        await L.setSetting(db, newId, 'plan', room.plan.code);
+        await Auth.addMember(db, { userId: me.id, companyId: newId, role: 'owner' });
+        return newId;
+      });
+    } catch (error) {
+      console.error('companies: create failed', error && (error.stack || error.message || String(error)));
+      redirect(res, '/companies/new?err=' + encodeURIComponent(t(lang,
+        'الشركة ماتعملتش. راجع البيانات وجرّب تاني.', 'The company was not created. Check the details and try again.')));
+      return;
+    }
+    await withConnection(db, () => db.prepare(`INSERT INTO audit_log (company_id, entity, entity_id, action, actor, at, details)
+                      VALUES (?, 'companies', ?, 'create', ?, ?, ?)`)
+      .run(Number(made), String(made), String(me.id), new Date().toISOString(), JSON.stringify({ plan: room.plan.code, from: companyId })));
+    // Straight into the new books: the person made them to work in them, and the switch is the same
+    // one the company menu uses, so there is no second way to change company.
+    redirect(res, `/switch?company=${made}`);
     return;
   }
 

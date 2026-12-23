@@ -174,6 +174,7 @@ body[data-loading] .q-body>:not(.navsk){display:none}
 .q-co-menu,.q-user-menu{position:absolute;inset-inline-end:0;top:calc(100% + 8px);z-index:50;min-width:240px;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-in);box-shadow:var(--shadow, 0 4px 16px rgba(20,60,37,.10));padding:8px}
 .q-co-menu a,.q-user-menu a,.q-user-menu button{display:block;width:100%;text-align:start;padding:8px 16px;border-radius:var(--r-in);color:var(--c-ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
 .q-co-menu a:hover,.q-user-menu a:hover,.q-user-menu button:hover{background:var(--c-surface-2)}
+.q-co-menu .q-menu-new{margin-top:8px;border-top:1px solid var(--c-border);font-weight:600;color:var(--c-brand)}
 .q-menu-lbl{font-size:11px;color:var(--c-muted);padding:8px 16px;font-weight:600}
 .q-menu-cur{padding:0 16px 8px;display:flex;flex-direction:column;gap:8px}
 .q-user{position:relative}
@@ -287,6 +288,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
         <div class="q-menu-lbl">${esc(L('أنت داخل', 'You are in'))}</div>
         <div class="q-menu-cur"><b>${esc(coName)}</b>${company.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(company.rin || '')}</span></div>
         ${others.length ? `<div class="q-menu-lbl">${esc(L('تبديل الشركة', 'Switch company'))}</div>${others.map((c) => `<a href="/switch?company=${c.id}" data-full-nav>${esc(ar ? c.name_ar : c.name_en)}${c.archived ? `<span class="rin">${esc(L('مؤرشفة', 'Archived'))}</span>` : ''}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
+        ${people ? `<a class="q-menu-new" href="/companies/new">${esc(L('شركة جديدة', 'New company'))}</a>` : ''}
       </div>
     </details>` : '';
   const user = (me || meEmail) ? `<details class="q-user">

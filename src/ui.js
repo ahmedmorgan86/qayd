@@ -2266,6 +2266,64 @@ ${companies.length ? `<div class="pf-grid">${rows}</div>`
 
 // Making a company is a page of its own: eight fields, a person's first password, and a
 // decision about who owns the books. It is not a footnote under a list of other companies.
+// A signed-in owner adding another set of books. The limit is the person's own plan - an accountant
+// running three companies is what the Growth card sells - so the form is here and the refusal is
+// here too, in the same words the other locked features use: what the plan covers, what you have,
+// and the way to ask for more.
+export function companyNewBody({ lang, room, denied = '', askHref = '' }) {
+  const ar = lang === 'ar';
+  if (denied) {
+    return `<div class="card">
+      <h2 style="margin:0 0 var(--s1)">${esc(ar ? 'مش مسموح' : 'Not allowed')}</h2>
+      <p style="margin:0 0 var(--s2)">${esc(denied)}</p>
+      <a class="btn ghost" href="/">${esc(ar ? 'رجوع' : 'Back')}</a>
+    </div>`;
+  }
+  if (!room || !room.ok) {
+    const planName = room && room.plan ? (ar ? room.plan.nameAr : room.plan.nameEn) : '';
+    const limit = room ? room.limit : 0;
+    const count = room ? room.count : 0;
+    return `<div class="card">
+      <h2 style="margin:0 0 var(--s1)">${esc(ar ? 'الباقة الحالية مابتغطيش شركة تانية' : 'Your plan does not cover another company')}</h2>
+      <p style="margin:0 0 var(--s1)">${esc(room && room.unset
+        ? (ar ? 'الباقة مش محددة على شركتك، فمفيش إضافة شركة جديدة. كلّمنا لتحديد الباقة.' : 'No plan is set on your company, so another company cannot be added. Talk to us to set the plan.')
+        : (ar
+          ? `باقة ${planName} بتغطي ${limit} ${limit === 1 ? 'شركة' : 'شركات'}، وعندك ${count} بالفعل. الشركة الجديدة محتاجة باقة أعلى.`
+          : `The ${planName} plan covers ${limit} compan${limit === 1 ? 'y' : 'ies'} and you already have ${count}. Another company needs a higher plan.`))}</p>
+      <p class="small muted" style="margin:0 0 var(--s2)">${esc(ar
+        ? 'الترقية بتتم بالتواصل معنا — مفيش دفع من الشاشة.'
+        : 'Upgrades go through us — there is no payment from this screen.')}</p>
+      <div class="row2">
+        <a class="btn ghost" href="/billing">${esc(ar ? 'الاشتراك والدفع' : 'Subscription and payment')}</a>
+        <a class="btn" href="${esc(askHref || '/billing')}">${esc(ar ? 'اطلب ترقية' : 'Ask for an upgrade')}</a>
+      </div>
+    </div>`;
+  }
+  const room_ = room.limit === null || room.limit === undefined
+    ? (ar ? 'باقتك مالهاش حد لعدد الشركات.' : 'Your plan sets no limit on companies.')
+    : (ar ? `باقتك بتغطي ${room.limit} شركات، وعندك ${room.count}.` : `Your plan covers ${room.limit} compan${room.limit === 1 ? 'y' : 'ies'}, and you have ${room.count}.`);
+  return `<div class="card">
+  <h2 style="margin:0 0 var(--s1)">${esc(ar ? 'بيانات الشركة الجديدة' : 'The new company')}</h2>
+  <p class="small muted" style="margin:0 0 var(--s2)">${esc(room_)} ${esc(ar
+    ? 'الشركة الجديدة تبدأ بدليل حسابات جاهز، وتفضل على نفس باقتك، وبياناتها لوحدها — التبديل بينها من اسم الشركة فوق.'
+    : 'The new company starts with its chart of accounts ready, sits on the same plan, and keeps its own data — switch between them from the company name above.')}</p>
+  <form method="post" action="/companies/new" data-full-nav>
+    <div class="row2">
+      <div class="field"><label for="c-ar">${esc(ar ? 'الاسم بالعربية' : 'Name (Arabic)')}</label><input id="c-ar" name="name_ar" required placeholder="${esc(ar ? 'اكتب اسم الشركة بالعربية' : 'Company name in Arabic')}"></div>
+      <div class="field"><label for="c-en">${esc(ar ? 'الاسم بالإنجليزية' : 'Name (English)')}</label><input id="c-en" name="name_en" placeholder="${esc(ar ? 'اكتب اسم الشركة بالإنجليزية' : 'Company name in English')}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="c-rin">${esc(ar ? 'رقم التسجيل الضريبي' : 'Tax registration (RIN)')}</label><input id="c-rin" name="rin" maxlength="9" required inputmode="numeric" dir="ltr" placeholder="${esc(ar ? 'تسعة أرقام' : 'Nine digits')}"></div>
+      <div class="field"><label for="c-act">${esc(ar ? 'كود النشاط' : 'Activity code')}</label><input id="c-act" name="activity_code" inputmode="numeric" dir="ltr" placeholder="6201"></div>
+    </div>
+    <div class="row2" style="margin-top:var(--s2)">
+      <a class="btn ghost" href="/">${esc(ar ? 'رجوع' : 'Back')}</a>
+      <button class="btn">${esc(ar ? 'أنشئ الشركة' : 'Create the company')}</button>
+    </div>
+  </form>
+</div>`;
+}
+
 export function platformNewBody({ lang }) {
   const ar = lang === 'ar';
   return `<div class="card">
@@ -2637,6 +2695,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
         <div class="cm-cur"><b>${esc(curName)}</b><span class="rin">RIN ${esc(company ? company.rin : '')}</span></div>
         ${others.length ? `<div class="cm-lbl">${esc(L(lang, 'تبديل الشركة', 'Switch company'))}</div>${others.map((c) =>
           `<a href="/switch?company=${c.id}">${nameOf(c)}<span class="rin">RIN ${esc(c.rin)}</span></a>`).join('')}` : ''}
+        ${people ? `<a class="cm-new" href="/companies/new" data-full-nav>${esc(L(lang, 'شركة جديدة', 'New company'))}</a>` : ''}
       </div>
     </details>`;
   const otherLang = lang === 'en' ? 'ar' : 'en';

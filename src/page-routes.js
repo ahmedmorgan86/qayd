@@ -15,7 +15,7 @@ export const PAGE_ROUTES = [
   '/platform', '/platform/new', '/signin', '/signup',
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
-  '/assistant', '/shift', '/billing', '/account/sessions', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
+  '/companies/new', '/assistant', '/shift', '/billing', '/account/sessions', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
   // The queue screen: what was asked for in the background, how far it got, and the file.
   '/jobs',
 ];
