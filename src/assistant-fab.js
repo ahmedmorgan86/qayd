@@ -37,11 +37,17 @@ export const FAB_CSS = `
 .q-ap-form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--c-border)}
 .q-ap-form input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--c-border);border-radius:var(--r-in,16px);background:var(--c-bg);color:var(--c-ink)}
 .q-ap-form button{font:inherit;padding:10px 16px;border-radius:var(--r-in,16px);border:1px solid var(--c-brand);background:var(--c-brand);color:var(--c-brand-ink);cursor:pointer}
+/* Room at the end of every page, at every width, so the last control can be scrolled clear of the
+   circle. Measured on the live build at 1280 on /pos: the circle sat 39px over the right end of
+   "Take payment and issue the invoice", which is the one button on that screen nobody may lose. The
+   padding is the circle's own footprint (52 + 16 margin, plus air) reserved at the bottom of the
+   document, so a page that scrolls ends above the circle instead of under it. */
+.q-body,.main{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 @media (max-width:900px){
-  /* Room at the end of the page, so the last card can be scrolled clear of the circle. Measured on
-     /invoices at 390: the circle ends 7px above the phone's bottom bar, and no button, link or
-     input sits under it - the corner of the import card does, which is why the page is padded. */
-  .q-body,.main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  /* The phone also has a bottom bar, so the circle sits above it - and the room reserved at the end
+     of the page has to clear that whole stack (bar + gap + circle), not just the circle. Measured on
+     /pos at 390: 96px left the pay button 42px inside the circle. */
+  .q-body,.main{padding-bottom:calc(148px + env(safe-area-inset-bottom))}
   .q-fab-wrap{bottom:calc(80px + env(safe-area-inset-bottom));inset-inline-end:12px}
   .q-ap{inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;max-height:70vh}
 }
@@ -85,6 +91,36 @@ export const FAB_JS = `
   var sending = wrap.getAttribute('data-sending') || '...';
   var failed = wrap.getAttribute('data-failed') || '...';
   var openLabel = wrap.getAttribute('data-open') || '';
+  // A screen can pin its own bar to the bottom of the viewport - the till's "take payment" button
+  // does - and a fixed circle at the same corner sits on top of it. Measured on the live build at
+  // 390 on /pos: the circle covered the right end of that button by 42px. So the circle asks the
+  // page where the bottom furniture is and stands above it, instead of every screen having to know
+  // the circle exists.
+  function place(){
+    var base = parseFloat(getComputedStyle(wrap).bottom) || 16;
+    var fr = wrap.getBoundingClientRect();
+    var lift = 0;
+    var all = document.querySelectorAll('body *');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (wrap.contains(el)) continue;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      var b = el.getBoundingClientRect();
+      // Only what is in the bottom of the viewport and in the circle's own column: a bar can sit
+      // above another bar (the till's pay button above the phone's navigation), so reaching the
+      // very bottom is not the test - being in the corner is.
+      if (!b.height || b.top < innerHeight * 0.6) continue;
+      if (b.right < fr.left || b.left > fr.right) continue;
+      var raise = innerHeight - b.top + 8;
+      if (raise > lift) lift = raise;
+    }
+    wrap.style.bottom = (lift > base ? lift : base) + 'px';
+  }
+  place();
+  addEventListener('resize', place);
+  addEventListener('load', place);
   function open(){ panel.hidden = false; btn.setAttribute('aria-expanded','true'); if(cap) cap.hidden = true;
     if(input) setTimeout(function(){ input.focus(); }, 30); }
   function shut(){ panel.hidden = true; btn.setAttribute('aria-expanded','false'); if(cap) cap.hidden = false; btn.focus(); }
