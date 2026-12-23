@@ -443,6 +443,8 @@ export function waitForCode(db, companyId, config = waConfig(), fetchImpl = fetc
   const current = () => qrWaits.get(key) === generation;
   return (async () => {
     let last = null;
+    let sawCode = false;
+    let restarted = false;
     try {
       for (let attempt = 0; attempt < qrWaitAttempts(); attempt += 1) {
         await rest(qrWaitMs());
@@ -451,6 +453,17 @@ export function waitForCode(db, companyId, config = waConfig(), fetchImpl = fetc
         // requests around it. On the single-connection Postgres it would otherwise land in the
         // middle of somebody else's read, which is how a screen shows the wrong company's row.
         last = await withConnection(db, () => refreshSession(db, companyId, config, fetchImpl));
+        if (last.has_qr) sawCode = true;
+        // A session that dies before it ever showed a code is a cold start, not a person's mistake.
+        // Measured on the live box on 23 Dec: SCAN_QR_CODE twice and then FAILED inside 40 seconds,
+        // and pressing the button again produced the code in one. The person should not have to press
+        // twice because a server was cold, so this restarts once by itself and keeps waiting.
+        if (last.state === 'failed' && !sawCode && !restarted) {
+          restarted = true;
+          const one = { ...config, session: sessionNameFor(companyId) };
+          const again = await waFetch(one, fetchImpl, 'POST', `/api/sessions/${encodeURIComponent(one.session)}/restart`);
+          if (again.ok || again.code === 'provider_422') continue;
+        }
         // The code is in the row, or the session has moved on to connected or failed: either way
         // there is nothing left to wait for.
         if (last.has_qr || last.state !== 'waiting_scan') break;
