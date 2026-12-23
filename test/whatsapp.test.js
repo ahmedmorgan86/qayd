@@ -114,6 +114,26 @@ test('a failure keeps its reason and comes back later, then stops', async () => 
   }
 });
 
+test('a failure keeps what the provider actually said, not only the name we gave it', async () => {
+  // Measured on the live box, 23 Dec: the row said "provider_unreachable" and nothing else, so a
+  // timeout, a refused connection and a name that did not resolve all read the same. The sentence
+  // the provider's own error carries is what tells them apart.
+  const made = await W.queueMessage(db, COMPANY, { kind: 'test', partnerId: PARTNER, phone: '01000000003', docId: 12, now: noon });
+  const failing = async () => ({ ok: false, code: 'provider_unreachable', detail: 'The operation was aborted due to timeout' });
+  await W.processQueue(db, COMPANY, { send: failing, now: noon, config });
+  const row = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+  assert.equal(row.status, 'queued');
+  assert.match(row.error, /^provider_unreachable: /);
+  assert.match(row.error, /timeout/);
+});
+
+test('the provider is given eight seconds, and a send fifteen', () => {
+  // The numbers are the seam's, not a caller's: a read that has not come back in eight seconds is
+  // not coming back, and a send waits for the phone, which is slower than the server.
+  assert.equal(W.WA_TIMEOUT_MS, 8000);
+  assert.equal(W.WA_SEND_TIMEOUT_MS, 15000);
+});
+
 test('with no provider configured the row waits, and nothing pretends to be sent', async () => {
   const made = await W.queueMessage(db, COMPANY, { kind: 'test', partnerId: PARTNER, phone: '01000000003', docId: 13, now: noon });
   const out = await W.processQueue(db, COMPANY, { send: W.sendViaProvider, now: noon, config: { ...config, url: '', token: '' } });

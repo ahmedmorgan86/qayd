@@ -154,6 +154,33 @@ export function whatsappBody({ lang, session, messages, configured }) {
     </div>
   </div>`;
 
+  // A message the provider did not answer for is still in the queue, and the queue's own word for
+  // that ("provider_unreachable") is not a sentence a person can act on. The screen says what is
+  // happening and when it tries again; the raw value stays in the title, where whoever debugs it can
+  // read it and the owner does not have to.
+  const clockOf = (iso, lang) => {
+    const when = iso ? new Date(iso) : null;
+    if (!when || Number.isNaN(when.getTime())) return '';
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ar-EG',
+      { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
+  };
+  const reasonText = (m) => {
+    const raw = String(m.error || '');
+    if (!raw) return '';
+    const unreachable = raw.startsWith('provider_unreachable');
+    if (unreachable && (m.status === 'queued' || m.status === 'waiting_session')) {
+      const at = clockOf(m.next_at, lang);
+      return L(lang,
+        `خدمة واتساب مش بترد دلوقتي، والرسالة لسه في الطابور — هتحاول تاني لوحدها${at ? ` الساعة ${at}` : ''}. مفيش حاجة محتاجة منك.`,
+        `The WhatsApp service is not answering, so the message is still queued — it will try again by itself${at ? ` at ${at}` : ''}. Nothing is needed from you.`);
+    }
+    if (unreachable && m.status === 'failed') {
+      return L(lang,
+        `ماوصلتش بعد ${m.attempts} محاولات، وخدمة واتساب ما بتردش. ابعتها تاني لما الخدمة ترجع.`,
+        `It did not go out after ${m.attempts} attempts, and the WhatsApp service is not answering. Send it again once the service is back.`);
+    }
+    return raw;
+  };
   const rows = messages.map((m) => {
     const st = MSG_STATUS[m.status] || { ar: m.status, en: m.status, tone: 'info' };
     return `<tr>
@@ -162,7 +189,7 @@ export function whatsappBody({ lang, session, messages, configured }) {
         { invoice: 'Invoice', statement: 'Statement', reminder: 'Reminder', test: 'Test', inbound: 'Incoming' }[m.kind] || m.kind))}</td>
       <td>${badge({ label: L(lang, st.ar, st.en), tone: st.tone })}</td>
       <td class="mono" dir="ltr">${esc(String(m.attempts))}</td>
-      <td class="small muted">${esc(m.error || '')}</td>
+      <td class="small muted"${m.error ? ` title="${esc(String(m.error))}"` : ''}>${esc(reasonText(m))}</td>
     </tr>`;
   }).join('');
 

@@ -280,14 +280,25 @@ export async function sendViaProvider(message, config = waConfig(), fetchImpl = 
 // provider whose API shape drifts fails at 2am with a message nobody can read.
 const wahaHeaders = (config) => ({ 'Content-Type': 'application/json', 'X-Api-Key': config.token });
 
+// How long one call to the provider may take. Eight seconds is measured, not chosen: on the live
+// box the provider answers in 0.55s including the TLS handshake and a session read comes back well
+// inside a second, so a call that has not answered in eight is not going to. The send keeps the
+// longer fifteen - the provider waits for the phone to acknowledge a send, and that wait is the
+// phone's, not the server's.
+export const WA_TIMEOUT_MS = 8000;
+export const WA_SEND_TIMEOUT_MS = 15000;
+const isSendCall = (pathName) => String(pathName).startsWith('/api/send');
+
 async function waFetch(config, fetchImpl, method, pathName, body = null) {
   if (!providerReady(config)) return { ok: false, code: 'provider_not_configured' };
+  const timeoutMs = isSendCall(pathName) ? WA_SEND_TIMEOUT_MS : WA_TIMEOUT_MS;
+  const once = async () => {
   try {
     const res = await fetchImpl(`${config.url}${pathName}`, {
       method,
       headers: wahaHeaders(config),
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     // The QR comes back as a PNG when the provider is asked for an image and as JSON when it is asked
     // for the raw code. Both are read here, so the caller never has to know which it got.
@@ -300,8 +311,18 @@ async function waFetch(config, fetchImpl, method, pathName, body = null) {
     if (!res.ok) return { ok: false, code: `provider_${res.status}`, detail: text.slice(0, 200) };
     try { return { ok: true, data: JSON.parse(text) }; } catch { return { ok: true, data: {} }; }
   } catch (error) {
-    return { ok: false, code: 'provider_unreachable', detail: String((error && error.message) || error).slice(0, 200) };
+    // The reason is kept, not just the code: "provider_unreachable" alone cannot tell a timeout from
+    // a refused connection from a name that did not resolve, and those are three different problems.
+    return { ok: false, code: 'provider_unreachable', detail: String((error && (error.cause && error.cause.message || error.message)) || error).slice(0, 200) };
   }
+  };
+  const first = await once();
+  // One immediate second try, only where asking twice cannot do the thing twice: a read, or the
+  // create/restart of the company's own session. A send is left to the queue's own retry with its
+  // growing gap, because a send that timed out may already have gone out, and a customer who gets
+  // the same invoice twice trusts the number less than one who gets it a minute late.
+  if (first.ok || isSendCall(pathName) || first.code !== 'provider_unreachable') return first;
+  return once();
 }
 
 // The code a person scans. WAHA answers with { mimetype, data } where data is base64, or with a
@@ -596,6 +617,10 @@ export async function processQueue(db, companyId, { send = sendViaProvider, now 
       continue;
     }
     const attempts = Number(row.attempts) + 1;
+    // The row keeps the reason the provider gave, not only the name we gave it. A person reading
+    // "provider_unreachable" cannot act on it; "provider_unreachable: The operation was aborted due
+    // to timeout" says which of the three things went wrong.
+    const why = `${result.code || 'failed'}${result.detail ? `: ${String(result.detail).slice(0, 140)}` : ''}`;
     if (result.code === 'provider_not_configured') {
       await db.prepare(`UPDATE wa_messages SET status = 'waiting_provider', error = ? WHERE id = ?`)
         .run('provider_not_configured', row.id);
@@ -604,13 +629,13 @@ export async function processQueue(db, companyId, { send = sendViaProvider, now 
     }
     if (attempts >= MAX_ATTEMPTS) {
       await db.prepare(`UPDATE wa_messages SET status = 'failed', attempts = ?, error = ? WHERE id = ?`)
-        .run(attempts, String(result.code || 'failed').slice(0, 200), row.id);
+        .run(attempts, why.slice(0, 240), row.id);
       out.failed += 1;
       continue;
     }
     const backoffMinutes = 2 ** attempts;
     await db.prepare(`UPDATE wa_messages SET attempts = ?, next_at = ?, error = ? WHERE id = ?`)
-      .run(attempts, new Date(now.getTime() + backoffMinutes * 60000).toISOString(), String(result.code || 'failed').slice(0, 200), row.id);
+      .run(attempts, new Date(now.getTime() + backoffMinutes * 60000).toISOString(), why.slice(0, 240), row.id);
     out.failed += 1;
   }
   return out;
