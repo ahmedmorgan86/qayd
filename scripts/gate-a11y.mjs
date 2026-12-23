@@ -33,11 +33,6 @@ const KNOWN = {
   // 2026-12-23 (splitting them was measured and rejected). axe reports the inline stylesheet as
   // 'link-name' only when it is a link, so this is not that: it is the skip link.
   'region': 'some cards are rendered outside a landmark; wrapping the main column is a layout change, not an a11y one',
-  // The step numbers on the landing page sit on a band that is light sage in the default theme and
-  // dark green in console-light, so one colour cannot pass on both: mint measured 1.69:1 on the
-  // light band and mint-ink 1.23:1 on the dark one. It needs a per-theme ink, which is a design
-  // decision (which band each theme gets) rather than a value to guess here.
-  'color-contrast': 'the landing step numbers need a per-theme ink; measured on both bands and left open on purpose',
 };
 
 const IMPACT = new Set(['serious', 'critical']);

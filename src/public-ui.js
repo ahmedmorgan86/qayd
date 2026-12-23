@@ -286,14 +286,12 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
 @media (prefers-reduced-motion:reduce){
   html.motion .features[data-reveal] .feature{opacity:1;transform:none;transition:none}
 }
-/* The number warms from the muted ink to the mint as the rule above it is drawn in. Restored after a
-   pass that removed it: without the animation the mint sits at 1.69:1 on the band this section gets
-   in the dark theme, which the ui gate measures, and the fix is a per-theme ink rather than a value
-   picked here. Recorded as open in the a11y gate's known list. */
-.step strong{font:500 34px var(--font);color:var(--mint);font-variant-numeric:tabular-nums}
-@media (prefers-reduced-motion:no-preference){
-  .step strong{animation:q-warm linear both;animation-timeline:view();animation-range:entry 25% cover 40%}
-}
+/* The number takes the ink the section itself uses, which is the only colour in this file that is
+   guaranteed to pair with --dark in every theme: the band behind it is light sage in one theme and
+   dark green in another, so a fixed mint measured 1.69:1 on one and a fixed dark ink 1.23:1 on the
+   other. Same ink as the heading above it, and the figure is readable at every scroll position
+   instead of only after the rule has been drawn in. */
+.step strong{font:500 34px var(--font);color:var(--brand-ink);font-variant-numeric:tabular-nums}
 .step h3{font-size:var(--t-20);margin:var(--sp-3) 0 var(--sp-1);color:var(--brand-ink)}
 .step p{color:var(--dark-muted);margin:0;font-size:var(--t-15)}
 
