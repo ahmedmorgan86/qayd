@@ -1241,6 +1241,9 @@ END $$;
 -- made again. This is the trap that made a stocked item read as a service on the live site.
 CREATE OR REPLACE VIEW v_items WITH (security_invoker = true) AS SELECT * FROM items;
 CREATE OR REPLACE VIEW v_documents WITH (security_invoker = true) AS SELECT * FROM documents;
+-- Same trap, second time: approval_rules gained min_discount_percent and its view kept the old
+-- column list, so a rule set through the view wrote nothing and the approvals screen read nothing.
+CREATE OR REPLACE VIEW v_approval_rules WITH (security_invoker = true) AS SELECT * FROM approval_rules;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON units, branches, stock_movements TO qayd_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qayd_app;
