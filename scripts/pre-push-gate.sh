@@ -54,3 +54,8 @@ npm run --silent gate:ui -- "http://127.0.0.1:$PORT" --themes=all
 # The same pages, asked as four roles: a page that answers 500 to an accountant while it answers
 # 200 to the owner is what the single-role walk cannot see.
 node scripts/crawl-roles.mjs "http://127.0.0.1:$PORT" "$DB"
+# And the thing all of the above is worth nothing without: that a backup can be put back. The drill
+# seeds a database, writes a real encrypted backup, restores it into an empty one and compares every
+# table row for row. It is not a read of a log, and it runs in about a second, so there is no reason
+# for it to be the check somebody remembers to run.
+node scripts/restore-drill.mjs

@@ -111,6 +111,11 @@ jobs:
       # sign-in). Every theme is measured, not a representative few.
       - name: Every theme, light and dark
         run: npm run gate:ui -- http://127.0.0.1:4173 --themes=all
+      # Every check above is worth nothing if the data cannot come back. The drill seeds a database,
+      # writes a real encrypted backup, restores it into an empty one and compares every table row
+      # for row - not a read of a log. It takes about a second.
+      - name: A backup can be restored, row for row
+        run: node scripts/restore-drill.mjs
 
   # The production database must already carry everything schema.pg.sql declares, before anything
   # is deployed. A deploy of code that needs a table the database does not have does not fail in
