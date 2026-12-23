@@ -428,6 +428,9 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .co-top{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s1);flex-wrap:wrap}
 .co-nm{font-size:var(--fs-md);line-height:var(--lh-2)}
 .co-meta{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s1)}
+/* A line of two dates has to be allowed to break: inside a pill it could not, and it ran past the
+   card edge at 1440. */
+.co-trial{overflow-wrap:anywhere}
 .co-actions{margin-top:auto;display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s1)}
 .co-act>summary{list-style:none;cursor:pointer}
 .co-act>summary::-webkit-details-marker{display:none}
@@ -2128,12 +2131,11 @@ function subState(sub, ar) {
       : { tone: 'ok', text: esc(ar ? 'مفعّل بلا تاريخ انتهاء' : 'Active, no end date') };
   }
   if (sub.status === 'trial') {
-    // Both ends of the trial, because "ends 2 January" alone cannot answer "when did this company
-    // start" - and the person reading the console is usually asking exactly that.
-    const from = sub.startsAt
-      ? `${esc(ar ? 'بدأت' : 'started')} ${dateOut(sub.startsAt)} · `
-      : '';
-    return { tone: 'warn', text: `${esc(ar ? 'تجربة' : 'Trial')} ${from}${esc(ar ? 'تنتهي' : 'ends')} ${dateOut(sub.endsAt)}` };
+    // The pill is a state, not a sentence. Both ends of the trial still have to be readable - the
+    // end alone cannot answer "when did this company start" - so they moved to their own line in
+    // the card: measured on the live console at 1440, the two dates inside a pill that may not wrap
+    // ran past the card and "تنتهي 2027" was cut off on all three companies.
+    return { tone: 'warn', text: esc(ar ? 'تجربة' : 'Trial') };
   }
   return {
     tone: 'bad',
@@ -2150,6 +2152,13 @@ function dateOut(iso) {
 
 // The days left are the number the owner is deciding on, so they get their own line instead of
 // being a clause inside the date.
+// The two dates a trial is made of, on a line that may wrap: "started 23/12/2026 · ends 2027-01-06".
+function trialDates(sub, ar) {
+  if (!sub || sub.status !== 'trial' || !sub.endsAt) return '';
+  const from = sub.startsAt ? `${esc(ar ? 'بدأت' : 'started')} ${dateOut(sub.startsAt)} · ` : '';
+  return `${from}${esc(ar ? 'تنتهي' : 'ends')} ${dateOut(sub.endsAt)}`;
+}
+
 function daysLeft(sub, ar) {
   if (!sub || sub.daysLeft === null || sub.daysLeft === undefined) return '';
   const n = Number(sub.daysLeft);
@@ -2241,6 +2250,7 @@ export function platformBody({ lang, companies, claims = [], ok, err, invite = '
         <span class="pill${st.tone ? ' ' + st.tone : ''}" data-sub-state="${esc(c.sub ? c.sub.status : '')}">${st.text}</span>
       </div>
       <div class="co-meta small muted">${meta}</div>
+      ${trialDates(c.sub, ar) ? `<div class="small muted co-trial">${trialDates(c.sub, ar)}</div>` : ''}
       ${left ? `<div class="small muted">${esc(left)}</div>` : ''}
       <div class="co-actions">
         <form method="post" action="/platform/enter"><input type="hidden" name="company_id" value="${esc(c.id)}">
