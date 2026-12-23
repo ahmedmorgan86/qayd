@@ -88,7 +88,7 @@ export function decryptBuffer(payload, passphrase) {
   const tag = payload.subarray(at, at += TAG_BYTES);
   const body = payload.subarray(at);
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', keyFrom(passphrase, salt), iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyFrom(passphrase, salt), iv, { authTagLength: TAG_BYTES });
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(body), decipher.final()]);
   } catch {
