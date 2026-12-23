@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
+  google_sub TEXT,
   is_platform_owner INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
@@ -1160,6 +1161,7 @@ function addMissingColumns(raw) {
     ['journal_entries', 'client_token', 'TEXT'],
     ['documents', 'client_token', 'TEXT'],
     ['journal_lines', 'fixed_asset_id', 'INTEGER'],
+    ['users', 'google_sub', 'TEXT'],
   ];
   const widened = new Set();
   for (const [table, column, type] of wanted) {
@@ -1177,6 +1179,9 @@ function addMissingColumns(raw) {
   // and stays empty for partners entered by hand without one. It is indexed after the columns
   // above, because an older database does not have the column until they run.
   raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS partners_code_uq ON partners (company_id, code) WHERE code IS NOT NULL');
+  // A Google identity opens one account. The index is partial because an account that never used
+  // Google holds no value there, and empty values must not collide with each other.
+  raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_uq ON users (google_sub) WHERE google_sub IS NOT NULL');
 }
 
 function openSqlite(file) {

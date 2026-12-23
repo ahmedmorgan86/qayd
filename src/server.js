@@ -641,6 +641,8 @@ import { lockState, recordFailure, clearFailures, listSessions, revokeSession, r
   createPending2fa, resolvePending2fa, spendPending2fa, secondFactorOk, totpState, redeemRecoveryCode,
   beginTotp, confirmTotp, disableTotp, issueRecoveryCodes, recoveryCodesLeft } from './security.js';
 import { sessionsBody, twoFactorBody } from './pages-security.js';
+import { googleConfig, authorizeUrl, exchangeCode, profileFor, findOrLinkUser, newState, stateCookie,
+  clearStateCookie, stateMatches, nextFromStateCookie, STATE_COOKIE } from './google-auth.js';
 import { mailConfig, mailReady, mailMissing, sendMail } from './mail.js';
 import { createClaim, listClaims, pendingClaims, decideClaim, BillingError } from './billing.js';
 import { billingBody } from './pages-billing.js';
@@ -656,6 +658,9 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     ? themeParam
     : (THEMES.includes(cookies.qayd_theme) ? cookies.qayd_theme : 'console');
   const isSignin = url.pathname === '/signin' || url.searchParams.get('auth') === '1' && url.pathname.endsWith('/signin');
+  // Google is offered only when this deployment holds a client id and secret. One flag decides both
+  // the button and the routes, so the page never draws a door that answers 404.
+  const googleReady = googleConfig().ready;
   const isSignup = url.pathname === '/signup';
   const isSignout = url.pathname === '/signout';
 
@@ -798,7 +803,71 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
     return true;
   }
 
-  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme, next: signInDestination(url.searchParams.get('next')) })); return true; }
+  if (req.method === 'GET' && isSignin) { send(res, 200, authPage({ lang, mode: 'signin', theme: authTheme, google: googleReady, next: signInDestination(url.searchParams.get('next')) })); return true; }
+
+  // Google is a second door into an account that already exists: it proves an address, and the
+  // address decides which account opens. It never makes one - an account here belongs to a
+  // company, and a redirect is not a company.
+  if (req.method === 'GET' && (url.pathname === '/auth/google' || url.pathname === '/auth/google/callback')) {
+    if (!googleReady) { send(res, 404, 'not_found'); return true; }
+    const google = googleConfig();
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${publicOrigin(req)}/auth/google/callback`;
+    if (url.pathname === '/auth/google') {
+      const state = newState();
+      const next = signInDestination(url.searchParams.get('next'));
+      redirect(res, authorizeUrl({ state, redirectUri, clientId: google.clientId }), [stateCookie(`${state}.${next}`)]);
+      return true;
+    }
+    // The way back. Every answer below clears the state cookie: it is good for one attempt.
+    const stored = cookies[STATE_COOKIE];
+    const fail = (code, status = 400) => send(res, status,
+      authPage({ lang, mode: 'signin', theme: authTheme, err: code, google: googleReady }),
+      { 'Set-Cookie': [clearStateCookie] });
+    if (!stateMatches(stored, url.searchParams.get('state'))) {
+      console.error('google: state missing or different');
+      fail('google_failed');
+      return true;
+    }
+    const next = signInDestination(nextFromStateCookie(stored));
+    if (url.searchParams.get('error') || !url.searchParams.get('code')) {
+      console.error(`google: provider said ${String(url.searchParams.get('error') || 'no code').slice(0, 60)}`);
+      fail('google_failed');
+      return true;
+    }
+    const exchanged = await exchangeCode({
+      code: String(url.searchParams.get('code')), redirectUri, clientId: google.clientId, clientSecret: google.clientSecret,
+    });
+    if (exchanged.error) { console.error(`google: ${exchanged.error}`); fail('google_failed'); return true; }
+    const profile = await profileFor(exchanged.accessToken);
+    if (profile.error) { console.error(`google: ${profile.error}`); fail('google_failed'); return true; }
+    const linked = await withConnection(db, () => findOrLinkUser(db, profile));
+    if (linked.error) {
+      console.error(`google: ${linked.error} email=${profile.email.slice(0, 120)}`);
+      fail(linked.error, 401);
+      return true;
+    }
+    const user = linked.user;
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.socket.remoteAddress || '');
+    const userAgent = String(req.headers['user-agent'] || '');
+    // The operator's flag is read at boot, and the account it names may not exist yet at that moment;
+    // the address is checked again when a door opens, exactly as the password door does.
+    if (process.env.QAYD_PLATFORM_OWNER_EMAIL && String(user.email).toLowerCase() === String(process.env.QAYD_PLATFORM_OWNER_EMAIL).trim().toLowerCase()) {
+      try { await withConnection(db, () => Auth.syncPlatformOwner(db)); } catch { /* the boot logs it; a sign-in must not fail over it */ }
+    }
+    // The same second factor the password door asks for: Google is a first factor, not a way past
+    // the phone.
+    const tf = await withConnection(db, () => totpState(db, user.id));
+    if (tf.enabled) {
+      const pending = await withConnection(db, () => createPending2fa(db, user.id, { ip, userAgent }));
+      send(res, 200, authPage({ lang, mode: 'code', theme: authTheme, token: pending.token, next }),
+        { 'Set-Cookie': [clearStateCookie] });
+      return true;
+    }
+    const { token: sessionToken, expiresAt } = await withConnection(db, () => Auth.createSession(db, user.id, { ip, userAgent }));
+    const maxAge = Math.max(60, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+    redirect(res, next || '/', [clearStateCookie, sessionCookie(sessionToken, maxAge)]);
+    return true;
+  }
   if (req.method === 'GET' && isSignup) {
     const wanted = planByCode(url.searchParams.get('plan')) || defaultPlan();
     send(res, 200, authPage({ lang, mode: 'signup', theme: authTheme, plan: wanted.code }));
@@ -844,7 +913,7 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
         send(res, 429, lockedPage({ lang, minutes: failure.minutesLeft }));
         return true;
       }
-      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, next: signInDestination(body.next) }));
+      send(res, 401, authPage({ lang, mode: 'signin', theme: authTheme, err: 'bad_credentials', email, google: googleReady, next: signInDestination(body.next) }));
       return true;
     }
     await clearFailures(db, email);

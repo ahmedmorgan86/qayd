@@ -29,6 +29,18 @@ export const REASONS = {
     ar: 'البريد أو كلمة المرور غير صحيحة.',
     en: 'Wrong email or password.',
   },
+  google_no_account: {
+    ar: 'مفيش حساب قيد بالبريد ده. أنشئ حساب الشركة أولًا، وبعدها الدخول بجوجل هيفتحه.',
+    en: 'No Qayd account holds that address. Create the company account first, then Google will open it.',
+  },
+  google_linked_elsewhere: {
+    ar: 'البريد ده مربوط بحساب جوجل تاني. ادخل بكلمة المرور، أو اطلب من صاحب الشركة فصل الربط.',
+    en: 'That address is already tied to a different Google account. Sign in with the password, or ask the company owner to unlink it.',
+  },
+  google_failed: {
+    ar: 'الدخول بجوجل لم يكتمل. جرّب تاني، أو ادخل بكلمة المرور.',
+    en: 'The Google sign-in did not finish. Try again, or sign in with the password.',
+  },
   email_taken: {
     ar: 'هذا البريد مسجل بالفعل. سجّل الدخول به أو استخدم بريدًا آخر.',
     en: 'That email is already registered. Sign in with it, or use another one.',

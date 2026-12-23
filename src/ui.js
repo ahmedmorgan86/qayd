@@ -1715,7 +1715,7 @@ export function peopleBody({ lang, members, me }) {
 }
 
 // Sign in and sign up. Same stylesheet, same card, no navigation to leak.
-export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '', token = '', company = '', role = '', next = '' } = {}) {
+export function authPage({ lang = 'ar', mode = 'signin', err = '', email = '', name = '', theme = 'clean', plan = '', token = '', company = '', role = '', google = false, next = '' } = {}) {
   const d = dir(lang);
   const ar = lang === 'ar';
   const signup = mode === 'signup';
@@ -1827,6 +1827,16 @@ ${HEAD_ICONS}
    the wrong side in Arabic and leave the dots running into the icon. */
 .auth-password #auth-password{padding-right:calc(44px + var(--sp-2))}
 [dir="rtl"] .auth-password #auth-password{padding-right:var(--sp-3);padding-left:calc(44px + var(--sp-2))}
+/* One second door, drawn like the first: same height, same radius, the brand's ink on the paper.
+   Google's own four colours are the only colour on it, because they are what makes the mark
+   recognisable as Google rather than a shape we invented. */
+.btn-google{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;
+  min-height:48px;margin:0 0 var(--sp-2);border:1px solid var(--line,#e3e5e9);border-radius:var(--r-md,10px);
+  background:var(--surface,#fff);color:inherit;font-weight:var(--w-6);text-decoration:none}
+.btn-google:hover{background:var(--green-soft,var(--surface))}
+.btn-google .g{width:18px;height:18px;flex:none}
+.auth-or{display:flex;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-3);color:var(--muted);font-size:var(--t-13)}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line,#e3e5e9)}
 .auth-password-toggle{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%);
   width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;
   padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--green);cursor:pointer}
@@ -1901,6 +1911,10 @@ ${HEAD_ICONS}
         : 'A new company account: its owner is the first user, and adds their accountant from the People page afterwards.')
   : (ar ? 'لصاحب الشركة والمحاسب، ولمن أضافته الشركة: الدخول من هنا ببريده وكلمة مروره.'
         : 'For the company owner and their accountant. An invited member of staff signs in here with their own email and password.'))}</p>
+${google && !signup && !invite && !codeMode ? `<a class="btn-google" href="/auth/google${next ? `?next=${encodeURIComponent(next)}` : ''}">
+  <svg class="g" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.6 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-2.8-.4-4.1H24v8.4h12.5c-.3 2.1-1.6 5.2-4.7 7.3l7.6 5.9c4.5-4.2 6.7-10.3 6.7-17.5Z"/><path fill="#FBBC05" d="M10.4 28.7a14.6 14.6 0 0 1 0-9.4l-7.8-6.1a24 24 0 0 0 0 21.6l7.8-6.1Z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.4-5.9l-7.6-5.9c-2 1.4-4.7 2.4-7.8 2.4-6.4 0-11.7-3.7-13.6-8.8l-7.8 6.1C6.5 42.6 14.6 48 24 48Z"/></svg>
+  <span>${esc(ar ? 'الدخول بحساب جوجل' : 'Continue with Google')}</span></a>
+<p class="auth-or"><span>${esc(ar ? 'أو' : 'or')}</span></p>` : ''}
 ${err ? `<p class="auth-err" role="alert">${esc(ERRORS[err] || (ar ? 'تعذر إتمام العملية' : 'That did not work'))}</p>` : ''}
 ${signup ? `<fieldset class="field plan-field">
 <legend>${esc(ar ? 'الخطة' : 'Plan')}</legend>
