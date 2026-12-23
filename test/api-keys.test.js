@@ -149,3 +149,24 @@ test('the screen makes a key, shows the secret once, and revokes it', async () =
   assert.equal(rev.status, 302);
   assert.notEqual((await call('/reports/trial-balance', secret)).status, 200, 'a key revoked from the screen still worked');
 });
+
+test('a key that is wrong or revoked answers 401 in words a client can read, not a sign-in page', async () => {
+  const bad = await call('/reports/trial-balance', `qk_${'1'.repeat(64)}`);
+  assert.equal(bad.status, 401, `a bad key answered ${bad.status}`);
+  const body = await bad.json();
+  assert.equal(body.error, 'invalid_key');
+});
+
+test('a key is decided by the key alone, even when the browser also sent the owner\'s session', async () => {
+  const made = await withConnection(db, () => K.create(db, companyId, { name: 'مع الجلسة', scopes: ['reports:view'] }));
+  const withCookie = (url) => fetch(base + url, {
+    headers: { authorization: `Bearer ${made.secret}`, cookie }, redirect: 'manual',
+  });
+  // The report is in the key's scope, and the session beside it does not have to be consulted.
+  assert.equal((await withCookie('/reports/trial-balance')).status, 200);
+  // The partners screen is outside the key's scope. The owner's cookie does not open it: the key is
+  // what asked, and a tab that happens to be signed in must not widen what a key can do.
+  const refused = await withCookie('/partners');
+  assert.equal(refused.status, 403, 'the session widened what the key could reach');
+  assert.equal((await refused.json()).error, 'scope_denied');
+});

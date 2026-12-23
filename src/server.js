@@ -1197,6 +1197,13 @@ async function handle(req, res) {
   // It is resolved here, before the door, because a machine never signs in and a 401 would be the
   // wrong answer to a request that carries its own credential.
   const apiKey = await APIKEYS.fromRequest(db, req);
+  // A request that presents a key is a machine, and a machine gets an answer it can read. A key that
+  // is wrong or revoked is 401 JSON, never the sign-in page: a client following a redirect to an HTML
+  // form learns nothing, and the reason it failed is the one thing it needs.
+  if (APIKEYS.secretFrom(req) && !apiKey) {
+    sendJson(res, 401, { error: 'invalid_key', detail: 'the key is unknown, revoked, or not a Qayd key' });
+    return;
+  }
   const authRequired = (await authConfigured()) || process.env.QAYD_AUTH === '1';
   if (authRequired && !session && !apiKey) {
     // A stranger at the front door gets the front door, not a sign-in form: the public page says
@@ -1301,7 +1308,11 @@ async function handle(req, res) {
   // Permissions, decided here before any route runs, so a switch the owner turned off is
   // refused whether it was clicked in the browser or called straight at the API. The owner
   // always passes: a company cannot lock itself out of its own books.
-  if (session) {
+  //
+  // A request that carries a key is decided by the key alone, even when the browser also sent a
+  // session cookie: the machine asked with its own credential, and answering with the person's
+  // permissions would let a tab that happens to be signed in as the owner widen what the key can do.
+  if (session && !apiKey) {
     // Closing a period stays with the owner. Everything else is decided by the switches, so
     // a refusal shows the app's own page instead of a bare "forbidden".
     // The company's WhatsApp connection is the owner's: it is the company's phone, and a wrong
