@@ -346,3 +346,33 @@ old name for `drift_level`, kept until the monitors that read it move, and **rem
 2026** - a field that says "stopped" while the product writes is worse than no field. Nothing in the code refuses a
 write because of drift - only a query that names a missing column or object fails, which is
 `writes_degraded`, not "blocked".
+
+## A migration is not applied until CI is green on the commit that needs it
+
+Measured on 2026-12-23, and it cost ten minutes of a red health answer on production.
+
+The order that looks careful — apply the migration, then push the code — is the wrong one. The
+running build compares the database against its own `ID_TABLES` list on **every** `/api/health`
+request, not once at boot. So the moment `038_api_keys` created `api_keys` on Neon, the live build
+answered:
+
+    ok:false  warnings:["id_tables: table api_keys has an id column but is not in ID_TABLES"]
+
+That answer was true and it was the wrong build's question. It stayed red for ten minutes because the
+first push carried a failing test (the tenant registry wants a view of every tenant table), so the
+deploy never started and the window stretched.
+
+The rule, from now on:
+
+1. **CI green first.** All jobs on the commit that needs the migration: `tests`, `tests on Postgres`,
+   `ui at 390 and 1280`, `schema drift on production`.
+2. **The migration is part of the same change** as the code that reads the table — one commit, one
+   push, not a migration tonight and the code tomorrow.
+3. **Apply, then deploy inside the same few minutes.** The window between the two is red, and its
+   length is the deploy's length. Nothing shortens it except not failing CI.
+4. **Write the `schema_migrations` row by hand** with the file's own sha256
+   (`sha256sum migrations/<file>.sql`), or the runner will try to apply an already-applied file and
+   the checksum check will refuse it on the next boot.
+5. **A red `id_tables` warning after a migration is expected, not a defect.** It clears when the build
+   that knows the table lands. Confirm it with `/api/version` returning the new sha and the warning
+   list empty, not with a restart.
