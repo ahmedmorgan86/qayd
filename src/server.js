@@ -10,6 +10,7 @@ import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup
 import { backupBody } from './pages-backup.js';
 import { memoryBody } from './pages-memory.js';
 import { jobsBody } from './pages-jobs.js';
+import * as APIKEYS from './api-keys.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
@@ -1191,8 +1192,12 @@ async function handle(req, res) {
   // ---- accounts and sessions
   if (await handleAuth(req, res, url, lang, cookies, theme)) return;
   const session = await readSession(cookies);
+  // A scoped API key is the other way in: no session, no cookie, one company named by the key itself.
+  // It is resolved here, before the door, because a machine never signs in and a 401 would be the
+  // wrong answer to a request that carries its own credential.
+  const apiKey = await APIKEYS.fromRequest(db, req);
   const authRequired = (await authConfigured()) || process.env.QAYD_AUTH === '1';
-  if (authRequired && !session) {
+  if (authRequired && !session && !apiKey) {
     // A stranger at the front door gets the front door, not a sign-in form: the public page says
     // what Qayd is and what it costs, and offers both ways in. Every other screen still sends an
     // unauthenticated visitor to sign in.
@@ -1213,8 +1218,15 @@ async function handle(req, res) {
   let companies;
   let companyId;
   let role = null;
-  const platformOwner = Auth.isPlatformOwner(session);
-  if (session) {
+  const platformOwner = !apiKey && Auth.isPlatformOwner(session);
+  if (apiKey) {
+    // A key names one company and nothing else. There is no company switcher here and no cookie to
+    // argue with it: the company is the key's own, and a company that is gone is a refusal.
+    const one = await L.getCompany(db, apiKey.companyId).catch(() => null);
+    companies = one ? [{ id: Number(one.id), name_ar: one.name_ar, name_en: one.name_en, rin: one.rin }] : [];
+    companyId = one ? Number(one.id) : null;
+    role = 'machine';
+  } else if (session) {
     // The platform owner stands above the companies, so the set of companies a request can
     // reach is every company on the installation. Everyone else reaches only their own
     // memberships. Both branches end in the same place: one company id, checked below.
@@ -1267,6 +1279,22 @@ async function handle(req, res) {
   if (!companies.length) {
     send(res, 500, 'no company seeded');
     return;
+  }
+
+  // The machine's gate. A key has no role, no membership and no switches, so what it may do is
+  // exactly what the owner wrote on it. The same function decides, which is the point: a path a
+  // person's switches would refuse is refused here by the same rule, and the money, plan and
+  // operator paths are closed before a scope is even read.
+  if (apiKey) {
+    if (APIKEYS.neverAllowed(url.pathname)) {
+      sendJson(res, 403, { error: 'scope_denied', detail: 'this path is closed to API keys' });
+      return;
+    }
+    const verdict = Perm.check(APIKEYS.permsFor(apiKey.scopes), url.pathname, req.method);
+    if (!verdict.allowed) {
+      sendJson(res, 403, { error: 'scope_denied', area: verdict.area, action: verdict.action });
+      return;
+    }
   }
 
   // Permissions, decided here before any route runs, so a switch the owner turned off is
@@ -1789,7 +1817,10 @@ async function sequentially(list, fn) {
     // The id as well as the name: the audit log stores the id and the database writes the name
     // beside it at the moment of the act (migrations/012). Without it here, every route fell back to
     // the word 'owner' and the log never named a person.
-    me: session && session.user ? { id: session.user.id, name: session.user.name || '', email: session.user.email || '' } : null };
+    // A machine's acts are written to the audit trail under the key's own name, not the owner's: the
+    // log has to say which credential did it, or a key is a way to act without a trace.
+    me: apiKey ? { id: `api_key:${apiKey.name}`, name: `API key ${apiKey.name}`, email: '' }
+      : session && session.user ? { id: session.user.id, name: session.user.name || '', email: session.user.email || '' } : null };
   // One count for the bell, on every page, so the number is the same everywhere it shows.
   // It is the unread notification records of this person, not a figure worked out again here.
   ctx.notif = company && session && session.user ? await N.unreadCount(db, companyId, session.user.id) : 0;

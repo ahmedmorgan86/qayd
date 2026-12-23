@@ -62,6 +62,8 @@ export const TENANT_TABLES = [
   // session a company sends from. One session per company, so one company's phone is never used
   // to send another company's invoice.
   'wa_messages', 'wa_optins', 'wa_sessions', 'jobs',
+  // A key is one company's, and the only read that crosses tenants is the hash lookup on Postgres.
+  'api_keys',
   // The cash drawer: one open shift at a time, and its counted total at the close.
   'cash_shifts',
   // A subscription paid by transfer: the claim a company files, and the owner's decision on it.
@@ -204,6 +206,21 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_queue ON jobs (status, id);
 CREATE INDEX IF NOT EXISTS ix_jobs_company ON jobs (company_id, created_at);
+
+-- A scoped API key: one company, the powers the owner wrote down, and a hash instead of a secret.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id   INTEGER NOT NULL,
+  name         TEXT NOT NULL,
+  prefix       TEXT NOT NULL,
+  hash         TEXT NOT NULL UNIQUE,
+  scopes       TEXT NOT NULL,
+  created_by   TEXT,
+  created_at   TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_api_keys_company ON api_keys (company_id, created_at);
 
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id INTEGER NOT NULL,
@@ -1246,7 +1263,7 @@ function openSqlite(file) {
 }
 
 // ---------- PostgreSQL driver ----------
-export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items', 'jobs',
+export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items', 'jobs', 'api_keys',
   'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
   // a refund reads its id back to point the row at the entry it posted
   'refunds',
