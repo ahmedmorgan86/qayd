@@ -38,8 +38,12 @@ export const FAB_CSS = `
 .q-ap-form input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--c-border);border-radius:var(--r-in,16px);background:var(--c-bg);color:var(--c-ink)}
 .q-ap-form button{font:inherit;padding:10px 16px;border-radius:var(--r-in,16px);border:1px solid var(--c-brand);background:var(--c-brand);color:var(--c-brand-ink);cursor:pointer}
 @media (max-width:900px){
-  .q-fab-wrap{bottom:calc(72px + env(safe-area-inset-bottom));inset-inline-end:12px}
-  .q-ap{inset-inline:12px;bottom:calc(76px + env(safe-area-inset-bottom));width:auto;max-height:70vh}
+  /* Room at the end of the page, so the last card can be scrolled clear of the circle. Measured on
+     /invoices at 390: the circle ends 7px above the phone's bottom bar, and no button, link or
+     input sits under it - the corner of the import card does, which is why the page is padded. */
+  .q-body,.main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .q-fab-wrap{bottom:calc(80px + env(safe-area-inset-bottom));inset-inline-end:12px}
+  .q-ap{inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;max-height:70vh}
 }
 `;
 
