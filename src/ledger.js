@@ -1226,12 +1226,23 @@ export async function issueDocument(db, companyId, id, actor) {
           await setTenant(db, companyId);
           await AP.requestApproval(db, companyId, { doc_type: doc.doc_type, doc_id: id, amount_cents: egpTotal, discount_percent: discountPercent }, actor || 'owner');
         });
+        // The sentence names what the rule actually caught. A document that crosses both limits says
+        // both: the person reading it is deciding on the numbers, and "over the amount" alone hid the
+        // discount that made the invoice cheap enough to cross it (measured on the live proof company).
+        const amountPart = `المبلغ ${(Number(egpTotal) / 100).toFixed(2)} أكبر من حد ${(Number(check.rule.min_amount_cents) / 100).toFixed(2)}`;
+        const discountPart = `الخصم ${discountPercent.toFixed(1)}% أكبر من الحد المسموح (${check.rule.min_discount_percent}%)`;
+        const amountPartEn = `The amount ${(Number(egpTotal) / 100).toFixed(2)} is over the ${(Number(check.rule.min_amount_cents) / 100).toFixed(2)} limit`;
+        const discountPartEn = `the discount is ${discountPercent.toFixed(1)}%, over the ${check.rule.min_discount_percent}% this company allows`;
         const why = check.reason === 'discount'
-          ? `الخصم ${discountPercent.toFixed(1)}% أكبر من الحد المسموح (${check.rule.min_discount_percent}%)، فالمستند محتاج اعتماد ${check.rule.approver_role}`
-          : `المستند ده محتاج اعتماد ${check.rule.approver_role} قبل الإصدار — الطلب اتعمل واستنى القرار`;
+          ? `${discountPart}، فالمستند محتاج اعتماد ${check.rule.approver_role}`
+          : check.reason === 'both'
+            ? `${amountPart} و${discountPart}، فالمستند محتاج اعتماد ${check.rule.approver_role}`
+            : `المستند ده محتاج اعتماد ${check.rule.approver_role} قبل الإصدار — الطلب اتعمل واستنى القرار`;
         const whyEn = check.reason === 'discount'
-          ? `The discount is ${discountPercent.toFixed(1)}%, over the ${check.rule.min_discount_percent}% this company allows without approval, so it needs ${check.rule.approver_role} to decide — the request was raised and is waiting`
-          : `This document needs approval before it is issued — the request was raised and is waiting`;
+          ? `${discountPartEn}, so it needs ${check.rule.approver_role} to decide — the request was raised and is waiting`
+          : check.reason === 'both'
+            ? `${amountPartEn} and ${discountPartEn}, so it needs ${check.rule.approver_role} to decide — the request was raised and is waiting`
+            : `This document needs approval before it is issued — the request was raised and is waiting`;
         throw new DomainError('approval_required', why, whyEn);
       }
       if (found.status === 'rejected') {

@@ -126,7 +126,18 @@ export async function decide(db, companyId, requestId, { approve, note, role } =
 
 export async function pending(db, companyId) {
   await setTenant(db, companyId);
-  return await db.prepare("SELECT * FROM v_approval_requests WHERE status = 'pending' ORDER BY requested_at").all();
+  // The screen printed the requester as a bare id - "7" - which is a number nobody can act on. The
+  // label resolves whatever was stored: an id to the person's name, an email to itself. A request
+  // raised with no session stored the word 'owner', and the page names that one in the reader's
+  // language rather than showing the English word in an Arabic table.
+  const rows = await db.prepare(`SELECT r.*, u.name, u.email FROM approval_requests r
+      LEFT JOIN users u ON CAST(u.id AS TEXT) = r.requested_by
+      WHERE r.status = 'pending' ORDER BY r.requested_at`).all();
+  return rows.map((r) => ({
+    ...r,
+    requested_label: r.name || r.email || null,
+    requested_is_owner: String(r.requested_by || '') === 'owner',
+  }));
 }
 
 export async function history(db, companyId, docType, docId) {

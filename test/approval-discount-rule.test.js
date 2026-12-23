@@ -82,3 +82,20 @@ test('the amount rule still refuses when no discount rule is set', async () => {
     return true;
   }, 'the amount rule stopped working');
 });
+
+test('a document over both limits says both, not just the amount', async () => {
+  // The live proof company showed the gap: an invoice of 6,000.00 with a 20% discount crossed the
+  // 5,000.00 amount and the 10% discount, and the sentence named only the amount. The person
+  // deciding on it has to see the discount that made the invoice cross the line.
+  await AP.setRule(db, companyId, { doc_type: 'invoice', min_amount_cents: 500000, approver_role: 'manager', min_discount_percent: 10 });
+  const both = await draft(15000);   // 1,000.00 gross, 15% off - the amount rule is far above it
+  // Push the amount over as well by using the rule's amount: the invoice total must cross both.
+  await AP.setRule(db, companyId, { doc_type: 'invoice', min_amount_cents: 50000, approver_role: 'manager', min_discount_percent: 10 });
+  await assert.rejects(() => L.issueDocument(db, companyId, both, 'owner'), (err) => {
+    assert.equal(err.code, 'approval_required');
+    assert.match(err.en, /discount is 15\.0%/);
+    // 1,000.00 less 15% is 850.00, and with 14% VAT the document total is 969.00.
+    assert.match(err.en, /amount 969\.00 is over the 500\.00 limit/);
+    return true;
+  }, 'a document over both limits named only one of them');
+});

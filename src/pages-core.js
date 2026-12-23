@@ -1101,7 +1101,8 @@ export function approvalsBody({ lang, pending, rules, decided, roleCounts = {} }
         <td class="stack-title"><a href="/invoices/${esc(r.doc_id)}">${esc(docName(r.doc_type))} #${esc(r.doc_id)}</a>
           <div class="small muted">${esc(when(r.requested_at))}</div></td>
         <td class="num" data-label="${esc(L(lang, 'المبلغ', 'Amount'))}">${money(r.amount_cents)}</td>
-        <td data-label="${esc(L(lang, 'طلبه', 'Raised by'))}">${esc(r.requested_by || '')}</td>
+        <td data-label="${esc(L(lang, 'طلبه', 'Raised by'))}">${esc(r.requested_label
+          || (r.requested_is_owner ? L(lang, 'المالك', 'Owner') : (r.requested_by ? `#${r.requested_by}` : '—')))}</td>
         <td data-label="${esc(L(lang, 'القرار', 'Decision'))}">
           <form method="post" action="/approvals/decide" style="margin:0;display:flex;gap:var(--s1);flex-wrap:wrap;align-items:center;justify-content:flex-end">
             <input type="hidden" name="id" value="${esc(r.id)}">
