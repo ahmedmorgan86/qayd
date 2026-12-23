@@ -82,7 +82,11 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   await setTenant(mod.db, Number(company.id));
   const settings = Object.fromEntries((await mod.db.prepare('SELECT key, value FROM company_settings WHERE company_id = ?').all(company.id)).map((r) => [r.key, r.value]));
   assert.equal(settings.plan, 'growth', 'the chosen plan is recorded');
-  const days = Math.round((new Date(settings.trial_ends_at).getTime() - Date.now()) / 86400000);
+  // The trial is a row of dates now, and the plan is still a setting. Both are read from the
+  // company's own scope, which is what setTenant above did.
+  const trial = await mod.db.prepare('SELECT starts_at, ends_at FROM trials WHERE company_id = ?').get(company.id);
+  assert.ok(trial, 'the signup wrote no trial row');
+  const days = Math.round((new Date(trial.ends_at).getTime() - Date.now()) / 86400000);
   assert.ok(days >= 13 && days <= 14, `the trial ends in ${days} days`);
   // no card is taken at signup: nothing in the form or the record asks for one
   assert.doesNotMatch(html, /card number|cvv/i);

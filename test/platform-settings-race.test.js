@@ -58,11 +58,17 @@ test('every card on the platform page carries its own company\'s settings', { ti
   for (const id of ids.slice(1)) {
     await setTenant(db, id);
     await db.prepare('DELETE FROM company_settings WHERE company_id = ?').run(id);
+    // The trial is a row of its own now, so emptying the settings no longer empties the trial. A
+    // company with nothing at all has neither.
+    await db.prepare('DELETE FROM trials WHERE company_id = ?').run(id);
   }
   // One company with a plan; the other two have nothing at all.
   await setTenant(db, paid);
   await L.setSetting(db, paid, 'plan', 'pro');
   await L.setSetting(db, paid, 'trial_ends_at', '2027-01-04');
+  await db.prepare(`INSERT INTO trials (company_id, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?)
+                    ON CONFLICT (company_id) DO UPDATE SET ends_at = excluded.ends_at`)
+    .run(paid, '2026-12-21', '2027-01-04', new Date().toISOString());
 
   const page = await fetch(`${base}/platform`, { headers: { cookie }, redirect: 'manual' });
   assert.equal(page.status, 200);
