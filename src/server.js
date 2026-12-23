@@ -2619,7 +2619,16 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     const rows = await listSessions(db, session.user.id, cookies.qayd_session || '');
     const target = rows.find((s) => s.id === String(body.id || ''));
-    if (target) await revokeSession(db, session.user.id, target.tokenHash);
+    if (target) {
+      const ended = await revokeSession(db, session.user.id, target.tokenHash);
+      // Ending one session is the same security act as ending the others, and it leaves the same
+      // kind of gap when nothing is written: the screen said the session ended, and an audit months
+      // later cannot say who ended it or when. Only a session that actually ended is logged.
+      if (ended) {
+        await withConnection(db, () => L.audit(db, companyId, 'session', session.user.id, 'revoke',
+          auditActor(ctx), { revoked: ended }));
+      }
+    }
     redirect(res, '/account/sessions?ok=' + encodeURIComponent(t(lang, 'تم إنهاء الجلسة', 'That session was ended')));
     return;
   }

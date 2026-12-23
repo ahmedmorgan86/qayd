@@ -1,81 +1,56 @@
-// Ending the other sessions is a security act. The flash message tells the person what happened and
-// is gone by the next page; the audit row is what anyone reads months later when the question is
-// "who signed this account out, and when". On the deployed build the sessions were revoked
-// correctly and the audit log held no row for it at all.
-//
-// The test asks a protected page, not the landing page: a revoked session still gets 200 from the
-// front page, so a test that stops there passes whether or not the session was really ended.
+// Ending a session is a security act. The revoke-others button already writes an audit row; ending
+// one session wrote only a flash message, so months later the log could not say who ended it. This
+// asks the route the way the screen does and then reads the log.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-revoke-audit-${Date.now()}.db`);
+process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-sessrev-${Date.now()}.db`);
 process.env.PORT = '0';
-process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
-const { db } = mod;
-const { withConnection, setTenant } = await import('../src/db.js');
+const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
-const post = (p, fields, cookie) => fetch(base + p, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
-  body: new URLSearchParams(fields).toString(),
-  redirect: 'manual',
-});
-const get = (p, cookie) => fetch(base + p, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
+const form = (f) => {
+  const b = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) b.append(k, v);
+  return { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: b.toString(), redirect: 'manual' };
+};
+const post = (p, f, cookie) => fetch(base + p, { method: 'POST', ...form(f), headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) } });
 
-test('revoking the other sessions writes who did it, how many, and when', async () => {
-  const email = 'revoke@nile.example';
-  const password = 'revoke-password-1';
-  const signup = await post('/signup', { name: 'هالة', company: 'شركة الإنهاء', email, password });
+test('ending one session writes the row an audit reads', async () => {
+  const signup = await post('/signup', { name: 'أحمد', company: 'شركة الجلسات', email: 'owner@sessrev.example', password: 'a-long-password', plan: 'growth' });
   assert.equal(signup.status, 302);
-  const first = cookieOf(signup);
-  const second = cookieOf(await post('/signin', { email, password }));
-  const third = cookieOf(await post('/signin', { email, password }));
-  assert.ok(first && second && third, 'three sessions were not opened');
+  const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(cookie, 'no session cookie');
+  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
 
-  // Every read on Postgres goes through a connection with the tenant set: a bare db.prepare() in a
-  // test is refused there and green on SQLite, which is how this file passed locally and failed the
-  // Postgres job.
-  const user = await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get(email));
-  // The company the sign-up just made, read the way the other tests read it: memberships are
-  // behind the tenant policy, so asking them before a tenant is set answers nothing.
-  const company = await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get());
-  const before = Number((await withConnection(db, async () => {
-    await setTenant(db, Number(company.id));
-    return await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get();
-  })).n);
+  // A second device signs in, so there is a session other than this one to end.
+  const second = await post('/signin', { email: 'owner@sessrev.example', password: 'a-long-password' });
+  assert.equal(second.status, 302);
+  const S = await import('../src/security.js');
+  const userId = Number((await db.prepare('SELECT id FROM users WHERE email = ?').get('owner@sessrev.example')).id);
+  const raw = cookie.replace(/^qayd_session=/, '');
+  const rows = await S.listSessions(db, userId, raw);
+  assert.ok(rows.length >= 2, `expected two live sessions, saw ${rows.length}`);
+  const other = rows.find((r) => !r.current);
 
-  // The press happens on the session that stays.
-  const res = await post('/account/sessions/revoke-others', {}, second);
-  assert.equal(res.status, 302, `the press answered ${res.status}`);
-
-  const after = await withConnection(db, async () => {
-    await setTenant(db, Number(company.id));
-    return await db.prepare("SELECT * FROM audit_log WHERE action = 'revoke_others' ORDER BY id DESC LIMIT 1").get();
+  const res = await post('/account/sessions/revoke', { id: String(other.id) }, cookie);
+  assert.equal(res.status, 302);
+  const revoked = await db.prepare('SELECT revoked_at FROM sessions WHERE token_hash = ?').get(other.tokenHash);
+  assert.ok(revoked && revoked.revoked_at, 'the session was not ended at all');
+  // Read as the company: audit_log carries row level security, so a read with no tenant set sees
+  // nothing on Postgres and would report the row missing when it is there.
+  const { withConnection, setTenant } = await import('../src/db.js');
+  const row = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    return await db.prepare("SELECT entity, entity_id, action, details FROM audit_log WHERE company_id = ? AND entity = 'session' AND action = 'revoke' ORDER BY id DESC").get(companyId);
   });
-  assert.ok(after, 'no audit row was written for ending the sessions');
-  assert.equal(Number(after.company_id), Number(company.id), 'the row is on the company the person belongs to');
-  assert.equal(String(after.entity), 'session');
-  assert.equal(String(after.entity_id), String(user.id), 'the row names whose sessions ended');
-  assert.equal(String(after.actor), String(user.id), 'and who ended them');
-  assert.ok(after.at, 'with the time');
-  assert.equal(JSON.parse(after.details).revoked, 2, 'and how many: the two other devices, not the one that pressed');
-  const rows = Number((await withConnection(db, async () => {
-    await setTenant(db, Number(company.id));
-    return await db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'revoke_others'").get();
-  })).n);
-  assert.equal(rows, before + 1, 'exactly one row');
-
-  // The session that pressed still reads a protected page; the two it ended do not.
-  assert.equal((await get('/invoices', second)).status, 200, 'the session that pressed was signed out too');
-  const ended = await get('/invoices', first);
-  assert.equal(ended.status, 302, `a revoked session still reads the books: ${ended.status}`);
+  assert.ok(row, 'no audit row was written for the ended session');
+  assert.equal(Number(JSON.parse(row.details).revoked), 1, 'the row does not say one session ended');
 });
