@@ -20,6 +20,7 @@ const tenant = new Set([...dbjs.slice(dbjs.indexOf('export const TENANT_TABLES')
 // nothing when the table is read before a company is chosen and its policy already covers that.
 const NO_VIEW = {
   memberships: 'read at sign-in, before a company is chosen: its policy allows the row by person as well as by company',
+  api_keys: 'read by its hash before any company is known, and by its own company afterwards: the module reads the table, and a view of a table nothing joins would be a name with no reader',
 };
 
 const GLOBAL = {
