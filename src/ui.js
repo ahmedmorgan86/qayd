@@ -430,7 +430,7 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .co-meta{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s1)}
 /* A line of two dates has to be allowed to break: inside a pill it could not, and it ran past the
    card edge at 1440. */
-.co-trial{overflow-wrap:anywhere}
+.co-trial{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 .co-actions{margin-top:auto;display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s1)}
 .co-act>summary{list-style:none;cursor:pointer}
 .co-act>summary::-webkit-details-marker{display:none}
@@ -2155,8 +2155,11 @@ function dateOut(iso) {
 // The two dates a trial is made of, on a line that may wrap: "started 23/12/2026 · ends 2027-01-06".
 function trialDates(sub, ar) {
   if (!sub || sub.status !== 'trial' || !sub.endsAt) return '';
-  const from = sub.startsAt ? `${esc(ar ? 'بدأت' : 'started')} ${dateOut(sub.startsAt)} · ` : '';
-  return `${from}${esc(ar ? 'تنتهي' : 'ends')} ${dateOut(sub.endsAt)}`;
+  // Two lines, deliberately: left to wrap on its own the line broke after the word "تنتهي" and the
+  // date landed alone on the next line, which reads like a typo rather than a date. Each date keeps
+  // its own verb and its own line.
+  const from = sub.startsAt ? `<span>${esc(ar ? 'بدأت' : 'started')} ${dateOut(sub.startsAt)}</span>` : '';
+  return `${from}<span>${esc(ar ? 'تنتهي' : 'ends')} ${dateOut(sub.endsAt)}</span>`;
 }
 
 function daysLeft(sub, ar) {

@@ -50,6 +50,7 @@ test('a paid company reads as paid, and a trial reads as a trial', { timeout: 30
   // Both ends of the trial are still on the card, but on a line of their own: inside a pill that may
   // not wrap they ran past the card edge at 1440 and the end date was cut off.
   assert.match(trial, /data-sub-state="trial">Trial</, 'the pill says what state the company is in');
-  assert.match(trial, /class="small muted co-trial">started \S+ \S+ · ends \S+/, 'and both dates are on their own line, where they may wrap');
+  assert.match(trial, /class="small muted co-trial"><span>started <bdi dir="ltr">[\d/]+<\/bdi><\/span><span>ends <bdi dir="ltr">[\d/]+<\/bdi><\/span>/,
+    'and both dates are on their own lines, each with its own verb');
   assert.ok(!/data-sub-state="active"/.test(trial), 'a trial company is drawn as paid');
 });
