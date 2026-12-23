@@ -27,6 +27,7 @@ const signup = await fetch(base + '/signup', {
   body: new URLSearchParams({ name: 'أحمد', company: 'شركة المفاتيح', email: `keys-${Date.now()}@qayd.example`, password: 'keys-pass-1' }).toString(),
 });
 assert.equal(signup.status, 302);
+const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
 
 const other = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
@@ -113,4 +114,38 @@ test('a scope with a typo is refused instead of quietly dropped', async () => {
     (err) => err.code === 'no_scope');
   await assert.rejects(() => withConnection(db, () => K.create(db, companyId, { name: 'حذف', scopes: ['invoices:delete'] })),
     (err) => err.code === 'bad_scope');
+});
+
+test('the screen makes a key, shows the secret once, and revokes it', async () => {
+  const asPerson = (url, init = {}) => fetch(base + url, {
+    ...init, headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie, ...(init.headers || {}) }, redirect: 'manual',
+  });
+  const page = await asPerson('/settings/api-keys');
+  assert.equal(page.status, 200, 'the screen did not open for the owner');
+  const html = await page.text();
+  assert.match(html, /settings\/api-keys\/create/, 'the screen has no form to make a key');
+
+  const made = await asPerson('/settings/api-keys/create', {
+    method: 'POST',
+    body: new URLSearchParams([['name', 'شاشة'], ['scopes', 'reports:view']]).toString(),
+  });
+  assert.equal(made.status, 200);
+  const shown = await made.text();
+  const secret = (shown.match(/qk_[a-f0-9]{64}/) || [])[0];
+  assert.ok(secret, 'the screen did not show the secret once');
+  // The secret is in the answer to the form, not in a URL the browser would keep.
+  assert.doesNotMatch(String(made.headers.get('location') || ''), /qk_/);
+
+  // The key the screen made works, and the list names it without the secret.
+  assert.equal((await call('/reports/trial-balance', secret)).status, 200);
+  const list = await asPerson('/settings/api-keys');
+  const listHtml = await list.text();
+  assert.match(listHtml, /شاشة/, 'the key is not in the list');
+  assert.doesNotMatch(listHtml, new RegExp(secret), 'the list carries the secret');
+
+  // Revoking from the screen stops it.
+  const id = (await withConnection(db, () => K.list(db, companyId))).find((k) => k.name === 'شاشة').id;
+  const rev = await asPerson('/settings/api-keys/revoke', { method: 'POST', body: new URLSearchParams([['id', String(id)]]).toString() });
+  assert.equal(rev.status, 302);
+  assert.notEqual((await call('/reports/trial-balance', secret)).status, 200, 'a key revoked from the screen still worked');
 });

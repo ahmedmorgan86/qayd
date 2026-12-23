@@ -10,6 +10,7 @@ import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup
 import { backupBody } from './pages-backup.js';
 import { memoryBody } from './pages-memory.js';
 import { jobsBody } from './pages-jobs.js';
+import { apiKeysBody } from './pages-api-keys.js';
 import * as APIKEYS from './api-keys.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
@@ -4512,6 +4513,50 @@ document.getElementById('f').addEventListener('load', function () {
       sendJson(res, 202, made);
     } catch (err) {
       sendJson(res, 400, { error: String((err && (err.message || err.code)) || 'bad request').slice(0, 200) });
+    }
+    return;
+  }
+  if (url.pathname === '/settings/api-keys' && req.method === 'GET') {
+    const keys = await withConnection(db, () => APIKEYS.list(db, companyId));
+    page(res, ctx, t(lang, 'مفاتيح الأنظمة', 'API keys'),
+      t(lang, 'مفتاح لكل نظام، وبيعمل اللي تختاره وبس', 'One key per system, doing exactly what you tick'),
+      apiKeysBody({ lang, keys, areas: APIKEYS.KEY_AREAS, actions: APIKEYS.KEY_ACTIONS,
+        ok: url.searchParams.get('ok') || '', err: url.searchParams.get('err') || '' }), flash);
+    return;
+  }
+  if (url.pathname === '/settings/api-keys/create' && req.method === 'POST') {
+    const body = await readBody(req);
+    const scopes = Array.isArray(body.scopes) ? body.scopes : (body.scopes ? [body.scopes] : []);
+    try {
+      const made = await withConnection(db, () => APIKEYS.create(db, companyId, {
+        name: body.name, scopes, createdBy: auditActor(ctx),
+      }));
+      // The secret is in this answer and nowhere else. Not a redirect: a URL ends up in a browser's
+      // history and in a server's log, and this is the one time the secret exists outside the vault
+      // the person is about to paste it into.
+      const keys = await withConnection(db, () => APIKEYS.list(db, companyId));
+      page(res, ctx, t(lang, 'مفاتيح الأنظمة', 'API keys'),
+        t(lang, 'المفتاح اتكوّن', 'The key is made'),
+        apiKeysBody({ lang, keys, areas: APIKEYS.KEY_AREAS, actions: APIKEYS.KEY_ACTIONS, created: made }), flash);
+    } catch (err) {
+      const why = err && (err.code === 'bad_scope' || err.code === 'no_scope' || err.code === 'no_name')
+        ? (lang === 'en' ? err.en : err.ar)
+        : String((err && err.message) || err).slice(0, 160);
+      const keys = await withConnection(db, () => APIKEYS.list(db, companyId));
+      page(res, ctx, t(lang, 'مفاتيح الأنظمة', 'API keys'), t(lang, 'المفتاح مااتعملش', 'The key was not made'),
+        apiKeysBody({ lang, keys, areas: APIKEYS.KEY_AREAS, actions: APIKEYS.KEY_ACTIONS, err: why }), flash);
+    }
+    return;
+  }
+  if (url.pathname === '/settings/api-keys/revoke' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const done = await withConnection(db, () => APIKEYS.revoke(db, companyId, Number(body.id || 0)));
+      redirect(res, '/settings/api-keys?ok=' + encodeURIComponent(done
+        ? t(lang, 'المفتاح اتلغى. أي نظام بيستخدمه هيترفض من دلوقتي.', 'The key is revoked. Any system using it is refused from now on.')
+        : t(lang, 'المفتاح ده ملغي أصلًا أو مش موجود.', 'That key is already revoked, or it does not exist.')));
+    } catch (err) {
+      redirect(res, '/settings/api-keys?err=' + encodeURIComponent(String((err && err.message) || err).slice(0, 160)));
     }
     return;
   }
