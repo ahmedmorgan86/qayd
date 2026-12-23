@@ -64,3 +64,14 @@ Anything that has to survive the failure of the unit of work that started it is 
 connection of its own (`withSeparateConnection` in `src/db.js`), and the test that holds it asks over
 HTTP - `test/approval-request-survives-refusal.test.js` - because asking the ledger directly commits
 on its own and hides the rollback.
+
+## A migration that adds a table turns the health check red until the code that knows it lands
+
+`/api/health` compares the database with the code's own lists (`ID_TABLES`, the tenant list). Apply a
+migration that adds a table while the deployed build has never heard of it, and the site answers
+`ok:false` with `id_tables: table X has an id column but is not in ID_TABLES` until the new build
+serves. Nothing is broken - `blocking:none`, no 5xx - but a red health check is what a monitor alerts
+on, and an alert that means "a deploy is in flight" teaches people to ignore alerts.
+
+The order that avoids it: the commit is green in CI first, then the migration is applied as the owner,
+then the deploy runs. Measured on 23 Dec with `jobs` (037): red for the length of one deploy.
