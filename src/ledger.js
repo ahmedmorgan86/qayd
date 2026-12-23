@@ -4,7 +4,7 @@
 
 import { todayIsoCairo } from './i18n.js';
 import { randomUUID } from 'node:crypto';
-import { setTenant, tx, flag, boolFlag, isTrue } from './db.js';
+import { setTenant, tx, flag, boolFlag, isTrue, withSeparateConnection } from './db.js';
 import { mulDiv, roundHalfUp } from './money.js';
 
 // One wording for the unbalanced refusal, in three pieces so the form can build the same sentence
@@ -1199,14 +1199,26 @@ export async function issueDocument(db, companyId, id, actor) {
   // approval that does not exist.
   {
     const AP = await import('./approvals.js');
-    const check = await AP.needsApproval(db, companyId, doc.doc_type, egpTotal);
+    // The discount is measured against the line total before any discount, which is the number the
+    // rule is written about: "anything over 10% off" means 10% of what the lines came to.
+    const gross = Number(doc.subtotal_cents || 0);
+    const discountPercent = gross > 0 ? (Number(doc.discount_cents || 0) * 100) / gross : 0;
+    const check = await AP.needsApproval(db, companyId, doc.doc_type, egpTotal, { discountPercent });
     if (check.needed) {
       const found = (await AP.history(db, companyId, doc.doc_type, id))[0];
       if (!found) {
-        await AP.requestApproval(db, companyId, { doc_type: doc.doc_type, doc_id: id, amount_cents: egpTotal }, actor || 'owner');
-        throw new DomainError('approval_required',
-          `المستند ده محتاج اعتماد ${check.rule.approver_role} قبل الإصدار — الطلب اتعمل واستنى القرار`,
-          `This document needs approval before it is issued — the request was raised and is waiting`);
+        // On a connection of its own: the throw below rolls back the attempt that raised it.
+        await withSeparateConnection(db, async () => {
+          await setTenant(db, companyId);
+          await AP.requestApproval(db, companyId, { doc_type: doc.doc_type, doc_id: id, amount_cents: egpTotal, discount_percent: discountPercent }, actor || 'owner');
+        });
+        const why = check.reason === 'discount'
+          ? `الخصم ${discountPercent.toFixed(1)}% أكبر من الحد المسموح (${check.rule.min_discount_percent}%)، فالمستند محتاج اعتماد ${check.rule.approver_role}`
+          : `المستند ده محتاج اعتماد ${check.rule.approver_role} قبل الإصدار — الطلب اتعمل واستنى القرار`;
+        const whyEn = check.reason === 'discount'
+          ? `The discount is ${discountPercent.toFixed(1)}%, over the ${check.rule.min_discount_percent}% this company allows without approval, so it needs ${check.rule.approver_role} to decide — the request was raised and is waiting`
+          : `This document needs approval before it is issued — the request was raised and is waiting`;
+        throw new DomainError('approval_required', why, whyEn);
       }
       if (found.status === 'rejected') {
         throw new DomainError('approval_rejected', 'طلب الاعتماد مرفوض، فالمستند مش هيتصدر', 'The approval was refused, so this document is not issued');

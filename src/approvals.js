@@ -13,7 +13,7 @@ const fail = (code, ar, en) => new DomainError(code, ar, en);
 const ROLE_AR = { owner: 'المالك', manager: 'مدير', accountant: 'محاسب', cashier: 'كاشير', storekeeper: 'أمين مخزن', viewer: 'مشاهدة فقط' };
 const ROLE_EN = { owner: 'the owner', manager: 'a manager', accountant: 'an accountant', cashier: 'a cashier', storekeeper: 'a storekeeper', viewer: 'a viewer' };
 
-export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role }) {
+export async function setRule(db, companyId, { doc_type, min_amount_cents, approver_role, min_discount_percent }) {
   await setTenant(db, companyId);
   const type = String(doc_type || '').trim();
   if (!type) throw fail('rule_doc_type_required', 'نوع المستند مطلوب', 'A document type is required');
@@ -22,13 +22,16 @@ export async function setRule(db, companyId, { doc_type, min_amount_cents, appro
   const role = String(approver_role || '').trim();
   if (!role) throw fail('rule_role_required', 'الصلاحية المطلوبة للاعتماد مطلوبة', 'The approving role is required');
   const ts = await nowIso();
+  // A discount rule is a percentage of the line total; the amount rule is cents. Both live on the
+  // same row because they are the same control on the same document type.
+  const disc = Math.max(0, Math.min(100, Number(min_discount_percent || 0)));
   const existing = await db.prepare('SELECT id FROM v_approval_rules WHERE doc_type = ?').get(type);
   if (existing) {
-    await db.prepare('UPDATE approval_rules SET min_amount_cents = ?, approver_role = ? WHERE id = ?').run(min, role, existing.id);
+    await db.prepare('UPDATE approval_rules SET min_amount_cents = ?, approver_role = ?, min_discount_percent = ? WHERE id = ?').run(min, role, disc, existing.id);
     return { id: existing.id, updated: true };
   }
-  const info = await db.prepare(`INSERT INTO approval_rules (company_id, doc_type, min_amount_cents, approver_role, created_at)
-                                 VALUES (?, ?, ?, ?, ?)`).run(companyId, type, min, role, ts);
+  const info = await db.prepare(`INSERT INTO approval_rules (company_id, doc_type, min_amount_cents, min_discount_percent, approver_role, created_at)
+                                 VALUES (?, ?, ?, ?, ?, ?)`).run(companyId, type, min, disc, role, ts);
   return { id: Number(info.lastInsertRowid), updated: false };
 }
 
@@ -38,20 +41,25 @@ export async function listRules(db, companyId) {
 }
 
 // Does this document need an approval? A rule with no amount covers every document of its type.
-export async function needsApproval(db, companyId, docType, amountCents) {
+// The discount is the second half of the control: a total under the amount rule with a discount over
+// the percentage rule is the case a salesperson can move without moving the total.
+export async function needsApproval(db, companyId, docType, amountCents, { discountPercent = 0 } = {}) {
   await setTenant(db, companyId);
   const rule = await db.prepare('SELECT * FROM v_approval_rules WHERE doc_type = ?').get(String(docType));
   if (!rule) return { needed: false };
-  const needed = Number(amountCents) >= Number(rule.min_amount_cents);
-  return { needed, rule };
+  const overAmount = Number(amountCents) >= Number(rule.min_amount_cents);
+  const limit = Number(rule.min_discount_percent || 0);
+  const overDiscount = limit > 0 && Number(discountPercent) >= limit;
+  if (!overAmount && !overDiscount) return { needed: false, rule };
+  return { needed: true, rule, reason: overAmount && overDiscount ? 'both' : (overAmount ? 'amount' : 'discount'), discountPercent: Number(discountPercent) };
 }
 
-export async function requestApproval(db, companyId, { doc_type, doc_id, amount_cents }, actor = 'owner') {
+export async function requestApproval(db, companyId, { doc_type, doc_id, amount_cents, discount_percent }, actor = 'owner') {
   await setTenant(db, companyId);
   const type = String(doc_type || '');
   const docId = Number(doc_id);
   if (!type || !Number.isInteger(docId) || docId <= 0) throw fail('request_doc_required', 'المستند مطلوب', 'A document is required');
-  const check = await needsApproval(db, companyId, type, amount_cents);
+  const check = await needsApproval(db, companyId, type, amount_cents, { discountPercent: Number(discount_percent || 0) });
   if (!check.needed) throw fail('approval_not_required', 'المستند ده مش محتاج اعتماد', 'This document does not need an approval');
   const dup = await db.prepare('SELECT id FROM v_approval_requests WHERE doc_type = ? AND doc_id = ?').get(type, docId);
   if (dup) throw fail('approval_already_requested', 'فيه طلب اعتماد للمستند ده بالفعل', 'An approval was already requested for this document');

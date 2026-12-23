@@ -1124,11 +1124,13 @@ export function approvalsBody({ lang, pending, rules, decided, roleCounts = {} }
     ? `<div class="tscroll"><table class="stack"><thead><tr>
         <th>${esc(L(lang, 'نوع المستند', 'Document type'))}</th>
         <th class="num">${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}</th>
+        <th class="num">${esc(L(lang, 'الخصم من', 'Discount from'))}</th>
         <th>${esc(L(lang, 'الصلاحية', 'Approving role'))}</th>
       </tr></thead><tbody>
       ${rules.map((r) => `<tr>
         <td class="stack-title">${esc(docName(r.doc_type))}</td>
         <td class="num" data-label="${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}">${money(r.min_amount_cents)}</td>
+        <td class="num" data-label="${esc(L(lang, 'الخصم من', 'Discount from'))}">${Number(r.min_discount_percent || 0) > 0 ? esc(`${Number(r.min_discount_percent)}%`) : '—'}</td>
         <td data-label="${esc(L(lang, 'الصلاحية', 'Approving role'))}">${esc(roleName(r.approver_role))}
           ${r.approver_role !== 'owner' && Number(roleCounts[r.approver_role] || 0) === 0 ? `<div class="small" style="color:var(--c-error)">${esc(L(lang,
             'مفيش حد بالدور ده — المالك بس يقدر يعتمد', 'Nobody holds this role — only the owner can approve'))}</div>` : ''}</td>
@@ -1173,6 +1175,9 @@ export function approvalsBody({ lang, pending, rules, decided, roleCounts = {} }
               </select></div>
             <div class="field"><label for="ap-min">${esc(L(lang, 'ابتداءً من مبلغ', 'From amount'))}</label>
               <input id="ap-min" name="min_amount" inputmode="decimal" dir="ltr" placeholder="5000.00" required></div>
+            <div class="field"><label for="ap-disc">${esc(L(lang, 'أو خصم من (%)', 'Or a discount from (%)'))}</label>
+              <input id="ap-disc" name="min_discount_percent" inputmode="numeric" dir="ltr" placeholder="10" min="0" max="100">
+              <div class="small muted">${esc(L(lang, 'اتركه فاضي أو صفر لو الخصم مش داخل في القاعدة.', 'Leave it empty or zero when the discount is not part of this rule.'))}</div></div>
           </div>
           <div class="field"><label for="ap-role">${esc(L(lang, 'الصلاحية اللي تعتمد', 'Role that approves'))}</label>
             <select id="ap-role" name="approver_role" required>

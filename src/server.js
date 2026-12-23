@@ -3502,7 +3502,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     try {
       const r = await AP.setRule(db, companyId, { doc_type: body.doc_type, min_amount_cents: parseAmount(body.min_amount),
-        approver_role: body.approver_role });
+        approver_role: body.approver_role, min_discount_percent: Number(body.min_discount_percent || 0) });
       redirect(res, '/approvals?ok=' + encodeURIComponent(t(lang, r.updated ? 'تم تحديث القاعدة' : 'تمت إضافة القاعدة',
         r.updated ? 'Rule updated' : 'Rule added')));
     } catch (err) {

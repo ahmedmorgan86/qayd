@@ -222,6 +222,9 @@ CREATE TABLE IF NOT EXISTS approval_rules (
   company_id        INTEGER NOT NULL,
   doc_type          TEXT NOT NULL,
   min_amount_cents  INTEGER NOT NULL,
+  -- A discount above this percentage of the line total needs the same approval an amount does.
+  -- Zero means the discount is not a rule here and the amount alone decides.
+  min_discount_percent INTEGER NOT NULL DEFAULT 0,
   approver_role     TEXT NOT NULL,
   created_at        TEXT NOT NULL,
   UNIQUE (company_id, doc_type)

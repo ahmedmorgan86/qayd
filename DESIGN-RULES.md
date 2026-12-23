@@ -52,3 +52,15 @@ running "the first sixty-nine files" is exactly how a Postgres-only failure reac
     sh scripts/pg-shards.sh --list   # which file is in which shard
 
 A file's shard comes from its own name, so adding a test does not move the others between shards.
+
+## A write that outlives the refusal that raised it
+
+The issue path raises an approval request and then throws, and the route runs the whole issue inside
+one transaction. On Postgres the throw rolled the request back, so a refused invoice left a company
+holding a document nobody could approve and no request anybody could decide. On SQLite each statement
+commits on its own, so the same code looked correct for months.
+
+Anything that has to survive the failure of the unit of work that started it is written on a
+connection of its own (`withSeparateConnection` in `src/db.js`), and the test that holds it asks over
+HTTP - `test/approval-request-survives-refusal.test.js` - because asking the ledger directly commits
+on its own and hides the rollback.

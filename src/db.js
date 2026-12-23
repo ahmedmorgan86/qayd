@@ -613,6 +613,9 @@ CREATE TABLE IF NOT EXISTS approval_rules (
   company_id        INTEGER NOT NULL,
   doc_type          TEXT NOT NULL,
   min_amount_cents  INTEGER NOT NULL,
+  -- A discount above this percentage of the line total needs the same approval an amount does.
+  -- Zero means the discount is not a rule here and the amount alone decides.
+  min_discount_percent INTEGER NOT NULL DEFAULT 0,
   approver_role     TEXT NOT NULL,
   created_at        TEXT NOT NULL,
   UNIQUE (company_id, doc_type)
@@ -1481,6 +1484,30 @@ export async function withConnection(db, fn) {
     client.release();
   }
   });
+}
+
+// A unit of work that has to survive the rollback of the request that started it: the approval
+// request a refusal raises, and then throws. Nested inside an open transaction the same work rides
+// that transaction and disappears with its ROLLBACK, which on Postgres left a company holding a
+// document nobody could approve and no request anybody could decide - and on SQLite, where each
+// statement commits on its own, the same code looked fine. This takes a connection of its own, sets
+// the tenant on it, and commits before the caller's failure is reported.
+export async function withSeparateConnection(db, fn) {
+  if (db.driver !== 'postgres') return fn();
+  // Deliberately not db.alone(): that takes the single-client lock, and the unit of work that is
+  // rolling back already holds it, so waiting for it here would deadlock the request.
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await als.run({ client }, fn);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* connection already gone */ }
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // A true/false column is BOOLEAN in Postgres and INTEGER in SQLite, and neither driver
