@@ -429,6 +429,15 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_payroll_one_entry_per_run
   ON journal_entries (company_id, source_id)
   WHERE source = 'payroll' AND source_id IS NOT NULL;
+-- And the entry has to name the run: without this an entry could leave source_id empty and slip past
+-- the index above. NOT VALID, exactly as production has it, because entries written before 029 carry
+-- no run id; the backfill and VALIDATE are a later step, not this one.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payroll_entry_has_run') THEN
+    ALTER TABLE journal_entries ADD CONSTRAINT payroll_entry_has_run
+      CHECK (source <> 'payroll' OR source_id IS NOT NULL) NOT VALID;
+  END IF;
+END $$;
 -- Cost centres: a company's own list, so a line can say which part of the business it
 -- belongs to. The code is unique per company and is what journal lines carry, the same way
 -- account codes work, so a report by cost centre is a join and not a lookup table.
