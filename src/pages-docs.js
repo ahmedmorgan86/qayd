@@ -569,7 +569,10 @@ export function vatBody({ lang, report, periods }) {
   <div class="q-kpi-row">
     ${C.kpi({ label: L(lang, 'ضريبة المخرجات', 'Output VAT'), value: fmtMoney(report.outputTax), note: L(lang, 'من الفواتير الصادرة ناقص الإشعارات الدائنة', 'Issued invoices less credit notes') })}
     ${C.kpi({ label: L(lang, 'ضريبة المدخلات', 'Input VAT'), value: fmtMoney(report.inputTax), note: L(lang, 'من فواتير الشراء', 'From purchase invoices') })}
-    ${C.kpi({ label: L(lang, 'المستحق', 'Net due'), value: fmtMoney(report.net), note: report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : fmtPeriod(report.period, lang) })}
+    ${C.kpi({ label: L(lang, 'المستحق', 'Net due'), value: fmtMoney(report.net), // The month used to be printed here too, and the period selector sits right above this row: on a
+    // phone the two stack and the same words appear twice, one over the other. The period is chosen
+    // in one place on this screen; this note says what the number is instead of repeating it.
+    note: report.net < 0 ? L(lang, 'رصيد دائن يُرحَّل للفترة القادمة', 'Credit carried forward to next period') : L(lang, 'الصافي بعد خصم المدخلات', 'Net of input VAT') })}
     ${C.kpi({ label: L(lang, 'المطابقة مع الدفاتر', 'Ties to the ledger'), value: recon ? L(lang, 'مطابق', 'Matches') : L(lang, 'فرق', 'Difference'), note: `${L(lang, 'مخرجات', 'output')} ${fmtMoney(report.ledgerOutput)} · ${L(lang, 'مدخلات', 'input')} ${fmtMoney(report.ledgerInput)}` })}
   </div>
   ${report.withheld > 0 ? `<div class="q-dash">${C.card({
