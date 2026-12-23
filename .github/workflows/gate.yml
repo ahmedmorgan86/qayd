@@ -116,6 +116,10 @@ jobs:
       # for row - not a read of a log. It takes about a second.
       - name: A backup can be restored, row for row
         run: node scripts/restore-drill.mjs
+      # WCAG 2 A and AA over the pages that carry every kind of layout. The ui walk above measures
+      # pixels; this measures what a screen reader is told, which pixels cannot show.
+      - name: Every control has a name a screen reader can read
+        run: node scripts/gate-a11y.mjs http://127.0.0.1:4173
 
   # The production database must already carry everything schema.pg.sql declares, before anything
   # is deployed. A deploy of code that needs a table the database does not have does not fail in

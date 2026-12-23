@@ -442,7 +442,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <span class="chip">${esc(L(lang, 'الإجمالي', 'Total'))} · <span class="mono">${esc(fmtMoney(doc.total_cents))}</span></span>
     </div>
     ${journal ? `<div class="hr"></div><div class="small">${esc(L(lang, 'القيد المحاسبي', 'Journal entry'))}:
-      <a class="mono" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
+      <a class="mono ref-link" href="/entries/${journal.id}">JE-${esc(journal.year)}-${String(journal.entry_no).padStart(4, '0')}</a></div>` : ''}
     ${doc.doc_type === 'invoice' && isLiveDocument(doc.status) && credited < doc.total_cents
       ? `<div class="actions" style="margin-top:var(--s2)"><a class="btn ghost sm" href="/invoices/${doc.id}/credit">${esc(L(lang, 'إشعار دائن', 'Credit note'))}</a></div>` : ''}
     ${doc.doc_type === 'purchase_invoice' && isLiveDocument(doc.status) && credited < doc.total_cents
@@ -716,7 +716,7 @@ export function costCenterReportBody({ lang, report, periods }) {
   return `<div class="card noprint">
     <form method="get" action="/reports/cost-centers" class="actions filters" style="margin:0;flex-wrap:wrap">
       <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
-      <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <select name="period" aria-label="${esc(L(lang, 'الفترة', 'Period'))}" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === report.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
   </div>
@@ -748,7 +748,7 @@ export function costCenterMovementsBody({ lang, mv, periods }) {
     <div class="actions" style="justify-content:space-between;flex-wrap:wrap">
       <form method="get" action="/reports/cost-centers/${esc(mv.code)}" class="actions filters" style="margin:0;flex-wrap:wrap">
         <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
-        <select name="period" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+        <select name="period" aria-label="${esc(L(lang, 'الفترة', 'Period'))}" style="max-width:180px">${periods.map((p) => `<option value="${esc(p.period)}" ${p.period === mv.period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
         <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
       </form>
       <a class="btn ghost sm" href="/reports/cost-centers?period=${esc(mv.period)}">${esc(L(lang, 'رجوع للتقرير', 'Back to the report'))}</a>
@@ -1059,9 +1059,9 @@ export function incomeBody({ lang, stmt, period, cmp, comparePeriod, periods }) 
   return `<div class="card">
     <form method="get" action="/reports/income" class="actions filters" style="margin:0;flex-wrap:wrap">
       <label style="margin:0">${esc(L(lang, 'الفترة', 'Period'))}</label>
-      <select name="period" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <select name="period" aria-label="${esc(L(lang, 'الفترة', 'Period'))}" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === period ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <label style="margin:0">${esc(L(lang, 'مقابل', 'Against'))}</label>
-      <select name="compare" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === comparePeriod ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
+      <select name="compare" aria-label="${esc(L(lang, 'فترة المقارنة', 'Comparison period'))}" style="max-width:180px">${list.map((p) => `<option value="${esc(p.period)}" ${p.period === comparePeriod ? 'selected' : ''}>${esc(fmtPeriod(p.period, lang))}</option>`).join('')}</select>
       <button class="btn sm">${esc(L(lang, 'عرض', 'Show'))}</button>
     </form>
   </div>
@@ -1119,11 +1119,11 @@ export function balanceSheetBody({ lang, bs }) {
         empty: L(lang, 'لا أرصدة', 'No balances') })}
       <div class="card">
         <h2>${esc(L(lang, 'حقوق الملكية', 'Equity'))}</h2>
-        <div class="dl">
+        <dl class="dl">
           ${bs.equity.map((r) => `<dt>${esc(r.code)} · ${esc(lang === 'en' ? r.name_en : r.name_ar)}</dt><dd><span class="mono">${money(r.balance)}</span></dd>`).join('')}
           <dt>${esc(L(lang, 'أرباح غير مقفلة', 'Profit not yet closed'))}</dt><dd><span class="mono">${money(bs.profit)}</span></dd>
           <dt class="span2"><b>${esc(L(lang, 'إجمالي حقوق الملكية', 'Total equity'))}</b> <span class="mono">${money(bs.totalEquityAndProfit)}</span></dt>
-        </div>
+        </dl>
       </div>
     </div>
   </div>

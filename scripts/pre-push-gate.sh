@@ -59,3 +59,7 @@ node scripts/crawl-roles.mjs "http://127.0.0.1:$PORT" "$DB"
 # table row for row. It is not a read of a log, and it runs in about a second, so there is no reason
 # for it to be the check somebody remembers to run.
 node scripts/restore-drill.mjs
+# And the questions a person who cannot see the screen has to ask: a control with no name, a form
+# field labelled only by a placeholder, a table whose headers are divs. axe-core runs the WCAG A and
+# AA rules over the pages that carry every kind of layout.
+node scripts/gate-a11y.mjs "http://127.0.0.1:$PORT"

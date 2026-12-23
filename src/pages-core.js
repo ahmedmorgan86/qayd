@@ -1021,8 +1021,8 @@ export function assetsBody({ lang, assets, runs, accounts, period, source, group
                Arabic screen. Two lists of our own say the month in Arabic and still send one period. -->
           <div class="field"><label for="fa-month">${esc(L(lang, 'الشهر', 'Month'))}</label>
             <div class="fa-period-pick">
-              <select id="fa-month" name="month">${monthOptions}</select>
-              <select id="fa-year" name="year">${yearOptions}</select>
+              <select id="fa-month" name="month" aria-label="${esc(L(lang, 'الشهر', 'Month'))}">${monthOptions}</select>
+              <select id="fa-year" name="year" aria-label="${esc(L(lang, 'السنة', 'Year'))}">${yearOptions}</select>
             </div>
             <input type="hidden" id="fa-period" name="period" value="${esc(period)}">
           </div>

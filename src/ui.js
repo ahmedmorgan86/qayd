@@ -430,7 +430,7 @@ h2{font-size:var(--h2);font-weight:var(--h2-w);margin:0 0 var(--s1);line-height:
 .co-meta{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s1)}
 /* A line of two dates has to be allowed to break: inside a pill it could not, and it ran past the
    card edge at 1440. */
-.co-trial{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.co-trial{display:flex;flex-direction:column;overflow-wrap:anywhere}
 .co-actions{margin-top:auto;display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s1)}
 .co-act>summary{list-style:none;cursor:pointer}
 .co-act>summary::-webkit-details-marker{display:none}
@@ -591,6 +591,9 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
 .dl dd{margin:0;padding:var(--s1) 0;border-bottom:1px solid var(--line);justify-self:stretch;text-align:start;
   font-weight:var(--w-label);display:flex;align-items:center;justify-content:flex-start;gap:var(--s1)}
 .dl dt:last-of-type,.dl dd:last-of-type{border-bottom:none}
+/* A link inside a line of text has to be told apart by more than its colour: a reader who cannot
+   see the difference between two greens sees a number with no way to tell it is a link. */
+.dl a,dd a,.ref-link{text-decoration:underline;text-underline-offset:2px}
 .dl dt.span2{grid-column:1 / -1;display:flex;align-items:center;gap:var(--s1)}
 .qrbox{background:#fdfcfa;padding:var(--s1);border-radius:var(--r-in);border:1px solid var(--line)}
 .qrbox svg{display:block}
