@@ -30,6 +30,17 @@ const base = `http://127.0.0.1:${mod.server.address().port}`;
 const chromePath = process.env.CHROME || 'google-chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A promise with a deadline. The timer does not keep the process alive, so a test that finishes
+// early still exits.
+function withDeadline(promise, ms, what) {
+  let timer = null;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the browser did not answer within ${ms}ms: ${what}`)), ms);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
 let chrome = null;
 let profile = '';
 after(() => {
@@ -55,7 +66,13 @@ async function openChrome() {
   }
   if (!targets) throw new Error(`chrome did not start: ${log.split('\n').filter(Boolean).slice(-3).join(' | ')}`);
   const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  // A browser that accepts the socket and then never answers used to hang this test until the
+  // runner killed it with no message at all, which is what turned main red for ten minutes on
+  // 23 Dec. Every step below now has a deadline of its own, so a stuck browser fails by name.
+  await withDeadline(new Promise((r, j) => {
+    ws.addEventListener('open', r, { once: true });
+    ws.addEventListener('error', () => j(new Error('the browser refused the debugging socket')), { once: true });
+  }), 15000, 'the debugging socket to open');
   let seq = 0;
   const waiting = new Map();
   ws.addEventListener('message', (e) => {
@@ -66,7 +83,7 @@ async function openChrome() {
     seq += 1;
     const mine = seq;
     ws.send(JSON.stringify({ id: mine, method, params }));
-    return new Promise((r) => waiting.set(mine, r));
+    return withDeadline(new Promise((r) => waiting.set(mine, r)), 15000, `${method}`);
   };
 }
 
