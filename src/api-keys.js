@@ -105,7 +105,7 @@ export async function create(db, companyId, { name, scopes, createdBy = null, no
   const clean = parseScopes(scopes);
   const label = String(name || '').trim();
   if (!label) throw new KeyError('no_name', 'المفتاح لازم يكون له اسم.', 'A key needs a name.');
-  if (label.length > 60) throw new KeyError('long_name', 'الاسم أطول من ٦٠ حرف.', 'The name is longer than 60 characters.');
+  if (label.length > 60) throw new KeyError('long_name', 'الاسم أطول من 60 حرف.', 'The name is longer than 60 characters.');
   const secret = newSecret();
   await setTenant(db, Number(companyId));
   const row = await db.prepare(`INSERT INTO api_keys (company_id, name, prefix, hash, scopes, created_by, created_at)

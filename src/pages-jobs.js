@@ -63,7 +63,7 @@ export function jobsBody({ lang, jobs = [], request = '' }) {
   return `${panel}
     <div class="card" style="margin-top:var(--gap)">
       <div class="actions"><h2>${esc(L(lang, 'آخر الطلبات', 'Recent requests'))}</h2>
-        <span class="muted small">${esc(L(lang, 'آخر ٢٠ طلب للشركة دي', 'The last 20 requests for this company'))}</span></div>
+        <span class="muted small">${esc(L(lang, 'آخر 20 طلب للشركة دي', 'The last 20 requests for this company'))}</span></div>
       ${jobs.length ? `<div style="overflow-x:auto"><table class="q-table">
         <thead><tr>
           <th>${esc(L(lang, 'النوع', 'Kind'))}</th>

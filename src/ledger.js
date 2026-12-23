@@ -73,7 +73,7 @@ export async function updateCompany(db, companyId, patch) {
   if (!nameAr) throw new DomainError('bad_name', 'اسم الشركة بالعربية مطلوب', 'The company name in Arabic is required');
   const rin = String(patch.rin ?? c.rin ?? '').trim();
   if (rin && !/^\d{9}$/.test(rin)) {
-    throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون ٩ أرقام', 'The tax registration number is nine digits');
+    throw new DomainError('bad_rin', 'رقم التسجيل الضريبي لازم يكون 9 أرقام', 'The tax registration number is nine digits');
   }
   // What the authority's invoice structure requires of the issuer, and what therefore cannot be
   // blank on a document that is printed or submitted: the activity code, the branch, and the

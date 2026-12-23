@@ -6,17 +6,23 @@
 // InstaPay app, and the product only records what he confirms.
 import { setTenant } from './db.js';
 
+// The number a company transfers to is the owner's, and it changes without the product changing:
+// a new wallet number must not need a commit, a gate and a deploy to reach the screen that prints
+// it. QAYD_PAY_HANDLE on the server is the one place it is set, and the fallback is the number that
+// used to be typed here twice. (GymEG carried a hard-coded gateway phone for weeks.)
+export const PAY_HANDLE = String(process.env.QAYD_PAY_HANDLE || '').trim() || '01097905455';
+
 export const METHODS = [
   {
     id: 'instapay',
     ar: 'انستاباي', en: 'InstaPay',
-    handle: '01097905455',
+    handle: PAY_HANDLE,
     label: { ar: 'عنوان انستاباي', en: 'InstaPay address' },
   },
   {
     id: 'wallet',
     ar: 'المحفظة الإلكترونية', en: 'Mobile wallet',
-    handle: '01097905455',
+    handle: PAY_HANDLE,
     label: { ar: 'رقم المحفظة', en: 'Wallet number' },
   },
 ];

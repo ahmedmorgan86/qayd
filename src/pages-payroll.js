@@ -136,7 +136,7 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
     <div class="card">
       <h2>${esc(L(lang, 'كيف يُحسب المرتب', 'How a payslip is worked out'))}</h2>
       <p class="small muted">${esc(L(lang,
-        'الصافي = الإجمالي − حصة الموظف في التأمينات − ضريبة كسب العمل. الضريبة تُحسب على أساس سنوي: يُضرب الدخل الخاضع في ١٢، يُخصم الإعفاء الشخصي، تُطبَّق الشرائح، ثم يُقسم الناتج على ١٢.',
+        'الصافي = الإجمالي − حصة الموظف في التأمينات − ضريبة كسب العمل. الضريبة تُحسب على أساس سنوي: يُضرب الدخل الخاضع في 12، يُخصم الإعفاء الشخصي، تُطبَّق الشرائح، ثم يُقسم الناتج على 12.',
         'Net = gross − the employee\'s insurance share − payroll tax. The tax is annualised: the taxable amount × 12, less the personal exemption, through the brackets, then back over 12.'))}</p>
       <p class="small muted">${esc(L(lang,
         'كل مرتب مرحَّل ينشئ قيدًا واحدًا: الرواتب مدينًا، مقابل ضريبة كسب العمل والتأمينات وصافي المستحقات دائنًا.',

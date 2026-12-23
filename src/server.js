@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
+import { BUILD_COMMIT, BUILD_BRANCH, buildLine } from './build.js';
 import { startTrial, trialDates } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
@@ -1113,8 +1114,8 @@ async function handle(req, res) {
   }
   if (url.pathname === '/api/version') {
     const body = JSON.stringify({
-      commit: process.env.RENDER_GIT_COMMIT || process.env.QAYD_COMMIT || 'dev',
-      branch: process.env.RENDER_GIT_BRANCH || 'local',
+      commit: BUILD_COMMIT,
+      branch: BUILD_BRANCH,
       started_at: BOOTED_AT,
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
@@ -4709,7 +4710,8 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null, platform: platformOwner }), flash);
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null, platform: platformOwner })
+            + buildLine(lang, BOOTED_AT), flash);
     }
     return;
   }

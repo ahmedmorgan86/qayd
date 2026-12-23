@@ -131,7 +131,7 @@ export function peoplePage({ lang, members, me, audit, canManage = false, invite
   const inviteCard = inviteLink ? `<div class="card">
     <h2 class="h2">${esc(L(lang, 'رابط الدعوة', 'The invitation link'))}</h2>
     <p class="small muted">${esc(L(lang,
-      'أرسل هذا الرابط إلى الشخص. يفتحه، يضع اسمه وكلمة مروره، ويدخل الشركة بالدور والصلاحيات المحفوظة. صالح ١٤ يومًا ولكل شخص مرة واحدة.',
+      'أرسل هذا الرابط إلى الشخص. يفتحه، يضع اسمه وكلمة مروره، ويدخل الشركة بالدور والصلاحيات المحفوظة. صالح 14 يومًا ولكل شخص مرة واحدة.',
       'Send this link to the person. They open it, set their name and a password, and land inside the company with the role and switches already saved. It works for 14 days, once.'))}</p>
     <p class="mono small" dir="ltr" style="word-break:break-all;margin:0">${esc(inviteLink)}</p>
   </div>` : '';

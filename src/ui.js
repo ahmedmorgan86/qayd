@@ -1892,7 +1892,7 @@ ${HEAD_ICONS}
   ${!invite && !signup && next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
 <h1 class="h1">${esc(title)}</h1>
 <p class="muted" style="margin-bottom:var(--s2)">${esc(codeMode
-  ? (ar ? 'أدخل الكود اللي بيظهر في تطبيق المصادقة على تليفونك (٦ أرقام)، أو كود استرجاع من اللي حفظتهم.' : 'Type the six-digit code from the authenticator app on your phone, or one of the recovery codes you saved.')
+  ? (ar ? 'أدخل الكود اللي بيظهر في تطبيق المصادقة على تليفونك (6 أرقام)، أو كود استرجاع من اللي حفظتهم.' : 'Type the six-digit code from the authenticator app on your phone, or one of the recovery codes you saved.')
   : invite
   ? (ar ? `دعوة من ${company} بدور ${role}. اختر كلمة مرور، وستدخل مباشرة بالصلاحيات التي حددها صاحب الشركة.`
         : `An invitation from ${company} as ${role}. Choose a password and you go straight in with the permissions the owner set.`)
