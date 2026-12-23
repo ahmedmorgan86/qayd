@@ -19,6 +19,30 @@ const MSG_STATUS = {
   waiting_session: { ar: 'مستني ربط الجلسة', en: 'Waiting for the session', tone: 'warn' },
 };
 
+// The provider's own vocabulary is not the person's. `last_error` holds what the seam recorded -
+// "provider_state:FAILED {...}", "provider_422 <body>" - and a screen that prints it puts English
+// words and JSON inside an Arabic page. Measured by the owner on 23 Dec. The sentence is ours; the
+// raw value stays on the element as data-wa-error, where a developer can read it and a person cannot.
+const ERROR_SENTENCE = (lang, raw) => {
+  const code = String(raw || '');
+  const ar = lang !== 'en';
+  const say = (a, e) => (ar ? a : e);
+  if (!code) return '';
+  if (code.startsWith('provider_not_configured')) return say('مفيش مزوّد واتساب متظبّط على السيرفر.', 'No WhatsApp provider is configured on this server.');
+  if (code.startsWith('provider_unreachable')) return say('السيرفر بتاع واتساب مش بيرد.', 'The WhatsApp server is not answering.');
+  if (code.startsWith('provider_state')) return say('المزوّد رجّع حالة مش مفهومة. جرّب تحديث الحالة، ولو فضلت، امسح الجلسة وابدأ من جديد.', 'The provider answered with a state this screen does not know. Refresh the state, and if it stays, delete the session and start again.');
+  const status = code.match(/^provider_(\d{3})/);
+  if (status) {
+    const n = status[1];
+    if (n === '401' || n === '403') return say('المزوّد رفض التوكن. راجع QAYD_WA_TOKEN.', 'The provider rejected the token. Check QAYD_WA_TOKEN.');
+    if (n === '404') return say('الجلسة مش موجودة عند المزوّد. ابدأ ربط جديد.', 'The provider does not have this session. Start a new link.');
+    if (n === '422') return say('المزوّد رفض الطلب: الجلسة موجودة بحالة مش بتسمح بده.', 'The provider refused the request: the session is in a state that does not allow it.');
+    if (n.startsWith('5')) return say('المزوّد وقع وهو بيجهّز الجلسة. جرّب تاني بعد شوية.', 'The provider failed while starting the session. Try again in a while.');
+    return say('المزوّد رفض الطلب.', 'The provider refused the request.');
+  }
+  return say('حصل خطأ في الربط. جرّب تحديث الحالة.', 'Something went wrong with the link. Refresh the state.');
+};
+
 export function whatsappBody({ lang, session, messages, configured }) {
   // With no provider on the server, "disconnected" reads like something a person can fix by pressing
   // connect. Nothing can be connected: sending is off until the server is given a provider, and the
@@ -35,7 +59,7 @@ export function whatsappBody({ lang, session, messages, configured }) {
       `الجلسة اسمها ${session.session_name}. كل شركة ليها جلسة لوحدها، والرسايل بتخرج من تليفون الشركة بس.`,
       `The session is ${session.session_name}. Every company has its own, and messages leave from the company's own phone only.`))}</p>
     ${session.phone ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `الرقم المتصل: ${session.phone}`, `Connected number: ${session.phone}`))}</p>` : ''}
-    ${session.last_error ? `<p class="small muted" style="margin:0 0 var(--s2)">${esc(L(lang, `آخر حالة: ${session.last_error}`, `Last state: ${session.last_error}`))}</p>` : ''}
+    ${session.last_error ? `<p class="small muted" data-wa-error="${esc(session.last_error)}" style="margin:0 0 var(--s2)">${esc(ERROR_SENTENCE(lang, session.last_error))}</p>` : ''}
     ${configured ? '' : `<div class="q-note" style="margin-bottom:var(--s2)">${esc(L(lang,
       'الإرسال مش شغال، ومش محتاج تدوس «ربط»: مفيش مزوّد واتساب على السيرفر أصلًا. الرسايل بتتحفظ في الانتظار لحد ما المزوّد يتظبط، ومش هتخرج ولا واحدة قبل كده.',
       'Sending is off, and pressing connect will not change that: this server has no WhatsApp provider at all. Messages wait in the queue and none of them leave until it does.'))}
@@ -51,6 +75,9 @@ export function whatsappBody({ lang, session, messages, configured }) {
     ${session.state === 'waiting_scan' && !session.qr_data_url ? `<div data-wa-wait data-url="/settings/whatsapp/state" data-wa-labels="${esc(JSON.stringify({
       connected: L(lang, WA_STATE_LABEL.connected.ar, WA_STATE_LABEL.connected.en),
       failed: L(lang, WA_STATE_LABEL.failed.ar, WA_STATE_LABEL.failed.en),
+      // The badge and the note are read from the same answer, so a screen can never say "waiting" in
+      // the badge and "failed" underneath: every state the provider can report has a word here.
+      waiting_scan: L(lang, WA_STATE_LABEL.waiting_scan.ar, WA_STATE_LABEL.waiting_scan.en),
       disconnected: L(lang, WA_STATE_LABEL.disconnected.ar, WA_STATE_LABEL.disconnected.en),
       failedNote: L(lang, 'المزوّد فشل في بدء الجلسة. جرّب تاني، ولو فشل برضه امسح الجلسة وابدأ من جديد.',
         'The provider failed to start the session. Try again, and if it fails again delete the session and start over.'),
