@@ -1456,16 +1456,23 @@ export async function withConnection(db, fn) {
     // write in it failed, including a backup's own history row. A savepoint around the nested
     // work makes the failure local, and the reason is logged instead of disappearing.
     if (db.driver === 'postgres') {
-      await open.client.query('SAVEPOINT qayd_nested');
+      // The name carries the nesting depth: a fixed name made a nested call's RELEASE release the
+      // outer call's savepoint, and the outer one then failed with 3B001 (savepoint does not exist)
+      // after its work had already been done - the request died for a name, not for a reason.
+      open.nestedDepth = (open.nestedDepth || 0) + 1;
+      const sp = `qayd_nested_${open.nestedDepth}`;
+      await open.client.query(`SAVEPOINT ${sp}`);
       try {
         const out = await fn();
-        await open.client.query('RELEASE SAVEPOINT qayd_nested');
+        await open.client.query(`RELEASE SAVEPOINT ${sp}`);
         return out;
       } catch (err) {
-        try { await open.client.query('ROLLBACK TO SAVEPOINT qayd_nested'); } catch { /* the transaction is gone */ }
+        try { await open.client.query(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* the transaction is gone */ }
         const why = String((err && (err.code || err.message)) || err).slice(0, 200);
         console.error(`db: a nested step failed inside a request and was rolled back to a savepoint: ${why}`);
         throw err;
+      } finally {
+        open.nestedDepth -= 1;
       }
     }
     return await fn();
@@ -1570,14 +1577,21 @@ export async function tx(db, fn) {
     // open and close its own transaction, or the work would land half-written.
     const store = als.getStore();
     if (store && store.client) {
-      await store.client.query('SAVEPOINT qayd_tx');
+      // Depth in the name, for the same reason as the nested savepoint above: two units of work
+      // nested inside one request used to share one name, and the inner RELEASE took the outer
+      // savepoint with it - a post that had already written its rows then died with 3B001.
+      store.txDepth = (store.txDepth || 0) + 1;
+      const sp = `qayd_tx_${store.txDepth}`;
+      await store.client.query(`SAVEPOINT ${sp}`);
       try {
         const out = await fn();
-        await store.client.query('RELEASE SAVEPOINT qayd_tx');
+        await store.client.query(`RELEASE SAVEPOINT ${sp}`);
         return out;
       } catch (err) {
-        await store.client.query('ROLLBACK TO SAVEPOINT qayd_tx');
+        try { await store.client.query(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* the transaction is gone */ }
         throw err;
+      } finally {
+        store.txDepth -= 1;
       }
     }
     // Outside a request there is no store to hang the transaction on, and a unit of work can still

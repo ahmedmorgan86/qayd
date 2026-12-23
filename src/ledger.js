@@ -421,6 +421,24 @@ export async function ensurePeriodOpen(db, companyId, period) {
 
 export async function closePeriod(db, companyId, period, actor) {
   await setTenant(db, companyId);
+  // Two closes of the same period at once both read "not closed yet" and both post a closing entry:
+  // the period's profit moves to retained earnings twice, and the P&L accounts end the year empty
+  // and wrong. The claim below is what decides it - the periods row moves to 'closed' exactly once,
+  // and only the request whose statement moved it goes on to post. The read above stays as the
+  // sentence a person sees; it decides nothing.
+  return await tx(db, async () => {
+  // The claim: the periods row moves to 'closed' exactly once, and only the request whose statement
+  // moved it goes on to post. The read above stays as the sentence a person sees; it decides nothing.
+  const claimPeriod = async () => {
+    const info = await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
+                ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by
+                WHERE periods.status <> 'closed'`).run(companyId, period, await nowIso(), actor || 'system');
+    if (!info.changes) {
+      throw new DomainError('already_closed',
+        `الفترة ${period} مقفلة`,
+        `Period ${period} is already closed`, 409);
+    }
+  };
   const drafts = (await db.prepare(`SELECT COUNT(*) AS n FROM v_documents WHERE status = 'draft' AND substr(issue_datetime, 1, 7) = ?`).get(period)).n;
   if (drafts > 0) {
     throw new DomainError('drafts_open',
@@ -447,23 +465,17 @@ export async function closePeriod(db, companyId, period, actor) {
   if (!closing) {
     // Nothing earned or spent in the period: there is no entry to post, and the period can
     // still be closed so nothing lands in it later.
-    await tx(db, async () => {
-      await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
-                  ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by`)
-        .run(companyId, period, await nowIso(), actor || 'system');
-      await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: null });
-    });
+    await claimPeriod();
+    await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: null });
     return { unsubmitted, entry: null };
   }
 
-  const posted = await postEntry(db, companyId, closing, actor);
-  await tx(db, async () => {
-    await db.prepare(`INSERT INTO periods (company_id, period, status, closed_at, closed_by) VALUES (?, ?, 'closed', ?, ?)
-                ON CONFLICT (company_id, period) DO UPDATE SET status='closed', closed_at=excluded.closed_at, closed_by=excluded.closed_by`)
-      .run(companyId, period, await nowIso(), actor || 'system');
-    await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: posted.id, entry_no: posted.entry_no });
-  });
+  // The claim comes before the entry: a request that did not move the period must not post at all.
+  await claimPeriod();
+  const posted = await postEntry(db, companyId, closing, actor, { closing: true });
+  await audit(db, companyId, 'period', period, 'close', actor, { unsubmitted, closing_entry: posted.id, entry_no: posted.entry_no });
   return { unsubmitted, entry: posted };
+  });
 }
 
 // The closing entry: every revenue and expense account in the period is emptied into
@@ -627,7 +639,7 @@ export async function assertEntryBalanced(db, companyId, entryId, expectedLines,
   return { lines: n, debit: dr };
 }
 
-export async function postEntry(db, companyId, input, actor) {
+export async function postEntry(db, companyId, input, actor, opts = {}) {
   await setTenant(db, companyId);
   // An archived company is read-only, and the fence belongs here rather than at the door: a job that
   // posts a rent accrual or a recurring entry calls this function directly and never passes a route.
@@ -665,7 +677,9 @@ export async function postEntry(db, companyId, input, actor) {
   }
   if (debit === 0) throw new DomainError('zero', 'القيد بقيمة صفر', 'Entry amount is zero');
 
-  await ensurePeriodOpen(db, companyId, period);
+  // The closing entry is the entry that closes the period, so the period being closed is not a
+  // reason to refuse it. Everything else - a late invoice, a payment, a reversal - is refused.
+  if (!opts.closing) await ensurePeriodOpen(db, companyId, period);
   // The memo and every line description are typed by a person, so they have ceilings like the rest.
   withinLimit(input.memo, LIMITS.memo, 'البيان', 'The memo');
   for (const l of lines) withinLimit(l.description, LIMITS.line, 'وصف السطر', 'The line description');

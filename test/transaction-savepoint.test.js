@@ -11,9 +11,12 @@ import path from 'node:path';
 const dbjs = fs.readFileSync(new URL('../src/db.js', import.meta.url), 'utf8');
 
 test('a nested step runs inside a savepoint on Postgres', () => {
-  assert.match(dbjs, /SAVEPOINT qayd_nested/, 'a nested step opens a savepoint');
-  assert.match(dbjs, /ROLLBACK TO SAVEPOINT qayd_nested/, 'and rolls back to it when it fails');
-  assert.match(dbjs, /RELEASE SAVEPOINT qayd_nested/, 'and releases it when it succeeds');
+  // The name carries the nesting depth: with one fixed name an inner RELEASE took the outer
+  // savepoint with it and the request died with 3B001 after its work was done.
+  assert.match(dbjs, /SAVEPOINT \$\{sp\}/, 'a nested step opens a savepoint');
+  assert.match(dbjs, /qayd_nested_\$\{/, 'and the savepoint name carries its depth');
+  assert.match(dbjs, /ROLLBACK TO SAVEPOINT \$\{sp\}/, 'and rolls back to it when it fails');
+  assert.match(dbjs, /RELEASE SAVEPOINT \$\{sp\}/, 'and releases it when it succeeds');
   assert.match(dbjs, /a nested step failed inside a request and was rolled back to a savepoint/,
     'a swallowed failure is logged with its reason instead of disappearing');
 });

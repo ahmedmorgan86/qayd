@@ -7,7 +7,7 @@
 //
 // The tables are migration 027. Nothing here posts money: the invoice still posts through
 // src/ledger.js, and this module only answers whether it is allowed to.
-import { setTenant } from './db.js';
+import { setTenant, tx } from './db.js';
 import { DomainError, nextNumber, audit } from './ledger.js';
 
 const PO_STATES = ['draft', 'approved', 'ordered', 'partially_received', 'received', 'cancelled'];
@@ -157,17 +157,34 @@ export async function createReceipt(db, companyId, input, actor) {
 // is history, and a mistake is corrected by a second receipt, not by editing this one.
 export async function postReceipt(db, companyId, id, actor) {
   await setTenant(db, companyId);
+  // The receipt row is locked, and its status is read, inside the transaction that moves the
+  // quantities. Read outside one, two requests both see 'draft', both add the ordered quantity and
+  // both mark it posted: the stock arrives twice while the receipt says it arrived once. The lock
+  // serialises them, so the second request reads 'posted' and answers with the receipt that is
+  // already there. The CHECK on purchase_order_lines only stops the quantity going past what was
+  // ordered; it says nothing about the same receipt being posted twice.
+  return await tx(db, async () => {
   const receipt = await db.prepare('SELECT * FROM goods_receipts WHERE company_id = ? AND id = ?').get(companyId, Number(id));
   if (!receipt) throw new DomainError('missing', 'إذن الاستلام غير موجود', 'That receipt does not exist', 404);
   if (receipt.status === 'posted') return { id: Number(receipt.id), status: 'posted', replayed: true };
   if (receipt.status !== 'draft') throw new DomainError('bad_status', 'الإذن مش مسودة', 'That receipt is not a draft', 409);
   const lines = await db.prepare('SELECT * FROM goods_receipt_lines WHERE company_id = ? AND receipt_id = ?').all(companyId, Number(id));
+  // Everything the receipt can be refused for is checked before anything moves, so the claim below
+  // is the only thing that decides which request owns this receipt.
   for (const line of lines) {
     const poLine = await db.prepare('SELECT * FROM purchase_order_lines WHERE company_id = ? AND id = ?').get(companyId, Number(line.po_line_id));
     const left = Number(poLine.quantity_milli) - Number(poLine.received_milli);
     if (Number(line.quantity_milli) > left) {
       throw new DomainError('over_receipt', 'المستلم أكبر من المتبقي في الأمر', 'More received than the order has left', 409);
     }
+  }
+  // The claim is one statement that can succeed once: draft becomes posted, and only the request
+  // whose UPDATE matched a draft row goes on to move quantities. A second request's UPDATE matches
+  // nothing (the row it waited on is posted now) and answers with the receipt that is already
+  // there, instead of receiving the same goods a second time.
+  const claim = await db.prepare("UPDATE goods_receipts SET status = 'posted' WHERE company_id = ? AND id = ? AND status = 'draft'").run(companyId, Number(id));
+  if (!claim.changes) return { id: Number(id), status: 'posted', replayed: true };
+  for (const line of lines) {
     try {
       await db.prepare('UPDATE purchase_order_lines SET received_milli = received_milli + ? WHERE company_id = ? AND id = ?')
         .run(Number(line.quantity_milli), companyId, Number(line.po_line_id));
@@ -180,7 +197,6 @@ export async function postReceipt(db, companyId, id, actor) {
       throw err;
     }
   }
-  await db.prepare("UPDATE goods_receipts SET status = 'posted' WHERE company_id = ? AND id = ?").run(companyId, Number(id));
   const poLines = await db.prepare('SELECT quantity_milli, received_milli FROM purchase_order_lines WHERE company_id = ? AND po_id = ?')
     .all(companyId, Number(receipt.po_id));
   const allIn = poLines.every((l) => Number(l.received_milli) >= Number(l.quantity_milli));
@@ -189,6 +205,7 @@ export async function postReceipt(db, companyId, id, actor) {
   await db.prepare('UPDATE purchase_orders SET status = ? WHERE company_id = ? AND id = ?').run(poStatus, companyId, Number(receipt.po_id));
   await audit(db, companyId, 'goods_receipt', Number(id), 'post', actor || 0, { po_id: Number(receipt.po_id), po_status: poStatus });
   return { id: Number(id), status: 'posted', po_status: poStatus };
+  });
 }
 
 export async function linkBill(db, companyId, input, actor) {
