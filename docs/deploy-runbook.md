@@ -93,6 +93,36 @@ Note that the console role is the table owner and bypasses row level security, s
 cannot prove that the app role is isolated. Isolation is proved by the schema (RLS enabled and
 forced, a policy present) and by the app role's own attributes (not owner, no BYPASSRLS).
 
+### A migration that creates anything must be applied by the owner before the deploy
+
+The boot runs the numbered migrations as the **app** role, and that role has no `CREATE` on
+`schema public`. That is deliberate: the role the server runs as must not be able to change the
+schema, so a compromise of the running app cannot drop a table.
+
+The consequence is a rule, not a preference: a migration that creates or alters an object (DDL) is
+applied from the Neon console as the owner **before** the deploy, and the boot then finds the objects
+present and records the migration as applied without running it. A migration that only writes data
+(DML, like the trial backfill in 040) runs fine as the app role and needs no separate step.
+
+Measured on 2026-12-23 with migration 041 (`alerts`): two deploys of `19ddaea` failed identically at
+boot with
+
+    migrations: this role cannot change the schema (migration 041_alerts cannot run as this role
+    (permission denied for schema public) and its objects are not in the database yet. ...)
+    schema: the migration failed and 1 object(s) are missing, so the server will not start: table alerts
+
+The guard did exactly what it was built to do - it stopped rather than serving a schema the code
+expects and the database does not have - and the previous instance kept serving throughout. After
+the table, its grants and its index were applied from the console, the next deploy booted and the
+migration was recorded as applied.
+
+**The decision, and its cost.** The owner credential stays out of the deploy environment: no
+`DATABASE_URL` with owner rights in a build container, no migration step that can rewrite the
+database if the build is compromised. The cost is that a DDL migration shipped without the console
+step fails one deploy, loudly, and must be applied and redeployed. That cost is paid by us, once,
+and is visible in a minute; the other trade - putting the owner credential where the app's
+environment can read it - is paid by every future compromise of that environment.
+
 ### A new table is five places, not two
 
 Measured the hard way on 2026-12-22, twice: the morning shipped migration 026 with no ledger row and
