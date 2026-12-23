@@ -9,6 +9,7 @@ import { trialEndFor, trialStartFor } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
 import { memoryBody } from './pages-memory.js';
+import { jobsBody } from './pages-jobs.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
@@ -4402,11 +4403,85 @@ document.getElementById('f').addEventListener('load', function () {
     }
     return;
   }
+  // The file a finished job produced. It comes before the status route because it is a different
+  // answer to the same prefix, and a download that returned JSON would be a download that failed.
+  const jobFile = url.pathname.match(/^\/jobs\/([^/]+)\/file$/);
+  if (jobFile && req.method === 'GET') {
+    const found = await withConnection(db, () => J.file(db, companyId, decodeURIComponent(jobFile[1])));
+    if (!found) { sendJson(res, 404, { error: 'no file for that request' }); return; }
+    res.writeHead(200, {
+      'Content-Type': found.mime_type,
+      'Content-Length': found.bytes.length,
+      'Content-Disposition': `attachment; filename="${String(found.filename).replace(/[^\w.\-]/g, '_')}"`,
+      'Cache-Control': 'no-store, must-revalidate',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(found.bytes);
+    return;
+  }
   if (url.pathname.startsWith('/jobs/') && req.method === 'GET') {
     const id = url.pathname.slice('/jobs/'.length);
     const found = await withConnection(db, () => J.status(db, companyId, id));
     if (!found) { sendJson(res, 404, { error: 'not found' }); return; }
     sendJson(res, 200, found);
+    return;
+  }
+  if (url.pathname === '/jobs' && req.method === 'GET') {
+    const request = String(url.searchParams.get('request') || '');
+    const recent = await withConnection(db, () => J.list(db, companyId, { limit: 20 }));
+    page(res, ctx, t(lang, 'الشغل اللي في الخلفية', 'Work in the background'),
+      t(lang, 'الطلبات اللي بتاخد وقت، ونتيجتها لما تجهز', 'The requests that take a while, and their result when it is ready'),
+      jobsBody({ lang, jobs: recent, request }), flash);
+    return;
+  }
+  // Starting that work. A browser form gets the screen it can watch; a caller that asked for JSON
+  // gets the request id and polls, which is what the API contract says.
+  const bgExport = url.pathname.match(/^\/reports\/([a-z-]+)\/export-async$/);
+  if (bgExport && req.method === 'POST') {
+    const body = await readBody(req);
+    const kind = bgExport[1];
+    if (!isReport(kind)) { sendJson(res, 404, { error: 'unknown report' }); return; }
+    const query = {};
+    for (const [k, v] of Object.entries(body)) if (!['format', 'request_id', 'ui'].includes(k)) query[k] = String(v);
+    const payload = { report: kind, format: String(body.format || 'xlsx'), query, lang };
+    try {
+      const made = await withConnection(db, () => J.submit(db, companyId, 'export_report', payload,
+        { requestId: String(body.request_id || '') || null }));
+      if (String(body.ui || '') === '1') { redirect(res, `/jobs?request=${encodeURIComponent(made.request_id)}`); return; }
+      sendJson(res, 202, made);
+    } catch (err) {
+      sendJson(res, 400, { error: String((err && (err.message || err.code)) || 'bad request').slice(0, 200) });
+    }
+    return;
+  }
+  const bgReport = url.pathname.match(/^\/reports\/([a-z-]+)\/build-async$/);
+  if (bgReport && req.method === 'POST') {
+    const body = await readBody(req);
+    const kind = bgReport[1];
+    if (!isReport(kind)) { sendJson(res, 404, { error: 'unknown report' }); return; }
+    const query = {};
+    for (const [k, v] of Object.entries(body)) if (!['request_id', 'ui'].includes(k)) query[k] = String(v);
+    try {
+      const made = await withConnection(db, () => J.submit(db, companyId, 'report_big', { report: kind, query, lang },
+        { requestId: String(body.request_id || '') || null }));
+      if (String(body.ui || '') === '1') { redirect(res, `/jobs?request=${encodeURIComponent(made.request_id)}`); return; }
+      sendJson(res, 202, made);
+    } catch (err) {
+      sendJson(res, 400, { error: String((err && (err.message || err.code)) || 'bad request').slice(0, 200) });
+    }
+    return;
+  }
+  const bgEta = url.pathname.match(/^\/documents\/(\d+)\/submit-async$/);
+  if (bgEta && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await withConnection(db, () => J.submit(db, companyId, 'eta_submit', { document_id: Number(bgEta[1]) },
+        { requestId: String(body.request_id || '') || null }));
+      if (String(body.ui || '') === '1') { redirect(res, `/jobs?request=${encodeURIComponent(made.request_id)}`); return; }
+      sendJson(res, 202, made);
+    } catch (err) {
+      sendJson(res, 400, { error: String((err && (err.message || err.code)) || 'bad request').slice(0, 200) });
+    }
     return;
   }
   if (url.pathname === '/settings/memory' && req.method === 'GET') {

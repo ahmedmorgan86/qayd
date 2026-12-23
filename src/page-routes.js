@@ -16,6 +16,8 @@ export const PAGE_ROUTES = [
   // The screens that arrived with the till, payroll, stock and the notification centre were
   // built after this list was written, so the gate walked past them for weeks.
   '/assistant', '/shift', '/billing', '/account/sessions', '/pos', '/payroll', '/inventory', '/items', '/items/1', '/notifications', '/pricing', '/plans',
+  // The queue screen: what was asked for in the background, how far it got, and the file.
+  '/jobs',
 ];
 
 // The documents search in the top bar belongs to the list screens and nowhere else: it looks for an
@@ -30,6 +32,8 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // The background form of a period close answers JSON with a request id; there is no page to
   // measure, and its proof is a request and a poll, not a screenshot.
   '/periods/close-async',
+  // The other three background starts answer JSON or a redirect to the queue screen.
+  '/reports/vat/export-async', '/reports/vat/build-async', '/documents/1/submit-async',
   '/invoices/credit', '/purchases/credit', '/purchase-orders/1/receipts', '/invoices/1/link-order', '/goods-receipts/1/post', '/platform/subscribe', '/platform/company/delete',
   '/assets/depreciation', '/assets/orphans', '/documents/1/pay', '/partners/1/print', '/reports/vat-year/print', '/banks/reconcile', '/banks/tick', '/recurring/post', '/fifo/method', '/fifo/carry', '/stocktake', '/approvals/rules', '/approvals/decide', '/pos/sell', '/shift/open', '/shift/close', '/account/sessions/revoke', '/account/sessions/revoke-others', '/billing/claim', '/platform/claim', '/payroll/employee', '/payroll/run', '/payroll/insurance', '/inventory/branch', '/inventory/move', '/currencies/rate', '/manufacturing/bom', '/manufacturing/complete', '/projects/close',
   // The second step of a sign-in is a POST that answers with a page; it is not a route a signed-in

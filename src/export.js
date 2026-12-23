@@ -423,7 +423,16 @@ export function exportBar(lang, kind, params = {}) {
     return `/reports/${kind}/export?${q.toString()}`;
   };
   const link = (format, label) => `<a class="btn ghost small" href="${href(format)}" style="margin-inline-start:8px">${label}</a>`;
+  // The same workbook, built away from the request. A report big enough to make the browser wait is
+  // the reason this exists: the person is sent to the queue screen, which watches it and hands over
+  // the file, instead of a tab that hangs until the server gives up.
+  const hidden = [...search.entries()]
+    .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join('');
+  const background = `<form method="post" action="/reports/${escapeHtml(kind)}/export-async" style="display:inline;margin-inline-start:8px">
+      <input type="hidden" name="format" value="xlsx"><input type="hidden" name="ui" value="1">${hidden}
+      <button class="btn ghost small" type="submit">${ar ? 'في الخلفية' : 'In the background'}</button>
+    </form>`;
   return `<div class="q-page-actions" style="margin:0 0 var(--s1)">
-    ${link('xlsx', ar ? 'Excel' : 'Excel')}${link('csv', ar ? 'CSV' : 'CSV')}${link('print', ar ? 'طباعة / PDF' : 'Print / PDF')}
+    ${link('xlsx', ar ? 'Excel' : 'Excel')}${link('csv', ar ? 'CSV' : 'CSV')}${link('print', ar ? 'طباعة / PDF' : 'Print / PDF')}${background}
   </div>`;
 }

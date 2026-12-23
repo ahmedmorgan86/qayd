@@ -28,6 +28,18 @@ export function registerJob(kind, handler) {
   HANDLERS.set(kind, handler);
 }
 
+// What a thrown thing actually said, in the order a person can use it: the domain sentence, then a
+// plain message, then the code, then the type of a throw that carried nothing.
+export function reasonOf(err) {
+  if (err === null || err === undefined) return 'unknown error';
+  if (typeof err === 'string') return err.slice(0, 800);
+  const code = err.code ? String(err.code) : '';
+  const sentence = String(err.ar || err.en || '');
+  const message = err.message && String(err.message) !== code ? String(err.message) : '';
+  const text = sentence || message || code || (err.constructor && err.constructor.name) || 'unknown error';
+  return (sentence && code && !text.includes(code) ? `${text} (${code})` : text).slice(0, 800);
+}
+
 export async function submit(db, companyId, kind, payload = {}, { requestId = null, now = new Date() } = {}) {
   if (!KINDS.has(kind)) throw new JobError('unknown_kind', `Unknown job kind: ${kind}`);
   await setTenant(db, Number(companyId));
@@ -53,16 +65,54 @@ export async function status(db, companyId, requestId) {
   const row = await db.prepare('SELECT * FROM jobs WHERE request_id = ? AND company_id = ?')
     .get(String(requestId), Number(companyId));
   if (!row) return null;
+  return shape(row);
+}
+
+// A job that carries a file keeps its bytes in the result and its name, type and size beside them.
+// The poller is handed the description and a download path, never the bytes: a status check that
+// pulled a megabyte of base64 to learn the file is ready would be the slowest way to say "done".
+function shape(row) {
+  const result = row.result ? safeJson(row.result) : null;
+  let shown = result;
+  if (result && typeof result === 'object' && result.data) {
+    const copy = { ...result };
+    delete copy.data;
+    copy.file = { ...(copy.file || {}), download: `/jobs/${encodeURIComponent(row.request_id)}/file` };
+    shown = copy;
+  }
   return {
     request_id: row.request_id,
     kind: row.kind,
     status: row.status,
-    result: row.result ? safeJson(row.result) : null,
+    result: shown,
     error: row.error || null,
     created_at: row.created_at,
     started_at: row.started_at,
     finished_at: row.finished_at,
   };
+}
+
+// The file a finished job produced, or null. Same tenant scope as every other read.
+export async function file(db, companyId, requestId) {
+  await setTenant(db, Number(companyId));
+  const row = await db.prepare('SELECT * FROM jobs WHERE request_id = ? AND company_id = ?')
+    .get(String(requestId), Number(companyId));
+  if (!row || row.status !== 'done' || !row.result) return null;
+  const result = safeJson(row.result);
+  if (!result || !result.data) return null;
+  return {
+    filename: (result.file && result.file.filename) || 'export',
+    mime_type: (result.file && result.file.mime_type) || 'application/octet-stream',
+    bytes: Buffer.from(String(result.data), 'base64'),
+  };
+}
+
+// The recent queue for one company, for the screen that shows what was asked for and how it went.
+export async function list(db, companyId, { limit = 20 } = {}) {
+  await setTenant(db, Number(companyId));
+  const rows = await db.prepare('SELECT * FROM jobs WHERE company_id = ? ORDER BY id DESC LIMIT ?')
+    .all(Number(companyId), Number(limit));
+  return rows.map(shape);
 }
 
 function safeJson(text) {
@@ -109,11 +159,11 @@ export async function runNext(db, { now = new Date() } = {}) {
       });
       return { id: Number(job.id), status: 'done' };
     } catch (err) {
-      // The real reason, not the word 'failed'. A DomainError carries a sentence for a person;
-      // anything else carries its message, and a message-less throw still names its type.
-      const why = String(
-        (err && (err.message || err.code)) || (err && err.constructor && err.constructor.name) || 'unknown error',
-      ).slice(0, 800);
+      // The real reason, not the word 'failed'. A DomainError carries a sentence for a person in ar/en
+      // and the code in message, so taking the message first recorded the word "missing" for a document
+      // that was not there - true, and useless to the person waiting. The sentence wins; the code stays
+      // beside it so a machine can still read it.
+      const why = reasonOf(err);
       await withConnection(db, async () => {
         await setTenant(db, companyId);
         return db.prepare("UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?")

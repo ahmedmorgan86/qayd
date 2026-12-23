@@ -173,6 +173,10 @@ const ROUTE_RULES = [
   ['/cost-centers', 'accounts'],
   ['/periods', 'accounts'],
   ['/reports', 'reports'],
+  // The queue screen and the file it hands over belong to reports: what starts work there today is a
+  // report export, and the file is the report. A path with no rule is refused, which is how the first
+  // request for /jobs answered 403 in its own test.
+  ['/jobs', 'reports'],
   // These screens were built after the matrix and never added here, so a viewer reached them: a path
   // with no area was allowed, which made every unlisted screen open to every role. Each has an area
   // now, and an area nobody listed is a denial.

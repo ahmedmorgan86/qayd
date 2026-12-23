@@ -220,6 +220,14 @@ body[data-loading] .q-body>:not(.navsk){display:none}
    the floor would be a promise in a comment. Written this way it holds in every theme. */
 a.q-btn,button.q-btn,a.btn,button.btn,select,summary,[role="button"],.q-tab,.q-chip{min-height:44px}
 a.btn.btn,button.btn.btn,.q-btn.q-btn{min-height:48px;min-width:44px}
+/* A report screen's export bar is a row of .btn controls, and this stylesheet never painted one: an
+   <a> came out as bare text and the background button came out as Chrome's own grey face, which the
+   visual gate rejects on the one report that renders through this shell. Painted here from the
+   shell's own tokens, so the bar looks like the product in every theme. */
+a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  padding:0 16px;border-radius:var(--r-in);border:1px solid var(--c-border);
+  background:var(--c-surface-2);color:var(--c-ink);font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
+a.btn:hover,button.btn:hover{filter:brightness(1.04)}
 /* A field is aimed at, so it is 44 at the very least and 48 in practice: the minimum is a
    floor for the odd dense screen, not the size a form is drawn at. */
 input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]){min-height:48px}
