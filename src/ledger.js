@@ -399,14 +399,34 @@ export async function setCostCenterActive(db, companyId, code, active, actor) {
 
 export async function listPeriods(db, companyId) {
   await setTenant(db, companyId);
-  // A closed period carries the closing entry that closed it; the screens link to it, and
-  // the reopen button only appears where there is nothing posted to reverse.
-  return await db.prepare(`SELECT p.*, c.id AS closing_entry_id, c.entry_no AS closing_entry_no,
-      c.entry_date AS closing_entry_date, r.id AS reopen_entry_id, r.entry_no AS reopen_entry_no
-    FROM v_periods p
-    LEFT JOIN v_journal_entries c ON c.period = p.period AND c.source = 'closing'
-    LEFT JOIN v_journal_entries r ON r.reversal_of = c.id AND r.source = 'reopen'
-    ORDER BY p.period DESC`).all();
+  // One row per period, always.
+  //
+  // This was a LEFT JOIN onto the closing entries, and a period that was closed, reopened and closed
+  // again has more than one of those: the join then answered the same period twice or three times.
+  // Measured on the live installation on 23 Dec: the period picker on the VAT screen listed
+  // "ديسمبر 2026" three times and the owner saw it. A list of periods is a list of periods; which
+  // closing entry closed it last is a fact to attach, not a row to multiply by.
+  const periods = await db.prepare('SELECT * FROM v_periods ORDER BY period DESC').all();
+  const closings = await db.prepare(`SELECT id, entry_no, entry_date, period FROM v_journal_entries
+                                     WHERE source = 'closing' ORDER BY id DESC`).all();
+  const reopens = await db.prepare(`SELECT id, entry_no, reversal_of FROM v_journal_entries
+                                    WHERE source = 'reopen' ORDER BY id DESC`).all();
+  const newestClosing = new Map();
+  for (const c of closings) if (!newestClosing.has(c.period)) newestClosing.set(c.period, c);
+  const newestReopen = new Map();
+  for (const r of reopens) if (r.reversal_of && !newestReopen.has(Number(r.reversal_of))) newestReopen.set(Number(r.reversal_of), r);
+  return periods.map((p) => {
+    const c = newestClosing.get(p.period) || null;
+    const r = c ? (newestReopen.get(Number(c.id)) || null) : null;
+    return {
+      ...p,
+      closing_entry_id: c ? c.id : null,
+      closing_entry_no: c ? c.entry_no : null,
+      closing_entry_date: c ? c.entry_date : null,
+      reopen_entry_id: r ? r.id : null,
+      reopen_entry_no: r ? r.entry_no : null,
+    };
+  });
 }
 
 export async function ensurePeriodOpen(db, companyId, period) {
