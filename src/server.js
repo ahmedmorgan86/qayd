@@ -61,6 +61,7 @@ import { whatsappBody } from './pages-whatsapp.js';
 import { getSession as waGetSession, listMessages as waListMessages, startSession as waStartSession,
   refreshSession as waRefreshSession, closeSession as waCloseSession, providerReady as waProviderReady,
   startWorker as waStartWorker, handleWebhook as waHandleWebhook, waConfig,
+  reviveUnreachable as waReviveUnreachable,
   queueMessage as waQueueMessage, processQueue as waProcessQueue, deleteSession as waDeleteSession,
   probeProvider as waProbeProvider,
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
@@ -200,6 +201,15 @@ try {
 // The queue is drained on a timer, one company at a time, each through its own session. With no
 // provider configured the worker returns without touching anything, so a self-hosted install with
 // WhatsApp off carries no background traffic.
+// Before the worker takes its first tick, give back the messages that stopped because the provider
+// was not answering. A deploy is a new start for the code and for the provider both, and the owner
+// should not have to press a button that says "send a test message" to find that out.
+try {
+  const revived = await withConnection(db, () => waReviveUnreachable(db));
+  if (revived) console.log(`whatsapp: ${revived} message(s) back in the queue after the restart`);
+} catch (error) {
+  console.error('whatsapp: revive after restart failed', error && (error.message || String(error)));
+}
 const waWorker = waStartWorker(db);
 console.log(`whatsapp: worker ${waProviderReady() ? 'running' : 'idle, no provider configured'}`);
 console.log(`chart: ${chart.companies} companies, ${chart.applied} mounted now`);

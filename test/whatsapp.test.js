@@ -127,6 +127,44 @@ test('a failure keeps what the provider actually said, not only the name we gave
   assert.match(row.error, /timeout/);
 });
 
+test('a message that stopped on an unreachable provider comes back once after a restart', async () => {
+  // The owner should not have to press "send a test message" again after a deploy to find out
+  // whether the provider is back. One restart, one more run of attempts.
+  const made = await W.queueMessage(db, COMPANY, { kind: 'test', partnerId: PARTNER, phone: '01000000004', docId: 12, now: noon });
+  const down = async () => ({ ok: false, code: 'provider_unreachable', detail: 'connect ECONNREFUSED' });
+  let now = noon;
+  for (let i = 1; i <= W.MAX_ATTEMPTS; i += 1) {
+    await W.processQueue(db, COMPANY, { send: down, now, config });
+    const row = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+    now = new Date(Date.parse(row.next_at));
+  }
+  let row = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+  assert.equal(row.status, 'failed');
+  // The queue is shared with the tests above, so the count is at least this row; what matters is
+  // that this row is the one that comes back, with its attempts back at zero.
+  assert.ok(await W.reviveUnreachable(db, { now: new Date(Date.parse(row.created_at) + 60000) }) >= 1);
+  row = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+  assert.equal(row.status, 'queued');
+  assert.equal(row.attempts, 0, 'it gets the full run of attempts again');
+  assert.equal(row.error, null);
+});
+
+test('a message the provider refused for its own reason is not revived by a restart', async () => {
+  const made = await W.queueMessage(db, COMPANY, { kind: 'test', partnerId: PARTNER, phone: '01000000005', docId: 12, now: noon });
+  const refused = async () => ({ ok: false, code: 'provider_400', detail: 'not a whatsapp number' });
+  let now = noon;
+  for (let i = 1; i <= W.MAX_ATTEMPTS; i += 1) {
+    await W.processQueue(db, COMPANY, { send: refused, now, config });
+    const row = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+    now = new Date(Date.parse(row.next_at));
+  }
+  const before = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+  assert.equal(before.status, 'failed');
+  await W.reviveUnreachable(db, { now: new Date(Date.parse(before.created_at) + 60000) });
+  const after = (await W.listMessages(db, COMPANY)).find((r) => r.id === made.id);
+  assert.equal(after.status, 'failed', 'a refused send stays refused');
+});
+
 test('the provider is given eight seconds, and a send fifteen', () => {
   // The numbers are the seam's, not a caller's: a read that has not come back in eight seconds is
   // not coming back, and a send waits for the phone, which is slower than the server.

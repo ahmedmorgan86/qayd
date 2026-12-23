@@ -659,6 +659,23 @@ export async function reviveWaiting(db) {
   return Number(info.changes || 0);
 }
 
+// A deploy is the one moment the reason a message stopped may be gone: the provider was down, or the
+// code that talked to it was. So a message that gave up on an unreachable provider gets one more run
+// of attempts, once, at boot. Not on every tick - that would hammer a provider that is really down -
+// and not never, which leaves the owner pressing a button the product should have pressed.
+// Only the last day, and only sends that never left: an old row is history, and a message the
+// provider refused for its own reasons (a bad number, a missing template) is not unreachable and
+// comes back unchanged.
+export async function reviveUnreachable(db, { now = new Date(), windowHours = 24 } = {}) {
+  const since = new Date(now.getTime() - windowHours * 3600 * 1000).toISOString();
+  const info = await db.prepare(`UPDATE wa_messages
+                                    SET status = 'queued', attempts = 0, next_at = ?, error = NULL
+                                  WHERE status = 'failed' AND sent_at IS NULL
+                                    AND created_at >= ? AND error LIKE 'provider_unreachable%'`)
+    .run(now.toISOString(), since);
+  return Number(info.changes || 0);
+}
+
 export function startWorker(db, { intervalMs = 60 * 1000, config = waConfig() } = {}) {
   let running = false;
   const tick = async () => {
