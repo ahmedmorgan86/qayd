@@ -2601,6 +2601,7 @@ export function navGroups(lang, { people = false, platform = false } = {}) {
     ] },
     { label: L(lang, 'الإعدادات', 'Settings'), items: [
       ['/settings', L(lang, 'الإعدادات والتكامل', 'Settings and integration')],
+      ['/settings/memory', L(lang, 'ملف ذاكرة الشركة', 'Company memory file')],
       ...(people ? [['/people', L(lang, 'الأشخاص', 'People')]] : []),
       ...(platform ? [['/platform', L(lang, 'المنصّة', 'Platform')]] : []),
     ] },

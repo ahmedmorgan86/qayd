@@ -8,6 +8,7 @@ import { THEME_KEYS } from './palette.js';
 import { trialEndFor, trialStartFor } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
+import { memoryBody } from './pages-memory.js';
 import { auditBody } from './pages-audit.js';
 import { isReport, REPORTS, assertWithinLimits, csvText, printHtml, workbook, exportBar, ExportLimitError } from './export.js';
 import { seedIfEmpty } from './seed.js';
@@ -17,6 +18,7 @@ import { importPanel } from './pages-import.js';
 import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
+import * as CM from './company-memory.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
 import * as MF from './manufacturing.js';
@@ -1272,7 +1274,7 @@ async function handle(req, res) {
     // a refusal shows the app's own page instead of a bare "forbidden".
     // The company's WhatsApp connection is the owner's: it is the company's phone, and a wrong
     // link sends the company's invoices from the wrong number.
-    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup',
+    const OWNER_ONLY = ['/periods/close', '/periods/reopen', '/settings/backup', '/settings/memory',
       '/settings/whatsapp/start', '/settings/whatsapp/refresh', '/settings/whatsapp/close'];
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     // An account whose subscription ended keeps every book readable and stops taking new work.
@@ -4382,6 +4384,34 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/settings/whatsapp/close' && req.method === 'POST') {
     await waCloseSession(db, companyId);
     redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, 'تم فصل الجلسة', 'The session was disconnected')));
+    return;
+  }
+  if (url.pathname === '/settings/memory' && req.method === 'GET') {
+    // The file is written when it is read, so what a person opens is always built from what the
+    // company is now, not from the day somebody last saved a note.
+    let text = '';
+    let failed = '';
+    try {
+      text = (await CM.writeCompanyMemory(db, companyId)).text;
+    } catch (err) {
+      failed = String(err && err.message ? err.message : err).slice(0, 160);
+    }
+    const notes = await L.getSetting(db, companyId, CM.NOTES_KEY, '');
+    page(res, ctx, t(lang, 'ملف ذاكرة الشركة', 'The company memory file'),
+      t(lang, 'ملف صغير مقروء: مين الشركة، والإعدادات المهمة، وملاحظاتك',
+        'One small readable file: who the company is, the settings that matter, and your notes'),
+      memoryBody({ lang, text, notes, failed, ok: url.searchParams.get('ok') || '', err: url.searchParams.get('err') || '' }), flash);
+    return;
+  }
+  if (url.pathname === '/settings/memory' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      await CM.setMemoryNotes(db, companyId, body.notes || '');
+      redirect(res, '/settings/memory?ok=' + encodeURIComponent(t(lang, 'الملاحظات اتحفظت والملف اتكتب من جديد.', 'The notes are saved and the file was rewritten.')));
+    } catch (err) {
+      const why = err && err.messageFor ? err.messageFor(lang) : String(err && err.message ? err.message : err).slice(0, 160);
+      redirect(res, '/settings/memory?err=' + encodeURIComponent(why));
+    }
     return;
   }
   if (url.pathname === '/settings/backup' && req.method === 'GET') {
