@@ -4,7 +4,7 @@ import { L, fmtDate, fmtDayFirst, dateHint } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
-export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today }) {
+export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today, values = null }) {
   const ar = lang !== 'en';
   const money = (c) => fmtMoney(c, ar ? 'ar' : 'en');
 
@@ -119,13 +119,13 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
       <h2>${esc(L(lang, 'موظف جديد', 'New employee'))}</h2>
       <form method="post" action="/payroll/employee">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="12" dir="ltr" placeholder="EMP-01" required></div>
-          <div class="field"><label>${esc(L(lang, 'الراتب الشهري (جنيه)', 'Monthly gross (EGP)'))}</label><input name="gross" inputmode="decimal" dir="ltr" placeholder="0.00" required></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="12" dir="ltr" placeholder="EMP-01" required value="${esc(values && values.code ? values.code : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'الراتب الشهري (جنيه)', 'Monthly gross (EGP)'))}</label><input name="gross" inputmode="decimal" dir="ltr" placeholder="0.00" required value="${esc(values && values.gross ? values.gross : '')}"></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
-          <div class="field"><label>${esc(L(lang, 'تاريخ التعيين', 'Hired on'))}</label><input type="text" inputmode="numeric" name="hired_on" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today))}"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'تاريخ التعيين', 'Hired on'))}</label><input type="text" inputmode="numeric" name="hired_on" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(values && values.hired_on ? values.hired_on : today))}"></div>
         </div>
         <label class="small" style="display:flex;gap:var(--s1);align-items:center;margin-bottom:var(--s1)">
           <input type="checkbox" name="insured" value="1" checked style="width:auto"> ${esc(L(lang, 'مؤمَّن عليه اجتماعيًا', 'Insured for social insurance'))}

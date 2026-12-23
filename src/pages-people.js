@@ -69,7 +69,7 @@ const ACTION_LABEL = {
   delete: ['حذف', 'Delete'],
 };
 
-export function peoplePage({ lang, members, me, audit, canManage = false, inviteToken = '', origin = '' }) {
+export function peoplePage({ lang, members, me, audit, canManage = false, inviteToken = '', origin = '', values = null }) {
   const ar = lang !== 'en';
   const roleOptions = (current) => ROLES.map((r) => `<option value="${r}"${r === current ? ' selected' : ''}>${esc(ROLE_LABEL[r][ar ? 0 : 1])}</option>`).join('');
 
@@ -140,14 +140,11 @@ export function peoplePage({ lang, members, me, audit, canManage = false, invite
     <p class="muted small">${esc(L(lang, 'أضف بالبريد، واختر الدور، ثم عدّل المفاتيح في بطاقته. تحتاج أن يكون له حساب في قيد أولًا.', 'Add by email, pick a role, then adjust the switches in their card. They need a Qayd account first.'))}</p>
     <form method="post" action="/people/add" class="row3">
       <label class="field">${esc(L(lang, 'البريد الإلكتروني', 'Email'))}
-        <input type="email" name="email" required dir="ltr"></label>
+        <input type="email" name="email" required dir="ltr" value="${esc(values && values.email ? values.email : '')}"></label>
       <label class="field">${esc(L(lang, 'الدور', 'Role'))}
         <select name="role">
-          <option value="manager">${esc(L(lang, 'مدير', 'Manager'))}</option>
-          <option value="accountant">${esc(L(lang, 'محاسب', 'Accountant'))}</option>
-          <option value="cashier">${esc(L(lang, 'كاشير', 'Cashier'))}</option>
-          <option value="storekeeper">${esc(L(lang, 'أمين مخزن', 'Storekeeper'))}</option>
-          <option value="viewer" selected>${esc(L(lang, 'مشاهد', 'Viewer'))}</option>
+          ${[['manager', 'مدير', 'Manager'], ['accountant', 'محاسب', 'Accountant'], ['cashier', 'كاشير', 'Cashier'], ['storekeeper', 'أمين مخزن', 'Storekeeper'], ['viewer', 'مشاهد', 'Viewer']]
+    .map(([v, a, e]) => `<option value="${v}"${(values && values.role ? values.role : 'viewer') === v ? ' selected' : ''}>${esc(L(lang, a, e))}</option>`).join('')}
         </select></label>
       <div class="field"><button class="btn" type="submit">${esc(L(lang, 'إضافة', 'Add'))}</button></div>
     </form>

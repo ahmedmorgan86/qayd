@@ -14,7 +14,7 @@ const qty = (milli) => {
   return rest ? `${whole}.${String(rest).padStart(3, '0').replace(/0+$/, '')}` : String(whole);
 };
 
-export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today, drift = null }) {
+export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today, drift = null, values = null }) {
   const ar = lang !== 'en';
   const byItem = new Map();
   for (const s of stock) {
@@ -120,10 +120,10 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       <h2>${esc(L(lang, 'فرع جديد', 'New branch'))}</h2>
       <form method="post" action="/inventory/branch">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="12" dir="ltr" placeholder="ALX" required></div>
-          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="12" dir="ltr" placeholder="ALX" required value="${esc(values && values.code ? values.code : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
         <button class="btn">${esc(L(lang, 'إضافة الفرع', 'Add the branch'))}</button>
       </form>
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
@@ -187,7 +187,7 @@ export function itemsList({ lang, items, stock, selectedId }) {
     </div>`;
 }
 
-export function itemsBody({ lang, items, units, taxCodes, stock }) {
+export function itemsBody({ lang, items, units, taxCodes, stock, values = null }) {
   const ar = lang !== 'en';
   const unitOptions = units.map((u) => `<option value="${esc(u.code)}">${esc(u.code)} — ${esc(ar ? u.name_ar : u.name_en)}</option>`).join('');
   const taxOptions = taxCodes.map((t) => `<option value="${esc(t.code)}">${esc(t.code)} — ${esc(String(t.rate_bp / 100))}%</option>`).join('');
@@ -201,19 +201,19 @@ export function itemsBody({ lang, items, units, taxCodes, stock }) {
       <h2>${esc(L(lang, 'صنف جديد', 'New item'))}</h2>
       <form method="post" action="/items">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required maxlength="32" dir="ltr" placeholder="SKU-100"></div>
-          <div class="field"><label>${esc(L(lang, 'الوحدة', 'Unit'))}</label><select name="unit">${unitOptions}</select></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required maxlength="32" dir="ltr" placeholder="SKU-100" value="${esc(values && values.code ? values.code : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'الوحدة', 'Unit'))}</label><select name="unit">${values && values.unit ? unitOptions.replace(`value="${esc(values.unit)}"`, `value="${esc(values.unit)}" selected`) : unitOptions}</select></div>
         </div>
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required maxlength="120"></div>
-          <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" maxlength="120" dir="ltr"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required maxlength="120" value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" maxlength="120" dir="ltr" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
         </div>
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'سعر البيع (جنيه)', 'Sale price (EGP)'))}</label><input name="price" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
-          <div class="field"><label>${esc(L(lang, 'التكلفة (جنيه)', 'Cost (EGP)'))}</label><input name="cost" inputmode="decimal" dir="ltr" placeholder="0.00"></div>
+          <div class="field"><label>${esc(L(lang, 'سعر البيع (جنيه)', 'Sale price (EGP)'))}</label><input name="price" inputmode="decimal" dir="ltr" placeholder="0.00" value="${esc(values && values.price ? values.price : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'التكلفة (جنيه)', 'Cost (EGP)'))}</label><input name="cost" inputmode="decimal" dir="ltr" placeholder="0.00" value="${esc(values && values.cost ? values.cost : '')}"></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'كود الضريبة', 'Tax code'))}</label><select name="tax_code">${taxOptions}</select></div>
-        <div class="field"><label style="display:flex;gap:var(--s1);align-items:center"><input type="checkbox" name="track_stock" value="1" checked> ${esc(L(lang, 'صنف مخزون', 'Track stock'))}</label></div>
+        <div class="field"><label>${esc(L(lang, 'كود الضريبة', 'Tax code'))}</label><select name="tax_code">${values && values.tax_code ? taxOptions.replace(`value="${esc(values.tax_code)}"`, `value="${esc(values.tax_code)}" selected`) : taxOptions}</select></div>
+        <div class="field"><label style="display:flex;gap:var(--s1);align-items:center"><input type="checkbox" name="track_stock" value="1"${values && values.track_stock === undefined ? ' checked' : (values && values.track_stock ? ' checked' : (values ? '' : ' checked'))}> ${esc(L(lang, 'صنف مخزون', 'Track stock'))}</label></div>
         <button class="btn">${esc(L(lang, 'أضف الصنف', 'Add the item'))}</button>
       </form>
     </div>

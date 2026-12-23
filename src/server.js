@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { BUILD_COMMIT, BUILD_BRANCH, buildLine } from './build.js';
+import { put as putDraft, take as takeDraft, linesOf, entryValuesOf } from './form-draft.js';
 import { startTrial, trialDates } from './subscription.js';
 import { backupConfig, backupSummary, backupAlert, backupAlertLine, createBackup, restoreBackup, startBackupScheduler, startBackupWatchdog, BackupError } from './backup.js';
 import { backupBody } from './pages-backup.js';
@@ -248,7 +249,14 @@ function parseCookies(header) {
   return out;
 }
 
+// The parsed form is kept on the request: the refusal path below needs the values a person typed in
+// order to hand them back, and by then the stream is long gone.
 function readBody(req) {
+  if (req.__form) return Promise.resolve(req.__form);
+  return parseBody(req).then((body) => { req.__form = body; return body; });
+}
+
+function parseBody(req) {
   // On Vercel the platform parses the body before the handler runs and hands it over as
   // req.body; reading the stream there yields nothing. Use it when it is already there.
   const pre = req.body;
@@ -395,6 +403,29 @@ function backTo(req, fallback) {
 // Where a refused form sends the user back to. The referer is the usual answer, but it is the
 // browser's to withhold, and a form whose error lands on a page that does not hold its fields
 // leaves the message with nothing to sit against. Every form names its own page here.
+// The pages whose forms can take their values back. A refused form that lands anywhere else has no
+// field to put them in, so nothing is stored for it.
+const DRAFT_PAGES = new Set(['/invoices/new', '/purchases/new', '/entries/new', '/partners', '/items',
+  '/accounts', '/cost-centers', '/inventory', '/payroll', '/people', '/settings']);
+// A credit note's form lives on the invoice it is against, so its way back is a numbered path.
+const draftable = (back) => {
+  const path = String(back || '').split('?')[0];
+  return DRAFT_PAGES.has(path) || /^\/(invoices|purchases)\/\d+\/credit$/.test(path);
+};
+
+// The values a refused form left behind, read once from the key the redirect carried.
+const draftValues = (url) => takeDraft(url.searchParams.get('draft'));
+// A refusal answered without throwing has the body in hand; this is the same key, appended.
+const withDraft = (back, body) => {
+  const key = putDraft(body);
+  return key ? `${back}${back.includes('?') ? '&' : '?'}draft=${key}` : back;
+};
+
+const documentValues = (url) => {
+  const d = draftValues(url);
+  return d ? { ...d, lines: linesOf(d) } : null;
+};
+
 const FORM_BACK = {
   '/accounts': '/accounts',
   '/entries': '/entries/new',
@@ -2073,7 +2104,7 @@ document.getElementById('f').addEventListener('load', function () {
         || String(a.name_en || '').toLowerCase().includes(needle);
     });
     page(res, ctx, t(lang, 'دليل الحسابات', 'Chart of accounts'), null,
-      C.accountsBody({ lang, accounts, total: all.length, q, type, companyId }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
+      C.accountsBody({ lang, accounts, total: all.length, q, type, companyId, values: draftValues(url) }) + importPanel({ lang, entity: 'accounts', title: 'accounts' }), flash);
     return;
   }
   if (url.pathname === '/accounts' && req.method === 'POST') {
@@ -2093,7 +2124,8 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/entries/new' && req.method === 'GET') {
     page(res, ctx, t(lang, 'قيد جديد', 'New entry'), t(lang, 'قيد مزدوج، لا يُرحَّل إلا إذا توازن', 'Double entry, posted only when it balances'),
       C.entryFormBody({ lang, accounts: await L.listAccounts(db, companyId), today: todayIso(),
-        costCenters: await L.listCostCenters(db, companyId, { activeOnly: true }), err, errField }), flash);
+        costCenters: await L.listCostCenters(db, companyId, { activeOnly: true }), err, errField,
+        values: entryValuesOf(draftValues(url)) }), flash);
     return;
   }
   if (url.pathname === '/entries' && req.method === 'POST') {
@@ -2249,6 +2281,7 @@ document.getElementById('f').addEventListener('load', function () {
         today: todayIso(),
         branches: await Inv.ensureInventory(db, companyId),
         err, errField,
+        values: documentValues(url),
       }), flash);
     return;
   }
@@ -2259,7 +2292,7 @@ document.getElementById('f').addEventListener('load', function () {
     if (!Number.isInteger(partnerId) || partnerId <= 0) {
       // A post without a partner is a person who has not filled the form in yet, not a
       // server fault: answer with the form and a message.
-      redirect(res, `${url.pathname}/new?err=` + encodeURIComponent((docType === 'purchase_invoice' ? t(lang, 'اختر المورد أولًا', 'Choose the supplier first') : t(lang, 'اختر العميل أولًا', 'Choose the customer first'))) + errf('partner_id'));
+      redirect(res, withDraft(`${url.pathname}/new?err=` + encodeURIComponent((docType === 'purchase_invoice' ? t(lang, 'اختر المورد أولًا', 'Choose the supplier first') : t(lang, 'اختر العميل أولًا', 'Choose the customer first'))) + errf('partner_id'), body));
       return;
     }
     const date = dayOrThrow(body.issue_date);
@@ -2307,6 +2340,7 @@ document.getElementById('f').addEventListener('load', function () {
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),
         reference: detail,
+        values: documentValues(url),
       }), flash);
     return;
   }
@@ -2325,6 +2359,7 @@ document.getElementById('f').addEventListener('load', function () {
         taxCodes: await L.listTaxCodes(db, companyId),
         today: todayIso(),
         reference: detail,
+        values: documentValues(url),
       }), flash);
     return;
   }
@@ -2333,7 +2368,7 @@ document.getElementById('f').addEventListener('load', function () {
     // Both ids are written into the document rows. A value that is not an id is refused before the
     // insert: Postgres answers 22P02 for it, and the request used to die with a 500 there.
     if (!Auth.isId(Number(body.partner_id)) || !Auth.isId(Number(body.reference_document_id))) {
-      redirect(res, '/purchases/new?err=' + encodeURIComponent(t(lang, 'اختر المورد والفاتورة الأصلية أولًا', 'Choose the supplier and the original invoice first')));
+      redirect(res, withDraft('/purchases/new?err=' + encodeURIComponent(t(lang, 'اختر المورد والفاتورة الأصلية أولًا', 'Choose the supplier and the original invoice first')), body));
       return;
     }
     const date = dayOrThrow(body.issue_date);
@@ -2355,7 +2390,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     // Same rule as the supplier credit note: the two ids reach the insert, so they are checked here.
     if (!Auth.isId(Number(body.partner_id)) || !Auth.isId(Number(body.reference_document_id))) {
-      redirect(res, '/invoices/new?err=' + encodeURIComponent(t(lang, 'اختر العميل والفاتورة الأصلية أولًا', 'Choose the customer and the original invoice first')));
+      redirect(res, withDraft('/invoices/new?err=' + encodeURIComponent(t(lang, 'اختر العميل والفاتورة الأصلية أولًا', 'Choose the customer and the original invoice first')), body));
       return;
     }
     const date = dayOrThrow(body.issue_date);
@@ -3181,7 +3216,7 @@ document.getElementById('f').addEventListener('load', function () {
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
       payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance: await Pay.insuranceSettings(db, companyId),
-        period: month, today: todayIso() }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
+        period: month, today: todayIso(), values: draftValues(url) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
     return;
   }
   if (url.pathname === '/payroll/employee' && req.method === 'POST') {
@@ -3208,7 +3243,7 @@ document.getElementById('f').addEventListener('load', function () {
       const msg = pair ? t(lang, pair[0], pair[1]) : t(lang, 'تعذر إضافة الموظف', 'That employee was not added');
       const field = { employee_code_required: 'code', employee_code_taken: 'code',
         employee_name_required: 'name_ar', employee_gross_required: 'gross' }[err && err.message] || null;
-      redirect(res, '/payroll?err=' + encodeURIComponent(msg) + errf(field));
+      redirect(res, withDraft('/payroll?err=' + encodeURIComponent(msg) + errf(field), body));
     }
     return;
   }
@@ -3264,7 +3299,7 @@ document.getElementById('f').addEventListener('load', function () {
     const drift = await stockDrift(db, companyId);
     page(res, ctx, t(lang, 'المخزون', 'Stock'),
       t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
-      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift })
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift, values: draftValues(url) })
         + importPanel({ lang, entity: 'branches', title: 'branches' })
         + importPanel({ lang, entity: 'opening-stock', title: 'opening-stock' }), flash);
     return;
@@ -3408,7 +3443,7 @@ document.getElementById('f').addEventListener('load', function () {
     const stock = await Inv.stockOnHand(db, companyId, {});
     page(res, ctx, t(lang, 'الأصناف', 'Items'),
       t(lang, 'ما تبيعه وتشتريه، ووحدته وسعره وتكلفته', 'What you sell and buy, with its unit, price and cost'),
-      itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock }) + importPanel({ lang, entity: 'items', title: 'items' }), flash);
+      itemsBody({ lang, items: await L.listItems(db, companyId), units, taxCodes: await L.listTaxCodes(db, companyId), stock, values: draftValues(url) }) + importPanel({ lang, entity: 'items', title: 'items' }), flash);
     return;
   }
   m = url.pathname.match(/^\/items\/(\d+)$/);
@@ -3442,26 +3477,28 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, '/items?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الصنف', 'Item added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الصنف', 'That item was not added');
-      redirect(res, '/items?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+      redirect(res, withDraft('/items?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)), body));
     }
     return;
   }
   if (url.pathname === '/inventory/branch' && req.method === 'POST') {
     if (await gateWrite('stock')) return;
+    // The body is read first: a refusal below has to hand back what was typed, and the values are in
+    // it. (Read after the check, and the refusal had nothing to give back.)
+    const body = await readBody(req);
     // The plan's branch count is checked where a branch is created, like seats: a refusal in words,
     // not a button that opens a form which then fails.
     const room = await canAddBranch(db, companyId);
     if (!room.ok) {
-      redirect(res, '/inventory?err=' + encodeURIComponent(t(lang, room.messageAr, room.messageEn)));
+      redirect(res, withDraft('/inventory?err=' + encodeURIComponent(t(lang, room.messageAr, room.messageEn)), body));
       return;
     }
-    const body = await readBody(req);
     try {
       await Inv.addBranch(db, companyId, { code: body.code, name_ar: body.name_ar, name_en: body.name_en });
       redirect(res, '/inventory?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الفرع', 'Branch added')));
     } catch (err) {
       const msg = err && err.ar ? t(lang, err.ar, err.en) : t(lang, 'تعذر إضافة الفرع', 'That branch was not added');
-      redirect(res, '/inventory?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)));
+      redirect(res, withDraft('/inventory?err=' + encodeURIComponent(msg) + errf(fieldForError(err && err.code)), body));
     }
     return;
   }
@@ -3490,7 +3527,7 @@ document.getElementById('f').addEventListener('load', function () {
   if (url.pathname === '/cost-centers' && req.method === 'GET') {
     page(res, ctx, t(lang, 'مراكز التكلفة', 'Cost centres'),
       t(lang, 'أي جزء من النشاط تحمّل المصروف أو حقق الإيراد', 'Which part of the business carried the expense or earned the revenue'),
-      C.costCentersBody({ lang, centers: await L.listCostCenters(db, companyId) }) + importPanel({ lang, entity: 'cost-centers', title: 'cost-centers' }), flash);
+      C.costCentersBody({ lang, centers: await L.listCostCenters(db, companyId), values: draftValues(url) }) + importPanel({ lang, entity: 'cost-centers', title: 'cost-centers' }), flash);
     return;
   }
   if (url.pathname === '/cost-centers' && req.method === 'POST') {
@@ -4184,6 +4221,7 @@ document.getElementById('f').addEventListener('load', function () {
         origin: `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host || ''}`,
         canManage: role === 'owner'
           || (session && session.user && Perm.can((await Perm.permsFor(db, session.user.id, companyId) || {}).perms, 'people', 'edit')),
+        values: draftValues(url),
       }), flash);
     return;
   }
@@ -4191,7 +4229,7 @@ document.getElementById('f').addEventListener('load', function () {
     const body = await readBody(req);
     const seats = await canAddMember(db, companyId);
     if (!seats.ok) {
-      redirect(res, '/people?err=' + encodeURIComponent(lang === 'en' ? seats.messageEn : seats.messageAr));
+      redirect(res, withDraft('/people?err=' + encodeURIComponent(lang === 'en' ? seats.messageEn : seats.messageAr), body));
       return;
     }
     try {
@@ -4285,8 +4323,8 @@ document.getElementById('f').addEventListener('load', function () {
     }
     const person = await withConnection(db, () => Auth.findUserByEmail(db, String(body.email || '')));
     if (!person) {
-      redirect(res, '/people?err=' + encodeURIComponent(t(lang,
-        'لا يوجد حساب بهذا البريد. استخدم دعوة مستخدم جديد لإضافته لنفس الشركة.', 'No account with that email. Invite a new user to add them to this company.')) + errf('email'));
+      redirect(res, withDraft('/people?err=' + encodeURIComponent(t(lang,
+        'لا يوجد حساب بهذا البريد. استخدم دعوة مستخدم جديد لإضافته لنفس الشركة.', 'No account with that email. Invite a new user to add them to this company.')) + errf('email'), body));
       return;
     }
     try {
@@ -4732,7 +4770,7 @@ document.getElementById('f').addEventListener('load', function () {
         const missing = await missingCredentials(etaCfg);
         page(res, ctx, t(lang, 'الإعدادات والتكامل', 'Settings and integration'),
           t(lang, 'بيانات الشركة، الفترات، والتكامل مع المصلحة', 'Company details, periods, and the authority integration'),
-          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null, platform: platformOwner })
+          D.settingsBody({ lang, theme, company, etaCfg: { ...etaCfg, enabled: await etaEnabled(db, companyId) }, periods: await L.listPeriods(db, companyId), callback, missing, publicUrl, archivedAt: await isArchived(db, companyId) ? (await L.getCompany(db, companyId)).archived_at : null, platform: platformOwner, values: draftValues(url) })
             + buildLine(lang, BOOTED_AT), flash);
     }
     return;
@@ -4916,7 +4954,7 @@ document.getElementById('f').addEventListener('load', function () {
     const listed = kind === 'all' ? all : all.filter((p) => p.kind === kind);
     page(res, ctx, t(lang, 'العملاء والموردون', 'Customers and suppliers'),
       t(lang, 'الأطراف التي تُصدر لها الفواتير وتشتري منها', 'The parties you invoice and buy from'),
-      C.partnersBody({ lang, partners: listed, kind: kind === 'all' ? 'customer' : kind, active: kind, counts, portal: Boolean(process.env.QAYD_LINK_SECRET) })
+      C.partnersBody({ lang, partners: listed, kind: kind === 'all' ? 'customer' : kind, active: kind, counts, portal: Boolean(process.env.QAYD_LINK_SECRET), values: draftValues(url) })
         + importPanel({ lang, entity: 'partners', title: 'partners', kind: kind === 'all' ? 'customer' : kind }), flash);
     return;
   }
@@ -4939,10 +4977,10 @@ document.getElementById('f').addEventListener('load', function () {
       redirect(res, '/partners?ok=' + encodeURIComponent(t(lang, 'تمت إضافة الطرف', 'Party added')));
     } catch (err) {
       const known = err && REASONS[err.message] ? REASONS[err.message] : null;
-      redirect(res, '/partners?err=' + encodeURIComponent(known
+      redirect(res, withDraft('/partners?err=' + encodeURIComponent(known
         ? (lang === 'en' ? known.en : known.ar)
         : t(lang, 'لم يُضف الطرف. راجع البيانات.', 'The party was not added. Check the details.'))
-        + errf(fieldForError(err && err.code)));
+        + errf(fieldForError(err && err.code)), body));
     }
     return;
   }
@@ -5022,7 +5060,10 @@ export function createRequestHandler() {
         const back = backTo(req, payBack ? `/invoices/${payBack[1]}` : (FORM_BACK[pathOnly] || '/'));
         const sep = back.includes('?') ? '&' : '?';
         const owner = fieldForError(error.code);
-        redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}`);
+        // What was typed comes back with the sentence. The redirect carries a one-time key, not the
+        // values: an invoice is twenty lines and a URL that long is refused by proxies.
+        const draftKey = draftable(back) ? putDraft(req.__form) : '';
+        redirect(res, `${back}${sep}err=${encodeURIComponent(error.messageFor(lang))}${owner ? `&errf=${owner}` : ''}${draftKey ? `&draft=${draftKey}` : ''}`);
         return;
       }
       if (String(error && error.message || '').startsWith('TENANT_VIOLATION')) {

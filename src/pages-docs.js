@@ -102,7 +102,7 @@ export function documentsBody({ lang, docs, kind, page, pages, total, filters = 
 }
 
 // The line editor below keeps four values on the row and folds three; see .lines7 in ui.js.
-export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches, err, errField }) {
+export function documentFormBody({ lang, kind, partners, items, taxCodes, today, reference, branches, err, errField, values = null }) {
   const isPurchase = kind === 'purchase' || kind === 'purchase-credit';
   const isCredit = kind === 'credit' || kind === 'purchase-credit';
   const action = kind === 'purchase-credit' ? '/purchases/credit' : isPurchase ? '/purchases' : isCredit ? '/invoices/credit' : '/invoices';
@@ -118,13 +118,15 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
   const saveLabel = kind === 'purchase-credit'
     ? L(lang, 'حفظ إشعار الخصم كمسودة', 'Save supplier credit note as draft')
     : isCredit ? L(lang, 'حفظ الإشعار كمسودة', 'Save credit note as draft') : L(lang, 'حفظ كمسودة', 'Save as draft');
-  const row = () => `<div class="entryline ln">
-    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id" aria-label="${esc(L(lang, 'الصنف', 'Item'))}"><option value="">${esc(L(lang, 'اختر صنفًا أو اكتب وصفًا', 'Select an item or enter a description'))}</option>${itemOpts}</select></div>
-    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}"></div>
-    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" aria-label="${esc(L(lang, 'الكمية', 'Quantity'))}" inputmode="decimal" value="1"></div>
-    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" aria-label="${esc(L(lang, 'سعر الوحدة', 'Unit price'))}" inputmode="decimal" placeholder="0.00"></div>
-    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" aria-label="${esc(L(lang, 'خصم', 'Discount'))}" inputmode="decimal" value="0.00"></div>
-    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id" aria-label="${esc(L(lang, 'الضريبة', 'VAT'))}">${taxOpts}</select></div>
+  // A line carries what was typed when the form was refused, and nothing when it was not: the same
+  // row builder draws the first line, every restored line, and the template a person adds from.
+  const row = (l = {}) => `<div class="entryline ln">
+    <div class="c-item"><span class="fl">${esc(L(lang, 'الصنف', 'Item'))}</span><select name="item_id" aria-label="${esc(L(lang, 'الصنف', 'Item'))}"><option value="">${esc(L(lang, 'اختر صنفًا أو اكتب وصفًا', 'Select an item or enter a description'))}</option>${l.item_id ? itemOpts.replace(`value="${esc(l.item_id)}"`, `value="${esc(l.item_id)}" selected`) : itemOpts}</select></div>
+    <div class="c-desc2"><span class="fl">${esc(L(lang, 'الوصف', 'Description'))}</span><input name="description" aria-label="${esc(L(lang, 'الوصف', 'Description'))}" value="${esc(l.description || '')}"></div>
+    <div class="c-qty"><span class="fl">${esc(L(lang, 'الكمية', 'Qty'))}</span><input name="qty" aria-label="${esc(L(lang, 'الكمية', 'Quantity'))}" inputmode="decimal" value="${esc(l.qty === undefined || l.qty === null || l.qty === '' ? '1' : l.qty)}"></div>
+    <div class="c-price"><span class="fl">${esc(L(lang, 'سعر الوحدة', 'Unit price'))}</span><input name="price" aria-label="${esc(L(lang, 'سعر الوحدة', 'Unit price'))}" inputmode="decimal" placeholder="0.00" value="${esc(l.price || '')}"></div>
+    <div class="c-disc"><span class="fl">${esc(L(lang, 'خصم', 'Discount'))}</span><input name="discount" aria-label="${esc(L(lang, 'خصم', 'Discount'))}" inputmode="decimal" value="${esc(l.discount === undefined || l.discount === null || l.discount === '' ? '0.00' : l.discount)}"></div>
+    <div class="c-tax"><span class="fl">${esc(L(lang, 'الضريبة', 'VAT'))}</span><select name="tax_code_id" aria-label="${esc(L(lang, 'الضريبة', 'VAT'))}">${l.tax_code_id ? taxOpts.replace(`value="${esc(l.tax_code_id)}"`, `value="${esc(l.tax_code_id)}" selected`) : taxOpts}</select></div>
     <div class="c-total"><span class="fl">${esc(L(lang, 'الإجمالي', 'Total'))}</span><span class="line-total mono">0.00</span></div>
     <button type="button" class="line-more" aria-expanded="false"><span class="lm-dot" aria-hidden="true"></span>${esc(L(lang, 'تفاصيل', 'Details'))}</button>
   </div>`;
@@ -133,12 +135,12 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
       ${reference ? `<input type="hidden" name="reference_document_id" value="${reference.doc.id}">` : ''}
       <div class="row3 doc-fields">
         <div class="field"><label>${esc(isPurchase ? L(lang, 'المورد', 'Supplier') : L(lang, 'العميل', 'Customer'))}</label>
-          <select name="partner_id" required><option value="" selected disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}">${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
-        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(today))}" required></div>
-        ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${b.is_default ? ' selected' : ''}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
+          <select name="partner_id" required><option value="" ${values && values.partner_id ? '' : 'selected'} disabled>${esc(L(lang, 'اختر الطرف', 'Select a party'))}</option>${partners.map((p) => `<option value="${p.id}"${values && String(values.partner_id) === String(p.id) ? ' selected' : ''}>${esc(lang === 'en' ? p.name_en : p.name_ar)}${p.rin ? ` — ${esc(p.rin)}` : ''}</option>`).join('')}</select></div>
+        <div class="field"><label>${esc(L(lang, 'تاريخ الإصدار', 'Issue date'))}</label><input type="text" inputmode="numeric" name="issue_date" dir="ltr" autocomplete="off" placeholder="${esc(dateHint(lang))}" value="${esc(fmtDayFirst(values && values.issue_date ? values.issue_date : today))}" required></div>
+        ${(branches && branches.length) ? `<div class="field"><label>${esc(L(lang, 'الفرع', 'Branch'))}</label><select name="branch_id">${branches.map((b) => `<option value="${b.id}"${values && values.branch_id ? (String(values.branch_id) === String(b.id) ? ' selected' : '') : (b.is_default ? ' selected' : '')}>${esc(lang === 'en' ? b.name_en : b.name_ar)}</option>`).join('')}</select></div>` : ''}
         ${kind === 'purchase' ? `<div class="field"><label>${esc(L(lang, 'ضريبة خصم وإضافة (تخصم من المستحق للمورد)', 'Withholding tax (kept back from what the supplier is paid)'))}</label>
-          <input name="withheld" inputmode="decimal" placeholder="0.00" dir="ltr"></div>` : ''}
-        <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes"></div>
+          <input name="withheld" inputmode="decimal" placeholder="0.00" dir="ltr" value="${esc(values && values.withheld ? values.withheld : '')}"></div>` : ''}
+        <div class="field"><label>${esc(L(lang, 'ملاحظات', 'Notes'))}</label><input name="notes" value="${esc(values && values.notes ? values.notes : '')}"></div>
       </div>
       ${isCredit && reference ? `<div class="msg info">${esc(kind === 'purchase-credit'
     ? L(lang, 'إشعار خصم من المورد على فاتورة الشراء', 'Supplier credit note against purchase invoice')
@@ -153,7 +155,7 @@ export function documentFormBody({ lang, kind, partners, items, taxCodes, today,
           <span class="h-total">${esc(L(lang, 'الإجمالي', 'Total'))}</span>
           <span class="h-more"></span>
         </div>
-        ${row()}
+        ${(values && Array.isArray(values.lines) && values.lines.length ? values.lines : [{}]).map((l) => row(l)).join('')}
       </div>
       <template id="invoice-line">${row()}</template>
       <div class="actions" style="margin-top:var(--s1)">
@@ -869,7 +871,9 @@ function archiveCard({ lang, archivedAt }) {
   </div>`;
 }
 
-export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null, platform = false }) {
+export function settingsBody({ lang, company, etaCfg, periods, callback, missing, publicUrl = '', theme = 'console-light', twoFactor = { enabled: false }, archivedAt = null, platform = false, values = null }) {
+  // A refused company form comes back with what was typed, over the stored record.
+  const cv = values ? { ...company, ...values } : company;
   const on = !!etaCfg.enabled;
   // Settings is a place you come to find one section, not a document you read top to bottom, so
   // the sections are a grid of cards: each one names itself and opens its own screen. A section's
@@ -896,23 +900,23 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
     <h2>${esc(L(lang, 'بيانات الشركة (تظهر على الفاتورة)', 'Company details (printed on the invoice)'))}</h2>
     <form method="post" action="/settings/company">
       <div class="row2">
-        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" value="${esc(company.name_ar)}"></div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" value="${esc(company.name_en)}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" value="${esc(cv.name_ar)}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" value="${esc(cv.name_en)}"></div>
       </div>
       <div class="row3">
-        <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" value="${esc(company.rin)}" maxlength="9"></div>
-        <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label><input name="activity_code" required value="${esc(company.activity_code)}"></div>
-        <div class="field"><label>${esc(L(lang, 'كود الفرع', 'Branch id'))}</label><input name="branch_id" required value="${esc(company.branch_id)}"></div>
+        <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" value="${esc(cv.rin)}" maxlength="9"></div>
+        <div class="field"><label>${esc(L(lang, 'كود النشاط', 'Activity code'))}</label><input name="activity_code" required value="${esc(cv.activity_code)}"></div>
+        <div class="field"><label>${esc(L(lang, 'كود الفرع', 'Branch id'))}</label><input name="branch_id" required value="${esc(cv.branch_id)}"></div>
       </div>
       <div class="row3">
-        <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label><input name="governate" value="${esc(company.governate || '')}"></div>
-        <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label><input name="region_city" value="${esc(company.region_city || '')}"></div>
-        <div class="field"><label>${esc(L(lang, 'الشارع', 'Street'))}</label><input name="street" value="${esc(company.street || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'المحافظة', 'Governorate'))}</label><input name="governate" value="${esc(cv.governate || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'المدينة', 'City'))}</label><input name="region_city" value="${esc(cv.region_city || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الشارع', 'Street'))}</label><input name="street" value="${esc(cv.street || '')}"></div>
       </div>
       <div class="row3">
-        <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building'))}</label><input name="building_number" required value="${esc(company.building_number || '')}"></div>
-        <div class="field"><label>${esc(L(lang, 'الرمز البريدي', 'Postal code'))}</label><input name="postal_code" dir="ltr" value="${esc(company.postal_code || '')}"></div>
-        <div class="field"><label>${esc(L(lang, 'الهاتف', 'Phone'))}</label><input name="phone" dir="ltr" value="${esc(company.phone || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'رقم المبنى', 'Building'))}</label><input name="building_number" required value="${esc(cv.building_number || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الرمز البريدي', 'Postal code'))}</label><input name="postal_code" dir="ltr" value="${esc(cv.postal_code || '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الهاتف', 'Phone'))}</label><input name="phone" dir="ltr" value="${esc(cv.phone || '')}"></div>
       </div>
       <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
     </form>

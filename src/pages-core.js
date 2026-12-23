@@ -272,7 +272,7 @@ export function dashboardBody({ lang, data, company, me, eta, drift = null }) {
   </div>`;
 }
 
-export function accountsBody({ lang, accounts, total = null, q = '', type = '', companyId = '' }) {
+export function accountsBody({ lang, accounts, total = null, q = '', type = '', companyId = '', values = null }) {
   const byCode = new Map(accounts.map((a) => [String(a.code), a]));
   const depth = (account) => {
     const seen = new Set([String(account.code)]);
@@ -393,20 +393,17 @@ export function accountsBody({ lang, accounts, total = null, q = '', type = '', 
       <h2>${esc(L(lang, 'حساب جديد', 'New account'))}</h2>
       <form method="post" action="/accounts">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required inputmode="numeric" pattern="[0-9]{1,10}" maxlength="10" placeholder="110101"></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" required inputmode="numeric" pattern="[0-9]{1,10}" maxlength="10" placeholder="110101" value="${esc(values && values.code ? values.code : '')}"></div>
           <div class="field"><label>${esc(L(lang, 'النوع', 'Type'))}</label>
             <select name="type">
-              <option value="asset">${esc(L(lang, 'أصول', 'Asset'))}</option>
-              <option value="liability">${esc(L(lang, 'التزامات', 'Liability'))}</option>
-              <option value="equity">${esc(L(lang, 'حقوق ملكية', 'Equity'))}</option>
-              <option value="revenue">${esc(L(lang, 'إيرادات', 'Revenue'))}</option>
-              <option value="expense">${esc(L(lang, 'مصروفات', 'Expense'))}</option>
+              ${[['asset', 'أصول', 'Asset'], ['liability', 'التزامات', 'Liability'], ['equity', 'حقوق ملكية', 'Equity'], ['revenue', 'إيرادات', 'Revenue'], ['expense', 'مصروفات', 'Expense']]
+    .map(([v, a, e]) => `<option value="${v}"${(values && values.type ? values.type : 'asset') === v ? ' selected' : ''}>${esc(L(lang, a, e))}</option>`).join('')}
             </select></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
         <div class="field"><label>${esc(L(lang, 'الحساب الأب', 'Parent account'))}</label>
-          <select name="parent_code"><option value="">${esc(L(lang, 'بدون أب', 'No parent'))}</option>${accounts.filter((a) => !a.postable).map((a) => `<option value="${esc(a.code)}">${esc(a.code)} · ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}</select></div>
+          <select name="parent_code"><option value="">${esc(L(lang, 'بدون أب', 'No parent'))}</option>${accounts.filter((a) => !a.postable).map((a) => `<option value="${esc(a.code)}"${values && values.parent_code === a.code ? ' selected' : ''}>${esc(a.code)} · ${esc(lang === 'en' ? a.name_en : a.name_ar)}</option>`).join('')}</select></div>
         <div class="field"><label>${esc(L(lang, 'نوع الحساب', 'Account kind'))}</label>
           <select name="postable"><option value="1">${esc(L(lang, 'تفصيلي', 'Posting account'))}</option><option value="0">${esc(L(lang, 'تجميعي', 'Header account'))}</option></select></div>
         <div class="field"><label>${esc(L(lang, 'طبيعة الرصيد', 'Normal balance'))}</label>
@@ -466,7 +463,7 @@ export function sourceLabel(source, lang) {
   return map[source] || L(lang, 'أخرى', 'Other');
 }
 
-export function costCentersBody({ lang, centers }) {
+export function costCentersBody({ lang, centers, values = null }) {
   return `<div class="two">
     <div class="card">
       <div class="actions">
@@ -491,10 +488,10 @@ export function costCentersBody({ lang, centers }) {
       <h2>${esc(L(lang, 'مركز جديد', 'New cost centre'))}</h2>
       <form method="post" action="/cost-centers">
         <div class="row2">
-          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="16" dir="ltr" placeholder="SLS"></div>
-          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
+          <div class="field"><label>${esc(L(lang, 'الكود', 'Code'))}</label><input name="code" maxlength="16" dir="ltr" placeholder="SLS" value="${esc(values && values.code ? values.code : '')}"></div>
+          <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
         </div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
         <button class="btn">${esc(L(lang, 'إضافة', 'Add'))}</button>
       </form>
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
@@ -695,7 +692,7 @@ export function entryViewBody({ lang, entry, lines }) {
 // ---------- customers and suppliers ----------
 // The parties an invoice names. Adding one is a real form that writes a real row, because
 // the dashboard's quick actions point here.
-export function partnersBody({ lang, partners, kind, active = kind, counts = {}, portal = false }) {
+export function partnersBody({ lang, partners, kind, active = kind, counts = {}, portal = false, values = null }) {
   const rows = partners.map((p) => `<tr>
     <td>${p.kind === 'supplier' ? pill(L(lang, 'مورد', 'Supplier'), 'info') : pill(L(lang, 'عميل', 'Customer'), 'ok')}</td>
     <td class="mono" style="white-space:nowrap">${esc(p.code || '—')}</td>
@@ -716,12 +713,12 @@ export function partnersBody({ lang, partners, kind, active = kind, counts = {},
       <form method="post" action="/partners">
         <div class="field"><label>${esc(L(lang, 'النوع', 'Kind'))}</label>
           <select name="kind">
-            <option value="customer" ${kind === 'customer' ? 'selected' : ''}>${esc(L(lang, 'عميل', 'Customer'))}</option>
-            <option value="supplier" ${kind === 'supplier' ? 'selected' : ''}>${esc(L(lang, 'مورد', 'Supplier'))}</option>
+            <option value="customer" ${(values && values.kind ? values.kind : kind) === 'customer' ? 'selected' : ''}>${esc(L(lang, 'عميل', 'Customer'))}</option>
+            <option value="supplier" ${(values && values.kind ? values.kind : kind) === 'supplier' ? 'selected' : ''}>${esc(L(lang, 'مورد', 'Supplier'))}</option>
           </select></div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required></div>
-        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr"></div>
-        <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" dir="ltr" maxlength="9" placeholder="9 ${esc(L(lang, 'أرقام', 'digits'))}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالعربية', 'Name (Arabic)'))}</label><input name="name_ar" required value="${esc(values && values.name_ar ? values.name_ar : '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'الاسم بالإنجليزية', 'Name (English)'))}</label><input name="name_en" dir="ltr" value="${esc(values && values.name_en ? values.name_en : '')}"></div>
+        <div class="field"><label>${esc(L(lang, 'رقم التسجيل الضريبي', 'Tax registration (RIN)'))}</label><input name="rin" dir="ltr" maxlength="9" placeholder="9 ${esc(L(lang, 'أرقام', 'digits'))}" value="${esc(values && values.rin ? values.rin : '')}"></div>
         <button class="btn">${esc(L(lang, 'حفظ', 'Save'))}</button>
       </form>
     </div>
