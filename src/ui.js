@@ -7,6 +7,7 @@
 // They differ in palette, surface treatment, type scale and density; the markup
 // and every number are the same in all three.
 import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
+import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 import { fmtMoney } from './money.js';
 // Escaping and money are shared with the shell and the component library; re-exported here so
 // the screens that still import them from this file do not change while they wait their turn.
@@ -2692,7 +2693,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
-<style>${CSS}${COMPONENT_CSS}${THEME_CSS}</style>
+<style>${CSS}${COMPONENT_CSS}${FAB_CSS}${THEME_CSS}</style>
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">
@@ -2715,6 +2716,7 @@ ${HEAD_ICONS}
   </div>
   ${bottomNav}
   ${menuSheet}
+  ${fabMarkup(lang)}
 </div>
 <script>
 // List rows rise in order rather than all at once: a short stagger, capped so a long
@@ -2794,6 +2796,7 @@ ${HEAD_ICONS}
   if(b.getAttribute('data-dev')==='1'&&location.search.indexOf('skel=1')>-1)busy();
 })();
 </script>
+<script>${FAB_JS}</script>
 </body>
 </html>`;
 }

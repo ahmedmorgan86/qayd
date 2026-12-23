@@ -2567,6 +2567,28 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // The same question the screen answers, for the circle that lives on every page. One answer, one
+  // source named: the panel must not become a second assistant with its own opinions.
+  if (url.pathname === '/assistant/ask' && req.method === 'GET') {
+    if (lockedModule('assistant')) { sendJson(res, 403, { error: 'locked' }); return; }
+    const question = String(url.searchParams.get('q') || '').trim();
+    try {
+      const result = await ask(db, companyId, { question, lang, role });
+      sendJson(res, 200, {
+        question,
+        answer: (result && result.answer) || '',
+        source: (result && result.source) || '',
+        href: (result && result.href) || '',
+      });
+    } catch (error) {
+      // A driver's sentence is not an answer. The detail goes to the log and the panel says what a
+      // person can act on: try again.
+      console.error('assistant: ask failed', error && (error.stack || error.message || String(error)));
+      sendJson(res, 500, { error: 'assistant_failed' });
+    }
+    return;
+  }
+
   // ---- the sessions this account is signed in on
   // With auth on, an anonymous request never reaches here: the gate above sends it to the door.
   // In the demo (no auth) there is no account to list, so the page says that instead of failing.

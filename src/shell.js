@@ -14,6 +14,7 @@ import { demoBanner, subBanner } from './components.js';
 // from this sheet is a theme the dashboard ignores: the first run of the 24-theme gate caught the
 // dashboard drawing its light surface with a green accent on top.
 import { themeCssFrom } from './palette.js';
+import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 
 export const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -59,7 +60,6 @@ export const GROUPS = (lang, people, platform) => [
     ['/settings', ['الإعدادات والتكامل', 'Settings and integration'], 'settings'],
     ['/settings/memory', ['ملف ذاكرة الشركة', 'Company memory file'], 'book'],
     ['/settings/api-keys', ['مفاتيح الأنظمة', 'API keys'], 'settings'],
-    ['/assistant', ['المساعد', 'Assistant'], 'book'],
     ...(people ? [['/people', ['الأشخاص', 'People'], 'people']] : []),
     ...(platform ? [['/platform', ['المنصّة', 'Platform'], 'settings']] : []),
   ] },
@@ -338,6 +338,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
     ${BOTTOM.map(([href, label, ic]) => `<a href="${href}"${on(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(ar ? label[0] : label[1])}</span></a>`).join('')}
     ${more}
   </nav>
+  ${fabMarkup(lang)}
 </div>`;
 }
 
@@ -363,7 +364,7 @@ a{color:var(--c-link)}
 // Built once, from the shell's own stylesheet, so a token the shell paints with exists in every
 // generated theme. A failure here is loud: an empty string would ship a dashboard that ignores the
 // theme, which is exactly the defect this fixes.
-const SHELL_THEMES = themeCssFrom(BASE_CSS + COMPONENT_CSS + SHELL_CSS);
+const SHELL_THEMES = themeCssFrom(BASE_CSS + COMPONENT_CSS + SHELL_CSS + FAB_CSS);
 
 export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '', ...rest }) {
   return `<!doctype html>
@@ -375,7 +376,7 @@ export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '
 <link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${head}
 <title>${esc(title)} · ${esc(lang === 'ar' ? 'قيد' : 'Qayd')}</title>
-<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}${SHELL_THEMES}</style>
+<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}${FAB_CSS}${SHELL_THEMES}</style>
 </head>
 <body>${appShell({ lang, theme, title, ...rest })}<script>
 // Following a link inside the app shows the shape of the next screen until it paints. It is
@@ -392,6 +393,6 @@ ${head}
   });
   addEventListener('pageshow', function(){ document.body.removeAttribute('data-loading'); });
 })();
-</script></body>
+</script><script>${FAB_JS}</script></body>
 </html>`;
 }
