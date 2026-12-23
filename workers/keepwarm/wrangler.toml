@@ -1,0 +1,10 @@
+# Deploy with: npx wrangler deploy   (from this directory)
+# The cron is every ten minutes, all day: the free plan's 750 instance-hours are only a constraint
+# on the Render side, and a ten-minute ping is 144 requests a day against a Worker's free quota of
+# 100,000.
+name = "qayd-keepwarm"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
