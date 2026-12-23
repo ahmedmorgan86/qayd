@@ -2949,9 +2949,17 @@ export function docList({ lang, docs, empty, emptyBody, emptyHref, emptyCta, scr
         <small>${esc(label(DOC_TYPE_LABEL, d.doc_type, lang))} · ${esc(fmtDate(d.issue_datetime, lang))}</small></span>
       <span class="c-party">${esc(lang === 'en' ? d.partner_name_en : d.partner_name_ar)}</span>
       <span class="c-total mono">${esc(fmtMoney(d.total_cents))}</span>
-      <span class="c-status">${d.status === 'draft'
-        ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
-        : pill(label(ETA_STATE_LABEL, d.eta_state, lang), d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'info')}</span>
+      <span class="c-status">${d.status === 'cancelled'
+        // A cancelled document stays in the list, marked: the number and the trail survive, which is
+        // the whole reason it is not deleted.
+        ? pill(L(lang, 'ملغاة', 'Cancelled'), 'bad')
+        : (d.doc_type === 'invoice' || d.doc_type === 'purchase_invoice') && Number(d.credited_cents || 0) >= Number(d.total_cents || 0) && Number(d.total_cents || 0) > 0
+          // An issued invoice cancelled by a credit note: the invoice keeps its number and the pair
+          // nets to nothing, so the list says so instead of showing two unrelated rows.
+          ? pill(L(lang, 'ملغاة بإشعار دائن', 'Cancelled by credit note'), 'bad')
+        : d.status === 'draft'
+          ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
+          : pill(label(ETA_STATE_LABEL, d.eta_state, lang), d.eta_state === 'valid' ? 'ok' : d.eta_state === 'not_submitted' ? 'warn' : 'info')}</span>
     </a>`).join('')}
   </div>`;
 }

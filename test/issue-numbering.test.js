@@ -43,7 +43,7 @@ test('a document that carries an entry is not a draft and cannot be cancelled', 
   const posted = await L.issueDocument(db, A, await invoice('06'), 'owner');
   const id = await invoice('07');
   await db.prepare('UPDATE documents SET journal_entry_id = ? WHERE id = ?').run(posted.journal_entry_id, id);
-  await assert.rejects(() => L.cancelDraft(db, A, id, 'owner'), (err) => {
+  await assert.rejects(() => L.cancelDocument(db, A, id, 'owner'), (err) => {
     assert.equal(err.code, 'has_entry', `refused for the wrong reason: ${err.code}`);
     return true;
   });

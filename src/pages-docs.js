@@ -255,8 +255,24 @@ export function backLink(lang, docType) {
 
 export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false, today = null }) {
   const { doc, lines, submissions, journal, credited } = detail;
+  // Cancelling is offered where it means something: a draft that never posted, or an issued invoice
+  // with no credit note against it yet. A credit note is never cancelled - it is corrected by
+  // another one - and a partly credited invoice is finished off from the credit note screen.
+  const cancellable = doc.status !== 'cancelled'
+    && (doc.status === 'draft' || doc.status === 'approved'
+      || ((doc.doc_type === 'invoice' || doc.doc_type === 'purchase_invoice') && Number(credited || 0) === 0));
+  const cancelLabel = doc.status === 'draft' || doc.status === 'approved'
+    ? L(lang, 'أكّد إلغاء المسودة', 'Confirm cancelling the draft')
+    : L(lang, 'أكّد الإلغاء بإشعار دائن', 'Confirm cancelling with a credit note');
+  const cancelNote = doc.status === 'draft' || doc.status === 'approved'
+    ? L(lang, 'المسودة مامرّحتش قيد، فبتتعلّم «ملغاة» وبتفضل في القايمة. مفيش حذف.',
+      'The draft posted nothing, so it is marked cancelled and stays in the list. Nothing is deleted.')
+    : L(lang, 'الفاتورة الصادرة مابتتحذفش ومابتتعدلش: بيتعمل عليها إشعار دائن بقيمتها يرجّع المبلغ والضريبة، والفاتورة تفضل برقمها. القايمة بتعرض الاتنين مربوطين.',
+      'An issued invoice is never deleted or edited: a credit note for its full value reverses the money and the tax, and the invoice keeps its number. The list shows the two linked.');
   const isCredit = doc.doc_type === 'credit_note';
-  const statePill = doc.status === 'draft'
+  const statePill = doc.status === 'cancelled'
+    ? pill(L(lang, 'ملغاة', 'Cancelled'), 'bad')
+    : doc.status === 'draft'
     ? pill(label(STATUS_LABEL, 'draft', lang), 'warn')
     : pill(label(ETA_STATE_LABEL, doc.eta_state, lang), doc.eta_state === 'valid' ? 'ok' : doc.eta_state === 'not_submitted' ? 'warn' : doc.eta_state === 'error' ? 'bad' : 'info');
   const taxTotals = new Map();
@@ -381,7 +397,10 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         : L(lang, 'الربط غير مفعّل: ورقي', 'Submission off: paper'))}</span>${statePill}
         <a class="btn ghost sm" href="/invoices/${doc.id}/print" target="_blank" rel="noopener">${esc(L(lang, 'طباعة أو PDF', 'Print or PDF'))}</a>
         ${doc.status === 'draft' ? `<form method="post" action="/documents/${doc.id}/issue"><button class="btn sm">${esc(L(lang, 'إصدار وترحيل', 'Issue and post'))}</button></form>` : ''}
-        ${doc.status === 'draft' ? `<details><summary>${esc(L(lang, 'حذف المسودة', 'Delete draft'))}</summary><form method="post" action="/invoices/${doc.id}/delete"><button class="btn ghost sm" type="submit">${esc(L(lang, 'تأكيد حذف المسودة', 'Confirm deleting the draft'))}</button></form></details>` : ''}
+        ${cancellable ? `<details><summary>${esc(L(lang, 'إلغاء المستند', 'Cancel this document'))}</summary>
+          <p class="small muted" style="margin:var(--s1) 0">${esc(cancelNote)}</p>
+          <form method="post" action="/invoices/${doc.id}/cancel"><button class="btn ghost sm" type="submit">${esc(cancelLabel)}</button></form>
+        </details>` : ''}
       </div>
     </div>
     <div class="hr"></div>

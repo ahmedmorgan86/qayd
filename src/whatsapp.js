@@ -52,6 +52,9 @@ export const WA_STATE_LABEL = {
   waiting_scan: { ar: 'بانتظار مسح الكود', en: 'Waiting for the QR to be scanned' },
   connected: { ar: 'متصل', en: 'Connected' },
   failed: { ar: 'الربط فشل', en: 'Connection failed' },
+  // The provider can report a word this product has never seen. The screen still has to speak the
+  // page's language, so an unknown state has a name of its own instead of printing the raw token.
+  unknown: { ar: 'حالة غير معروفة', en: 'Unknown state' },
 };
 
 // The session name is the company's, always: two companies on one server must never send from

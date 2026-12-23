@@ -48,7 +48,7 @@ export function whatsappBody({ lang, session, messages, configured }) {
   // connect. Nothing can be connected: sending is off until the server is given a provider, and the
   // badge has to say that instead of inviting a click.
   const stateLabel = configured
-    ? (WA_STATE_LABEL[session.state] || WA_STATE_LABEL.disconnected)
+    ? (WA_STATE_LABEL[session.state] || WA_STATE_LABEL.unknown)
     : { ar: 'الإرسال متوقف — مفيش مزوّد', en: 'Sending is off - no provider' };
   const state = `<div class="q-card" style="margin:0">
     <div class="q-card-head">
@@ -82,6 +82,8 @@ export function whatsappBody({ lang, session, messages, configured }) {
       failedNote: L(lang, 'المزوّد فشل في بدء الجلسة. جرّب تاني، ولو فشل برضه امسح الجلسة وابدأ من جديد.',
         'The provider failed to start the session. Try again, and if it fails again delete the session and start over.'),
       connectedNote: L(lang, 'الجلسة اتصلت.', 'The session is connected.'),
+      unknown: L(lang, WA_STATE_LABEL.unknown.ar, WA_STATE_LABEL.unknown.en),
+      tones: { disconnected: 'info', waiting_scan: 'warn', connected: 'ok', failed: 'bad' },
     }))}">
       <p class="small muted" data-wa-note style="margin:0 0 var(--s2)">${esc(L(lang,
         'بنجهّز الكود… ',
@@ -109,10 +111,20 @@ export function whatsappBody({ lang, session, messages, configured }) {
       // The state the provider reports is an internal name. A screen that prints "failed" in the
       // middle of an Arabic page is a screen that stopped speaking the language it was written in.
       var showState=function(d){
-        var word=labels[d.state]||d.state;
-        if(badgeEl){var b=badgeEl.querySelector('.q-pill,span,div');if(b)b.textContent=word;else badgeEl.textContent=word;}
+        // One answer drives both: the badge and the sentence under it come from the same state, so
+        // the screen cannot say "waiting" at the top and "failed" underneath. A state this build has
+        // no word for gets the page's own "unknown", never the provider's English token - and the
+        // provider's raw reason is not appended to the sentence, because that is where the word
+        // "FAILED" used to land in the middle of an Arabic page.
+        var word=labels[d.state]||labels.unknown||'';
+        if(badgeEl){
+          var b=badgeEl.querySelector('.q-pill,span,div')||badgeEl;
+          b.textContent=word;
+          var tone=(labels.tones||{})[d.state]||'info';
+          b.className=b.className.replace(/\s*q-pill-\w+/g,'')+' q-pill-'+tone;
+        }
         if(!note)return;
-        if(d.state==='failed'){note.textContent=labels.failedNote||word;if(d.error)note.textContent+=' ('+d.error+')';}
+        if(d.state==='failed'){note.textContent=labels.failedNote||word;}
         else if(d.state==='connected'){note.textContent=labels.connectedNote||word;}
         else {note.textContent=word;}
       };

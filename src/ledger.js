@@ -1172,7 +1172,15 @@ export async function listDocuments(db, companyId, opts = {}) {
   const offset = cursor ? null : (opts.offset || null);
   if (opts.limit) params.push(opts.limit);
   if (offset) params.push(offset);
-  const rows = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
+  // A fully credited invoice reads as cancelled in the list, because that is what it is: the number
+  // is still there, the entry is reversed by the credit note, and a reader who sees it in the totals
+  // needs to know at a glance that it nets to nothing. The figure is one subquery per row on an
+  // indexed column, and it is what lets the list say it without a second screen.
+  const rows = await db.prepare(`SELECT d.*, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en,
+        (SELECT COALESCE(SUM(c.total_cents), 0) FROM v_documents c
+          WHERE c.reference_document_id = d.id AND c.company_id = d.company_id
+            AND c.doc_type IN ('credit_note','purchase_credit_note')
+            AND c.status IN ${LIVE_SQL}) AS credited_cents
       FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
       ${f.sql} ${keyset}
       -- Newest first by the document's own date, then by its number, so two documents issued on
@@ -1516,25 +1524,72 @@ async function branchForDocument(db, companyId, branchId) {
   return b.id;
 }
 
-export async function cancelDraft(db, companyId, id, actor) {
+// A wrong document is never deleted: in the books the number and the trail have to survive.
+//
+// A draft that never posted is marked cancelled - the row stays, the list keeps it, and the audit
+// log says who did it and when. An issued invoice cannot be un-posted, so it is cancelled the only
+// way the books allow: a credit note against it for everything still outstanding. The invoice keeps
+// its number, the credit note reverses the money and the tax, and the two stay linked, which is why
+// nothing has to be marked "cancelled" that a report would then have to remember to ignore.
+export async function cancelDocument(db, companyId, id, actor = 0, now = new Date()) {
   await setTenant(db, companyId);
   const doc = await db.prepare('SELECT * FROM v_documents WHERE id = ?').get(id);
   if (!doc) throw new DomainError('missing', 'المستند غير موجود', 'Document not found', 404);
-  if (doc.status !== 'draft') throw new DomainError('not_draft', 'لا تُلغى إلا المسودات. المستند الصادر يُصحح بإشعار دائن', 'Only drafts can be cancelled; an issued document is corrected with a credit note', 409);
-  // A document that carries an entry is in the books, whatever its status says. Deleting it left the
-  // entry behind with no document at all - a sales entry in the journal and no invoice.
-  if (doc.journal_entry_id) {
-    throw new DomainError('has_entry',
-      'المستند ده مرحّل بقيد، فمش مسودة - صحّحه بإشعار دائن بدل الإلغاء',
-      'This document is posted to an entry, so it is not a draft: correct it with a credit note instead', 409);
+  if (doc.status === 'cancelled') {
+    throw new DomainError('already_cancelled', 'المستند ملغى بالفعل', 'This document is already cancelled', 409);
   }
-  await tx(db, async () => {
-    await db.prepare('DELETE FROM document_lines WHERE document_id = ?').run(id);
-    await db.prepare('DELETE FROM documents WHERE id = ?').run(id);
-    // The action says what happened: the row is gone, so this is a delete, not a cancellation. A
-    // draft has no accounting effect, which is why removing it is allowed at all.
-    await audit(db, companyId, 'document', id, 'delete_draft', actor, {});
-  });
+  if (!isLiveDocument(doc.status)) {
+    // A document that carries an entry is in the books, whatever its status says.
+    if (doc.journal_entry_id) {
+      throw new DomainError('has_entry',
+        'المستند ده مرحّل بقيد، فمش مسودة - صحّحه بإشعار دائن بدل الإلغاء',
+        'This document is posted to an entry, so it is not a draft: correct it with a credit note instead', 409);
+    }
+    await tx(db, async () => {
+      await db.prepare("UPDATE documents SET status = 'cancelled' WHERE id = ?").run(id);
+      await audit(db, companyId, 'document', id, 'cancel', actor, { was: doc.status, doc_no: doc.doc_no || null });
+    });
+    return { cancelled: true, creditNoteId: null, was: doc.status };
+  }
+  if (doc.doc_type !== 'invoice' && doc.doc_type !== 'purchase_invoice') {
+    throw new DomainError('not_cancellable',
+      'الإشعار الدائن نفسه مايتلغيش - لو غلط، أصدر إشعارًا جديدًا يصحّحه',
+      'A credit note is not cancelled: if it is wrong, issue another one that corrects it', 409);
+  }
+  const creditType = doc.doc_type === 'invoice' ? 'credit_note' : 'purchase_credit_note';
+  const credited = Number((await db.prepare(`SELECT COALESCE(SUM(total_cents),0) AS n FROM v_documents
+        WHERE reference_document_id = ? AND status IN ${LIVE_SQL} AND doc_type = ?`).get(id, creditType)).n);
+  if (credited > 0) {
+    throw new DomainError('already_credited',
+      'فيه إشعار دائن على المستند ده بالفعل - أصدر إشعارًا بالباقي من شاشة المستند',
+      'This document already carries a credit note: issue a credit note for the rest from the document screen', 409);
+  }
+  const lines = await db.prepare('SELECT * FROM v_document_lines WHERE document_id = ? ORDER BY line_no').all(id);
+  if (!lines.length) {
+    throw new DomainError('no_lines', 'المستند مفيهوش سطور', 'This document has no lines', 409);
+  }
+  const made = await createDocument(db, companyId, {
+    doc_type: creditType,
+    partner_id: doc.partner_id,
+    reference_document_id: id,
+    issue_datetime: now.toISOString(),
+    branch_id: doc.branch_id,
+    notes: doc.doc_type === 'invoice' ? 'إلغاء الفاتورة' : 'إلغاء فاتورة الشراء',
+    lines: lines.map((l) => ({
+      item_id: l.item_id,
+      description: l.description,
+      item_type: l.item_type,
+      item_code: l.item_code,
+      unit: l.unit,
+      quantity_milli: l.quantity_milli,
+      unit_price_cents: l.unit_price_cents,
+      discount_cents: l.discount_cents,
+      tax_code_id: l.tax_code_id,
+    })),
+  }, actor);
+  await issueDocument(db, companyId, made, actor);
+  await audit(db, companyId, 'document', id, 'cancel_by_credit_note', actor, { credit_note_id: made, doc_no: doc.doc_no || null });
+  return { cancelled: false, creditNoteId: made, was: doc.status };
 }
 
 export async function markEtaState(db, companyId, docId, state, patch = {}) {

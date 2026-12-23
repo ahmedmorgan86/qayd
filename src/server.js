@@ -2408,15 +2408,26 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
-  const cancelMatch = url.pathname.match(/^\/invoices\/(\d+)\/delete$/);
+  // Nothing is deleted from the books. A draft is marked cancelled; an issued invoice is cancelled by
+  // a credit note against it. Either way the row stays in the list, marked, and the audit log records
+  // who did it and when - which is the difference between a correction and a hole.
+  const cancelMatch = url.pathname.match(/^\/invoices\/(\d+)\/cancel$/);
   if (cancelMatch && req.method === 'POST') {
     const id = Number(cancelMatch[1]);
     const detail = await L.getDocument(db, companyId, id);
-    await L.cancelDraft(db, companyId, id, ctx.me ? ctx.me.id : 'owner');
-    const list = detail.doc.doc_type === 'purchase_invoice' ? '/purchases' : '/invoices';
-    // The words match the code: the draft is deleted, and the screen says deleted. It used to say
-    // "cancelled" over a DELETE, which is a promise for a state the product never produces.
-    redirect(res, list + '?ok=' + encodeURIComponent(t(lang, 'تم حذف المسودة', 'Draft deleted')));
+    if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
+    try {
+      const out = await L.cancelDocument(db, companyId, id, ctx.me ? ctx.me.id : 'owner');
+      const msg = out.cancelled
+        ? t(lang, 'اتلغت المسودة، وفضلت في القايمة معلّمة «ملغاة»', 'The draft is cancelled and stays in the list, marked cancelled')
+        : t(lang, `اتلغت بإشعار دائن رقم ${out.creditNoteId} — الفاتورة محفوظة برقمها والإشعار بيرجّع المبلغ والضريبة`, `Cancelled by credit note ${out.creditNoteId}: the invoice keeps its number and the credit note reverses the money and the tax`);
+      redirect(res, `/invoices/${id}?ok=` + encodeURIComponent(msg));
+    } catch (error) {
+      const known = error instanceof L.DomainError || (error && error.ar);
+      redirect(res, `/invoices/${id}?err=` + encodeURIComponent(known
+        ? t(lang, error.ar, error.en)
+        : t(lang, 'المستند ماتلغيش. جرّب تاني أو راجع السبب.', 'The document was not cancelled. Try again, or check the reason.')));
+    }
     return;
   }
 
