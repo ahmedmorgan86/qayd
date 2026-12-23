@@ -29,7 +29,9 @@ const TAG_BYTES = 16;
 export const BACKUP_TABLE = 'backup_runs';
 // Sessions are left out on purpose: a backup file that carried live session tokens would
 // let whoever holds it sign in as anybody, and a restore has no business reviving them.
-const SKIP_TABLES = new Set([BACKUP_TABLE, 'sessions']);
+// A queue is not a book: a restored backup would carry jobs that were already run, and the worker
+// would run them again on the restored data. The queue starts empty after a restore, like sessions.
+const SKIP_TABLES = new Set([BACKUP_TABLE, 'sessions', 'jobs']);
 
 export class BackupError extends Error {
   constructor(code, messageAr, messageEn) {

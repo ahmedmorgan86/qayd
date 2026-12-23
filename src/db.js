@@ -61,7 +61,7 @@ export const TENANT_TABLES = [
   // WhatsApp: the queue of what will be sent, the record of who agreed to be messaged, and the
   // session a company sends from. One session per company, so one company's phone is never used
   // to send another company's invoice.
-  'wa_messages', 'wa_optins', 'wa_sessions',
+  'wa_messages', 'wa_optins', 'wa_sessions', 'jobs',
   // The cash drawer: one open shift at a time, and its counted total at the close.
   'cash_shifts',
   // A subscription paid by transfer: the claim a company files, and the owner's decision on it.
@@ -185,6 +185,25 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   rows        INTEGER,
   error       TEXT
 );
+
+-- Background delivery: a long operation answers with a request id, and the worker does the work.
+-- request_id is unique, which is the idempotency: a retry cannot create a second job.
+CREATE TABLE IF NOT EXISTS jobs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id   TEXT NOT NULL UNIQUE,
+  company_id   INTEGER NOT NULL,
+  kind         TEXT NOT NULL,
+  payload      TEXT,
+  status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed')),
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  result       TEXT,
+  error        TEXT,
+  created_at   TEXT NOT NULL,
+  started_at   TEXT,
+  finished_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_jobs_queue ON jobs (status, id);
+CREATE INDEX IF NOT EXISTS ix_jobs_company ON jobs (company_id, created_at);
 
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id INTEGER NOT NULL,
@@ -1227,7 +1246,7 @@ function openSqlite(file) {
 }
 
 // ---------- PostgreSQL driver ----------
-export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items',
+export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partners', 'items', 'jobs',
   'journal_entries', 'journal_lines', 'documents', 'document_lines', 'eta_submissions', 'audit_log',
   // a refund reads its id back to point the row at the entry it posted
   'refunds',

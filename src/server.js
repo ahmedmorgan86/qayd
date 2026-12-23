@@ -19,6 +19,8 @@ import { writeXlsx } from './xlsx.js';
 import { ACCOUNTS } from './accounts.js';
 import * as A from './assets.js';
 import * as CM from './company-memory.js';
+import * as J from './jobs.js';
+import './jobs-handlers.js';
 import * as BK from './banks.js';
 import * as FX from './fx.js';
 import * as MF from './manufacturing.js';
@@ -4386,6 +4388,27 @@ document.getElementById('f').addEventListener('load', function () {
     redirect(res, '/settings/whatsapp?ok=' + encodeURIComponent(t(lang, 'تم فصل الجلسة', 'The session was disconnected')));
     return;
   }
+  // Background delivery. The same work the inline route does, answered with a request id instead of
+  // a wait: the caller polls /jobs/<id> until it is done or failed.
+  if (url.pathname === '/periods/close-async' && req.method === 'POST') {
+    const body = await readBody(req);
+    const period = String(body.period || '');
+    try {
+      const made = await withConnection(db, () => J.submit(db, companyId, 'period_close',
+        { period, actor: auditActor(ctx) }, { requestId: String(body.request_id || '') || null }));
+      sendJson(res, 202, made);
+    } catch (err) {
+      sendJson(res, 400, { error: String((err && (err.message || err.code)) || 'bad request').slice(0, 200) });
+    }
+    return;
+  }
+  if (url.pathname.startsWith('/jobs/') && req.method === 'GET') {
+    const id = url.pathname.slice('/jobs/'.length);
+    const found = await withConnection(db, () => J.status(db, companyId, id));
+    if (!found) { sendJson(res, 404, { error: 'not found' }); return; }
+    sendJson(res, 200, found);
+    return;
+  }
   if (url.pathname === '/settings/memory' && req.method === 'GET') {
     // The file is written when it is read, so what a person opens is always built from what the
     // company is now, not from the day somebody last saved a note.
@@ -5035,6 +5058,9 @@ const handler = createRequestHandler();
 const server = process.env.VERCEL ? null : http.createServer(handler);
 // A serverless host has no process to keep; the schedule lives where the process does.
 if (server && process.env.QAYD_BACKUP_SCHEDULE !== 'off') startBackupScheduler(db);
+// The background queue. Started with the server and drained on a short timer; a test that wants a
+// job to run calls runNext itself, so this loop is not in the way.
+if (server && process.env.QAYD_JOBS_WORKER !== 'off') J.startJobWorker(db);
 // The watchdog runs even when the schedule is off and when no key is configured: a run that never
 // finished is a row nobody can see, and the point is that it stops being 'running' on its own.
 if (server && process.env.QAYD_BACKUP_WATCHDOG !== 'off') startBackupWatchdog(db);
