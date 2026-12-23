@@ -28,6 +28,8 @@ test('nothing in the copy says starting is free', () => {
 
 test('the database write stays, because it is the first half of the feature', () => {
   const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
-  assert.match(server, /trial_ends_at/, 'signup still records the date');
+  // The date moved from a setting to a row: the signup still records it, through startTrial.
+  assert.match(server, /startTrial\(db, companyId\)/, 'signup still records the dates');
+  assert.match(server, /startTrial\(db, newId\)/, 'and a company made on the platform gets them too');
   assert.match(server, /TRIAL_DAYS/, 'from the one constant');
 });

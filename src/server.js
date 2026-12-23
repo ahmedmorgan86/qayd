@@ -1773,7 +1773,7 @@ async function sequentially(list, fn) {
           // account is made the owner, and a new one gets an invitation to set its own password.
           let owner = ownerEmail ? await Auth.findUserByEmail(db, ownerEmail) : null;
           if (owner) await Auth.addMember(db, { userId: owner.id, companyId: newId, role: 'owner' });
-          return { hasOwner: !!owner, email: ownerEmail, companyId: newId, plan: chosen, trialEnds };
+          return { hasOwner: !!owner, email: ownerEmail, companyId: newId, plan: chosen, trialEnds: trial.endsAt };
         });
         const planName = lang === 'en' ? made.plan.nameEn : made.plan.nameAr;
         const msg = !made.hasOwner

@@ -41,7 +41,12 @@ test('a new company gets fourteen days from today', { timeout: 60000 }, async ()
   assert.equal(res.status, 302, `signup answered ${res.status}`);
   const row = await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
   const companyId = Number(row.id);
-  const ends = await withConnection(db, async () => { await setTenant(db, companyId); return L.getSetting(db, companyId, 'trial_ends_at', ''); });
+  // The trial is a row of two dates now: the signup writes it, and this reads it.
+  const ends = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const row = await db.prepare('SELECT ends_at FROM trials WHERE company_id = ?').get(companyId);
+    return row ? row.ends_at : '';
+  });
   assert.equal(String(ends).slice(0, 10), Sub.addDays(Sub.todayCairo(), 14), 'fourteen days, not thirty');
 });
 
@@ -50,13 +55,21 @@ test('a company already inside a trial keeps the date it was given', { timeout: 
   const companyId = Number(row.id);
   // A trial that started under the old length: 30 days out, written before today's decision.
   const old = Sub.addDays(Sub.todayCairo(), 30);
-  await withConnection(db, async () => { await setTenant(db, companyId); await L.setSetting(db, companyId, 'trial_ends_at', old); });
+  await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    await db.prepare('UPDATE trials SET ends_at = ? WHERE company_id = ?').run(old, companyId);
+  });
   // Signing in and reading the company must not rewrite it.
   const signin = await post('/signin', { email: 'trial14@nile.example', password: 'trial-fourteen-1' });
   assert.equal(signin.status, 302);
   const cookie = String(signin.headers.get('set-cookie') || '').split(';')[0];
   await fetch(`${base()}/`, { headers: { cookie } });
-  const ends = await withConnection(db, async () => { await setTenant(db, companyId); return L.getSetting(db, companyId, 'trial_ends_at', ''); });
+  // The trial is a row of two dates now: the signup writes it, and this reads it.
+  const ends = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const row = await db.prepare('SELECT ends_at FROM trials WHERE company_id = ?').get(companyId);
+    return row ? row.ends_at : '';
+  });
   assert.equal(String(ends).slice(0, 10), old, 'the stored end date was left alone');
   const state = await Sub.state(db, companyId);
   assert.equal(state.status, 'trial');
