@@ -196,7 +196,11 @@ try {
 // never moves a code, a posting or a balance, and it runs once per company.
 let chart;
 try {
-  chart = await withConnection(db, () => mountHandsChartAll(db));
+  // The same rule as the schema step: a step before the port opens gets a deadline and a sentence,
+  // never silence. Mounting the chart touches every company's accounts, so it is the step most
+  // likely to wait behind a connection the old instance still holds.
+  const { withDeadline, bootTimeoutMs } = await import('./boot-deadline.js');
+  chart = await withDeadline(bootTimeoutMs(), 'mounting the chart of accounts', () => withConnection(db, () => mountHandsChartAll(db)));
 } catch (err) {
   bootFailure(err, 'mounting the chart of accounts');
 }
