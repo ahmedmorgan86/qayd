@@ -78,6 +78,26 @@ test('a file that was changed after it was written is refused', async () => {
   assert.throws(() => B.decryptBuffer(sealed, config.key), (err) => err.code === 'backup_bad_key');
 });
 
+test('an auth tag that is not exactly sixteen bytes is refused', async () => {
+  // The decipher names the tag length it expects (16). Without a test that rule is a comment: a tag
+  // one byte short or one byte long must not open the file, and the sixteen the product writes must.
+  const made = await B.createBackup(db, { kind: 'manual', config });
+  const sealed = fs.readFileSync(path.join(dir, made.file));
+  const header = 'QAYDBK1\n'.length;
+  const tagStart = header + 16 + 12;            // magic, salt, iv - the same layout decryptBuffer reads
+  const tag = sealed.subarray(tagStart, tagStart + 16);
+  assert.equal(tag.length, 16, 'the product writes a sixteen byte tag');
+
+  const short = Buffer.concat([sealed.subarray(0, tagStart), sealed.subarray(tagStart + 1)]);
+  const long = Buffer.concat([sealed.subarray(0, tagStart), Buffer.from([0]), sealed.subarray(tagStart)]);
+  for (const [what, payload] of [['one byte short', short], ['one byte long', long]]) {
+    assert.throws(() => B.decryptBuffer(payload, config.key),
+      (err) => err.code === 'backup_bad_key', `a tag ${what} was accepted`);
+  }
+  // And the file as written still opens, so the rule refuses the wrong length and not the right one.
+  assert.ok(B.decryptBuffer(sealed, config.key).length > 0);
+});
+
 test('a second restore started while one is running is refused', async () => {
   const made = await B.createBackup(db, { kind: 'manual', config });
   // Started together, the way two operators pressing the button would: the first clears every table
