@@ -93,7 +93,11 @@ test('the screen answers over HTTP and keeps the question', async () => {
   assert.match(html, /dir="rtl"/);
 });
 
-test('the nav offers the assistant', async () => {
-  const html = await (await fetch(`${base}/`)).text();
-  assert.match(html, /href="\/assistant"/);
+test('the assistant is the circle on the page, not a row in the menu', async () => {
+  // It left the sidebar on 23 Dec at the owner's asking: it is one question away on every screen,
+  // and a menu row made it look like a destination instead of something you press mid-job.
+  const res = await fetch(`${base}/invoices`);
+  const html = await res.text();
+  assert.match(html, /data-q-fab/, 'the circle is on the page');
+  assert.doesNotMatch(html, /<a[^>]+href="\/assistant"/, 'and the menu no longer offers the screen');
 });

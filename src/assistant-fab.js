@@ -17,14 +17,14 @@ export const FAB_CSS = `
 .q-fab-wrap{position:fixed;inset-inline-end:16px;bottom:16px;z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px}
 .q-fab{display:flex;align-items:center;justify-content:center;width:52px;height:52px;padding:0;border-radius:var(--r-pill,999px);
   border:1px solid var(--c-border);background:var(--c-brand);color:var(--c-brand-ink);cursor:pointer;font:inherit;
-  box-shadow:0 8px 24px rgba(0,0,0,.22)}
+  box-shadow:var(--sh-2,0 8px 24px rgba(0,0,0,.22))}
 .q-fab svg{width:24px;height:24px}
 .q-fab-cap{font-size:11px;font-weight:600;color:var(--c-ink);background:var(--c-surface);border:1px solid var(--c-border);
-  border-radius:var(--r-pill,999px);padding:2px 10px;box-shadow:0 2px 8px rgba(0,0,0,.10);white-space:nowrap}
+  border-radius:var(--r-pill,999px);padding:2px 10px;box-shadow:var(--sh-1,0 2px 8px rgba(0,0,0,.10));white-space:nowrap}
 .q-fab[aria-expanded="true"]{background:var(--c-brand-soft);color:var(--c-brand)}
 .q-ap{position:fixed;inset-inline-end:16px;bottom:88px;width:min(360px,calc(100vw - 32px));max-height:min(70vh,520px);
   display:flex;flex-direction:column;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-out,24px);
-  box-shadow:0 18px 48px rgba(0,0,0,.26);overflow:hidden;z-index:41}
+  box-shadow:var(--sh-3,0 18px 48px rgba(0,0,0,.26));overflow:hidden;z-index:41}
 .q-ap[hidden]{display:none}
 .q-ap-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--c-border)}
 .q-ap-head h2{margin:0;font-size:14px;font-weight:700}

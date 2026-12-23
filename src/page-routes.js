@@ -34,6 +34,9 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/periods/close-async',
   // The other three background starts answer JSON or a redirect to the queue screen.
   '/reports/vat/export-async', '/reports/vat/build-async', '/documents/1/submit-async',
+  // The circle's question route answers JSON for the panel that sits on every page. There is no
+  // page to measure; the panel itself is measured as part of every screen it appears on.
+  '/assistant/ask',
   // Making and revoking a key answers with a page or a redirect, and the page it answers with is
   // the one above; these two are the buttons.
   '/settings/api-keys/create', '/settings/api-keys/revoke',
