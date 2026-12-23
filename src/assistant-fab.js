@@ -49,6 +49,11 @@ export const FAB_CSS = `
      /pos at 390: 96px left the pay button 42px inside the circle. */
   .q-body,.main{padding-bottom:calc(148px + env(safe-area-inset-bottom))}
   .q-fab-wrap{bottom:calc(80px + env(safe-area-inset-bottom));inset-inline-end:12px}
+  /* On a phone the circle is the whole control: the caption beside it is wider than the gap between
+     the circle and the edge of a card, so at 390 it lay across the card's own text (measured on the
+     live build, /invoices at 390). The name stays on the button as its accessible label and in the
+     panel's heading, so nothing is lost by not drawing it twice. */
+  .q-fab-cap{display:none}
   .q-ap{inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;max-height:70vh}
 }
 `;
