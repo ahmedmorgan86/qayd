@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { createCompany, withPlatform } from './support/tenant.js';
 
 const dbFile = path.join(os.tmpdir(), `qayd-test-${Date.now()}.db`);
 process.env.QAYD_DB = dbFile;
@@ -798,7 +799,7 @@ test('the demo company says it is demo data on the screen you land on', async ()
   assert.match(html, /هذه بيانات تجريبية/, 'the dashboard does not say the data is a demo');
   assert.match(html, /ليست دفاتر شركة حقيقية/, 'the notice does not say the numbers are not real books');
   // A company that was not seeded carries no notice.
-  const id = await (await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('حقيقية', 'Real', '999', '0000', '2026-12-01') RETURNING id").get()).id;
+  const id = await createCompany(db, { name_ar: 'حقيقية', name_en: 'Real', rin: '999', activity_code: '0000', created_at: '2026-12-01' });
   const before = await db.prepare("SELECT COUNT(*) AS n FROM company_settings WHERE company_id = ? AND key = 'demo_data'").get(id);
   assert.equal(before.n, 0, 'a new company was marked as demo data');
   await db.prepare('DELETE FROM companies WHERE id = ?').run(id);
@@ -823,8 +824,10 @@ test('a company that has books cannot be deleted', async () => {
   await setTenant(db, COMPANY);
   await assert.rejects(async () => db.prepare('DELETE FROM companies WHERE id = ?').run(COMPANY), /GUARDED/);
   // An empty company can go: the guard is about books, not about companies as such.
-  const empty = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('فارغة', 'Empty', '999', '0000', '2026-12-01') RETURNING id").get();
-  const gone = await db.prepare('DELETE FROM companies WHERE id = ?').run(empty.id);
+  const empty = { id: await createCompany(db, { name_ar: 'فارغة', name_en: 'Empty', rin: '999', activity_code: '0000', created_at: '2026-12-01' }) };
+  // Deleting a company other than the one the request is in is the operator's move: the policy
+  // names that grant, and the guard trigger is what decides whether the books are empty.
+  const gone = await withPlatform(db, () => db.prepare('DELETE FROM companies WHERE id = ?').run(empty.id));
   assert.equal(gone.changes, 1, 'an empty company could not be deleted');
 });
 
