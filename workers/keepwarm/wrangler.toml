@@ -1,29 +1,17 @@
-# Deploy with: npx wrangler deploy   (from this directory)
+# WHAT ACTUALLY RUNS (checked in the Cloudflare dashboard on 2026-12-24, 08:12 UTC):
 #
-# Every ten minutes between 05:00 and 23:59 UTC, which is 07:00-01:59 in Cairo: the hours a club
-# actually uses the product, as the owner set them on 2026-12-24 ("07:00-02:00 Cairo, waking hours
-# only - the goal is Ahmed's sense of speed, not consumption").
+# The worker `qayd-keepwarm` is deployed and live on the GymEG Cloudflare account, active version
+# `9cb338b0`, with a KV binding `QAYD_KEEPWARM` -> `qayd-keepwarm-state`. It answers
+# https://qayd-keepwarm.ahmed-morgan2009.workers.dev/ with the last ping it made, the last bad answer
+# it saw, and whether it called Render for this request or served what it already had.
 #
-# The arithmetic, checked against Render's own documentation on 2026-12-24 (render.com/docs/free):
+# So `worker.js` in this directory is NOT the deployed source: the live one keeps state in KV, which
+# this file does not. Do not run `wrangler deploy` from here expecting to reproduce the live worker;
+# read the live source in the dashboard first.
 #
-#   * a Free web service spins down after 15 minutes without inbound traffic, so a ten-minute ping
-#     keeps it awake;
-#   * a workspace gets 750 Free instance hours per calendar month, and a running service spends them;
-#   * consume all 750 and Render SUSPENDS ALL of the workspace's Free web services until the start
-#     of the next month. Not slowed - suspended.
-#
-# Nineteen hours a day is about 570 hours a month: 180 hours of the allowance stays as headroom for
-# every other Free service in the same workspace, and the instance still spins down overnight when
-# nobody is asking. A ping every ten minutes, all day, would be 744 hours - it fits with six hours to
-# spare, and those six hours would be the whole margin. The day the pool runs out, a keepwarm built
-# to make the product faster has taken the product offline.
-#
-# The first request at 07:00 pays the one-minute cold start, which is exactly the cost a keepwarm
-# exists to pay once instead of per visit.
-#
-# A ten-minute ping is 114 requests a day against a Worker's free quota of 100,000, so the Worker side
-# is not the constraint; the Render side is. If either number gets close to its free limit, widen the
-# window or stop the worker and say so - do not let it run into the ceiling quietly.
+# What changed on 2026-12-24: the cron trigger was `*/10 * * * *` (every ten minutes, all day, 744
+# hours a month - the ceiling that suspends every Free service in the workspace). It is now
+# `*/10 5-23 * * *`: 07:00-01:59 Cairo, 570 hours a month, by the owner's decision.
 name = "qayd-keepwarm"
 main = "worker.js"
 compatibility_date = "2026-12-01"
