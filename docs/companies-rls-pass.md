@@ -108,3 +108,41 @@ after its own commit.
 The three shapes above still hold, and one rule joins them: a test that passes because it measured
 nothing is worse than a red one. The check that catches it is to break the helper and watch the
 test fail; removing the policy is not that check, because a functional test passes without it.
+
+## Measuring a page after DDL: wait for the plans to come back
+
+The first attempt at turning `042` on in production (24 Dec, 17:34) applied the policy, measured
+`/pos` and `/reports/vat` immediately, and rolled back 91 seconds later: `/pos` p75 went 474 -> 724
+ms and `/reports/vat` 451 -> 663 ms, both over the 1.25x line agreed before the change.
+
+The policy itself does not cost that. `EXPLAIN (ANALYZE)` on a seed of the same shape (11
+companies, 11 memberships, 2,442 accounts) gives **0.07-0.09 ms** for the `companies` read under the
+policy, against 2-3 ms for the same read without it once the driver's own startup is taken out, so
+the difference is noise. `ALTER TABLE` invalidates every stored plan for the table, so the requests
+right after the change pay for re-planning, and a nine-sample run taken inside that window measures
+the re-planning, not the policy.
+
+**The rule: any page measurement that follows DDL waits 90 seconds and discards the first 20
+requests before it counts a sample.** Without that, a policy change looks like a 50% regression.
+
+Isolation was never in question in that attempt: with the policy on, `/`, `/invoices`, `/pos`,
+`/reports/vat`, `/partners`, `/entries` and `/signup` all answered 200 as a signed-in company, with
+no 500 and no `companies[0]` error, and `/api/health` stayed `ok` on both services.
+
+## The shape that stays
+
+The `IN (SELECT ... FROM memberships ...)` read policy stays as written. Measured as `qayd_app` with
+`qayd.company_id = 1` against a seed of the same shape:
+
+| check | result |
+|---|---|
+| the company's own row | 1 row |
+| another company's row | 0 rows |
+| no tenant set at all | 0 rows |
+| `UPDATE` on another company | 0 rows changed |
+| `INSERT` of a new company from a company-1 session | refused: `new row violates row-level security policy` |
+
+Two alternatives were measured and rejected: `id = ANY ((SELECT array_agg(...)))` returns **0 rows
+for the session's own company** (a policy that hides the company from its owner is an outage, not a
+policy), and `EXISTS (...)` is 0.02 ms cheaper, which is noise, so it buys nothing for the extra
+moving part.
