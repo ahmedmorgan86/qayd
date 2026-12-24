@@ -30,11 +30,12 @@ const signup = await fetch(base + '/signup', { method: 'POST', ...form({ name: '
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 assert.ok(cookie, 'signup did not set a session cookie');
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = Number(await companyIdOf(db, 'owner@apkeep.example'));
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل', 'Customer') RETURNING id`).get(companyId)).id;
 const L = await import('../src/ledger.js');
+import { companyIdOf } from './support/tenant.js';
 const draftId = Number(await L.createDocument(db, companyId, {
   doc_type: 'invoice', partner_id: customer, issue_datetime: '2026-12-10T10:00:00Z',
   lines: [{ description: 'بند', quantity_milli: 1000, unit_price_cents: 100000, tax_code_id: tax.id }],
