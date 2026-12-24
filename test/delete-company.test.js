@@ -15,6 +15,7 @@ delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const { db } = mod;
 const { setTenant } = await import('../src/db.js');
+import { allCompanies, createCompany, withPlatform } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -33,7 +34,7 @@ const opCookie = cookieOf(op);
 await db.prepare('UPDATE users SET is_platform_owner = 1 WHERE email = ?').run('op@qayd.example');
 await post('/signup', { name: 'سمير', company: 'شركة دلتا', email: 'b@delta.example', password: 'delta-pass-1' });
 
-const rows = await db.prepare('SELECT id, name_ar FROM companies ORDER BY id').all();
+const rows = await allCompanies(db, 'id, name_ar');
 const delta = rows.find((c) => String(c.name_ar).includes('دلتا'));
 const qayd = rows.find((c) => String(c.name_ar).includes('قيد'));
 assert.ok(delta && qayd, 'the two companies were not created');
@@ -42,13 +43,13 @@ test('a company owner cannot delete a company at all', async () => {
   const ownerCookie = cookieOf(await post('/signin', { email: 'b@delta.example', password: 'delta-pass-1' }));
   const res = await post('/platform/company/delete', { company_id: String(delta.id), confirm_name: String(delta.name_ar) }, ownerCookie);
   assert.equal(res.status, 403, `a company owner reached the delete route: ${res.status}`);
-  assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id), 'the company was deleted by someone who is not the platform owner');
+  assert.ok(await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id)), 'the company was deleted by someone who is not the platform owner');
 });
 
 test('the name typed has to be the company\'s own name', async () => {
   const res = await post('/platform/company/delete', { company_id: String(delta.id), confirm_name: 'شركة تانية' }, opCookie);
   assert.match(where(res), /err=/, 'a wrong name was accepted');
-  assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id), 'the company went anyway');
+  assert.ok(await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id)), 'the company went anyway');
 });
 
 test('a company with posted books is refused outright, and told to archive instead', async () => {
@@ -69,7 +70,7 @@ test('a company with posted books is refused outright, and told to archive inste
   assert.match(landed, /err=/, 'a company with posted entries was deleted: ' + landed);
   assert.match(landed, /قيد مرحّل|posted/, 'the refusal does not say that the entries are posted: ' + landed);
   assert.match(landed, /أرشف|Archive/, 'the refusal does not point at archiving');
-  assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id), 'the company went anyway');
+  assert.ok(await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE id = ?').get(delta.id)), 'the company went anyway');
 });
 
 test('a company holding only a draft entry is refused with what is inside it, not the driver sentence', async () => {
@@ -96,17 +97,14 @@ test('a company holding only a draft entry is refused with what is inside it, no
   assert.doesNotMatch(landed, /مقدرتش أحذف الشركة|could not be deleted/, 'the refusal is the generic one: ' + landed);
   assert.match(landed, /قيد|entr/, 'the refusal does not say the company holds an entry: ' + landed);
   assert.match(landed, /أرشف|Archive/, 'the refusal does not point at archiving: ' + landed);
-  assert.ok(await db.prepare('SELECT id FROM companies WHERE id = ?').get(qayd.id), 'the company went anyway');
+  assert.ok(await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE id = ?').get(qayd.id)), 'the company went anyway');
 });
 
 test('an empty company goes, and nothing of it is left behind', async () => {
   // The company made by mistake: created, never used, no entries and no documents.
-  const made = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
-                                 VALUES ('شركة بالغلط', 'A mistake', '999', '4669', ?)`)
-    .run(new Date().toISOString());
-  const id = Number(made.lastInsertRowid);
+  const id = await createCompany(db, { name_ar: 'شركة بالغلط', name_en: 'A mistake', rin: '999', activity_code: '4669' });
   const res = await post('/platform/company/delete', { company_id: String(id), confirm_name: 'شركة بالغلط' }, opCookie);
   assert.match(where(res), /ok=/, `the delete answered: ${where(res)}`);
-  assert.equal(await db.prepare('SELECT id FROM companies WHERE id = ?').get(id), undefined, 'the company is still there');
+  assert.equal(await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE id = ?').get(id)), undefined, 'the company is still there');
   void setTenant;
 });
