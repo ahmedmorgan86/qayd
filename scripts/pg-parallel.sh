@@ -58,7 +58,8 @@ TMPROOT=${TMPDIR:-/tmp}
 STALE_PREFIXES="qayd-mig- qayd-tabbar- qayd-restore-checks- qayd-restore-refuse- qayd-restore-empty-
 qayd-restore-script- qayd-durable- qayd-bkscope- qayd-backups- qayd-sched- qayd-first-four-
 qayd-memout- qayd-memdir- qayd-measure- qayd-native- qayd-drill- qayd-verify- qayd-shot- qayd-gate-
-qayd-chrome- qayd-live- qayd-aging- qayd-guard- qayd-period- qayd-company-delete-"
+qayd-chrome- qayd-live- qayd-aging- qayd-guard- qayd-period- qayd-company-delete-
+qayd-run-"
 sweep_stale_temp() {
   [ -d "$TMPROOT" ] || return 0
   swept=0
@@ -87,13 +88,21 @@ if [ "${1:-}" = "--one" ]; then
   psql "$ADMIN" -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db ENCODING 'UTF8' TEMPLATE $TPL" >/dev/null
   # Not `cmd; rc=$?`: under `set -e` a failing test kills the worker before it can say so, and a
   # silent worker is a file that vanishes from the sweep - the one outcome worse than a red one.
+  # Every test writes its SQLite database, and often a browser profile, into os.tmpdir(). Left at
+  # /tmp those are thousands of files nobody owns: 432 qayd-guard- databases, 474 qayd-aging- ones,
+  # 1.2 GB in four families. Each file now runs with TMPDIR pointed at one directory of its own,
+  # removed the moment it exits, green or red. os.tmpdir() reads TMPDIR on every call, so a test
+  # needs no change of its own to be inside it. A killed run leaves the directory behind, and that
+  # is what the sweep's qayd-run- entry is for.
+  run_tmp=$(mktemp -d "$TMPROOT/qayd-run-XXXXXX")
+  trap 'rm -rf "$run_tmp"' EXIT
   set +e
   if [ "$SINGLE" = 1 ]; then
-    DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 \
+    TMPDIR="$run_tmp" DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 \
       node --test --test-force-exit --test-timeout=120000 "$f" >"$log" 2>&1
     rc=$?
   else
-    DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" NODE_NO_WARNINGS=1 \
+    TMPDIR="$run_tmp" DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" NODE_NO_WARNINGS=1 \
       node --test --test-force-exit --test-timeout=120000 "$f" >"$log" 2>&1
     rc=$?
   fi
