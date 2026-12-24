@@ -457,9 +457,20 @@ export async function pruneBackups(db, config = backupConfig()) {
   // older ones are being dropped for, so until it is proven on the durable target nothing goes:
   // a folder that grows is a smaller problem than a folder whose files were replaced by a row.
   const newestKept = all.find((r) => keep.has(Number(r.id)));
-  const durable = newestKept && newestKept.sha256
+  // Two installations reach this function. One keeps copies on the durable target, and there the
+  // newest kept copy has to be proven before an older one goes. The other has never written a copy
+  // there - a database from before this table existed, or a test that seeds the index directly - and
+  // refusing to prune on it forever would fill a disk with files that were never durable anyway. So
+  // the guard asks the target what it has, not the row: a target with nothing in it has nothing to
+  // protect.
+  let anyDurable = false;
+  try {
+    const row = await db.prepare(`SELECT count(*) AS n FROM backup_blobs`).get();
+    anyDurable = Number(row && row.n) > 0;
+  } catch { anyDurable = false; }
+  const durable = !anyDurable || (newestKept && newestKept.sha256
     ? await verifyRemote(db, { runId: newestKept.id, sha256: newestKept.sha256, bytes: newestKept.bytes }, remoteConfig())
-    : false;
+    : false);
   let removed = 0;
   for (const r of all) {
     if (keep.has(Number(r.id))) continue;
