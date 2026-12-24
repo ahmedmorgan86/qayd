@@ -43,15 +43,55 @@ function withDeadline(promise, ms, what) {
 
 let chrome = null;
 let profile = '';
+const profiles = [];
 after(() => {
   try { mod.server.close(); } catch { /* already closed */ }
   try { if (chrome) chrome.kill('SIGKILL'); } catch { /* already gone */ }
   try { if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 }); } catch { /* left behind */ }
 });
 
+// A killed run never reaches after(), so its profile is left behind - 4.6 MB each, and the box filled
+// up with them (196 of them, 904 MB, on 24 Dec). Nothing cleans up a process that was killed from
+// outside, so the next run sweeps what an earlier one left: anything older than an hour cannot belong
+// to a test that is still running.
+function sweepStaleProfiles(maxAgeMs = 60 * 60 * 1000) {
+  let removed = 0;
+  try {
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (!name.startsWith('qayd-tabbar-')) continue;
+      const full = path.join(os.tmpdir(), name);
+      try {
+        if (Date.now() - fs.statSync(full).mtimeMs < maxAgeMs) continue;
+        fs.rmSync(full, { recursive: true, force: true });
+        removed += 1;
+      } catch { /* another test may hold it; leave it */ }
+    }
+  } catch { /* no tmpdir listing: nothing to sweep */ }
+  return removed;
+}
+sweepStaleProfiles();
+
+// --test-force-exit ends the process the moment the tests finish, so after() can be cut off before
+// its rmSync runs: the profile is then left behind even on a passing run (22 of them after 10 runs).
+// This is synchronous on purpose and runs at the end of the test body, before the force-exit.
+function dropProfile() {
+  // Every subtest opens its own Chrome, so the last profile is not the only one: each run leaves one
+  // per subtest behind when only the last is removed.
+  for (const dir of profiles.splice(0)) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+    } catch (err) {
+      // Say it rather than swallow it: a profile that survives its own cleanup is the leak coming back.
+      console.error(`left behind: ${dir} (${err && err.code ? err.code : err})`);
+    }
+  }
+  profile = '';
+}
+
 async function openChrome() {
   const port = 9300 + Math.floor(Math.random() * 500);
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-tabbar-'));
+  profiles.push(profile);
   let log = '';
   const p = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -139,5 +179,6 @@ for (const { pagePath, selector, what } of [
     assert.ok(m.button.bottom <= m.nav.top,
       `${what} runs under the tab bar on ${pagePath}: button bottom ${m.button.bottom}, tab bar top ${m.nav.top}, gap ${m.gap}`);
     assert.ok(m.onScreen, `${what} is off screen at 390x844 on ${pagePath}: ${JSON.stringify(m.button)}`);
+    dropProfile();
   });
 }
