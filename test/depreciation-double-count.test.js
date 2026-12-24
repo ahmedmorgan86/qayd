@@ -22,7 +22,8 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const A = await import('../src/assets.js');
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+import { allCompanyIds } from './support/tenant.js';
+const company = Number((await allCompanyIds(db))[0]);
 await setTenant(db, company);
 for (const t of ['depreciation_runs', 'fixed_assets']) await db.prepare(`DELETE FROM ${t} WHERE company_id = ?`).run(company);
 

@@ -18,7 +18,8 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const A = await import('../src/assets.js');
 const { setTenant } = await import('../src/db.js');
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+import { allCompanyIds } from './support/tenant.js';
+const company = Number((await allCompanyIds(db))[0]);
 await setTenant(db, company);
 
 const addAsset = (code, acquired) => A.addAsset(db, company, {
