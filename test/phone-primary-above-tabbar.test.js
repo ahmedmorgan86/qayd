@@ -43,6 +43,7 @@ function withDeadline(promise, ms, what) {
 
 let chrome = null;
 let profile = '';
+const profiles = [];
 after(() => {
   try { mod.server.close(); } catch { /* already closed */ }
   try { if (chrome) chrome.kill('SIGKILL'); } catch { /* already gone */ }
@@ -70,9 +71,27 @@ function sweepStaleProfiles(maxAgeMs = 60 * 60 * 1000) {
 }
 sweepStaleProfiles();
 
+// --test-force-exit ends the process the moment the tests finish, so after() can be cut off before
+// its rmSync runs: the profile is then left behind even on a passing run (22 of them after 10 runs).
+// This is synchronous on purpose and runs at the end of the test body, before the force-exit.
+function dropProfile() {
+  // Every subtest opens its own Chrome, so the last profile is not the only one: each run leaves one
+  // per subtest behind when only the last is removed.
+  for (const dir of profiles.splice(0)) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+    } catch (err) {
+      // Say it rather than swallow it: a profile that survives its own cleanup is the leak coming back.
+      console.error(`left behind: ${dir} (${err && err.code ? err.code : err})`);
+    }
+  }
+  profile = '';
+}
+
 async function openChrome() {
   const port = 9300 + Math.floor(Math.random() * 500);
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-tabbar-'));
+  profiles.push(profile);
   let log = '';
   const p = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -160,5 +179,6 @@ for (const { pagePath, selector, what } of [
     assert.ok(m.button.bottom <= m.nav.top,
       `${what} runs under the tab bar on ${pagePath}: button bottom ${m.button.bottom}, tab bar top ${m.nav.top}, gap ${m.gap}`);
     assert.ok(m.onScreen, `${what} is off screen at 390x844 on ${pagePath}: ${JSON.stringify(m.button)}`);
+    dropProfile();
   });
 }
