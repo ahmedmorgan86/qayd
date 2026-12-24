@@ -19,6 +19,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const { setTenant } = await import('../src/db.js');
 const { etaReport } = await import('../src/eta-report.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -33,7 +34,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@eta-report.example');
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin)
