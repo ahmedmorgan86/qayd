@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Bills of materials on the manufacturing screen. A new company has no items, so the items sheet
 // goes in first, then the bill: two components for one finished item, an unknown component and an
 // item made of itself.

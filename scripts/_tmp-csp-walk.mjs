@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 import puppeteer from 'puppeteer-core';
 const base = process.argv[2];
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });

@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // One press, measured on a throttled CPU: how long until the new screen is painted.
 // The wire size barely differs (the document carries the whole app either way, and Cloudflare
 // compresses it to about 16KB on the live site), so the cost that changes is the parse and paint.

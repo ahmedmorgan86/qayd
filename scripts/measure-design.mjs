@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Numbers for the design review, not opinions: which generation each page is drawn in, the gap
 // between an icon and its label in the navigation, and any element that overflows its own box on
 // the two screens the review named.

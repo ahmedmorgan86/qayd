@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The three import panels a business needs when it moves onto the books: fixed assets, banks, and
 // the opening trial balance. The file goes in through the page's own control, the preview is what
 // the browser renders, and the opening sheet is committed and then read back on the journal.

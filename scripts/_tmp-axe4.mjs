@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 import puppeteer from 'puppeteer-core';
 import { readFileSync } from 'node:fs';
 import { PAGE_ROUTES } from '../src/page-routes.js';

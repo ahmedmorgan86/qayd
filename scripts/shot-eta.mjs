@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The submission report, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 const base = process.argv[2] || 'http://127.0.0.1:3332';

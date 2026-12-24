@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The dashboard and the stock page when the layers and the inventory account disagree, photographed
 // on a database built for the picture: ten units received under fifo, ten more received while the
 // company costed by average (so they leave no layer), and the company back on fifo. The layers hold

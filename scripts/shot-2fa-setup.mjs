@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The setup screen, photographed the way a person walks it: sign in, open the screen, start, prove
 // the code, and land on the recovery codes. Two widths, two languages.
 import puppeteer from 'puppeteer-core';

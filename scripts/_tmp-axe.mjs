@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 import puppeteer from 'puppeteer-core';
 import { readFileSync } from 'node:fs';
 const AXE = readFileSync('/tmp/qayd2/node_modules/axe-core/axe.min.js', 'utf8');

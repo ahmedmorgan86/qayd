@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The projects sheet: two good rows, a cost centre that is not in the chart, and a date the
 // calendar does not have. Arabic and English, desktop and phone.
 import puppeteer from 'puppeteer-core';

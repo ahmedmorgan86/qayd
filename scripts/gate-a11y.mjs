@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The accessibility gate: the pages that carry every kind of layout, asked the questions a person
 // who cannot see the screen has to ask.
 //

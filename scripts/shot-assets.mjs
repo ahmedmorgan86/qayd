@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The fixed assets register, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 

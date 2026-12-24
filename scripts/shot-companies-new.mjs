@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The two faces of the new-company screen, from real sessions: the form for a plan with room, and
 // the refusal for one without. Sessions are made over HTTP and handed to the browser as a cookie,
 // so the sign-up form's own fields never stand between the screenshot and the page.

@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The currencies sheet: a base currency, a foreign currency with two rate dates, and one row the
 // page refuses. Captured in Arabic and English at desktop and phone widths.
 import puppeteer from 'puppeteer-core';

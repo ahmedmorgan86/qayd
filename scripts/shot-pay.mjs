@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 import puppeteer from 'puppeteer-core';
 const id = process.argv[2];
 const base = 'http://127.0.0.1:3332';

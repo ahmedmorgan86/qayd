@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The stock-count sheet, photographed on a database built for the picture: two items, one counted
 // short and one left uncounted, so the screen shows both a difference and a blank. Two widths, two
 // languages, and the measurements read off the rendered page.

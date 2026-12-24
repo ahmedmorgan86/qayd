@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Every control the browser would draw itself, measured in a real browser.
 //
 // A <select>, a bare <button>, a date field and a number field are drawn by Chrome unless the

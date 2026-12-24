@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // What the shell actually paints, page by page: the page background, the brand green, the logo
 // block's own text, the number of navigation links and the width of the sidebar. Measured, because
 // "every page looks different" is a claim that needs a list behind it.

@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Screenshots of the second-factor step, both widths, both languages. The step is reached the way a
 // person reaches it: sign in with a real password, and let the server hand back the code screen.
 import puppeteer from 'puppeteer-core';

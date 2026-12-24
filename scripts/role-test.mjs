@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The role test company, built the same way every time: one owner signs up, three people are
 // invited with a role each, each of them accepts and sets a password, and then all four sign in
 // from a clean browser. It prints one line per step and writes the result, with the password, to

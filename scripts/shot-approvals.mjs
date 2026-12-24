@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The approvals screen, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 
