@@ -38,6 +38,10 @@ after(async () => {
 });
 
 async function makeCustomer(name) {
+  // A request resets the tenant when it finishes, so a direct insert made between two requests
+  // starts outside a company - with the policy on, that is a refusal, not a silent row. Set it
+  // here the same way a handler would, instead of relying on the last request's leftovers.
+  await setTenant(db, COMPANY);
   const info = await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code)
                                  VALUES (?, 'customer', ?, ?, '987654321', '4669')`).run(COMPANY, name, name);
   return Number(info.lastInsertRowid);
