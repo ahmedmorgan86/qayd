@@ -6,7 +6,7 @@ be applied until the code and the tests stop reading `companies` with nothing se
 on, such a read returns **no rows**, so an assertion about a company passes on an empty list.
 
 Measured on Postgres with the policy applied, one file per database (`scripts/pg-parallel.sh`):
-**266 test files, 144 failing at the start of the pass, 48 now.**
+**266 test files, 144 failing at the start of the pass, 0 now.**
 
 ## The three shapes, and the one answer for each
 
@@ -63,8 +63,48 @@ Four more failed the conversion and are not yet classified - `payment-token-miss
 `pg-lock-control`, `refusal-readonly`, `chart-codes` - because the mechanical answer *should* have
 been right for them. They are the first thing to look at next, not a category.
 
+## The measurement trap: a sweep without the policy measures nothing
+
+The sweep builds its template database from the working tree (`src/db/schema.pg.sql`, then
+`roles.pg.sql`, then `scripts/migrate.mjs`). `migrations/042_companies_rls.sql` lives on
+`companies-rls-042-pending`, not on the batch branches, so a sweep run from a batch branch builds a
+template **without the policy** and every test that reads `companies` with nothing set passes.
+
+Two batches were measured that way and five files looked green while they were not. The rule, from
+that: **put the file in the tree before the sweep** (`git checkout companies-rls-042-pending --
+migrations/042_companies_rls.sql`, uncommitted, removed again before the commit) and check the
+template once:
+
+    psql -tAc "SELECT relrowsecurity FROM pg_class WHERE relname='companies'" qayd_par_template
+
+`t` is the only answer that means the run below it measured anything.
+
+## Three files that were never failing because of the policy
+
+`app-nav`, `assistant-fab` and `companies-new` are red on Postgres **on `main`, with no policy at
+all**. They are not part of this pass and fixing them is not a step in it:
+
+- `app-nav` and `assistant-fab` render a page on an installation that has no company. SQLite seeds
+  a demo company, Postgres does not, so the request answered `500 no company seeded` before it
+  reached the navigation or the assistant button. The fix is the test's: make one company through
+  `createCompany` and make no user, so the installation stays in its first-run state, which is what
+  those checks are about.
+- `companies-new` counted `memberships` and read a company's own rows with nothing set. The count
+  goes through the person's own grant (the membership policy names `qayd.user_id` as well as the
+  company, because sign-in asks "which companies do I belong to" before a company is chosen), and
+  the per-company reads go inside that company.
+
 ## Where the pass stands
 
-Done and merged or in review: batches 1-17 (PRs #16-#34), 144 -> 48. The 48 that remain are
-hand work, grouped by shape rather than by file: platform grant, named company, or a fixture that
-creates its own company.
+**Done: 0 failing.** Batches 1-19 are merged or in review (PRs #16-#37); batch 20 is PR #38 and
+carries the last 23 files plus the three above.
+
+Measured on Postgres with `migrations/042_companies_rls.sql` in the tree: one sweep of all 266
+files gave 263 ok and 3 red (`portal`, `phone-primary-above-tabbar`, `whatsapp-start-message`),
+and those three pass one at a time and passed in an earlier full sweep of the same tree - they are
+flaky under parallel load, not policy failures. `app.test.js` was the last red one and is green
+after its own commit.
+
+The three shapes above still hold, and one rule joins them: a test that passes because it measured
+nothing is worse than a red one. The check that catches it is to break the helper and watch the
+test fail; removing the policy is not that check, because a functional test passes without it.
