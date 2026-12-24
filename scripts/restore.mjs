@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { openDb } from '../src/db.js';
-import { BACKUP_FORMAT, acquireRestoreLock, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump, releaseRestoreLock } from '../src/backup.js';
+import { BACKUP_FORMAT, acquireRestoreLock, chunkRows, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump, releaseRestoreLock } from '../src/backup.js';
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -118,6 +118,17 @@ try {
   // back on before the commit, and the rollback restores them if anything throws.
   await db.exec('SET LOCAL row_security = off');
   for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} DISABLE TRIGGER USER`);
+  // A table with row level security FORCED is subject to its policy even for its own owner, and
+  // with row_security switched off Postgres answers that with an error rather than a bypass - so
+  // the restore would stop at the first such table. The force comes off for the length of this
+  // transaction and goes back on before the commit; a rollback would put it back too, because DDL
+  // here is transactional. The revokes the migrations place on audit_log and journal_lines name
+  // qayd_app, not the owner, so the owner writes those rows without touching a grant.
+  const forced = new Set((await db.prepare(`SELECT c.relname AS name FROM pg_class c
+                                              JOIN pg_namespace n ON n.oid = c.relnamespace
+                                             WHERE n.nspname = 'public' AND c.relkind = 'r'
+                                               AND c.relrowsecurity AND c.relforcerowsecurity`).all()).map((r) => r.name));
+  for (const name of tables) if (forced.has(name)) await db.exec(`ALTER TABLE ${quoteIdent(name)} NO FORCE ROW LEVEL SECURITY`);
   for (const name of tables) await db.exec(`DELETE FROM ${quoteIdent(name)}`);
   // Rows go in parents first: a foreign key is checked as the row lands here, so the file's own
   // table order is not enough (document_lines arrived before documents and the load stopped).
@@ -133,12 +144,15 @@ try {
     const rows = dump.tables[name];
     if (!rows.length) continue;
     const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-    const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-    for (const row of rows) {
-      await db.prepare(sql).run(...columns.map((c) => bindable(row[c])));
-      written += 1;
+    const tuple = `(${columns.map(() => '?').join(', ')})`;
+    for (const chunk of chunkRows(rows, columns.length)) {
+      const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')})
+                   VALUES ${chunk.map(() => tuple).join(', ')}`;
+      await db.prepare(sql).run(...chunk.flatMap((row) => columns.map((c) => bindable(row[c]))));
+      written += chunk.length;
     }
   }
+  for (const name of tables) if (forced.has(name)) await db.exec(`ALTER TABLE ${quoteIdent(name)} FORCE ROW LEVEL SECURITY`);
   for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} ENABLE TRIGGER USER`);
   await db.exec('COMMIT');
   console.log(`restored ${written} rows from ${path.basename(file)} (written ${dump.at})`);
