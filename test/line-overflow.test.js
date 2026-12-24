@@ -20,8 +20,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const money = await import('../src/money.js');
 const { setTenant } = await import('../src/db.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const A = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+const [A] = await allCompanyIds(db);
 await setTenant(db, A);
 let customer = await db.prepare("SELECT id FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
 if (!customer) {
