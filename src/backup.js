@@ -32,7 +32,11 @@ export const BACKUP_TABLE = 'backup_runs';
 // let whoever holds it sign in as anybody, and a restore has no business reviving them.
 // A queue is not a book: a restored backup would carry jobs that were already run, and the worker
 // would run them again on the restored data. The queue starts empty after a restore, like sessions.
-const SKIP_TABLES = new Set([BACKUP_TABLE, 'sessions', 'jobs']);
+// The copies themselves are skipped too, and this one is not housekeeping: the copy lives in a
+// table now, so a dump that included it would carry every earlier copy inside the new one. The
+// second backup would be twice the size of the first, the third twice that again, and a run that
+// took a second would take minutes - which is exactly how it was found.
+const SKIP_TABLES = new Set([BACKUP_TABLE, 'backup_blobs', 'sessions', 'jobs']);
 
 export class BackupError extends Error {
   constructor(code, messageAr, messageEn) {

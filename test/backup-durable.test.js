@@ -110,3 +110,16 @@ test('a target that cannot confirm the copy makes the run fail, not pass', async
   const alert = await B.backupAlert(db, { config });
   assert.equal(alert.problem, 'failed');
 });
+
+test('a copy does not contain the earlier copies', async () => {
+  await fresh();
+  const one = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
+  const two = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
+  // The copy lives in a table, so a dump that carried it would carry every earlier copy inside the
+  // new one: the second would be twice the first, and a run would slow to nothing.
+  assert.ok(two.bytes < one.bytes * 2, `the second copy is ${two.bytes} bytes against ${one.bytes}: it is carrying the first`);
+  const blob = await R.get(db, two.id);
+  const dump = JSON.parse(zlib.gunzipSync(B.decryptBuffer(blob.body, config.key)).toString('utf8'));
+  assert.ok(!dump.tables.backup_blobs, 'the copy of the copies is inside the copy');
+  assert.ok(!dump.tables.backup_runs, 'the index is inside the copy');
+});
