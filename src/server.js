@@ -68,7 +68,7 @@ import { getSession as waGetSession, listMessages as waListMessages, startSessio
   probeProvider as waProbeProvider,
   WA_STATE_LABEL as waStateLabel } from './whatsapp.js';
 import { COMPONENT_CSS, alert as alertBox } from './components.js';
-import { HEAD_ICONS } from './ui.js';
+import { HEAD_ICONS, APP_CSS, APP_CSS_HREF } from './ui.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
@@ -1060,6 +1060,17 @@ async function handle(req, res) {
   // that is not defined yet.
   // Fonts and static files are served without a session: the sign-in page is set in them,
   // and a font file is not data.
+  // The app stylesheet: one file per release, named by the hash of its own bytes, so it can be
+  // cached for a year and still change the moment a rule changes.
+  if (url.pathname === APP_CSS_HREF) {
+    res.writeHead(200, {
+      'Content-Type': 'text/css; charset=utf-8',
+      'Content-Length': Buffer.byteLength(APP_CSS),
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    res.end(APP_CSS);
+    return;
+  }
   if (serveFont(url, res)) return;
   if (serveStatic(url, res)) return;
   // Browsers ask for /favicon.ico by themselves, whatever a page declares, and a text or
