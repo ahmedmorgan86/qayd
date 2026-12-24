@@ -38,6 +38,21 @@ const existing = await (async () => {
 const steps = migrateSteps({ existing });
 console.log(`database: ${existing ? 'already has a schema' : 'empty'} - order: ${steps.join(', ')}`);
 
+// The baseline grants to qayd_app, so the role has to exist before the baseline runs. It used to be
+// created by roles.pg.sql, which comes after the schema - so on a cluster where qayd_app did not
+// exist yet the first GRANT failed and the migration stopped, and a restore onto that database never
+// began. A managed provider may not let this role create roles at all; then this is skipped and
+// roles.pg.sql explains it, and the owner path covers the app.
+try {
+  await client.query(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qayd_app') THEN
+      CREATE ROLE qayd_app LOGIN;
+    END IF;
+  END $$;`);
+} catch (err) {
+  console.log(`migrate: could not create qayd_app here (${err && err.message ? err.message : err}); roles.pg.sql decides what that means`);
+}
+
 for (const step of steps) {
   if (step === 'schema') {
     try {
