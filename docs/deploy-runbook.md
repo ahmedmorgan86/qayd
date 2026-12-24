@@ -47,6 +47,23 @@ A backup is one encrypted dump of every company, so a company owner is refused o
 settings screen does not offer them the link. What a company owner can do with their own books is
 export them; the whole-installation file stays with the operator.
 
+## How the service finds its database
+
+Two shapes, both supported on purpose:
+
+- `DATABASE_URL` - the whole string. It wins whenever it is set, and nothing about that path changes.
+- `PGHOST` + `PGUSER` + `PGPASSWORD` + `PGDATABASE` (+ optional `PGPORT`) - assembled into the same
+  string by `resolveDatabaseUrl()` in `src/db.js`, with `sslmode=require` added, because Neon
+  refuses a plain connection.
+
+The parts exist for one reason: only the password is secret, and a short secret can be moved through
+the vault instead of through a message, a log or a screenshot. On Render the service is meant to run
+on the parts, so the password can be filled from the vault into the dashboard field by a browser
+that never shows it.
+
+With neither shape the service refuses to start on the platform rather than falling back to a SQLite
+file on an ephemeral disk - a fallback that looks healthy and loses the books on the next deploy.
+
 ## What not to do
 
 - Do not re-enable Auto-Deploy as a "backstop" and leave it undocumented. If it is ever turned on,

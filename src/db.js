@@ -1489,8 +1489,33 @@ export async function assertIsolation(db) {
   }
 }
 
+// The connection string, from one variable or from its parts.
+//
+// A whole DATABASE_URL is one long secret, and a secret that long has to be copied by hand from one
+// place to another. The parts let the one part that is actually secret - the password - be the only
+// thing that has to move, and let it move through the vault instead of through a message, a log or a
+// screenshot. Both shapes are supported on purpose:
+//   DATABASE_URL  wins when it is set, and nothing about that path changes;
+//   PGHOST/PGUSER/PGPASSWORD/PGDATABASE/PGPORT  are assembled into the same string when it is not.
+// On Neon the assembled string carries sslmode=require: the database refuses a plain connection, and
+// a string that omits it fails at connect time with a message about the server, not about the setting.
+export function resolveDatabaseUrl(env = process.env) {
+  const whole = env.DATABASE_URL;
+  if (whole) return whole;
+  const host = env.PGHOST || '';
+  const user = env.PGUSER || '';
+  const database = env.PGDATABASE || '';
+  if (!host || !user || !database) return '';
+  const password = env.PGPASSWORD || '';
+  const port = env.PGPORT || '5432';
+  const auth = password
+    ? `${encodeURIComponent(user)}:${encodeURIComponent(password)}`
+    : encodeURIComponent(user);
+  return `postgres://${auth}@${host}:${port}/${database}?sslmode=require`;
+}
+
 export async function openDb(file) {
-  const url = process.env.DATABASE_URL;
+  const url = resolveDatabaseUrl(process.env);
   // Production is Postgres (Neon). A missing DATABASE_URL on the platform used to fall through to a
   // SQLite file on an ephemeral disk: the service starts, looks healthy, takes writes, and loses
   // every book on the next deploy. That is worse than being down, so it refuses to start instead.
