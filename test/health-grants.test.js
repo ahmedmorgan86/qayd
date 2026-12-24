@@ -18,10 +18,17 @@ const SB = await import('../src/schema-boot.js');
 test('the read-only list matches every REVOKE in the schema', () => {
   const files = ['src/db/roles.pg.sql', 'src/db/schema.pg.sql',
     ...fs.readdirSync(path.join(root, 'migrations')).map((f) => `migrations/${f}`)];
+  // The list is about write privileges: a table the app only inserts into has no UPDATE or DELETE,
+  // and the grant check must not call that a defect. A REVOKE of SELECT is a different shape - the
+  // app may read some columns and not others, as backup_blobs does with its sealed bytes - and it is
+  // held by test/backup-blob-grants.test.js instead.
   const revoked = new Set();
   for (const f of files) {
     const sql = fs.readFileSync(path.join(root, f), 'utf8');
-    for (const m of sql.matchAll(/REVOKE\s+[^;]*?\bON\s+([a-z_]+)\s+FROM\s+qayd_app/gi)) revoked.add(m[1]);
+    for (const m of sql.matchAll(/REVOKE\s+([^;]*?)\bON\s+([a-z_]+)\s+FROM\s+qayd_app/gi)) {
+      if (!/\b(UPDATE|DELETE)\b/i.test(m[1])) continue;
+      revoked.add(m[2]);
+    }
   }
   assert.ok(revoked.size > 0, 'no REVOKE found: the scan is broken, not the schema');
   const listed = [...SB.READ_ONLY_FOR_APP].sort();
