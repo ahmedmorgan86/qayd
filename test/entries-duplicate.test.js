@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-entrydup-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -32,7 +33,7 @@ test('a manual entry posted twice is one entry, and two different entries are tw
   const cookie = (res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie')])
     .filter(Boolean).map((c) => String(c).split(';')[0]).join('; ');
   assert.match(cookie, /qayd_session=/, `signup answered with a session cookie: ${cookie}`);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await companyIdOf(db, 'entry-dup@qayd.example');
   const codes = await withConnection(db, async () => {
     await setTenant(db, companyId);
     return (await db.prepare('SELECT code FROM v_accounts WHERE postable = 1 ORDER BY code LIMIT 2').all()).map((r) => r.code);
@@ -87,7 +88,7 @@ test('a manual entry with no token is refused, not posted twice', { timeout: 400
   assert.equal(res.status, 302);
   const cookie = (res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie')])
     .filter(Boolean).map((c) => String(c).split(';')[0]).join('; ');
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await companyIdOf(db, 'entry-notoken@qayd.example');
   const codes = await withConnection(db, async () => {
     await setTenant(db, companyId);
     return (await db.prepare('SELECT code FROM v_accounts WHERE postable = 1 ORDER BY code LIMIT 2').all()).map((r) => r.code);

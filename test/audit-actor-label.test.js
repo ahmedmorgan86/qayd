@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-actorlabel-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -28,7 +29,7 @@ test('an audit row keeps the name the actor had when they acted', { timeout: 400
   });
   assert.equal(res.status, 302);
   const cookie = res.headers.getSetCookie().map((c) => String(c).split(';')[0]).join('; ');
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await companyIdOf(db, 'label@qayd.example');
   const userId = Number((await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get('label@qayd.example'))).id);
 
   // An action that writes an audit row with the signed-in user as the actor.
@@ -79,7 +80,7 @@ test('a row written by a route names the signed-in user, not the word owner', { 
   });
   assert.equal(res.status, 302);
   const cookie = res.headers.getSetCookie().map((c) => String(c).split(';')[0]).join('; ');
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await companyIdOf(db, 'route-actor@qayd.example');
   const userId = Number((await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get('route-actor@qayd.example'))).id);
 
   const made = await fetch(`${base()}/partners`, {

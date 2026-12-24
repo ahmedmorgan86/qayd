@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-stocktake-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -38,7 +39,7 @@ const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
 // A company, an item, and stock in a branch: a count needs something to count.
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@stocktake.example');
 const branch = (await Inv.ensureInventory(db, companyId))[0];
 // A new company has no items: one is added through the screen, the way a person would.
 const made = await fetch(base + '/items', {

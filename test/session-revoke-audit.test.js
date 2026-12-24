@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-sessrev-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -28,7 +29,7 @@ test('ending one session writes the row an audit reads', async () => {
   assert.equal(signup.status, 302);
   const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(cookie, 'no session cookie');
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'owner@sessrev.example');
 
   // A second device signs in, so there is a session other than this one to end.
   const second = await post('/signin', { email: 'owner@sessrev.example', password: 'a-long-password' });

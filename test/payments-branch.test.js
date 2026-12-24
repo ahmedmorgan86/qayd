@@ -4,6 +4,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-pay-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -19,7 +20,7 @@ const { ACCOUNTS } = await import('../src/accounts.js');
 // Row level security: these statements run outside a request, so the tenant is set by hand.
 const { setTenant } = await import('../src/db.js');
 
-const company = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+const company = { id: (await allCompanyIds(db))[0] };
 const CID = Number(company.id);
 await setTenant(db, CID);
 const branch = await db.prepare('SELECT id FROM branches WHERE company_id = ? ORDER BY id LIMIT 1').get(CID);

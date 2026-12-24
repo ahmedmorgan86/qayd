@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-withholding-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -20,7 +21,7 @@ const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
 
-const A = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+const A = (await allCompanyIds(db))[0];
 await setTenant(db, A);
 let supplier = await db.prepare("SELECT id FROM v_partners WHERE kind = 'supplier' LIMIT 1").get();
 if (!supplier) {

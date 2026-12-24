@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-company-archive-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -19,7 +20,7 @@ const { deleteCompany, archiveCompany, unarchiveCompany, isArchived } = await im
 const now = new Date().toISOString();
 
 async function makeCompany(name) {
-  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
   const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?,?,?,?,?)")
     .run(name, name, '', '6201', now);

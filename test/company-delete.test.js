@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-company-delete-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -26,7 +27,7 @@ const countFor = async (table, companyId) => {
 
 test('deleting a company leaves no row of it in any table, and touches no other company', async () => {
   // The seed gives us one company with settings, members and a chart of accounts.
-  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const seeded = { id: (await allCompanyIds(db))[0] };
   const other = Number(seeded.id);
   const otherBefore = {};
   for (const t of TENANT_TABLES) otherBefore[t] = await countFor(t, other);
@@ -66,7 +67,7 @@ test('a company that has journal entries is refused by name, and nothing of it i
   // route caught the driver's sentence and the operator read "the company could not be deleted" -
   // a message that says nothing about what stopped it or what to do instead.
   const { tx } = await import('../src/db.js');
-  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
   const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة بقيد','Entry holder','','6201',?)").run(new Date().toISOString());
   const doomed = Number(ins.lastInsertRowid);
@@ -121,7 +122,7 @@ test('a company that has journal entries is refused by name, and nothing of it i
 // every key and stayed green. These are the three shapes the verifier found, each one a company a
 // person could really have created by mistake.
 const freshCompany = async (label) => {
-  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
   const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?,?,?, '6201', ?)")
     .run(label, label, '', new Date().toISOString());
@@ -129,7 +130,7 @@ const freshCompany = async (label) => {
 };
 
 async function deleteAndCount(label, fill) {
-  const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+  const seeded = { id: (await allCompanyIds(db))[0] };
   const other = Number(seeded.id);
   const otherBefore = {};
   for (const t of TENANT_TABLES) otherBefore[t] = await countFor(t, other);

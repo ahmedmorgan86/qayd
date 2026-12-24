@@ -6,6 +6,7 @@ import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds, companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-codes-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -109,7 +110,7 @@ test('a leftover alias never takes a new posting', async () => {
   const auth = { 'Content-Type': 'application/x-www-form-urlencoded', cookie };
   // The company comes from the companies table, not from memberships: outside a request there is no
   // tenant on the connection, and row level security hides every membership row until there is one.
-  const C = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const C = await companyIdOf(db, 'alias@example.com');
   await setTenant(db, C);
 
   // The alias: the old root and the old receivables code, beside the workbook's own accounts.
