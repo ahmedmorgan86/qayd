@@ -15,10 +15,11 @@ const db = mod.db;
 const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const [company] = await allCompanyIds(db);
 await setTenant(db, company);
 const period = '2026-12';
 
