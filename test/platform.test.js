@@ -13,6 +13,7 @@ process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
+import { allCompanyIds, withPlatform } from './support/tenant.js';
 const { db } = mod;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
@@ -40,7 +41,7 @@ assert.equal(b.status, 302);
 
 // memberships carries a tenant policy, so outside a request it answers nothing. The two companies
 // the two sign-ups just created are the two newest, in the order they signed up.
-const ids = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+const ids = await allCompanyIds(db);
 const companyA = ids[ids.length - 2];
 const companyB = ids[ids.length - 1];
 const { flag } = await import('../src/db.js');
@@ -85,7 +86,7 @@ test('a company owner is refused the platform page, its enter form and its creat
   ]) {
     assert.equal(res.status, 403, `${label} is refused`);
   }
-  const rows = await db.prepare("SELECT count(*) AS n FROM companies WHERE name_ar = 'شركة مسروقة'").get();
+  const rows = await withPlatform(db, () => db.prepare("SELECT count(*) AS n FROM companies WHERE name_ar = 'شركة مسروقة'").get());
   assert.equal(Number(rows.n), 0, 'and the refused form wrote nothing');
 });
 

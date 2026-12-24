@@ -9,7 +9,7 @@
 //   * createCompany - the signup window (qayd.company_new), the one INSERT that has no company yet;
 //   * companyIdOf   - the sign-in path (qayd.user_id), which is how a person's company is found:
 //                     the membership row, not a guess at the newest id.
-import { setActor, setSignupWindow, setTenant } from '../../src/db.js';
+import { setActor, setPlatformListing, setSignupWindow, setTenant, withConnection } from '../../src/db.js';
 
 // Creates a company the way /signup does: the narrow grant is opened for the statement and closed
 // after it, and the id comes back from RETURNING rather than from a second read.
@@ -40,4 +40,26 @@ export async function companyIdOf(db, email) {
   if (!membership) throw new Error(`companyIdOf: ${email} belongs to no company`);
   await setTenant(db, membership.company_id);
   return Number(membership.company_id);
+}
+
+// Every company on the installation, read the way the platform owner reads them: through the named
+// grant the policy defines. A test that reads all companies without it is not testing isolation -
+// under the policy it silently sees nothing and its assertions pass on an empty set.
+export async function allCompanies(db, columns = 'id') {
+  return withConnection(db, async () => {
+    await setPlatformListing(db);
+    return db.prepare(`SELECT ${columns} FROM companies ORDER BY id`).all();
+  });
+}
+
+export async function allCompanyIds(db) {
+  return (await allCompanies(db, 'id')).map((r) => Number(r.id));
+}
+
+// The platform owner's view of one company, for the reads that follow a listing.
+export async function withPlatform(db, fn) {
+  return withConnection(db, async () => {
+    await setPlatformListing(db);
+    return fn();
+  });
 }

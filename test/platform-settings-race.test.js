@@ -25,6 +25,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
+import { allCompanyIds } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -49,7 +50,7 @@ test('every card on the platform page carries its own company\'s settings', { ti
     assert.equal(r.status, 302);
   }
   // The three newest companies are the three the three sign-ups just made.
-  const all = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+  const all = await allCompanyIds(db);
   const ids = all.slice(-3);
   assert.equal(ids.length, 3, 'three companies are needed for this test');
   const paid = ids[0];
