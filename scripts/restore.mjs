@@ -92,7 +92,25 @@ const bindable = (value) => (value === null || value === undefined ? null : (typ
 const existing = new Set((await db.prepare(`SELECT table_name AS name FROM information_schema.tables
                                              WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`).all())
   .map((r) => r.name));
-const tables = Object.keys(dump.tables).filter((name) => existing.has(name) && name !== 'sessions');
+
+// A dump carries rows, not the schema. So a database that has not been migrated yet has nowhere to
+// put them, and the old code answered that by loading the tables it could find - none of them on an
+// empty database - printing "restored 0 rows" and committing. That is a false success at the worst
+// possible moment: somebody restoring after a disaster reads "restored" and stops, on an empty
+// database. A restore either puts the whole file back or does nothing at all.
+const dumpTables = Object.keys(dump.tables).filter((name) => name !== 'sessions');
+const missing = dumpTables.filter((name) => !existing.has(name));
+if (!dumpTables.length) {
+  console.error('this file has no tables in it, so there is nothing to restore: it is not a Qayd backup, or it was written by a version that could not read the database.');
+  process.exit(1);
+}
+if (missing.length) {
+  console.error(`refusing to restore: the file has ${dumpTables.length} tables and this database is missing ${missing.length} of them.`);
+  console.error(`missing: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? `, and ${missing.length - 20} more` : ''}`);
+  console.error('run the migrations first (node scripts/migrate.mjs as the owner), then restore. Nothing was changed.');
+  process.exit(1);
+}
+const tables = dumpTables;
 
 await db.exec('BEGIN');
 try {
