@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { createCompany } from './support/tenant.js';
 
 if (!process.env.DATABASE_URL) process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-fab-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -19,6 +20,10 @@ const mod = await import('../src/server.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
+
+// The page cannot render without a company. Postgres has no demo seed, so the test makes one and
+// makes no user: the installation stays in its first-run state and the pages stay open.
+await createCompany(mod.db, { name_ar: 'شركة المساعد', name_en: 'Assistant Co' });
 
 test('the circle is on the screen and the sidebar row is gone', async () => {
   const res = await fetch(`${base()}/settings`, { redirect: 'manual' });
