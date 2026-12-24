@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-trial14-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -39,8 +40,7 @@ test('the trial is fourteen days, in the number and in the words', () => {
 test('a new company gets fourteen days from today', { timeout: 60000 }, async () => {
   const res = await post('/signup', { name: 'هدى', company: 'شركة التجربة', email: 'trial14@nile.example', password: 'trial-fourteen-1' });
   assert.equal(res.status, 302, `signup answered ${res.status}`);
-  const row = await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
-  const companyId = Number(row.id);
+  const companyId = await companyIdOf(db, 'trial14@nile.example');
   // The trial is a row of two dates now: the signup writes it, and this reads it.
   const ends = await withConnection(db, async () => {
     await setTenant(db, companyId);
@@ -51,8 +51,7 @@ test('a new company gets fourteen days from today', { timeout: 60000 }, async ()
 });
 
 test('a company already inside a trial keeps the date it was given', { timeout: 60000 }, async () => {
-  const row = await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
-  const companyId = Number(row.id);
+  const companyId = await companyIdOf(db, 'trial14@nile.example');
   // A trial that started under the old length: 30 days out, written before today's decision.
   const old = Sub.addDays(Sub.todayCairo(), 30);
   await withConnection(db, async () => {

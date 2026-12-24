@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-auditids-${Date.now()}.db`);
 process.env.QAYD_SINGLE_CLIENT = '1';
@@ -36,8 +37,7 @@ test('an audit row stores ids as whole numbers, not as doubles', async () => {
 
   // audit_log carries the tenant policy on Postgres, so the row is read with the company set - the
   // same door every other read of that table goes through.
-  const company = await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get();
-  await setTenant(db, Number(company.id));
+  await companyIdOf(db, 'audit@qayd.example');
   const row = await db.prepare("SELECT entity_id, actor FROM audit_log WHERE action = 'password_change' ORDER BY id DESC LIMIT 1").get();
   assert.ok(row, 'the change left no audit row');
   assert.doesNotMatch(String(row.entity_id), /\./, `entity_id is ${row.entity_id}`);

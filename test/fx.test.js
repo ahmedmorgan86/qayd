@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-fx-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -18,8 +19,7 @@ const FX = await import('../src/fx.js');
 
 // One company row, made directly: the module under test needs a tenant and nothing else, and the
 // screen that creates companies is covered by its own tests.
-const companyId = Number((await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
-  VALUES ('شركة العملات', 'Currency co', '123456789', '4620', ?) RETURNING id`).get(new Date().toISOString())).id);
+const companyId = await createCompany(db, { name_ar: 'شركة العملات', name_en: 'Currency co', rin: '123456789', activity_code: '4620' });
 
 test('a currency is three letters, registered once, and a base currency is unique', async () => {
   const usd = await FX.addCurrency(db, companyId, { code: 'usd', name_ar: 'دولار', name_en: 'Dollar' });

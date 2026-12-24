@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { allCompanyIds } from './support/tenant.js';
+import { allCompanyIds, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-company-archive-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -22,9 +22,7 @@ const now = new Date().toISOString();
 async function makeCompany(name) {
   const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?,?,?,?,?)")
-    .run(name, name, '', '6201', now);
-  const id = Number(ins.lastInsertRowid);
+  const id = await createCompany(db, { name_ar: name, name_en: name, rin: '', activity_code: '6201', created_at: now });
   await db.setTenant(id);
   await db.prepare("INSERT INTO accounts (company_id, code, name_ar, name_en, type, normal_side) VALUES (?, '1000', 'نقدية', 'Cash', 'asset', 'debit')").run(id);
   await db.prepare("INSERT INTO accounts (company_id, code, name_ar, name_en, type, normal_side) VALUES (?, '4000', 'إيراد', 'Revenue', 'revenue', 'credit')").run(id);

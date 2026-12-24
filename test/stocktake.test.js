@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { companyIdOf } from './support/tenant.js';
+import { companyIdOf, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-stocktake-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -125,9 +125,7 @@ test('a closed month refuses the posting, and another company sees none of it', 
   await L.reopenPeriod(db, companyId, period, 'test');
   // A real second company. With only one company in the database, "another company" was the same
   // one, and the assertion proved nothing on either driver.
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة تانية', 'Another company', '200000000', '6201', ?)")
-    .run(new Date().toISOString());
-  const other = Number(ins.lastInsertRowid);
+  const other = await createCompany(db, { name_ar: 'شركة تانية', name_en: 'Another company', rin: '200000000', activity_code: '6201' });
   assert.notEqual(other, Number(companyId), 'the second company really is a different one');
   assert.equal((await ST.listCounts(db, other)).length, 0, 'and it cannot see these counts');
 });

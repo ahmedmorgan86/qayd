@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-trial-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -22,12 +23,7 @@ const S = await import('../src/subscription.js');
 const L = await import('../src/ledger.js');
 const { TRIAL_DAYS } = await import('../src/plans.js');
 
-const company = async (name) => {
-  const row = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
-                                VALUES (?, ?, ?, 'general', ?) RETURNING id`)
-    .get(name, name, String(Math.floor(Math.random() * 1e9)), new Date().toISOString());
-  return Number(row.id);
-};
+const company = async (name) => createCompany(db, { name_ar: name, name_en: name, rin: String(Math.floor(Math.random() * 1e9)), activity_code: 'general' });
 
 test('a new trial is a row: the day it began and the day it ends, TRIAL_DAYS apart', async () => {
   const id = await company('شركة تجربة');

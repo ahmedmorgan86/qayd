@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { allCompanyIds } from './support/tenant.js';
+import { allCompanyIds, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-company-delete-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -33,8 +33,7 @@ test('deleting a company leaves no row of it in any table, and touches no other 
   for (const t of TENANT_TABLES) otherBefore[t] = await countFor(t, other);
 
   await db.setTenant(other);
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة للحذف','To delete','','6201',?)").run(new Date().toISOString());
-  const doomed = Number(ins.lastInsertRowid);
+  const doomed = await createCompany(db, { name_ar: 'شركة للحذف', name_en: 'To delete', rin: '', activity_code: '6201' });
   // Its own rows have to be written with its own tenant set, exactly as the app does.
   await db.setTenant(doomed);
   await db.prepare("INSERT INTO company_settings (company_id, key, value) VALUES (?, 'plan', 'growth')").run(doomed);
@@ -69,8 +68,7 @@ test('a company that has journal entries is refused by name, and nothing of it i
   const { tx } = await import('../src/db.js');
   const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة بقيد','Entry holder','','6201',?)").run(new Date().toISOString());
-  const doomed = Number(ins.lastInsertRowid);
+  const doomed = await createCompany(db, { name_ar: 'شركة بقيد', name_en: 'Entry holder', rin: '', activity_code: '6201' });
   // A chart of accounts of its own, copied from the seeded company: a journal line points at an
   // account by code inside the same company, so the company needs the accounts it posts to. Read
   // under the seeded company's tenant and written under the new one's - an INSERT ... SELECT across
@@ -124,9 +122,7 @@ test('a company that has journal entries is refused by name, and nothing of it i
 const freshCompany = async (label) => {
   const seeded = { id: (await allCompanyIds(db))[0] };
   await db.setTenant(Number(seeded.id));
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?,?,?, '6201', ?)")
-    .run(label, label, '', new Date().toISOString());
-  return Number(ins.lastInsertRowid);
+  return await createCompany(db, { name_ar: label, name_en: label, rin: '', activity_code: '6201' });
 };
 
 async function deleteAndCount(label, fill) {

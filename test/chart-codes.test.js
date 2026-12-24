@@ -6,7 +6,7 @@ import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { allCompanyIds, companyIdOf } from './support/tenant.js';
+import { allCompanyIds, companyIdOf, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-codes-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -23,7 +23,7 @@ const { mountHandsChart } = await import('../src/chart-mount.js');
 const { ensureAccountingDefaults } = await import('../src/db.js');
 
 const { setTenant, flag } = await import('../src/db.js');
-const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+const A = (await allCompanyIds(db))[0];
 // The same thing a request does before it reads anything: on Postgres the tenant is part of the
 // connection's state, so a test that reads the tables directly has to say whose rows it means.
 await setTenant(db, A);
@@ -68,9 +68,7 @@ test('a header account with no postings under it is a header, and one with posti
 });
 
 test('a company created while the server runs gets the whole workbook chart immediately', async () => {
-  const info = await db.prepare('INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run('شركة اختبار الشجرة', 'Chart test', '', '6201', new Date().toISOString());
-  const id = Number(info.lastInsertRowid);
+  const id = await createCompany(db, { name_ar: 'شركة اختبار الشجرة', name_en: 'Chart test', rin: '', activity_code: '6201' });
   await ensureAccountingDefaults(db, id);
   const out = await mountHandsChart(db, id);
   assert.equal(out.applied, true);

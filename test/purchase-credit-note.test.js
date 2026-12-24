@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds, companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-pcn-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -20,7 +21,7 @@ const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
 
-const A = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+const A = (await allCompanyIds(db))[0];
 await setTenant(db, A);
 let supplier = await db.prepare("SELECT id FROM v_partners WHERE kind = 'supplier' LIMIT 1").get();
 if (!supplier) {
@@ -115,7 +116,7 @@ test('the purchase detail page offers the credit note, and the form posts one', 
     body: `name=Probe&company=${encodeURIComponent('شركة فحص الإشعار')}&email=${encodeURIComponent(email)}&password=${encodeURIComponent('Pcn-Probe-A9!')}` });
   keep(up);
   assert.equal(up.status, 302, 'the probe company was created and signed in');
-  const mine = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').all())[0].id;
+  const mine = await companyIdOf(db, email);
   await setTenant(db, mine);
   const made = await L.createPartner(db, mine, { kind: 'supplier', name_ar: 'مورد الفحص' }, 'owner');
   const supplierId = Number(made && made.id ? made.id : made);

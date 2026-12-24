@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-linegrant-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -27,7 +28,7 @@ async function aCompanyWithAPostedEntry() {
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة الخط', email, password: 'line-grant-2026' }).toString(),
   });
   assert.equal(res.status, 302, 'signup did not create a company');
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, email));
   const Ledger = await import('../src/ledger.js');
   const codes = await withConnection(db, async () => {
     await setTenant(db, companyId);
