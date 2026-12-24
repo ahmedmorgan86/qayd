@@ -1276,7 +1276,14 @@ async function handle(req, res) {
   if (apiKey) {
     // A key names one company and nothing else. There is no company switcher here and no cookie to
     // argue with it: the company is the key's own, and a company that is gone is a refusal.
-    const one = await L.getCompany(db, apiKey.companyId).catch(() => null);
+    // The company is read inside its own tenant: `companies` is row-level secured, so a read with
+    // nothing set returns no row at all, and a key that names its company would have looked like a
+    // key pointing at a company that is gone - a 500 saying "no company seeded". The key's own row
+    // is what names the company, so this is the tenant the request will run in anyway.
+    const one = await withConnection(db, async () => {
+      await setTenant(db, apiKey.companyId);
+      return L.getCompany(db, apiKey.companyId).catch(() => null);
+    });
     companies = one ? [{ id: Number(one.id), name_ar: one.name_ar, name_en: one.name_en, rin: one.rin }] : [];
     companyId = one ? Number(one.id) : null;
     role = 'machine';
