@@ -20,7 +20,8 @@ const port = mod.server.address().port;
 
 const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
-const companies = await db.prepare('SELECT id, name_ar FROM companies ORDER BY id').all();
+import { allCompanies } from './support/tenant.js';
+const companies = await allCompanies(db, 'id, name_ar');
 const demoCompany = Number(companies[0].id);
 await setTenant(db, demoCompany);
 
