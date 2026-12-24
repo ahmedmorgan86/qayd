@@ -397,7 +397,7 @@ export function printHtml({ sheets, title, subtitle, company, lang, generatedAt 
   .bar button { font: inherit; padding: 6px 14px; border: 1px solid #bbb; background: #fff; border-radius: 6px; cursor: pointer; }
   @media print { .bar { display: none; } }
 </style></head><body>
-<div class="bar"><button onclick="window.print()">${ar ? 'طباعة / حفظ PDF' : 'Print / save PDF'}</button></div>
+<div class="bar"><button type="button" data-print>${ar ? 'طباعة / حفظ PDF' : 'Print / save PDF'}</button></div><script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-print]');if(b){e.preventDefault();window.print();}});</script>
 <header><div><h1>${escapeHtml(title)}</h1><div class="meta">${escapeHtml(subtitle || '')}</div></div>
 <div class="meta">${escapeHtml(company || '')}<br>${escapeHtml(generatedAt)}</div></header>
 <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>

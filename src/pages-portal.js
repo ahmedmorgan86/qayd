@@ -76,7 +76,7 @@ export function statementPage({ lang, company, partner, invoices, credits, total
     body: `
     <header>
       <div><h1>${esc(company)}</h1><div class="muted small">${t('كشف حساب العميل', 'Customer statement')} · ${esc(name)}</div></div>
-      <div class="row noprint"><button class="btn" onclick="window.print()">${t('طباعة / حفظ PDF', 'Print / save PDF')}</button></div>
+      <div class="row noprint"><button class="btn" type="button" data-print>${t('طباعة / حفظ PDF', 'Print / save PDF')}</button></div><script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-print]');if(b){e.preventDefault();window.print();}});</script>
     </header>
     <div class="card">
       <div class="kpis">

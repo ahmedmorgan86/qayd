@@ -73,6 +73,7 @@ import { randomUUID } from 'node:crypto';
 import { DomainError } from './ledger.js';
 import { etaConfig, etaEnabled, submitDocument, buildDocumentPayload, missingCredentials } from './eta.js';
 import { validateInvoicePayload, explainCheck } from './eta-schema.js';
+import { cspFor } from './csp.js';
 import { todayIsoCairo, cairoInstant, L as t, fmtPeriod, fmtDateTime, fmtDayFirst, parseDayFirst, STATUS_LABEL, ETA_STATE_LABEL } from './i18n.js';
 import { linkFieldLabels, fieldForError, attachFieldError, ICON_TILE } from './ui.js';
 import { pricingPage } from './pages-pricing.js';
@@ -5142,6 +5143,13 @@ export function createRequestHandler() {
   const flush = () => {
     if (flushed || !out.ended) return;
     flushed = true;
+    // The policy is written here, where the body is known: every inline script this page carries is
+    // named by its hash, so the page can run exactly the scripts it shipped with. It is still
+    // Report-Only - see src/csp.js - so this cannot break a screen; it makes the policy complete
+    // enough to enforce by changing one header name.
+    if (String(out.headers['Content-Type'] || '').startsWith('text/html')) {
+      out.headers['Content-Security-Policy-Report-Only'] = cspFor(out.body);
+    }
     realWriteHead(out.status, out.headers);
     realEnd(out.body);
   };

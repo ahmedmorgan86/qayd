@@ -144,6 +144,6 @@ export function receiptBody({ lang, company, doc, lines, payment, etaEnabled = f
   <div class="r-small">${esc(payment ? (ar ? 'طريقة الدفع: ' + METHOD_AR[payment.method] || payment.method : 'Paid by ' + payment.method) : '')}</div>
   ${notice ? `<div class="r-small r-eta">${esc(notice.ar)}<br><span dir="ltr">${esc(notice.en)}</span></div>` : ''}
   <div class="r-foot">${esc(ar ? 'شكرًا لتعاملكم معنا' : 'Thank you')}</div>
-  <button class="btn r-print" onclick="window.print()">${esc(ar ? 'اطبع' : 'Print')}</button>
+  <button class="btn r-print" type="button" data-print>${esc(ar ? 'اطبع' : 'Print')}</button><script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-print]');if(b){e.preventDefault();window.print();}});</script>
 </div>`;
 }
