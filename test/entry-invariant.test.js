@@ -19,6 +19,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const { setTenant, tx } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (f) => {
   const b = new URLSearchParams();
@@ -27,7 +28,7 @@ const form = (f) => {
 };
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة القيد', email: 'owner@invariant.example', password: 'a-long-password', plan: 'growth' }));
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = Number(await companyIdOf(db, 'owner@invariant.example'));
 await setTenant(db, companyId);
 const entryCount = async () => Number((await db.prepare('SELECT COUNT(*) AS n FROM v_journal_entries').get()).n);
 
