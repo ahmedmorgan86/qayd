@@ -28,10 +28,16 @@ if (!file) {
   console.error('usage: node scripts/restore.mjs --file <backup.qayd>');
   process.exit(2);
 }
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL must point at the database, as its owner.');
+// The owner's connection, from one variable or from its parts: a host that names its database by
+// PGHOST and PGPASSWORD is the same database, and a restore that refused there would be refusing on
+// a technicality at the moment somebody needs it.
+const { resolveDatabaseUrl } = await import('../src/db.js');
+const ownerUrl = resolveDatabaseUrl(process.env);
+if (!ownerUrl) {
+  console.error('DATABASE_URL (or PGHOST/PGUSER/PGPASSWORD/PGDATABASE) must point at the database, as its owner.');
   process.exit(2);
 }
+process.env.DATABASE_URL = ownerUrl;
 const key = process.env.QAYD_BACKUP_KEY || '';
 if (!key) {
   console.error('QAYD_BACKUP_KEY must hold the passphrase the file was written with.');
