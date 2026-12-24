@@ -23,7 +23,14 @@
 set -eu
 PORT=${PGPORT:-5434}
 DATA=${PGDATA:-/tmp/qayd-pg16-data}
-TPL=${PGTEMPLATE:-qayd_par_template}
+# Two invocations running at once used to compute the same database name for the same file, and
+# whichever child started second dropped the database the first was still connected to. That is the
+# 3D000 a load run reported: "database qayd_par_test_phone-primary-above-tabbar_test_js_ does not
+# exist", from the harness, not from the test. The tag is the invocation's own pid, so a name now
+# belongs to exactly one run.
+RUN_TAG=${PG_RUN_TAG:-$$}
+export PG_RUN_TAG=$RUN_TAG
+TPL=${PGTEMPLATE:-qayd_par_template_$RUN_TAG}
 PAR=${PAR:-10}
 SINGLE=${PG_SINGLE:-1}
 SERVER="postgres://postgres@127.0.0.1:$PORT"
@@ -51,7 +58,7 @@ TMPROOT=${TMPDIR:-/tmp}
 STALE_PREFIXES="qayd-mig- qayd-tabbar- qayd-restore-checks- qayd-restore-refuse- qayd-restore-empty-
 qayd-restore-script- qayd-durable- qayd-bkscope- qayd-backups- qayd-sched- qayd-first-four-
 qayd-memout- qayd-memdir- qayd-measure- qayd-native- qayd-drill- qayd-verify- qayd-shot- qayd-gate-
-qayd-chrome- qayd-live-"
+qayd-chrome- qayd-live- qayd-aging- qayd-guard- qayd-period- qayd-company-delete-"
 sweep_stale_temp() {
   [ -d "$TMPROOT" ] || return 0
   swept=0
@@ -72,7 +79,7 @@ sweep_stale_temp() {
 
 if [ "${1:-}" = "--one" ]; then
   f=$2
-  db="qayd_par_$(echo "$f" | tr -c 'a-zA-Z0-9' '_' | cut -c1-40)"
+  db="qayd_par_$(echo "$f" | tr -c 'a-zA-Z0-9' '_' | cut -c1-40)_$RUN_TAG"
   mkdir -p "$OUT"
   log="$OUT/$(echo "$f" | tr '/' '_').log"
   psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
@@ -129,3 +136,10 @@ psql "$SERVER/$TPL" -tAc "SELECT count(*) FROM information_schema.tables WHERE t
 
 echo "--- template $TPL: schema + roles loaded, $(echo "$FILES" | wc -w) files, $PAR at a time, QAYD_SINGLE_CLIENT=$SINGLE"
 echo "$FILES" | tr ' ' '\n' | grep . | xargs -P "$PAR" -n 1 sh "$0" --one
+# The template and any database this run left behind are this run's own, named with its tag, so they
+# can be dropped without guessing at anyone else's.
+psql "$ADMIN" -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$TPL' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
+psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $TPL" >/dev/null 2>&1 || true
+for leftover in $(psql "$ADMIN" -tAc "SELECT datname FROM pg_database WHERE datname LIKE 'qayd_par_%_$RUN_TAG'" 2>/dev/null); do
+  psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $leftover" >/dev/null 2>&1 || true
+done
