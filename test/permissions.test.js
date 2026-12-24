@@ -17,8 +17,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const Perm = await import('../src/permissions.js');
 const Auth = await import('../src/auth.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const companyId = Number((await allCompanyIds(db))[0]);
 
 async function makeUser(email, role, perms) {
   const user = await Auth.createUser(db, { email, password: 'perm-test-pass-1', name: email });
