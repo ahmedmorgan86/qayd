@@ -14,6 +14,7 @@ delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const db = mod.db;
 const Auth = await import('../src/auth.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -27,7 +28,7 @@ const get = (p, cookie) => fetch(`${base()}${p}`, { redirect: 'manual', headers:
 test('a read-only refusal says read-only, not "ask for access"', { timeout: 40000 }, async () => {
   const up = await post('/signup', { name: 'مالك', company: 'شركة الصلاحيات', email: 'refusal-owner@qayd.example', password: 'Refusal-pass-1' });
   assert.equal(up.status, 302);
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'refusal-owner@qayd.example');
   const acc = await Auth.createUser(db, { email: 'refusal-acc@qayd.example', password: 'Refusal-pass-1', name: 'محاسب' });
   await Auth.addMember(db, { userId: acc.id, companyId, role: 'accountant' });
   const si = await post('/signin', { email: 'refusal-acc@qayd.example', password: 'Refusal-pass-1' });

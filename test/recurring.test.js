@@ -37,8 +37,9 @@ const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...for
 
 // Two real postable accounts from this company's own chart: a header account cannot be posted to,
 // and the point of the test is the posting rule, not the chart.
-const companyIdForChart = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyIdForChart = await companyIdOf(db, 'owner@recurring.example');
 const { setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await setTenant(db, companyIdForChart);
 const expense = (await db.prepare("SELECT code FROM v_accounts WHERE postable = 1 AND type = 'expense' ORDER BY code LIMIT 1").get()
   || await db.prepare("SELECT code FROM v_accounts WHERE postable = true AND type = 'expense' ORDER BY code LIMIT 1").get()).code;
@@ -81,7 +82,7 @@ test('posting posts once, and a second run in the same month posts nothing', asy
 
 test('a stopped template is not due, and a closed month refuses the posting', async () => {
   const L = await import('../src/ledger.js');
-  const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+  const companyId = await companyIdOf(db, 'owner@recurring.example');
   const row = await db.prepare('SELECT id FROM recurring_entries LIMIT 1').get();
   await post(`/recurring/${row.id}/toggle`, {});
   const next = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
@@ -104,7 +105,7 @@ test('a stopped template is not due, and a closed month refuses the posting', as
 // used to be a separate UPDATE after the posting, so a run that failed in between left the month
 // unguarded and the next run posted it again.
 const R = await import('../src/recurring.js');
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, 'owner@recurring.example');
 await setTenant(db, companyId);
 const entryCount = async (sourceId) => Number((await db.prepare("SELECT COUNT(*) AS n FROM v_journal_entries WHERE source = 'recurring' AND source_id = ?").get(sourceId)).n);
 
