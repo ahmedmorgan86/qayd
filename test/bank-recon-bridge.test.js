@@ -23,8 +23,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const BK = await import('../src/banks.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const A = Number((await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id);
+const [A] = await allCompanyIds(db);
 const BANK_ACCOUNT = '110201';
 const period = '2026-05';
 

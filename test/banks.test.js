@@ -20,10 +20,10 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const BK = await import('../src/banks.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
-const A = Number(companies[0].id);
-const B = Number(companies[1].id);
+// The seed's two companies, read through the same grant the seed itself asks for.
+const [A, B] = await allCompanyIds(db);
 await setTenant(db, A);
 
 const BANK_ACCOUNT = '110201';
