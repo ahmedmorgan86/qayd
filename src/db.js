@@ -197,6 +197,16 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   rows        INTEGER,
   error       TEXT
 );
+CREATE TABLE IF NOT EXISTS backup_blobs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id     INTEGER NOT NULL,
+  name       TEXT NOT NULL,
+  sha256     TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  body       BLOB NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_backup_blobs_run ON backup_blobs (run_id);
 
 -- Background delivery: a long operation answers with a request id, and the worker does the work.
 -- request_id is unique, which is the idempotency: a retry cannot create a second job.
@@ -1309,7 +1319,7 @@ export const ID_TABLES = new Set(['companies', 'accounts', 'tax_codes', 'partner
   // answered 500 with in production while the SQLite suite was green. A test now holds this list
   // and the schema file to the same rule in both directions.
   'cost_centers', 'employees', 'payroll_runs', 'payroll_lines', 'eta_notifications',
-  'invitations', 'backup_runs', 'alerts']);
+  'invitations', 'backup_runs', 'alerts', 'backup_blobs']);
 
 // The app writes `?` placeholders; PostgreSQL wants $1..$n. Scan instead of replace
 // so a question mark inside a string literal is left alone.

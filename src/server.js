@@ -1114,8 +1114,13 @@ async function handle(req, res) {
     // what a monitor reads, and the same number is on the screen.
     const backup = await backupAlert(db).catch(() => null);
     const backupLine = backupAlertLine(backup);
+    // A green answer means the books can be recovered. A copy that is only on the container's own
+    // filesystem is not a copy - the next deploy replaces it - so the answer stays red until the
+    // newest copy is on the durable target with a matching hash. An installation with no backup key
+    // configured is not red for that reason: nobody asked for copies there.
+    const backupDurable = !(backup && backup.checked && backup.expected && backup.durable !== true);
     const body = JSON.stringify({
-      ok: SCHEMA_DRIFT.length === 0,
+      ok: SCHEMA_DRIFT.length === 0 && backupDurable,
       serving: true,
       // `drift_level` is the honest name for what this measures: how much work is left, not whether
       // the product is stopped. `impact` says what it costs a person. `blocking` stays for the
