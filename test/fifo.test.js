@@ -22,6 +22,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { setTenant } = await import('../src/db.js');
 const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
+import { companyIdOf } from './support/tenant.js';
 
 const cookieOf = (res) => String(res.headers.get('set-cookie') || '').split(';')[0];
 const form = (fields) => {
@@ -39,7 +40,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@fifo.example');
 await setTenant(db, companyId);
 await post('/items', { code: 'FIFO-1', name_ar: 'صنف التكلفة', name_en: 'Costed item', unit: 'EA', tax_code: 'VAT14', price: '50', cost: '10', track_stock: '1' });
 const item = await db.prepare('SELECT id FROM items WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(companyId);
