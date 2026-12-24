@@ -1332,7 +1332,9 @@ async function handle(req, res) {
   } else {
     companies = await withConnection(db, async () => { await setPlatformListing(db); return L.listCompanies(db); });
     companyId = Number(url.searchParams.get('company') || cookies.qayd_company) || (companies[0] && companies[0].id);
-    if (!companies.some((c) => c.id === companyId)) companyId = companies[0].id;
+    // An installation that has just been set up has no company yet, and companies[0] on an empty
+    // array is a TypeError: every page answered 500 to the first person who opened the product.
+    if (companies.length && !companies.some((c) => c.id === companyId)) companyId = companies[0].id;
   }
   // A company that has been archived stays reachable: its books are readable and exportable, and
   // the way back to it is the switcher. So it is marked there instead of being removed, and every
@@ -1347,7 +1349,9 @@ async function handle(req, res) {
   }
 
   if (!companies.length) {
-    send(res, 500, 'no company seeded');
+    // Nothing to open yet, and nothing is broken: the first company is the way in. A 500 here read
+    // as a fault in the product on the one screen where there is nobody to ask.
+    redirect(res, '/signup');
     return;
   }
 
