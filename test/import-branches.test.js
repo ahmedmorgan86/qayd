@@ -18,10 +18,11 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { writeXlsx } = await import('../src/xlsx.js');
 const { ENTITIES, commitImport, previewImport, exportRows } = await import('../src/import.js');
 const { setTenant } = await import('../src/db.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
-const A = companies[0].id;
-const B = companies[1].id;
+// The seed's two companies, read the way the platform owner's list reads them: the seed asks
+// for the same grant when it looks for an empty installation.
+const [A, B] = await allCompanyIds(db);
 
 function fileFor(rows) {
   const header = ENTITIES.branches.columns.map((c) => c.ar);
