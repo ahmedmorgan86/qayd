@@ -35,7 +35,8 @@ const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...for
 // The statements below run outside a request, where nothing has set the tenant on the connection
 // yet: row level security would answer nothing for a bank account that exists.
 const { setTenant } = await import('../src/db.js');
-await setTenant(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
+import { companyIdOf } from './support/tenant.js';
+await setTenant(db, Number(await companyIdOf(db, 'owner@banks.example')));
 
 test('the screen opens, empty, and says what a bank account is', async () => {
   const res = await get('/banks');

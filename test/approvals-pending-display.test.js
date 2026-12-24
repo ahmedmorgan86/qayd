@@ -22,6 +22,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const AP = await import('../src/approvals.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (f) => {
   const b = new URLSearchParams();
@@ -30,7 +31,7 @@ const form = (f) => {
 };
 const signup = await fetch(base + '/signup', { method: 'POST', ...form({ name: 'أحمد', company: 'شركة الطلبات', email: 'owner@apdisp.example', password: 'a-long-password', plan: 'growth' }) });
 assert.equal(signup.status, 302);
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = Number(await companyIdOf(db, 'owner@apdisp.example'));
 await setTenant(db, companyId);
 const owner = await db.prepare('SELECT id, name FROM users ORDER BY id DESC LIMIT 1').get();
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
