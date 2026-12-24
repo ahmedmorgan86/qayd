@@ -18,10 +18,11 @@ const db = mod.db;
 const { setTenant, withConnection } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const Sub = await import('../src/subscription.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 
 const onPlan = (code, trial = false) => withConnection(db, async () => {
   await setTenant(db, company);

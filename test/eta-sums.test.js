@@ -23,8 +23,9 @@ const L = await import('../src/ledger.js');
 const Eta = await import('../src/eta.js');
 const { setTenant } = await import('../src/db.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const companyId = Number((await allCompanyIds(db))[0]);
 await setTenant(db, companyId);
 const company = await db.prepare('SELECT * FROM companies WHERE id = ?').get(companyId);
 const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' ORDER BY id LIMIT 1").get();
