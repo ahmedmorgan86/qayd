@@ -298,8 +298,18 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
   const fake = Object.create(db);
   fake.driver = 'postgres';
   fake.pool = { connect: async () => { connects += 1; return { ...client, release: () => released.push(true) }; } };
+  // The copy is now kept on the durable target, so the fake answers that too: what was inserted is
+  // what the verification reads back, which is the shape the real table has.
+  let kept = null;
   fake.prepare = (sql) => ({
-    run: async () => ({ changes: 1, lastInsertRowid: 1 }),
+    run: async (...p) => {
+      if (/INSERT INTO backup_blobs/.test(sql)) kept = { sha256: p[2], bytes: p[3] };
+      return { changes: 1, lastInsertRowid: 1 };
+    },
+    get: async () => {
+      if (/FROM backup_blobs/.test(sql)) return kept;
+      return undefined;
+    },
     all: async () => (/SELECT id FROM companies/.test(sql) ? [{ id: 1 }] : []),
   });
   const made = await B.createBackup(fake, { kind: 'manual', config: { dir: '/tmp', key: 'k'.repeat(20), keep: 7, rescueKeep: 3 } });
