@@ -2737,6 +2737,24 @@ document.getElementById('f').addEventListener('load', function () {
     return;
   }
 
+  // The list under the top bar's search field: three letters, and the accounts, contacts and
+  // invoice numbers that match. It answers with rows rather than a page, so the field stays where
+  // it is and the person picks a record instead of typing one and pressing enter.
+  if (url.pathname === '/api/search/suggest' && req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    if (!companyId || q.length < 3) { sendJson(res, 200, { items: [] }); return; }
+    try {
+      const found = await L.searchSuggest(db, companyId, q);
+      sendJson(res, 200, { items: C.searchSuggestItems({ lang, ...found }) });
+    } catch (error) {
+      // A half-typed word is not an error a person can act on: the list stays empty and the
+      // detail goes to the log.
+      console.error('search suggest failed', error && (error.stack || error.message || String(error)));
+      sendJson(res, 200, { items: [] });
+    }
+    return;
+  }
+
   // The same question the screen answers, for the circle that lives on every page. One answer, one
   // source named: the panel must not become a second assistant with its own opinions.
   if (url.pathname === '/assistant/ask' && req.method === 'GET') {

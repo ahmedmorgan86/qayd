@@ -1974,6 +1974,22 @@ export async function search(db, companyId, q) {
   return { docs, partners, entries };
 }
 
+// The few rows the list under the search field shows: an account, a contact, an invoice number.
+// Same three sources the search page answers from, cut to what fits under a field and asked on
+// every third letter typed (search-box pass, 25 Dec 2026).
+export async function searchSuggest(db, companyId, q) {
+  await setTenant(db, companyId);
+  const like = `%${q}%`;
+  const accounts = await db.prepare(`SELECT code, name_ar, name_en, postable FROM v_accounts
+    WHERE code LIKE ? OR name_ar LIKE ? OR name_en LIKE ? ORDER BY code LIMIT 4`).all(like, like, like);
+  const partners = await db.prepare(`SELECT id, kind, name_ar, name_en FROM v_partners
+    WHERE name_ar LIKE ? OR name_en LIKE ? ORDER BY name_ar LIMIT 4`).all(like, like);
+  const docs = await db.prepare(`SELECT d.id, d.doc_no, p.name_ar AS partner_name_ar, p.name_en AS partner_name_en
+    FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
+    WHERE d.doc_no LIKE ? ORDER BY d.issue_datetime DESC, d.id DESC LIMIT 4`).all(like);
+  return { accounts, partners, docs };
+}
+
 export async function dashboard(db, companyId, period) {
   await setTenant(db, companyId);
   const vat = await vatReport(db, companyId, period);

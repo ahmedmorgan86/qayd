@@ -16,6 +16,7 @@ import { demoBanner, subBanner } from './components.js';
 import { themeCssFrom } from './palette.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 import { NAV_JS } from './app-nav.js';
+import { SEARCH_CSS, SEARCH_JS } from './search-suggest.js';
 
 export const GROUPS = (lang, people, platform) => [
   { label: null, items: [
@@ -379,7 +380,7 @@ export function shellPage({ lang = 'ar', theme = 'console', title = '', head = '
 <link rel="preload" href="/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${head}
 <title>${esc(title)} · ${esc(lang === 'ar' ? 'قيد' : 'Qayd')}</title>
-<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}${FAB_CSS}${SHELL_THEMES}</style>
+<style>${FONT_CSS}${BASE_CSS}${COMPONENT_CSS}${SHELL_CSS}${FAB_CSS}${SHELL_THEMES}${SEARCH_CSS}</style>
 </head>
 <body>${appShell({ lang, theme, title, ...rest })}<script>
 // Following a link inside the app shows the shape of the next screen until it paints. It is
@@ -396,6 +397,6 @@ ${head}
   });
   addEventListener('pageshow', function(){ document.body.removeAttribute('data-loading'); });
 })();
-</script><script>${FAB_JS}</script><script>${NAV_JS}</script></body>
+</script><script>${FAB_JS}</script><script>${NAV_JS}</script><script>${SEARCH_JS}</script></body>
 </html>`;
 }

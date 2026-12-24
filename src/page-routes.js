@@ -20,11 +20,16 @@ export const PAGE_ROUTES = [
   '/jobs',
 ];
 
-// The documents search in the top bar belongs to the list screens and nowhere else: it looks for an
-// invoice, a purchase, a customer or an item. A form, a report, settings or the audit trail has
-// nothing for it to search, so this set is the single place that decides where it appears.
-export const LIST_ROUTES = new Set(['/invoices', '/purchases', '/partners', '/items']);
-export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').replace(/\/+$/, ''));
+// The documents search in the top bar belongs to the list screens and to the dashboard: it looks
+// for an invoice, a purchase, a customer, an item or an account. The dashboard was the one screen
+// that needed it most and did not have it - the first thing a person opens, with no way to jump to
+// a record from it (search-box pass, 25 Dec 2026). A form, a report, settings or the audit trail
+// has nothing for it to search, so this set is the single place that decides where it appears.
+export const LIST_ROUTES = new Set(['/', '/invoices', '/purchases', '/partners', '/items']);
+// The root path is the one path the trailing-slash strip used to turn into nothing, which is why
+// the dashboard could sit in the list above and still never draw the field: '/' became '' and ''
+// is in no set. Normalised back to '/', the set means what it reads as.
+export const showsSearch = (active) => LIST_ROUTES.has(String(active || '').replace(/\/+$/, '') || '/');
 
 // Routes that answer with a redirect or a file: there is no page to measure or parse.
 export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch', '/manifest.webmanifest',
