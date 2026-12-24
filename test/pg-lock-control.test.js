@@ -17,6 +17,7 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -27,7 +28,7 @@ test('a holder with BEGIN really holds the row, and NOWAIT says so', { timeout: 
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة القفل', email: 'lockctl@qayd.example', password: 'lockctl-pass-1' }).toString(),
   });
   assert.equal(owner.status, 302);
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'lockctl@qayd.example');
   await setTenant(db, companyId);
   const customerId = await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل' }, 'owner');
   const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);

@@ -22,6 +22,7 @@ const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const FX = await import('../src/fx.js');
 const ETA = await import('../src/eta.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (f) => {
   const b = new URLSearchParams();
@@ -31,7 +32,7 @@ const form = (f) => {
 const signup = await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة التصدير', email: 'owner@fxdoc.example', password: 'a-long-password', plan: 'growth' }));
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie')).split(';')[0];
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, 'owner@fxdoc.example');
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id, rate_bp FROM tax_codes WHERE company_id = ? AND rate_bp > 0 ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل تصدير', 'Export customer') RETURNING id`).get(companyId)).id;

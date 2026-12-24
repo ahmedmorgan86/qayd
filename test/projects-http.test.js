@@ -19,6 +19,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const L = await import('../src/ledger.js');
 const { setTenant, tx } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (f) => {
   const b = new URLSearchParams();
@@ -35,7 +36,7 @@ const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, f) => fetch(base + p, { ...form(f), headers: { ...form(f).headers, cookie } });
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const company = await companyIdOf(db, 'owner@prj.example');
 await setTenant(db, company);
 // A project is a budget and a cost centre, so the centre has to exist before a project can name it.
 await L.addCostCenter(db, company, { code: 'PRJ-CC', name_ar: 'مركز المشاريع' }, 'owner');
