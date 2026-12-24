@@ -282,6 +282,19 @@ export function orderTablesByForeignKeys(tables, fks) {
   return order;
 }
 
+// A restore used to write one INSERT per row: 2197 rows meant 2197 round trips, and on a hosted
+// database that is minutes, not seconds - at the moment somebody is restoring after a disaster.
+// The same rows go in as one statement per chunk instead. Postgres refuses more than 65535 bound
+// parameters in a statement, so the chunk is chosen by column count rather than row count.
+export const MAX_BOUND_PARAMETERS = 60000;
+
+export function chunkRows(rows, columnCount, maxParameters = MAX_BOUND_PARAMETERS) {
+  const perChunk = Math.max(1, Math.floor(maxParameters / Math.max(1, columnCount)));
+  const chunks = [];
+  for (let i = 0; i < rows.length; i += perChunk) chunks.push(rows.slice(i, i + perChunk));
+  return chunks;
+}
+
 export function readDump(payload) {
   let parsed;
   try {
@@ -319,11 +332,12 @@ async function clearAndLoad(db, dump) {
     for (const [name, rows] of Object.entries(dump.tables)) {
       if (!existing.has(name) || !rows.length) continue;
       const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-      const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')})
-                   VALUES (${columns.map(() => '?').join(', ')})`;
-      for (const row of rows) {
-        await db.prepare(sql).run(...columns.map((c) => bindable(row[c], db.driver)));
-        written += 1;
+      const tuple = `(${columns.map(() => '?').join(', ')})`;
+      for (const chunk of chunkRows(rows, columns.length)) {
+        const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')})
+                     VALUES ${chunk.map(() => tuple).join(', ')}`;
+        await db.prepare(sql).run(...chunk.flatMap((row) => columns.map((c) => bindable(row[c], db.driver))));
+        written += chunk.length;
       }
     }
     return written;

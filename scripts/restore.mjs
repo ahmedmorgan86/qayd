@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { openDb } from '../src/db.js';
-import { BACKUP_FORMAT, acquireRestoreLock, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump, releaseRestoreLock } from '../src/backup.js';
+import { BACKUP_FORMAT, acquireRestoreLock, chunkRows, decryptBuffer, dumpDatabase, encryptBuffer, orderTablesByForeignKeys, readDump, releaseRestoreLock } from '../src/backup.js';
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -133,10 +133,12 @@ try {
     const rows = dump.tables[name];
     if (!rows.length) continue;
     const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-    const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-    for (const row of rows) {
-      await db.prepare(sql).run(...columns.map((c) => bindable(row[c])));
-      written += 1;
+    const tuple = `(${columns.map(() => '?').join(', ')})`;
+    for (const chunk of chunkRows(rows, columns.length)) {
+      const sql = `INSERT INTO ${quoteIdent(name)} (${columns.map(quoteIdent).join(', ')})
+                   VALUES ${chunk.map(() => tuple).join(', ')}`;
+      await db.prepare(sql).run(...chunk.flatMap((row) => columns.map((c) => bindable(row[c]))));
+      written += chunk.length;
     }
   }
   for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} ENABLE TRIGGER USER`);
