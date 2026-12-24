@@ -21,8 +21,9 @@ const L = await import('../src/ledger.js');
 const Inv = await import('../src/inventory.js');
 const { setTenant, isTrue } = await import('../src/db.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const COMPANY = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const [COMPANY] = await allCompanyIds(db);
 await setTenant(db, COMPANY);
 // track_stock is a boolean on Postgres and a 0/1 integer on SQLite, so the row is picked in JavaScript
 // rather than with a comparison one engine accepts and the other refuses.

@@ -20,8 +20,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const A = await import('../src/assets.js');
 const L = await import('../src/ledger.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const [company] = await allCompanyIds(db);
 await setTenant(db, company);
 // A clean register: the seeded companies bring their own, and a test that measures a total has to
 // know what is in it.

@@ -17,7 +17,9 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const P = await import('../src/approvals.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+import { allCompanyIds } from './support/tenant.js';
+// The seed's first company, read through the grant the seed itself asks for.
+const [company] = await allCompanyIds(db);
 // On Postgres the tenant is part of the connection's state, so a test that reads the tables
 // directly has to say whose rows it means, exactly as a request does before it reads anything.
 await setTenant(db, Number(company));
