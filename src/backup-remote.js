@@ -56,13 +56,6 @@ export async function verify(db, { runId, sha256, bytes }, config = remoteConfig
   return false;
 }
 
-export async function get(db, runId, config = remoteConfig()) {
-  if (config.driver !== 'table') return null;
-  const row = await db.prepare(`SELECT name, sha256, bytes, body FROM ${BLOB_TABLE} WHERE run_id = ? ORDER BY id DESC LIMIT 1`).get(Number(runId));
-  if (!row) return null;
-  return { name: String(row.name), sha256: String(row.sha256), body: Buffer.from(row.body) };
-}
-
 // The newest copy on the durable target, as the health check needs it: the run it belongs to and
 // the hash that was checked, or null when there is nothing durable at all.
 export async function newestVerified(db, config = remoteConfig()) {
