@@ -7,8 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { tempDb } from './support/tmp.js';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-${Date.now()}.db`);
+process.env.QAYD_DB = tempDb('aging');
 process.env.PORT = '0';
 delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');

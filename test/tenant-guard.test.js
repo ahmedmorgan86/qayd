@@ -13,11 +13,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
+import { tempDb } from './support/tmp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbModule = path.join(here, '..', 'src', 'db.js');
 const isPostgres = Boolean(process.env.DATABASE_URL);
-const childDb = path.join(os.tmpdir(), `qayd-guard-${Date.now()}.db`);
+const childDb = tempDb('guard');
 // The child opens the database by an absolute path: it used to open 'guard.db' relative to the
 // repository root, and a suite run killed mid-way left a WAL behind that made the next run die at
 // PRAGMA journal_mode = WAL with a message naming the pragma and not the lock.

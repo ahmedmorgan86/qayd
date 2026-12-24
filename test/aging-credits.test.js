@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-if (!process.env.DATABASE_URL) process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-credits-${process.pid}-${Date.now()}.db`);
+if (!process.env.DATABASE_URL) process.env.QAYD_DB = tempDb('aging-credits');
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 process.env.PORT = '0';
@@ -38,6 +38,7 @@ const { setTenant } = await import('../src/db.js');
 const { agingReport } = await import('../src/aging.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
 import { allCompanyIds } from './support/tenant.js';
+import { tempDb } from './support/tmp.js';
 
 const companyId = Number((await allCompanyIds(db))[0]);
 await setTenant(db, companyId);

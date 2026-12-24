@@ -9,8 +9,9 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { tempDb } from './support/tmp.js';
 
-const dbFile = path.join(os.tmpdir(), `qayd-periods-${Date.now()}.db`);
+const dbFile = tempDb('period');
 delete process.env.DATABASE_URL;
 process.env.QAYD_DB = dbFile;
 const { openDb, setTenant } = await import('../src/db.js');

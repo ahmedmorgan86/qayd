@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-period-${Date.now()}.db`);
+process.env.QAYD_DB = tempDb('period');
 process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
@@ -38,6 +38,7 @@ const companyId = Number(await companyIdOf(db, 'owner@period.example'));
 
 const { setTenant, tx } = await import('../src/db.js');
 import { companyIdOf } from './support/tenant.js';
+import { tempDb } from './support/tmp.js';
 await setTenant(db, companyId);
 
 // Two accounts, because a journal line points at one.
