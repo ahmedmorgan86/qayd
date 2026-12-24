@@ -9,6 +9,7 @@
 import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 import { NAV_JS } from './app-nav.js';
+import { SEARCH_CSS, SEARCH_JS } from './search-suggest.js';
 import { fmtMoney } from './money.js';
 // Escaping and money are shared with the shell and the component library; re-exported here so
 // the screens that still import them from this file do not change while they wait their turn.
@@ -74,6 +75,7 @@ import { PUBLIC_CSS, PUBLIC_THEME_CSS, BRAND_SPRITE } from './public-ui.js';
 import { showsSearch } from './page-routes.js';
 
 import { themeCssFrom, THEME_KEYS, COLOURS } from './palette.js';
+
 
 export const CSS = `
 @font-face{
@@ -1356,6 +1358,7 @@ body:has(main form[method="post"][action="/invoices"], main form[method="post"][
   font:inherit;font-size:var(--fs-sm);padding:0}
 .console .tb-search input:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:var(--r-in)}
 .console .tb-search input::placeholder{color:var(--muted)}
+${SEARCH_CSS}
 .console .tb-end{display:flex;align-items:center;gap:var(--s1);margin-inline-start:auto}
 .console .tb-ic{position:relative;width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:var(--r-in);
   border:1px solid var(--line);color:var(--muted)}
@@ -2906,7 +2909,7 @@ ${HEAD_ICONS}
   if(b.getAttribute('data-dev')==='1'&&location.search.indexOf('skel=1')>-1)busy();
 })();
 </script>
-<script>${FAB_JS}</script><script>${NAV_JS}</script>
+<script>${FAB_JS}</script><script>${NAV_JS}</script><script>${SEARCH_JS}</script>
 </body>
 </html>`;
 }

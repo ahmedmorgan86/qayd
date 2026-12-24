@@ -745,6 +745,37 @@ export function partnersBody({ lang, partners, kind, active = kind, counts = {},
 }
 
 // ---------- search ----------
+// The rows under the top bar's search field: what each row says, what kind of record it is, and
+// where clicking it goes. The words live here, next to the search page's own, so a suggestion and
+// the page it opens cannot call the same record two different things.
+export function searchSuggestItems({ lang, accounts = [], partners = [], docs = [] }) {
+  const pick = (ar, en) => (lang === 'en' ? en : ar);
+  const kind = {
+    account: pick('حساب', 'Account'),
+    partner: pick('طرف', 'Contact'),
+    document: pick('فاتورة', 'Invoice'),
+  };
+  const rows = [
+    ...accounts.map((a) => ({
+      label: `${a.code} · ${lang === 'en' ? a.name_en : a.name_ar}`,
+      sub: kind.account,
+      // A header account has no postings of its own, so it opens the chart filtered to it.
+      href: a.postable ? `/reports/ledger?code=${encodeURIComponent(a.code)}` : `/accounts?q=${encodeURIComponent(a.code)}`,
+    })),
+    ...partners.map((p) => ({
+      label: lang === 'en' ? p.name_en : p.name_ar,
+      sub: kind.partner,
+      href: `/partners/${p.id}`,
+    })),
+    ...docs.map((d) => ({
+      label: d.doc_no || pick('مسودة', 'Draft'),
+      sub: `${kind.document}${d.partner_name_ar || d.partner_name_en ? ' · ' + (lang === 'en' ? d.partner_name_en : d.partner_name_ar) : ''}`,
+      href: `/invoices/${d.id}`,
+    })),
+  ];
+  return rows.slice(0, 8);
+}
+
 export function searchBody({ lang, q, docs, partners, entries }) {
   const total = docs.length + partners.length + entries.length;
   if (!q) {
