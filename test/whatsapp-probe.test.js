@@ -18,6 +18,7 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const W = await import('../src/whatsapp.js');
 const { withConnection, setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -51,7 +52,7 @@ test('the provider probe answers facts to the owner and refuses everyone else, w
 
   // The probe itself, called the way the owner would: facts, and no key.
   const facts = await withConnection(db, async () => {
-    const c = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+    const c = await withConnection(db, () => companyIdOf(db, 'probe@qayd.example'));
     await setTenant(db, c);
     await W.setSessionState(db, c, 'waiting_scan', {});
     return W.probeProvider({ ...W.waConfig({}), url: 'https://wa.example', token: 'probe-secret-token' }, W.sessionNameFor(c));
