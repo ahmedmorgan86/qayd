@@ -12,6 +12,7 @@ process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;
 
+const { companyIdOf } = await import('./support/tenant.js');
 const mod = await import('../src/server.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
@@ -39,11 +40,9 @@ test('a new invoice writes a notification record for the other people in the com
   const mate = await fetch(base + '/signup', form({ name: 'سارة', company: 'شركة دلتا', email: 'mate@nile.example', password: 'a-long-password' }));
   assert.equal(mate.status, 302);
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
-  // The membership is written inside the company it belongs to: the row is tenant-scoped, and
-  // the database refuses a membership written from another company's session.
-  const { setTenant } = await import('../src/db.js');
-  await setTenant(mod.db, company.id);
+  // The company is found the way a sign-in finds it - the membership of the person who signed up -
+  // and the tenant is left set, so the membership below is written inside the company it belongs to.
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   await mod.db.prepare('INSERT INTO memberships (user_id, company_id, role, created_at) VALUES (?, ?, ?, ?)')
     .run(mateId, company.id, 'accountant', new Date().toISOString());
   const partner = await fetch(base + '/partners', form({ kind: 'customer', name_ar: 'شركة الأمل' }, ownerCookie));
@@ -81,7 +80,7 @@ test('a new invoice writes a notification record for the other people in the com
 });
 
 test('a new member joining is a notification, and one event never notifies twice', async () => {
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const before = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND kind = ?').get(company.id, 'member')).n);
   const join = await fetch(base + '/people/add', form({ email: 'mate@nile.example', role: 'accountant' }, ownerCookie));
   assert.equal(join.status, 302);
@@ -95,7 +94,7 @@ test('a new member joining is a notification, and one event never notifies twice
 
 test('the bell counts unread records, and the list shows the records', async () => {
   const home = await (await fetch(base + '/', { headers: { cookie: ownerCookie } })).text();
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   const unread = Number((await mod.db.prepare('SELECT count(*) AS n FROM notifications WHERE company_id = ? AND user_id = ? AND read_at IS NULL').get(company.id, mateId)).n);
   assert.ok(unread > 0, 'there is something unread for that person');
@@ -110,7 +109,7 @@ test('the bell counts unread records, and the list shows the records', async () 
 });
 
 test('marking read clears exactly that record, and mark-all clears the rest', async () => {
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   const mateCookie = cookieOf(await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' })));
   // Opening the list clears this person's records, so an earlier test may have left none unread.
@@ -133,7 +132,7 @@ test('marking read clears exactly that record, and mark-all clears the rest', as
 // The bell counts records the person has not looked at. Opening the list is looking at them, so the
 // badge is gone on the very next render - proved by reading the next page, not by a state flag.
 test('opening the notifications list clears the badge', async () => {
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   const mateCookie = cookieOf(await fetch(base + '/signin', form({ email: 'mate@nile.example', password: 'a-long-password' })));
   await mod.db.prepare('UPDATE notifications SET read_at = NULL WHERE company_id = ? AND user_id = ?').run(company.id, mateId);
@@ -148,7 +147,7 @@ test('opening the notifications list clears the badge', async () => {
 });
 
 test('one person cannot mark another person\'s notification read', async () => {
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   await mod.db.prepare("UPDATE notifications SET read_at = NULL WHERE company_id = ? AND user_id = ?").run(company.id, mateId);
   const target = await mod.db.prepare('SELECT id FROM notifications WHERE company_id = ? AND user_id = ? LIMIT 1').get(company.id, mateId);
@@ -168,7 +167,7 @@ test('the filing deadline follows the Tax Authority rule and becomes one record'
   assert.equal(deadlineFor('2027-02').toISOString().slice(0, 10), '2027-03-31');
   assert.equal(daysUntil(deadlineFor('2026-09'), new Date('2026-10-17T10:00:00Z')), 14);
 
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = { id: await companyIdOf(mod.db, 'owner@nile.example') };
   const mateId = (await mod.db.prepare('SELECT id FROM users WHERE email = ?').get('mate@nile.example')).id;
   // far from the deadline: nothing is written
   const far = await syncDeadlines(mod.db, company.id, [mateId], '2026-12', new Date('2026-10-01T10:00:00Z'));

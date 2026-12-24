@@ -20,20 +20,19 @@ const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const { withConnection, setTenant } = await import('../src/db.js');
+const { companyIdOf, createCompany } = await import('./support/tenant.js');
+const signupEmail = `keys-${Date.now()}@qayd.example`;
 const K = await import('../src/api-keys.js');
 
 const signup = await fetch(base + '/signup', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
-  body: new URLSearchParams({ name: 'أحمد', company: 'شركة المفاتيح', email: `keys-${Date.now()}@qayd.example`, password: 'keys-pass-1' }).toString(),
+  body: new URLSearchParams({ name: 'أحمد', company: 'شركة المفاتيح', email: signupEmail, password: 'keys-pass-1' }).toString(),
 });
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, signupEmail);
 
-const other = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
-                                VALUES ('شركة تانية', 'Other Co', '777666555', 'general', ?) RETURNING id`)
-  .get(new Date().toISOString());
-const otherId = Number(other.id);
+const otherId = await createCompany(db, { name_ar: 'شركة تانية', name_en: 'Other Co', rin: '777666555', activity_code: 'general' });
 
 const call = (url, secret, init = {}) => fetch(base + url, {
   ...init,

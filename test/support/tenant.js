@@ -1,0 +1,43 @@
+// Fixtures for `companies`, written the way the product writes them.
+//
+// `companies` is tenant-scoped like every other tenant table, so a test that reaches for
+// `SELECT id FROM companies ORDER BY id DESC LIMIT 1` is reading it the way no request ever does:
+// with nothing set. Those reads pass while the policy is at the gate and fail the moment it is
+// applied, which is why this module exists instead of another bare SELECT.
+//
+// Two paths, and both are the product's own:
+//   * createCompany - the signup window (qayd.company_new), the one INSERT that has no company yet;
+//   * companyIdOf   - the sign-in path (qayd.user_id), which is how a person's company is found:
+//                     the membership row, not a guess at the newest id.
+import { setActor, setSignupWindow, setTenant } from '../../src/db.js';
+
+// Creates a company the way /signup does: the narrow grant is opened for the statement and closed
+// after it, and the id comes back from RETURNING rather than from a second read.
+export async function createCompany(db, fields = {}) {
+  const now = fields.created_at || new Date().toISOString();
+  const nameAr = fields.name_ar || fields.nameAr || 'شركة تجريبية';
+  const nameEn = fields.name_en || fields.nameEn || 'Test Co';
+  const rin = fields.rin || '';
+  const activity = fields.activity_code || fields.activityCode || '6201';
+  await setSignupWindow(db, true);
+  try {
+    const row = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
+      VALUES (?, ?, ?, ?, ?) RETURNING id`).get(nameAr, nameEn, rin, activity, now);
+    return Number(row.id);
+  } finally {
+    await setSignupWindow(db, false);
+  }
+}
+
+// The company a signed-in person belongs to: the membership row is read under that person's own
+// grant, exactly as the sign-in does, and the tenant is left set so the rest of the test runs
+// inside it.
+export async function companyIdOf(db, email) {
+  const user = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  if (!user) throw new Error(`companyIdOf: no user with email ${email}`);
+  await setActor(db, user.id);
+  const membership = await db.prepare('SELECT company_id FROM memberships WHERE user_id = ? ORDER BY company_id LIMIT 1').get(user.id);
+  if (!membership) throw new Error(`companyIdOf: ${email} belongs to no company`);
+  await setTenant(db, membership.company_id);
+  return Number(membership.company_id);
+}

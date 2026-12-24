@@ -26,6 +26,7 @@ const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const { setTenant } = await import('../src/db.js');
+const { companyIdOf } = await import('./support/tenant.js');
 const { agingReport, daysBetween, bucketOf } = await import('../src/aging.js');
 
 const form = (fields) => {
@@ -41,7 +42,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@aging.example');
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل قديم', 'Old Customer') RETURNING id`).get(companyId)).id;
