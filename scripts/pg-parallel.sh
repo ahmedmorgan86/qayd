@@ -31,34 +31,44 @@ ADMIN="$SERVER/postgres"
 OUT=${PG_OUT:-/tmp/qayd-par-out}
 
 # A test killed from outside never runs its own cleanup, and the next run starts on a box that has
-# been filling up quietly: 196 Chrome profiles, 904 MB, took the disk from 8% to 77% on 24 Dec. Each
-# run sweeps what an earlier one left, under rules narrow enough to be safe to run unattended:
-#   - only names on the allowlist below, never a glob and never a pattern of the sweep's own making
-#   - only directly inside the temp directory the tests use, never the whole of /tmp
-#   - only entries older than an hour, so nothing a running test owns can be touched
-#   - every removal is printed with its size, and anything that matches nothing on the list is
-#     reported as present rather than removed
+# been filling up quietly. On 24 Dec /tmp held 40,022 entries and 23 GB of them: 2,153 qayd-mig-
+# directories, 432 qayd-guard- databases, 474 qayd-aging- ones, 28 Chrome profiles. The disk went
+# from 8% to 77% before anyone noticed, and the next thing to fail there would have been unrelated
+# to the code.
+#
+# Every run now sweeps what an earlier one left, under rules narrow enough to run unattended:
+#   - names from the allowlist below and nothing else, built from the prefixes the tests actually
+#     pass to mkdtemp. Never a glob of the sweep's own making, never a pattern match on qayd- alone:
+#     qayd-pg16-data is the test cluster and qayd2 is the working tree, both live under /tmp/qayd-*.
+#   - directly inside the temp directory only, never the whole of /tmp, and never recursive.
+#   - older than an hour, so nothing a running test owns can be touched.
+#   - every removal printed with its size.
+#   - anything that does not match is left alone and counted, so a new leak shows up as a number
+#     that stops being zero instead of being quietly deleted.
+#
+# Runs once per invocation, not in the per-file children.
 TMPROOT=${TMPDIR:-/tmp}
-STALE_PREFIXES="qayd-tabbar- qayd-restore- qayd-durable- qayd-backup-"
+STALE_PREFIXES="qayd-mig- qayd-tabbar- qayd-restore-checks- qayd-restore-refuse- qayd-restore-empty-
+qayd-restore-script- qayd-durable- qayd-bkscope- qayd-backups- qayd-sched- qayd-first-four-
+qayd-memout- qayd-memdir- qayd-measure- qayd-native- qayd-drill- qayd-verify- qayd-shot- qayd-gate-
+qayd-chrome- qayd-live-"
 sweep_stale_temp() {
   [ -d "$TMPROOT" ] || return 0
-  kept=0
-  for entry in "$TMPROOT"/*; do
-    [ -e "$entry" ] || continue
-    name=$(basename "$entry")
-    listed=0
-    for prefix in $STALE_PREFIXES; do
-      case "$name" in "$prefix"*) listed=1 ;; esac
+  swept=0
+  swept_kb=0
+  for prefix in $STALE_PREFIXES; do
+    for entry in $(find "$TMPROOT" -mindepth 1 -maxdepth 1 -name "${prefix}*" -mmin +60 2>/dev/null); do
+      size=$(du -sk "$entry" 2>/dev/null | cut -f1)
+      rm -rf "$entry"
+      swept=$((swept + 1))
+      swept_kb=$((swept_kb + ${size:-0}))
+      echo "swept: $entry (${size:-?} KB)"
     done
-    if [ "$listed" -eq 0 ]; then kept=$((kept + 1)); continue; fi
-    if [ -n "$(find "$entry" -maxdepth 0 -mmin -60 2>/dev/null)" ]; then kept=$((kept + 1)); continue; fi
-    size=$(du -sk "$entry" 2>/dev/null | cut -f1)
-    rm -rf "$entry"
-    echo "swept: $entry (${size:-?} KB)"
   done
-  echo "swept: left $kept entries alone (not on the list, or younger than an hour)"
+  left=$(find "$TMPROOT" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)
+  echo "swept: $swept entries, $((swept_kb / 1024)) MB; $left entries left in place (not on the list, or younger than an hour)"
 }
-sweep_stale_temp
+[ "${1:-}" = "--one" ] || sweep_stale_temp
 
 if [ "${1:-}" = "--one" ]; then
   f=$2
