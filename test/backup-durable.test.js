@@ -33,6 +33,28 @@ try {
   await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
                     VALUES ('شركة النسخ', 'Backup Co', '', '6201', ?) RETURNING id`).get(new Date().toISOString());
 } finally { await setSignupWindow(db, false); }
+// The sealed bytes are the owner's to read. The app role writes a copy and checks it by its hash and
+// size, and cannot select the body (migration 044) - so a storage-integrity assertion, which has to
+// look inside the copy, asks the owner. When no owner connection is reachable the assertion is
+// skipped rather than quietly weakened.
+const ownerUrl = process.env.DATABASE_URL ? process.env.DATABASE_URL.replace('qayd_app@', 'postgres@') : '';
+let ownerClient = null;
+if (ownerUrl) {
+  const pg = (await import('pg')).default;
+  try {
+    ownerClient = new pg.Client({ connectionString: ownerUrl });
+    await ownerClient.connect();
+  } catch { ownerClient = null; }
+}
+const readSealed = async (id) => {
+  if (!ownerClient) return null;
+  const { rows } = await ownerClient.query(
+    'SELECT name, sha256, bytes, body FROM backup_blobs WHERE run_id = $1 ORDER BY id DESC LIMIT 1', [Number(id)]);
+  if (!rows.length) return null;
+  const r = rows[0];
+  return { name: String(r.name), sha256: String(r.sha256), bytes: Number(r.bytes), body: Buffer.from(r.body) };
+};
+
 const config = { dir, key: 'durable-test-key', hour: 2, keep: 2, rescueKeep: 1 };
 const fresh = async () => {
   await withConnection(db, async () => {
@@ -45,7 +67,7 @@ const fresh = async () => {
 test('the copy is kept sealed on the durable target, and the hash is the file\'s own', async () => {
   await fresh();
   const made = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
-  const blob = await R.get(db, made.id);
+  const blob = await readSealed(made.id);
   assert.ok(blob, 'nothing was kept on the durable target');
   assert.equal(blob.sha256, made.sha256, 'the kept hash is not the file\'s hash');
   assert.equal(blob.body.length, made.bytes, 'the kept bytes are not the file\'s bytes');
@@ -118,7 +140,7 @@ test('a copy does not contain the earlier copies', async () => {
   // The copy lives in a table, so a dump that carried it would carry every earlier copy inside the
   // new one: the second would be twice the first, and a run would slow to nothing.
   assert.ok(two.bytes < one.bytes * 2, `the second copy is ${two.bytes} bytes against ${one.bytes}: it is carrying the first`);
-  const blob = await R.get(db, two.id);
+  const blob = await readSealed(two.id);
   const dump = JSON.parse(zlib.gunzipSync(B.decryptBuffer(blob.body, config.key)).toString('utf8'));
   assert.ok(!dump.tables.backup_blobs, 'the copy of the copies is inside the copy');
   assert.ok(!dump.tables.backup_runs, 'the index is inside the copy');
