@@ -37,3 +37,21 @@ Approved by the owner on 2026-12-24: "نسخة احتياطية كاملة ال�
 The policy adds a subquery against `memberships` to every read of `companies`. That table is small
 and indexed on `user_id`; if a page slows by more than noise, the policy is being evaluated in a way
 that needs a look, not a shrug.
+
+## The before numbers, written before the policy goes on
+
+Measured in a signed-in browser on the live service (`cacb170`, `main`, 24 Dec 2026 15:05 EET),
+four requests per screen, same origin, full response:
+
+| Screen | min | p50 | max | status | bytes |
+|---|---|---|---|---|---|
+| `/pos` | 5,393 ms | 5,400 ms | 5,525 ms | 200 | 257,164 |
+| `/reports/vat` | 5,576 ms | 11,131 ms | 11,156 ms | 200 | 105,496 |
+
+**The line: a median more than 20% above the row above is "slower", and the policy comes back off.**
+That is p50 6,480 ms on `/pos` and p50 13,357 ms on `/reports/vat`.
+
+These screens are already slow - a transatlantic round trip per query, the database in Frankfurt
+and the service in Ohio - so the number to watch is the change, not the absolute value. Four
+samples give a median and a range, not a true p95: repeat the same four requests after the policy
+and compare the two medians.
