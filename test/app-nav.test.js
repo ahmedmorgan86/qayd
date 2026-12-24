@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { createCompany } from './support/tenant.js';
 
 if (!process.env.DATABASE_URL) process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-nav-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -22,6 +23,12 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
 const get = async (u) => (await fetch(`${base()}${u}`, { redirect: 'manual' })).text();
+
+// A company has to exist before a page can be rendered: on Postgres there is no demo seed, and the
+// request answers "no company seeded" before it reaches the navigation. No user is made, so the
+// installation is still in its first-run state and every page stays open, which is what these
+// checks are about.
+await createCompany(mod.db, { name_ar: 'شركة التنقل', name_en: 'Nav Co' });
 
 test('the layer is on the page, and it knows the two rules it must not break', () => {
   assert.match(NAV_JS, /__qaydNav/, 'it refuses to attach twice');

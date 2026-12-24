@@ -20,6 +20,7 @@ const db = mod.db;
 const { withConnection, setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -42,7 +43,7 @@ test('the page links carry the list filters, so page 2 is still the filtered lis
   // A fresh company has a chart of accounts but no partner and no tax code, so the test makes the
   // two rows the list needs rather than borrowing a seeded company it has no session for.
   const { company, partner, tax } = await withConnection(db, async () => {
-    const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+    const company = Number(await companyIdOf(db, 'paging@qayd.example'));
     await setTenant(db, company);
     const partner = Number((await db.prepare("INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل الصفحات', 'Paging customer') RETURNING id").get(company)).id);
     const codes = await L.listTaxCodes(db, company);

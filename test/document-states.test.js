@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-doc-states-${process.pid}-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -17,7 +18,7 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const { DOCUMENT_STATES, LIVE_STATES, LIVE_SQL, isLiveDocument } = await import('../src/document-status.js');
 
-const seeded = await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get();
+const seeded = { id: (await allCompanyIds(db))[0] };
 const company = Number(seeded.id);
 await db.setTenant(company);
 const partner = await db.prepare("INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل', 'Customer')").run(company);

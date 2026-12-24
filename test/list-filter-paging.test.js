@@ -13,10 +13,11 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const { setTenant, withConnection } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 const get = (p) => fetch(`${base()}${p}`, { redirect: 'manual' });
 const visible = (html) => html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ')
   .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');

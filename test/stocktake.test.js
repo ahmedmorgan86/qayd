@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-stocktake-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -38,7 +39,7 @@ const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
 // A company, an item, and stock in a branch: a count needs something to count.
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@stocktake.example');
 const branch = (await Inv.ensureInventory(db, companyId))[0];
 // A new company has no items: one is added through the screen, the way a person would.
 const made = await fetch(base + '/items', {
@@ -124,9 +125,7 @@ test('a closed month refuses the posting, and another company sees none of it', 
   await L.reopenPeriod(db, companyId, period, 'test');
   // A real second company. With only one company in the database, "another company" was the same
   // one, and the assertion proved nothing on either driver.
-  const ins = await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة تانية', 'Another company', '200000000', '6201', ?)")
-    .run(new Date().toISOString());
-  const other = Number(ins.lastInsertRowid);
+  const other = await createCompany(db, { name_ar: 'شركة تانية', name_en: 'Another company', rin: '200000000', activity_code: '6201' });
   assert.notEqual(other, Number(companyId), 'the second company really is a different one');
   assert.equal((await ST.listCounts(db, other)).length, 0, 'and it cannot see these counts');
 });

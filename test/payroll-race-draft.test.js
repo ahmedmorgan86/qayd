@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-payroll-draft-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -32,7 +33,7 @@ test('two runs against an existing draft post one entry', { timeout: 60000 }, as
   });
   assert.equal(signup.status, 302);
   const cookie = (signup.headers.get('set-cookie') || '').split(';')[0];
-  const companyId = Number((await q1('SELECT id FROM companies ORDER BY id DESC LIMIT 1')).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'paydraft@qayd.example'));
   await withConnection(db, async () => {
     await setTenant(db, companyId);
     await Pay.setInsuranceRate(db, companyId, { employee_bp: 1100, employer_bp: 1875 }, 'owner');

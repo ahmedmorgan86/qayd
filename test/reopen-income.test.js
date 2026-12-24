@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-reopen-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -27,7 +28,7 @@ test('a reopened month is not counted again in the next month\'s income statemen
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة السور', email: 'reopen@qayd.example', password: 'reopen-pass-1' }).toString(),
   });
   assert.equal(res.status, 302);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await companyIdOf(db, 'reopen@qayd.example');
 
   await withConnection(db, async () => {
     await setTenant(db, companyId);

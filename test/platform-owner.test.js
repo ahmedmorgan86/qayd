@@ -24,7 +24,8 @@ const port = mod.server.address().port;
 
 const Auth = await import('../src/auth.js');
 const { setTenant } = await import('../src/db.js');
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+import { allCompanyIds } from './support/tenant.js';
+const companyId = Number((await allCompanyIds(db))[0]);
 await setTenant(db, companyId);
 
 // Two people on the same installation: the one who runs it, and a company owner.

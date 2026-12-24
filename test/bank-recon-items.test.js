@@ -22,6 +22,7 @@ const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const BK = await import('../src/banks.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -37,7 +38,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@bankitems.example');
 await setTenant(db, companyId);
 const added = await post('/banks', { code: 'CIB-1', name_ar: 'البنك التجاري', name_en: 'CIB', account_code: ACCOUNTS.banks, currency: 'EGP' });
 assert.equal(added.status, 302);

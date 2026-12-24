@@ -22,6 +22,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
 const SD = await import('../src/stock-drift.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -34,7 +35,7 @@ const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@drift.example');
 const branch = (await Inv.ensureInventory(db, companyId))[0];
 const today = new Date().toISOString().slice(0, 10);
 assert.equal((await post('/items', { code: 'D-1', name_ar: 'صنف', name_en: 'Item', unit: 'EA', tax_code: 'VAT14',

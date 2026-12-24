@@ -20,8 +20,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const Sub = await import('../src/subscription.js');
 const { platformBody } = await import('../src/ui.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 const card = async () => {
   await setTenant(db, company);
   const row = await L.getCompany(db, company);

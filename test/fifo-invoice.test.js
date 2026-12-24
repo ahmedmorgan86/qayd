@@ -25,6 +25,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { setTenant } = await import('../src/db.js');
 const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -40,7 +41,7 @@ assert.equal(signup.status, 302);
 const cookie = cookieOf(signup);
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@fifoinv.example');
 await setTenant(db, companyId);
 await post('/items', { code: 'INV-F', name_ar: 'صنف الفاتورة', name_en: 'Invoice item', unit: 'EA', tax_code: 'VAT14', price: '300', cost: '0', track_stock: '1' });
 const item = await db.prepare('SELECT id FROM items WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(companyId);

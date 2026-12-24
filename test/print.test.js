@@ -30,10 +30,11 @@ const form = (fields, cookie) => {
 const up = await fetch(base + '/signup', form({ name: 'أحمد', company: 'شركة النيل', email: 'owner@nile.example', password: 'a-long-password' }));
 const cookie = cookieOf(up);
 assert.equal(up.status, 302);
-const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+const company = ({ id: await companyIdByName(mod.db, 'شركة النيل') });
 // Everything below reads and writes tenant tables outside a request: the tenant has to be named on
 // the connection, or row level security refuses the write and hides the read.
 const { setTenant } = await import('../src/db.js');
+import { companyIdByName } from './support/tenant.js';
 await setTenant(mod.db, Number(company.id));
 await fetch(base + '/partners', form({ kind: 'customer', name_ar: 'شركة الأمل', rin: '200300400' }, cookie));
 const partner = await mod.db.prepare('SELECT id FROM partners WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(company.id);

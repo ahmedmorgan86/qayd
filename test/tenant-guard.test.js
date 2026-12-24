@@ -24,7 +24,7 @@ const childDb = path.join(os.tmpdir(), `qayd-guard-${Date.now()}.db`);
 
 const run = (body) => {
   const script = `
-const { openDb, setActor, setTenant, withConnection } = await import(${JSON.stringify(dbModule)});
+const { openDb, setActor, setTenant, setSignupWindow, withConnection } = await import(${JSON.stringify(dbModule)});
 const db = await openDb(${JSON.stringify(childDb)});
 const out = {};
 const attempt = async (name, fn) => {
@@ -87,8 +87,13 @@ await attempt('read', async () => {
 test('inside a connection the tenant applies, and only its own rows come back', () => {
   const out = run(`
 await withConnection(db, async () => {
-  const mk = async (n) => Number((await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, '6201', ?)")
-    .run('شركة ' + n, 'Company ' + n, '10000000' + n, new Date().toISOString())).lastInsertRowid);
+  const mk = async (n) => {
+    await setSignupWindow(db, true);
+    try {
+      return Number((await db.prepare("INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, '6201', ?)")
+        .run('شركة ' + n, 'Company ' + n, '10000000' + n, new Date().toISOString())).lastInsertRowid);
+    } finally { await setSignupWindow(db, false); }
+  };
   const a = await mk(1);
   const b = await mk(2);
   const addAccount = async (company, code) => db.prepare("INSERT INTO accounts (company_id, code, name_ar, name_en, type, postable, normal_side) VALUES (?, ?, 'x', 'x', 'asset', 1, 'debit')").run(company, code);

@@ -24,7 +24,7 @@ test('a nested step runs inside a savepoint on Postgres', () => {
 test('the savepoint path is driven by a real failure, not only by reading the source', async () => {
   const file = path.join(os.tmpdir(), `qayd-nested-${Date.now()}.db`);
   process.env.QAYD_DB = file;
-  const { openDb, withConnection, setTenant } = await import('../src/db.js');
+  const { openDb, withConnection, setTenant, setSignupWindow } = await import('../src/db.js');
   const pg = Boolean(process.env.DATABASE_URL);
   // On Postgres the same question is asked against the real database: a statement that really fails
   // inside a nested step, then a statement after it. Postgres aborts the whole transaction on the
@@ -35,12 +35,18 @@ test('the savepoint path is driven by a real failure, not only by reading the so
   if (!pg) await db.exec('CREATE TABLE probe (id INTEGER PRIMARY KEY, note TEXT)');
   const out = await withConnection(db, async () => {
     let caught = null;
+    // The company INSERT has to reach its own constraint, not the tenant policy: the signup window
+    // is the grant the product opens for that one statement. It is opened outside the nested step
+    // and closed after it, because a close inside an aborted transaction is 25P02 and would hide
+    // the failure the test is asking about.
+    if (pg) await setSignupWindow(db, true);
     try {
       await withConnection(db, async () => {
         if (pg) await db.prepare("INSERT INTO companies (name_ar) VALUES ('بلا اسم إنجليزي')").run();
         else throw new Error('the optional step failed');
       });
     } catch (e) { caught = e.message; }
+    if (pg) await setSignupWindow(db, false);
     if (pg) return { caught, rows: await db.prepare('SELECT 1 AS n').get() };
     await db.prepare('INSERT INTO probe (note) VALUES (?)').run('after the failure');
     return { caught, rows: await db.prepare('SELECT count(*) AS n FROM probe').get() };

@@ -19,7 +19,8 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const M = await import('../src/manufacturing.js');
 const L = await import('../src/ledger.js');
 const I = await import('../src/inventory.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+import { allCompanyIds } from './support/tenant.js';
+const company = (await allCompanyIds(db))[0];
 const branch = (await I.ensureInventory(db, company))[0];
 
 const mkItem = async (code, name, cost) => L.createItem(db, company, { code, name_ar: name, unit_cost_cents: cost }, 'owner');

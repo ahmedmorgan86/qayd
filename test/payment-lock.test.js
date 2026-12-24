@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-paylock-${Date.now()}.db`);
 // No QAYD_SINGLE_CLIENT here on purpose: the lock holder must be a different connection from the
@@ -42,7 +43,7 @@ test('the payment takes the document row before it reads the balance', { timeout
   const owner = await post('/signup', { name: 'أحمد', company: 'شركة القفل', email: 'lock@qayd.example', password: 'lock-password-1' });
   assert.equal(owner.status, 302);
   const session = cookieOf(owner);
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'lock@qayd.example');
   await setTenant(db, companyId);
   const customerId = await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل القفل' }, 'owner');
   const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
@@ -83,7 +84,7 @@ test('a payment really waits on a held document row', { timeout: 60000 }, async 
   const owner = await post('/signup', { name: 'أحمد', company: 'شركة الانتظار', email: 'wait@qayd.example', password: 'wait-password-1' });
   assert.equal(owner.status, 302);
   const session = cookieOf(owner);
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'wait@qayd.example');
   await setTenant(db, companyId);
   const customerId = await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل الانتظار' }, 'owner');
   const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);

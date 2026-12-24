@@ -10,17 +10,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { openDb, withConnection } from '../src/db.js';
 import * as A from '../src/auth.js';
+import { createCompany } from './support/tenant.js';
 
 const dbFile = path.join(os.tmpdir(), `qayd-auth-${Date.now()}.db`);
 const db = await openDb(dbFile);
 const run = (fn) => withConnection(db, fn);
 
-const makeCompany = (nameAr, rin) => run(async () => {
-  const res = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at)
-                                VALUES (?, ?, ?, ?, ?)`)
-    .run(nameAr, nameAr, rin, '6201', new Date().toISOString());
-  return Number(res.lastInsertRowid);
-});
+const makeCompany = (nameAr, rin) => run(() => createCompany(db, { name_ar: nameAr, name_en: nameAr, rin, activity_code: '6201' }));
 
 const c1 = await makeCompany('شركة أولى', '111111111');
 const c2 = await makeCompany('شركة ثانية', '222222222');

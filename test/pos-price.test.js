@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-pos-price-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -21,10 +22,11 @@ test('a tampered price in the cart is ignored, and the books carry the item pric
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
     body: new URLSearchParams(fields).toString(), redirect: 'manual',
   });
-  const signup = await post('/signup', { name: 'أحمد', company: 'شركة البيع', email: `pos-${Date.now()}@qayd.example`, password: 'pos-password-1' });
+const ownerEmail = `pos-${Date.now()}@qayd.example`;
+  const signup = await post('/signup', { name: 'أحمد', company: 'شركة البيع', email: ownerEmail, password: 'pos-password-1' });
   assert.equal(signup.status, 302);
   const cookie = (signup.headers.get('set-cookie') || '').split(';')[0];
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, ownerEmail);
   await setTenant(db, companyId);
   const made = await post('/items', { code: 'IT1', name_ar: 'صنف', unit: 'قطعة', price: '50.00', cost: '10.00' }, cookie);
   assert.equal(made.status, 302, 'the item was created');

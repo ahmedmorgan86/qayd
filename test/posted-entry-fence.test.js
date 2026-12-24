@@ -20,6 +20,7 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const L = await import('../src/ledger.js');
 const { setTenant, withConnection, tx } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -29,7 +30,7 @@ test('a posted entry takes no new line, and an unbalanced entry cannot be posted
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة السور', email: 'entry-fence@qayd.example', password: 'entry-fence-1' }).toString(),
   });
   assert.equal(res.status, 302);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'entry-fence@qayd.example'));
 
   const { entryId, lines } = await withConnection(db, async () => {
     await setTenant(db, companyId);

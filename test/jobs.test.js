@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-jobs-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -21,13 +22,14 @@ const { withConnection, setTenant } = await import('../src/db.js');
 const J = await import('../src/jobs.js');
 const L = await import('../src/ledger.js');
 
+const ownerEmail = `jobs-${Date.now()}@qayd.example`;
 const signup = await fetch(base + '/signup', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
-  body: new URLSearchParams({ name: 'أحمد', company: 'شركة الخلفية', email: `jobs-${Date.now()}@qayd.example`, password: 'jobs-pass-1' }).toString(),
+  body: new URLSearchParams({ name: 'أحمد', company: 'شركة الخلفية', email: ownerEmail, password: 'jobs-pass-1' }).toString(),
 });
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, ownerEmail);
 
 test('a submit answers with a request id, and the same id twice is one job', async () => {
   const first = await fetch(base + '/periods/close-async', {
@@ -76,7 +78,7 @@ test('a job that fails records the real reason, not the word failed', async () =
 });
 
 test('one company cannot read another company\'s job', async () => {
-  const other = await db.prepare(`INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES ('شركة تانية', 'Other Co', '999888777', 'general', ?) RETURNING id`).get(new Date().toISOString());
+  const other = { id: await createCompany(db, { name_ar: 'شركة تانية', name_en: 'Other Co', rin: '999888777', activity_code: 'general' }) };
   const seen = await withConnection(db, () => J.status(db, Number(other.id), 'fixed-request-1'));
   assert.equal(seen, null, 'another company read the job');
 });

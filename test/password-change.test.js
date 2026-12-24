@@ -16,6 +16,7 @@ const mod = await import('../src/server.js');
 const { db } = mod;
 const Auth = await import('../src/auth.js');
 const { setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -80,13 +81,13 @@ test('a real change: the old password stops working, the other device signs out,
 
   // audit_log carries the tenant policy on Postgres, so the row is read with the company set -
   // the same door every other read of that table goes through.
-  await setTenant(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
+  await setTenant(db, await companyIdOf(db, 'owner@nile.example'));
   const audit = await db.prepare("SELECT action FROM audit_log WHERE action = 'password_change'").all();
   assert.equal(audit.length, 1, 'the change left no audit row');
 });
 
 test('the owner sets a member\'s password, and the member signs in with it', async () => {
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'owner@nile.example');
   const member = await Auth.createUser(db, { email: 'member@nile.example', password: 'member-password-1', name: 'سمير' });
   await Auth.addMember(db, { userId: member.id, companyId, role: 'accountant' });
   const memberSession = cookieOf(await signIn('member@nile.example', 'member-password-1'));
@@ -110,7 +111,7 @@ test('the owner sets a member\'s password, and the member signs in with it', asy
 
 test('a member who is not the owner cannot reset anyone', async () => {
   const target = await Auth.createUser(db, { email: 'other@nile.example', password: 'other-password-1', name: 'هالة' });
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'owner@nile.example');
   await Auth.addMember(db, { userId: target.id, companyId, role: 'viewer' });
   const memberSession = cookieOf(await signIn('member@nile.example', 'temporary-pass-9'));
   const res = await post('/people/password', { user_id: String(target.id), password: 'hijack-password-1' }, memberSession);
@@ -141,7 +142,7 @@ test('a user_id that is not an id is refused like a stranger, not answered with 
   }
   // The durable half: the function every membership question goes through answers "no member" for
   // anything that is not a positive whole number, so the next caller cannot crash either.
-  const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+  const companyId = await companyIdOf(db, 'owner@nile.example');
   for (const value of [NaN, null, 0, -1, 1.5, 'abc', '5']) {
     assert.equal(await Auth.memberRole(db, value, companyId), null, `memberRole answered for ${String(value)}`);
   }

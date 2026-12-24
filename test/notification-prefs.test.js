@@ -18,6 +18,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const { setTenant } = await import('../src/db.js');
 const N = await import('../src/notifications.js');
+import { companyIdByName, companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -32,7 +33,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@prefs.example');
 await setTenant(db, companyId);
 const owner = (await db.prepare('SELECT id FROM users ORDER BY id DESC LIMIT 1').get()).id;
 // A second member of the same company, so "told for one, not the other" can be seen.
@@ -93,7 +94,7 @@ test('switching from the screen is stored and the bell respects it', async () =>
 test('one company\'s preferences never apply to another', async () => {
   const second = await fetch(base + '/signup', form({ name: 'كريم', company: 'شركة تانية', email: 'owner@prefs2.example', password: 'a-long-password', plan: 'growth' }));
   assert.equal(second.status, 302);
-  const otherCompany = (await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة تانية'").get()).id;
+  const otherCompany = await companyIdByName(db, 'شركة تانية');
   const otherOwner = (await db.prepare('SELECT id FROM users WHERE email = ?').get('owner@prefs2.example')).id;
   const prefs = await N.prefsFor(db, otherCompany, otherOwner);
   assert.equal(prefs.tax_deadline, true, 'the other company inherited a switched-off kind');

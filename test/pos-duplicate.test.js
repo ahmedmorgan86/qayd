@@ -16,12 +16,13 @@ const db = mod.db;
 const L = await import('../src/ledger.js');
 const Inv = await import('../src/inventory.js');
 const { setTenant, withConnection } = await import('../src/db.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 test('a till sale submitted twice is one sale, and two carts are two', { timeout: 40000 }, async () => {
   const { companyId, partnerId, branchId, itemId, price, taxId } = await withConnection(db, async () => {
-    const id = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+    const id = Number((await allCompanyIds(db))[0]);
     await setTenant(db, id);
     const partner = await db.prepare("SELECT id FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
     const branch = (await Inv.listBranches(db, id)).find((b) => b.code === 'MAIN');

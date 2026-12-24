@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-po-race-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -38,11 +39,12 @@ const post = (p, fields, cookie) => fetch(base + p, {
 
 test('two requests posting one receipt receive the goods once', { timeout: 60000 }, async (t) => {
   if (db.driver !== 'postgres') { t.skip('the race needs two writers on Postgres'); return; }
-  const signup = await post('/signup', { name: 'أحمد', company: 'شركة السباق', email: `race-${Date.now()}@qayd.example`, password: 'race-password-1' });
+const ownerEmail = `race-${Date.now()}@qayd.example`;
+  const signup = await post('/signup', { name: 'أحمد', company: 'شركة السباق', email: ownerEmail, password: 'race-password-1' });
   assert.equal(signup.status, 302);
   const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
   assert.ok(cookie, 'no session cookie');
-  const company = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const company = await withConnection(db, () => companyIdOf(db, ownerEmail));
 
   const made = await withConnection(db, async () => {
     await setTenant(db, company);

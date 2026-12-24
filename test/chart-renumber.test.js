@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdByName, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-renum-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -33,9 +34,7 @@ const balancesByName = async (companyId) => {
 };
 
 test('a company that was posting keeps every balance on the same account name', async () => {
-  const info = await db.prepare('INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run('شركة قيود', 'Postings test', '', '6201', new Date().toISOString());
-  const C = Number(info.lastInsertRowid);
+  const C = await createCompany(db, { name_ar: 'شركة قيود', name_en: 'Postings test', rin: '', activity_code: '6201' });
   await ensureAccountingDefaults(db, C);
   await setTenant(db, C);
   await L.postEntry(db, C, {
@@ -62,7 +61,7 @@ test('a company that was posting keeps every balance on the same account name', 
 });
 
 test('the chart is the workbook\'s numbering, plus the product\'s own detail accounts', async () => {
-  const C = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+  const C = await companyIdByName(db, 'شركة قيود');
   const codes = new Set((await db.prepare('SELECT code FROM accounts WHERE company_id = ?').all(C)).map((r) => String(r.code)));
   for (const r of HANDS_CHART) assert.ok(codes.has(String(r[0])), `missing the workbook account ${r[0]} ${r[1]}`);
   for (const a of SYSTEM_ACCOUNTS) assert.ok(codes.has(a.code), `missing the system account ${a.code} ${a.name_ar}`);
@@ -72,9 +71,7 @@ test('the chart is the workbook\'s numbering, plus the product\'s own detail acc
 });
 
 test('a company created while the server runs gets the whole chart at once', async () => {
-  const info = await db.prepare('INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run('شركة جديدة', 'New company', '', '6201', new Date().toISOString());
-  const id = Number(info.lastInsertRowid);
+  const id = await createCompany(db, { name_ar: 'شركة جديدة', name_en: 'New company', rin: '', activity_code: '6201' });
   await ensureAccountingDefaults(db, id);
   const n = (await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(id)).n;
   assert.equal(n, HANDS_CHART.length + SYSTEM_ACCOUNTS.length);

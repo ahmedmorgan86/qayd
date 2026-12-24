@@ -23,9 +23,10 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const Sub = await import('../src/subscription.js');
 const { platformBody } = await import('../src/ui.js');
+import { allCompanyIds, createCompany } from './support/tenant.js';
 
 test('a company with no settings of its own reads nothing from another company', { timeout: 30000 }, async () => {
-  const companies = await db.prepare('SELECT id FROM companies ORDER BY id').all();
+  const companies = (await allCompanyIds(db)).map((id) => ({ id }));
   const rich = Number(companies[0].id);
   await setTenant(db, rich);
   await L.setSetting(db, rich, 'plan', 'pro');
@@ -35,9 +36,10 @@ test('a company with no settings of its own reads nothing from another company',
 
   // A second company, created the way signup creates one, with no settings rows at all.
   const ts = new Date().toISOString();
-  const info = await db.prepare('INSERT INTO companies (name_ar, name_en, rin, activity_code, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run('شركة ب', 'Company B', '000', '0000', ts);
-  const empty = Number(info.lastInsertRowid);
+  // Created the way signup creates one, through the signup window: a bare INSERT into a
+  // row-level secured table is refused, and a test that forced it would not be testing signup.
+  const createdId = await createCompany(db, { name_ar: 'شركة ب', name_en: 'Company B', rin: '000', activity_code: '0000', created_at: ts });
+  const empty = Number(createdId);
 
   const plan = await L.getSetting(db, empty, 'plan', '');
   const trial = await L.getSetting(db, empty, 'trial_ends_at', '');

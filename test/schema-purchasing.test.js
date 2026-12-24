@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { allCompanyIds } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-purchasing-schema-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -18,7 +19,7 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 test('the documents table holds a purchase credit note and a withheld amount', async () => {
-  const company = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+  const company = (await allCompanyIds(db))[0];
   let partner = await db.prepare("SELECT id FROM v_partners WHERE kind = 'supplier' LIMIT 1").get();
   if (!partner) {
     const L = await import('../src/ledger.js');
@@ -45,7 +46,7 @@ test('the documents table holds a purchase credit note and a withheld amount', a
 });
 
 test('an existing document keeps a withheld amount of zero, not null', async () => {
-  const company = (await db.prepare('SELECT id FROM companies ORDER BY id').all())[0].id;
+  const company = (await allCompanyIds(db))[0];
   const row = await db.prepare(`SELECT count(*) AS n, COALESCE(SUM(withheld_cents), 0) AS w FROM documents
       WHERE company_id = ? AND doc_type IN ('invoice','credit_note','purchase_invoice')`).get(company);
   assert.ok(Number(row.n) > 0, 'the seed has documents of the three original types');

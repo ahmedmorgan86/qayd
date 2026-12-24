@@ -18,7 +18,8 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const PR = await import('../src/projects.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+import { allCompanyIds } from './support/tenant.js';
+const company = (await allCompanyIds(db))[0];
 
 test('a project needs a code, a name, a real cost centre and a budget', async () => {
   await L.addCostCenter(db, company, { code: 'CC1', name_ar: 'مشروع النيل', name_en: 'Nile project' }, 'owner');

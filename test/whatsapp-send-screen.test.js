@@ -26,6 +26,7 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const W = await import('../src/whatsapp.js');
 const { withConnection, setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -69,7 +70,7 @@ test('the screen sends one test message from the company\'s own session, and say
   const cookie = String(signup.headers.getSetCookie()[0] || '').split(';')[0];
 
   const company = await withConnection(db, async () => {
-    const c = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+    const c = await withConnection(db, () => companyIdOf(db, 'wasend@qayd.example'));
     await setTenant(db, c);
     return c;
   });

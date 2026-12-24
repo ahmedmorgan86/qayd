@@ -21,7 +21,8 @@ const F = await import('../src/fifo.js');
 const I = await import('../src/inventory.js');
 const L = await import('../src/ledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
-const company = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+import { allCompanyIds } from './support/tenant.js';
+const company = (await allCompanyIds(db))[0];
 // On Postgres the tenant is part of the connection's state, so a test that reads the tables
 // directly has to say whose rows it means, exactly as a request does before it reads anything.
 await setTenant(db, Number(company));

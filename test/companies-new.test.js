@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { withPlatform } from './support/tenant.js';
+import { setActor, setTenant, withConnection } from '../src/db.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-conew-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -37,10 +39,19 @@ const proSignup = await fetch(base + '/signup', form({
 assert.equal(proSignup.status, 302);
 const proCookie = cookieOf(proSignup);
 
-const companyCount = async (email) => {
-  const row = await db.prepare(`SELECT count(*) AS n FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?`).get(email);
+// Memberships are the one tenant table whose read policy names the person as well as the company,
+// because sign-in asks "which companies do I belong to" before a company is chosen. So the count
+// is read under that person's own grant; a bare read returns nothing and the assertion would pass
+// on an empty set.
+const companyCount = async (email) => withConnection(db, async () => {
+  const user = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  await setActor(db, user.id);
+  const row = await db.prepare('SELECT count(*) AS n FROM memberships WHERE user_id = ?').get(user.id);
   return Number(row.n);
-};
+});
+
+// A company's own rows, read inside that company: the tenant the request would be in.
+const inCompany = (id, fn) => withConnection(db, async () => { await setTenant(db, id); return fn(); });
 
 test('the entry is on the page for an owner, and not for a stranger', async () => {
   const page = await fetch(base + '/', { headers: { cookie: proCookie } });
@@ -84,20 +95,20 @@ test('a Pro owner gets a second company, on the same plan, with its own books', 
   assert.equal(await companyCount('mona@delta.example'), before + 1);
 
   const id = Number(where.split('=')[1]);
-  const company = await db.prepare('SELECT name_ar, rin FROM companies WHERE id = ?').get(id);
+  const company = await inCompany(id, () => db.prepare('SELECT name_ar, rin FROM companies WHERE id = ?').get(id));
   assert.equal(company.name_ar, 'شركة الدلتا الثانية');
   assert.equal(company.rin, '987654321');
 
   // The plan travels with the person, not with the company: the new books sit on Pro, so its own
   // limits are Pro's, and it does not start a second trial.
-  const plan = await db.prepare("SELECT value FROM company_settings WHERE company_id = ? AND key = 'plan'").get(id);
+  const plan = await inCompany(id, () => db.prepare("SELECT value FROM company_settings WHERE company_id = ? AND key = 'plan'").get(id));
   assert.equal(plan.value, 'pro');
-  const trial = await db.prepare('SELECT count(*) AS n FROM trials WHERE company_id = ?').get(id);
+  const trial = await inCompany(id, () => db.prepare('SELECT count(*) AS n FROM trials WHERE company_id = ?').get(id));
   assert.equal(Number(trial.n), 0, 'a second company is not a second trial');
   // Its own books, not the first company's: the chart was mounted for it.
-  const accounts = await db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(id);
+  const accounts = await inCompany(id, () => db.prepare('SELECT count(*) AS n FROM accounts WHERE company_id = ?').get(id));
   assert.ok(Number(accounts.n) > 0, 'the new company has its own chart of accounts');
-  const membership = await db.prepare("SELECT role FROM memberships WHERE company_id = ? AND user_id = (SELECT id FROM users WHERE email = 'mona@delta.example')").get(id);
+  const membership = await inCompany(id, () => db.prepare("SELECT role FROM memberships WHERE company_id = ? AND user_id = (SELECT id FROM users WHERE email = 'mona@delta.example')").get(id));
   assert.equal(membership.role, 'owner');
 });
 

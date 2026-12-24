@@ -17,6 +17,7 @@ const L = await import('../src/ledger.js');
 const { agingReport } = await import('../src/aging.js');
 const Fx = await import('../src/fx.js');
 const { setTenant, withConnection } = await import('../src/db.js');
+const { companyIdOf } = await import('./support/tenant.js');
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -26,7 +27,7 @@ test('the aging report leaves out withholding and reads a foreign invoice in EGP
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة السور', email: 'aging@qayd.example', password: 'aging-pass-1' }).toString(),
   });
   assert.equal(res.status, 302);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'aging@qayd.example'));
 
   const made = await withConnection(db, async () => {
     await setTenant(db, companyId);

@@ -18,10 +18,11 @@ const Sub = await import('../src/subscription.js');
 const PC = await import('../src/plan-change.js');
 const PL = await import('../src/plan-limits.js');
 const Feat = await import('../src/features.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 const setPlan = (code) => withConnection(db, async () => {
   await setTenant(db, company);
   await L.setSetting(db, company, 'plan', code);

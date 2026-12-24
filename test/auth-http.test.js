@@ -12,6 +12,7 @@ process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED; // no demo companies: the sign-up creates the first one
 
+import { allCompanies, allCompanyIds, withPlatform } from './support/tenant.js';
 const mod = await import('../src/server.js');
 const { db } = mod;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -69,7 +70,7 @@ test('a second company is created by a second person, and the first cannot reach
   assert.match(await deltaHome.text(), /شركة دلتا/);
 
   // The SQLite demo also seeds its two demo companies, so count by name, not by total.
-  const companies = await db.prepare('SELECT id, name_ar FROM companies ORDER BY id').all();
+  const companies = await allCompanies(db, 'id, name_ar');
   assert.ok(companies.some((c) => c.name_ar === 'شركة النيل'));
   assert.ok(companies.some((c) => c.name_ar === 'شركة دلتا'));
   const deltaId = Number(companies.find((c) => c.name_ar === 'شركة دلتا').id);
@@ -112,7 +113,7 @@ test('signing in again works, and a wrong password does not', async () => {
 
 test('a viewer may read but may not write', async () => {
   const { hashPassword } = await import('../src/auth.js');
-  const company = await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
+  const company = await withPlatform(db, () => db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get());
   const res = await db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)')
     .run('viewer@nile.example', 'Viewer', hashPassword('viewer-long-password'), new Date().toISOString());
   const viewerId = Number(res.lastInsertRowid);
@@ -143,19 +144,19 @@ test('a viewer may read but may not write', async () => {
 });
 
 test('a sign-up can only create its own company, never attach to an existing one', async () => {
-  const existing = await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get();
-  const before = Number((await db.prepare('SELECT count(*) AS n FROM companies').get()).n);
+  const existing = await withPlatform(db, () => db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النيل'").get());
+  const before = Number((await withPlatform(db, () => db.prepare('SELECT count(*) AS n FROM companies').get())).n);
   const res = await fetch(base + '/signup', form({
     name: 'طرف ثالث', company: 'شركة ثالثة', company_id: String(existing.id), companyId: String(existing.id),
     email: 'third@example.com', password: 'third-long-password',
   }));
   assert.equal(res.status, 302, 'sign-up succeeds');
-  const after = Number((await db.prepare('SELECT count(*) AS n FROM companies').get()).n);
+  const after = Number((await withPlatform(db, () => db.prepare('SELECT count(*) AS n FROM companies').get())).n);
   assert.equal(after, before + 1, 'exactly one company was created, none was joined');
   const user = await db.prepare('SELECT id FROM users WHERE email = ?').get('third@example.com');
   // The membership the sign-up just made is only visible under its own company.
   const { setTenant: setTenantThird } = await import('../src/db.js');
-  await setTenantThird(db, Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id));
+  await setTenantThird(db, Number((await allCompanyIds(db)).slice(-1)[0]));
   const mems = await db.prepare('SELECT company_id, role FROM memberships WHERE user_id = ?').all(user.id);
   assert.equal(mems.length, 1, 'one membership only');
   assert.notEqual(Number(mems[0].company_id), Number(existing.id), 'and it is not the existing company');
@@ -302,7 +303,7 @@ test('the lock is stored, so emptying the users table does not open the app', as
   const { setTenant } = await import('../src/db.js');
   // One company at a time: a tenant table only shows its own company's rows, and Postgres has no
   // rowid to key a delete on, so the company id is the key.
-  const companyIds = (await db.prepare('SELECT id FROM companies ORDER BY id').all()).map((r) => Number(r.id));
+  const companyIds = await allCompanyIds(db);
   for (const c of companyIds) {
     await setTenant(db, c);
     await db.prepare('DELETE FROM memberships WHERE company_id = ?').run(c);

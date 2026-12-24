@@ -23,6 +23,7 @@ const Inv = await import('../src/inventory.js');
 const F = await import('../src/fifo.js');
 const SD = await import('../src/stock-drift.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -36,7 +37,7 @@ const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 const flashOf = (res) => decodeURIComponent(String(res.headers.get('location') || ''));
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@carry.example');
 const branch = (await Inv.ensureInventory(db, companyId))[0];
 const today = new Date().toISOString().slice(0, 10);
 assert.equal((await post('/items', { code: 'ST-1', name_ar: 'صنف البداية', name_en: 'Opening item', unit: 'EA',
