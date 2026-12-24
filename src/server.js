@@ -312,19 +312,15 @@ const currentPeriod = () => todayIso().slice(0, 7);
 // (so no clickjacking on an owner's buttons), no type sniffing, no referer to other origins, and no
 // device permissions the product never asks for.
 //
-// The CSP is Report-Only on purpose. Every page here is built with inline styles and inline scripts,
-// and turning enforcement on before the report is empty would break screens in production to prove a
-// point. The report endpoint takes what the browser sends, logs it, and answers 204.
-const CSP_REPORT_ONLY = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-  + "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; "
-  + "base-uri 'self'; form-action 'self'; object-src 'none'; report-uri /csp-report";
-
+// Every response carries the policy, and an HTML page carries the one built from its own scripts
+// (src/csp.js). The default here is the same policy for a response that has no body to inspect: a
+// JSON answer, a CSV, a workbook. It is Report-Only everywhere, so it cannot break a screen.
 function securityHeaders(req) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
   const https = proto === 'https' || Boolean(req.socket && req.socket.encrypted);
   const headers = {
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY,
+    'Content-Security-Policy-Report-Only': cspFor(''),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -3075,7 +3071,12 @@ document.getElementById('f').addEventListener('load', function () {
         send(res, 200, printHtml({
           sheets, title, subtitle, lang, generatedAt: stamp,
           company: (company && (lang === 'en' ? company.name_en : company.name_ar)) || '',
-        }), { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'" });
+        }));
+        // The policy for this page is the one every page gets, built from the scripts it carries
+        // (src/csp.js). It used to be written here by hand with script-src 'unsafe-inline', which
+        // meant a printable report ran under a weaker policy than the screen that produced it - and
+        // an enforcing one, while every other page carried only the report-only policy. Two policies
+        // for one product is how the stricter one quietly stops being true.
         return;
       }
       const bytes = workbook(sheets);

@@ -75,3 +75,13 @@ test('every page the gate walks names all of its own scripts', async () => {
   }
   assert.ok(checked >= 3, `only ${checked} pages were actually measured`);
 });
+
+test('the till receipt carries the same delegated print button as the other printable pages', async () => {
+  const { receiptBody } = await import('../src/pages-pos.js');
+  const html = receiptBody({ lang: 'ar', company: { name_ar: 'شركة', rin: '1' }, doc: { doc_no: 'INV-1', issue_datetime: '2026-12-24T00:00:00Z', total_cents: 100, tax_cents: 14, subtotal_cents: 86, status: 'issued' }, lines: [], payment: { method: 'cash', amount_cents: 100 } });
+  assert.match(html, /data-print/, 'the receipt has a print control');
+  assert.ok(!/onclick=/.test(html), 'and it is not an inline handler the policy cannot allow');
+  const hashes = C.inlineScriptHashes(html);
+  assert.equal(hashes.length, 1, 'the receipt ships one inline script, the delegated one');
+  assert.ok(C.cspFor(html).includes(hashes[0]), 'and the policy names it');
+});
