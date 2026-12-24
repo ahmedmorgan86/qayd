@@ -86,3 +86,19 @@ multiplies.
 `COPY ... FROM STDIN` would be marginally faster still, and was deliberately not used: it needs a
 new production dependency (`pg-copy-streams`) and its own escaping and type rules in the one path
 that has to be right, for a gain that disappears once the round trips are gone.
+
+## The app role exists before the baseline runs
+
+`schema.pg.sql` grants to `qayd_app`, and `roles.pg.sql` is what creates it. On an empty cluster the
+baseline therefore ran before the role existed and stopped at the first `GRANT` with `role
+"qayd_app" does not exist` - which is the first minute of a new Neon project, and it is also where a
+restore would have begun. `scripts/migrate.mjs` now creates the role itself, before the first step,
+and says so rather than failing at a grant.
+
+Measured on a cluster with the role dropped: with that step, migrations finish (72 tables, 60 forced
+RLS, 49 security-invoker views) and `qayd_app` is created by the migration; with the step removed,
+the same run stops at `schema.pg.sql failed: role "qayd_app" does not exist`.
+
+This is not covered by the parallel test suite on purpose: it needs a cluster where the role does not
+exist, and the role is cluster-wide, so a test that dropped it would break every other test running
+beside it.
