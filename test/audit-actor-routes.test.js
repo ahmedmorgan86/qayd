@@ -22,6 +22,7 @@ const { setTenant, withConnection } = await import('../src/db.js');
 const AP = await import('../src/approvals.js');
 const F = await import('../src/fifo.js');
 const Inv = await import('../src/inventory.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -39,7 +40,7 @@ test('the four routes that passed an email now write an id, or write nothing', {
   assert.equal(signup.status, 302);
   const cookie = String(signup.headers.getSetCookie()[0] || '').split(';')[0];
   const post = (p, fields) => fetch(`${base()}${p}`, { ...form(fields), headers: { ...form(fields).headers, Cookie: cookie } });
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'routes@qayd.example'));
   const userId = Number((await withConnection(db, () => db.prepare('SELECT id FROM users WHERE email = ?').get('routes@qayd.example'))).id);
   const codes = await withConnection(db, async () => {
     await setTenant(db, companyId);
