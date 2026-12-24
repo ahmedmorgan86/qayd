@@ -19,7 +19,8 @@ test.after(() => { try { mod.server.close(); } catch { /* closed */ } });
 
 const L = await import('../src/ledger.js');
 const { setTenant, flag } = await import('../src/db.js');
-const A = (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id;
+import { allCompanyIds } from './support/tenant.js';
+const A = (await allCompanyIds(db))[0];
 await setTenant(db, A);
 const supplier = await db.prepare("SELECT id FROM partners WHERE company_id = ? AND kind = 'supplier' LIMIT 1").get(A);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? LIMIT 1').get(A);

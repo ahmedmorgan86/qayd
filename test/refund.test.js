@@ -33,8 +33,9 @@ const post = (p, fields) => fetch(base + p, {
 const L = await import('../src/ledger.js');
 const { setTenant } = await import('../src/db.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 await setTenant(db, company);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(company);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل مسترد', 'Refund customer') RETURNING id`).get(company)).id;

@@ -15,6 +15,7 @@ delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const db = mod.db;
 const { withConnection, setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 const base = () => `http://127.0.0.1:${mod.server.address().port}`;
@@ -34,7 +35,7 @@ test('an order is created from the screen and appears in the list', { timeout: 1
   const cookie = String(signup.headers.getSetCookie()[0] || '').split(';')[0];
 
   const company = await withConnection(db, async () => {
-    const c = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+    const c = await withConnection(db, () => companyIdOf(db, 'po@qayd.example'));
     await setTenant(db, c);
     await db.prepare("INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'supplier', 'مورد الشراء', 'PO supplier')").run(c);
     return c;
