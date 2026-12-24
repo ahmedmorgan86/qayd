@@ -65,7 +65,9 @@ test('every page the gate walks names all of its own scripts', async () => {
     if (r.status !== 200) continue;
     remember(r);
     const html = await r.text();
-    const header = r.headers.get('content-security-policy-report-only') || '';
+    // The header is enforcing now, so the name is the plain one; the test reads it the same way it
+    // would read a report-only one.
+    const header = r.headers.get('content-security-policy') || r.headers.get('content-security-policy-report-only') || '';
     assert.ok(header, `${p} answers without a policy`);
     for (const hash of C.inlineScriptHashes(html)) {
       assert.ok(header.includes(hash), `${p} ships a script its own policy does not name: ${hash}`);

@@ -25,8 +25,11 @@ test('every answer carries the security headers, and HSTS only over https', { ti
   const page = await fetch(`${base()}/landing`);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('x-frame-options'), 'DENY', 'the page can be framed');
-  assert.match(page.headers.get('content-security-policy-report-only') || '', /frame-ancestors 'none'/,
-    'no CSP is sent, so nothing reports a framing attempt');
+  // Enforcing since 2026-12-24: the policy names every script the page ships, so it can be enforced
+  // without breaking a screen. Both names are accepted here so the assertion is about the policy,
+  // not about which header carries it.
+  assert.match(page.headers.get('content-security-policy') || page.headers.get('content-security-policy-report-only') || '',
+    /frame-ancestors 'none'/, 'no CSP is sent, so nothing reports a framing attempt');
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
   assert.match(page.headers.get('permissions-policy') || '', /camera=\(\)/);

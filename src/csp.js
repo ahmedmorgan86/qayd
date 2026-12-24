@@ -11,9 +11,9 @@
 // permitted because the product styles individual elements with style attributes, which are not
 // blocks and cannot be hashed - that is a deliberate, recorded exception, not an oversight.
 //
-// It is still sent as Report-Only: this file makes the policy complete and provable (the test walks
-// every page and checks that each of its scripts is named), and switching the header name is the
-// one-line change that enforces it.
+// It is ENFORCING as of 2026-12-24: the policy was proven complete for every page first (the test
+// walks them and checks each of its scripts is named), then the pages that carry scripts were
+// walked in a browser on the live site.
 import crypto from 'node:crypto';
 
 const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;

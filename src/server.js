@@ -320,7 +320,7 @@ function securityHeaders(req) {
   const https = proto === 'https' || Boolean(req.socket && req.socket.encrypted);
   const headers = {
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy-Report-Only': cspFor(''),
+    'Content-Security-Policy': cspFor(''),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -5149,7 +5149,7 @@ export function createRequestHandler() {
     // Report-Only - see src/csp.js - so this cannot break a screen; it makes the policy complete
     // enough to enforce by changing one header name.
     if (String(out.headers['Content-Type'] || '').startsWith('text/html')) {
-      out.headers['Content-Security-Policy-Report-Only'] = cspFor(out.body);
+      out.headers['Content-Security-Policy'] = cspFor(out.body);
     }
     realWriteHead(out.status, out.headers);
     realEnd(out.body);
