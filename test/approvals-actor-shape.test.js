@@ -20,10 +20,11 @@ const db = mod.db;
 const { setTenant } = await import('../src/db.js');
 const P = await import('../src/approvals.js');
 const Auth = await import('../src/auth.js');
+import { allCompanyIds } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const company = Number((await allCompanyIds(db))[0]);
 await setTenant(db, company);
 const user = await Auth.createUser(db, { email: 'raiser@qayd.example', password: 'raiser-pass-1', name: 'رافع الطلب' });
 await P.setRule(db, company, { doc_type: 'invoice', min_amount_cents: 1000, approver_role: 'owner' });

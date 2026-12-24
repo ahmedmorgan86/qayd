@@ -37,8 +37,9 @@ const get = (p) => fetch(base + p, { redirect: 'manual' });
 const { setTenant } = await import('../src/db.js');
 const { agingReport } = await import('../src/aging.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const companyId = Number((await allCompanyIds(db))[0]);
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en) VALUES (?, 'customer', 'عميل راجع', 'Returning customer') RETURNING id`).get(companyId)).id;
