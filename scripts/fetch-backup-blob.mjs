@@ -71,7 +71,41 @@ if (has('restore')) {
   const out = spawnSync(process.execPath, [path.join('scripts', 'restore.mjs'), '--file', file], { stdio: 'inherit' });
   process.exit(out.status === null ? 1 : out.status);
 }
-// This file is a copy of a copy: the app's own retention prunes what it wrote, not what an operator
-// pulled out by hand. Say so, so it does not sit on the disk for a year.
+// This file is a copy of a copy: the app's retention prunes what it wrote, not what an operator pulled
+// out by hand. So this script keeps its own list - the names it wrote, in this directory, in a manifest
+// beside them - and prunes from that list only. Never a pattern over *.qayd: a file somebody else put
+// here is not this script's to delete, however it is named.
+const MANIFEST = '.qayd-fetched.json';
+const keepArg = arg('keep');
+const keep = keepArg === '' ? 3 : Number(keepArg);
+const manifestPath = path.join(outDir, MANIFEST);
+let manifest = [];
+try {
+  manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (!Array.isArray(manifest)) manifest = [];
+} catch {
+  manifest = [];
+}
+manifest = manifest.filter((e) => e && typeof e.name === 'string' && e.name !== String(row.name));
+manifest.unshift({ name: String(row.name), run_id: Number(row.run_id), at: new Date().toISOString() });
+
+// keep 0 means pruning is off, not "keep nothing": an operator who asks for no pruning must not
+// lose the copies they already have.
+if (Number.isFinite(keep) && keep > 0 && manifest.length > keep) {
+  for (const old of manifest.slice(keep)) {
+    const oldPath = path.join(outDir, old.name);
+    let size = 0;
+    try { size = fs.statSync(oldPath).size; } catch { continue; }
+    try {
+      fs.unlinkSync(oldPath);
+      console.log(`removed ${oldPath} (${size} bytes, run ${old.run_id}) - past the last ${keep} this script kept`);
+    } catch (err) {
+      console.error(`could not remove ${oldPath}: ${String((err && err.message) || err)}`);
+    }
+  }
+  manifest = manifest.slice(0, Math.max(keep, 0));
+}
+fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+
 console.log(`to restore it: DATABASE_URL='...' QAYD_BACKUP_KEY='...' node scripts/restore.mjs --file ${file}`);
-console.log('this copy is not tracked by the app\'s retention - delete it once the restore is done');
+console.log(`this script keeps its last ${keep === 0 ? 'none (pruning off)' : keep} copies in ${outDir}, by name, from ${MANIFEST}`);
