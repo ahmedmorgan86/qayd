@@ -1,3 +1,10 @@
+-- ORDER MATTERS: this file must not be deployed before the commit that reads an API key's company
+-- inside that company's tenant (PR #18, "api keys: read the key's company inside its own tenant").
+-- Today companies carries no row level security on production, so that read finds its row. The
+-- moment this file runs, it does not: every request made with a valid API key would answer 500
+-- "no company seeded" instead of doing its work. Applying this before the fix is not a
+-- degradation, it is an outage for API-key clients.
+--
 -- `companies` was the one tenant-shaped table with row level security off, so any connection could
 -- read every company's name and tax number. The application connects as qayd_app (bypass = false),
 -- so the policy below is what a compromised application connection would meet.
