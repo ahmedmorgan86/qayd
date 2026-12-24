@@ -35,3 +35,12 @@ REVOKE UPDATE, DELETE ON audit_log FROM qayd_app;
 -- test/company-delete.test.js). The trigger refuses every actual row, which is the promise that
 -- matters. journal_entries keeps UPDATE too: posting flips status from 'draft' to 'posted'.
 REVOKE UPDATE ON journal_lines FROM qayd_app;
+
+
+-- The sealed copies of every backup of the installation live in one table, and the blanket grant
+-- above hands the app role SELECT on it - which it has no use for. Writing a copy needs INSERT, and
+-- checking that a copy is there needs the hash and the size; nothing in the app reads a body back
+-- (backup-remote's get has no caller). So the bytes stop being selectable and the metadata stays.
+-- migration 044 does the same on a database that already exists.
+REVOKE SELECT ON backup_blobs FROM qayd_app;
+GRANT SELECT (id, run_id, name, sha256, bytes, created_at) ON backup_blobs TO qayd_app;
