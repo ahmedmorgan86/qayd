@@ -49,6 +49,27 @@ after(() => {
   try { if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 }); } catch { /* left behind */ }
 });
 
+// A killed run never reaches after(), so its profile is left behind - 4.6 MB each, and the box filled
+// up with them (196 of them, 904 MB, on 24 Dec). Nothing cleans up a process that was killed from
+// outside, so the next run sweeps what an earlier one left: anything older than an hour cannot belong
+// to a test that is still running.
+function sweepStaleProfiles(maxAgeMs = 60 * 60 * 1000) {
+  let removed = 0;
+  try {
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (!name.startsWith('qayd-tabbar-')) continue;
+      const full = path.join(os.tmpdir(), name);
+      try {
+        if (Date.now() - fs.statSync(full).mtimeMs < maxAgeMs) continue;
+        fs.rmSync(full, { recursive: true, force: true });
+        removed += 1;
+      } catch { /* another test may hold it; leave it */ }
+    }
+  } catch { /* no tmpdir listing: nothing to sweep */ }
+  return removed;
+}
+sweepStaleProfiles();
+
 async function openChrome() {
   const port = 9300 + Math.floor(Math.random() * 500);
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-tabbar-'));

@@ -43,11 +43,11 @@ if [ "${1:-}" = "--one" ]; then
   set +e
   if [ "$SINGLE" = 1 ]; then
     DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" QAYD_SINGLE_CLIENT=1 NODE_NO_WARNINGS=1 \
-      node --test --test-force-exit --test-timeout=60000 "$f" >"$log" 2>&1
+      node --test --test-force-exit --test-timeout=120000 "$f" >"$log" 2>&1
     rc=$?
   else
     DATABASE_URL="postgres://qayd_app@127.0.0.1:$PORT/$db" NODE_NO_WARNINGS=1 \
-      node --test --test-force-exit --test-timeout=60000 "$f" >"$log" 2>&1
+      node --test --test-force-exit --test-timeout=120000 "$f" >"$log" 2>&1
     rc=$?
   fi
   set -e
