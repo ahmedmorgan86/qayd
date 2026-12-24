@@ -13,6 +13,7 @@ delete process.env.QAYD_SEED;
 
 const mod = await import('../src/server.js');
 const { PLANS, TRIAL_DAYS } = await import('../src/plans.js');
+import { companyIdByName } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 const base = `http://127.0.0.1:${mod.server.address().port}`;
 // The server this file starts has to be closed, or the test process never exits and the
@@ -75,7 +76,7 @@ test('the signup carries the chosen plan, and starting one writes the trial', as
   }));
   assert.equal(out.status, 302);
   assert.match(cookieOf(out), /^qayd_session=/);
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة النور'").get();
+  const company = ({ id: await companyIdByName(mod.db, 'شركة النور') });
   // company_settings is tenant scoped: read outside a request, it answers nothing until the company
   // is named on the connection, and then the plan looks missing rather than unset.
   const { setTenant } = await import('../src/db.js');
@@ -97,7 +98,7 @@ test('a signup with no plan still starts a trial on the first plan', async () =>
     name: 'كريم', company: 'شركة الفجر', email: 'karim@fajr.example', password: 'a-long-password',
   }));
   assert.equal(out.status, 302);
-  const company = await mod.db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة الفجر'").get();
+  const company = ({ id: await companyIdByName(mod.db, 'شركة الفجر') });
   const { setTenant } = await import('../src/db.js');
   await setTenant(mod.db, Number(company.id));
   const plan = await mod.db.prepare("SELECT value FROM company_settings WHERE company_id = ? AND key = 'plan'").get(company.id);

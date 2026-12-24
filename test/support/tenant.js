@@ -63,3 +63,12 @@ export async function withPlatform(db, fn) {
     return fn();
   });
 }
+
+// A company by its Arabic name, read through the platform grant: a test that names a company is
+// asking about a row outside whichever tenant it happens to be in, and under the policy a bare
+// read of that name returns nothing.
+export async function companyIdByName(db, nameAr) {
+  const row = await withPlatform(db, () => db.prepare('SELECT id FROM companies WHERE name_ar = ?').get(nameAr));
+  if (!row) throw new Error(`companyIdByName: no company named ${nameAr}`);
+  return Number(row.id);
+}

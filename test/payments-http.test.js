@@ -24,6 +24,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const Perm = await import('../src/permissions.js');
+import { companyIdByName, companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -44,7 +45,7 @@ const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...for
 // one too. A test that wants the form-less request says token: '' and keeps it.
 const pay = (id, fields) => post(`/documents/${id}/pay`, { token: randomUUID(), ...fields });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@pay.example');
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
 const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin)
@@ -166,7 +167,7 @@ test('another company cannot pay this invoice, even with its number', async () =
     name: 'سارة', company: 'شركة أخرى', email: 'owner@other.example', password: 'a-long-password', plan: 'growth',
   }));
   assert.equal(other.status, 302);
-  const otherId = (await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة أخرى'").get()).id;
+  const otherId = await companyIdByName(db, 'شركة أخرى');
   assert.notEqual(otherId, companyId);
   // The signup above ran as the other company and left its tenant on the connection, where row
   // level security hides this company's payments. Read them as the company that owns them.
