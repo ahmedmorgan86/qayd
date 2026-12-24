@@ -19,6 +19,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const I = await import('../src/inventory.js');
 const { setTenant } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (f) => {
   const b = new URLSearchParams();
@@ -35,7 +36,7 @@ const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, f) => fetch(base + p, { ...form(f), headers: { ...form(f).headers, cookie } });
 
-const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const company = Number(await companyIdOf(db, 'owner@mfg.example'));
 await setTenant(db, company);
 const branch = (await I.ensureInventory(db, company))[0];
 const frame = await L.createItem(db, company, { code: 'MFR-1', name_ar: 'هيكل', unit_cost_cents: 1000, track_stock: true }, 'owner');

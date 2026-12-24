@@ -34,9 +34,10 @@ const signup = await fetch(base + '/signup', form({
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
 const get = (p) => fetch(base + p, { headers: { cookie } });
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = Number(await companyIdOf(db, 'owner@period.example'));
 
 const { setTenant, tx } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await setTenant(db, companyId);
 
 // Two accounts, because a journal line points at one.
