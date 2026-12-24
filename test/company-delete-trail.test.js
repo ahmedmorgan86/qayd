@@ -13,6 +13,7 @@ process.env.QAYD_SINGLE_CLIENT = '1';
 process.env.PORT = '0';
 delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
+import { withPlatform } from './support/tenant.js';
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
@@ -36,7 +37,9 @@ assert.ok(session, 'the platform owner could not sign in');
 test('the platform owner can reach the trail of a company it just deleted', async () => {
   const made = await post('/platform/new', { name_ar: 'شركة تتحذف', name_en: 'Doomed Co', rin: '123456789', activity_code: '62010' }, session);
   assert.equal(made.status, 302, `creating a company answered ${made.status}`);
-  const row = await db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة تتحذف'").get();
+  // A platform owner's question about a company that is about to be deleted: the row is read through
+  // the grant the policy names for it, not from inside a tenant the test does not have yet.
+  const row = await withPlatform(db, () => db.prepare("SELECT id FROM companies WHERE name_ar = 'شركة تتحذف'").get());
   assert.ok(row, 'the company was not created');
   const id = Number(row.id);
 

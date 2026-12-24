@@ -20,6 +20,7 @@ const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const { generalLedger } = await import('../src/generalledger.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -33,7 +34,7 @@ assert.equal(signup.status, 302);
 const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@gl.example');
 await setTenant(db, companyId);
 
 // One entry in February and one in March, both touching sales, so an account carries an opening

@@ -23,6 +23,7 @@ const { setTenant } = await import('../src/db.js');
 const L = await import('../src/ledger.js');
 const { cashFlow, sectionOf } = await import('../src/cashflow.js');
 const { ACCOUNTS } = await import('../src/accounts.js');
+import { companyIdOf } from './support/tenant.js';
 
 const form = (fields) => {
   const body = new URLSearchParams();
@@ -36,7 +37,7 @@ assert.equal(signup.status, 302);
 const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@cash.example');
 await setTenant(db, companyId);
 
 // Three hand-written entries: capital paid in (financing), a machine bought for cash (investing),
