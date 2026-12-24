@@ -284,9 +284,15 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
   const db = await openDb(file);
   const statements = [];
   const released = [];
+  // The copy is kept on the durable target now, so the fake answers that table too: what the INSERT
+  // put in is what the verification reads back, which is the shape the real table has.
+  let kept = null;
   const client = {
-    query: async (sql) => {
+    query: async (sql, params) => {
       statements.push(String(sql));
+      if (/INSERT INTO backup_blobs/.test(sql)) { kept = { sha256: params && params[2], bytes: params && params[3] }; return { rows: [], rowCount: 1 }; }
+      if (/count\(\*\) AS n FROM backup_blobs/.test(sql)) return { rows: [{ n: kept ? 1 : 0 }], rowCount: 1 };
+      if (/FROM backup_blobs/.test(sql)) return { rows: kept ? [kept] : [], rowCount: kept ? 1 : 0 };
       if (/information_schema\.tables/.test(sql)) return { rows: [] };
       if (/SELECT id FROM companies/.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 };
       if (/INSERT INTO backup_runs/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 };
@@ -300,7 +306,6 @@ test('on Postgres the dump runs on its own read-only snapshot, not inside the re
   fake.pool = { connect: async () => { connects += 1; return { ...client, release: () => released.push(true) }; } };
   // The copy is now kept on the durable target, so the fake answers that too: what was inserted is
   // what the verification reads back, which is the shape the real table has.
-  let kept = null;
   fake.prepare = (sql) => ({
     run: async (...p) => {
       if (/INSERT INTO backup_blobs/.test(sql)) kept = { sha256: p[2], bytes: p[3] };
