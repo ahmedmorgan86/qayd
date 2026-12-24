@@ -57,7 +57,9 @@ export function backupConfig(env = process.env) {
     hour: clamp(env.QAYD_BACKUP_HOUR ?? 2, 0, 23),
     keep: clamp(env.QAYD_BACKUP_KEEP ?? 7, 1, 90),
     rescueKeep: clamp(env.QAYD_BACKUP_RESCUE_KEEP ?? 3, 1, 30),
-    engine: env.DATABASE_URL ? 'postgres' : 'sqlite',
+    // The parts count as much as the whole: an installation that names its database by PGHOST and
+    // PGPASSWORD is on Postgres, and a backup that believed otherwise would describe the wrong engine.
+    engine: (env.DATABASE_URL || (env.PGHOST && env.PGDATABASE)) ? 'postgres' : 'sqlite',
   };
 }
 
