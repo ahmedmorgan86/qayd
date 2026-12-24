@@ -14,6 +14,7 @@ const mod = await import('../src/server.js');
 const db = mod.db;
 const L = await import('../src/ledger.js');
 const { setTenant, withConnection } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -26,7 +27,7 @@ test('a field longer than its limit is refused by name, and nothing is written',
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة السور', email: 'limits@qayd.example', password: 'limits-pass-1' }).toString(),
   });
   assert.equal(res.status, 302);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'limits@qayd.example'));
 
   await withConnection(db, async () => {
     await setTenant(db, companyId);

@@ -17,7 +17,8 @@ process.env.PORT = '0';
 delete process.env.QAYD_SEED;
 const mod = await import('../src/server.js');
 const db = mod.db;
-const { setTenant, withConnection, openDb } = await import('../src/db.js');
+const { setTenant, withConnection, openDb, setPlatformListing } = await import('../src/db.js');
+import { companyIdOf } from './support/tenant.js';
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
@@ -28,7 +29,7 @@ test('an audit row cannot be changed or deleted', { timeout: 30000 }, async (t) 
     body: new URLSearchParams({ name: 'أحمد', company: 'شركة السور', email: 'audit-immut@qayd.example', password: 'audit-immut-1' }).toString(),
   });
   assert.equal(res.status, 302);
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, 'audit-immut@qayd.example'));
   const at = new Date().toISOString();
   const auditId = Number(await withConnection(db, async () => {
     await setTenant(db, companyId);
@@ -104,14 +105,19 @@ test('the company purge reaches the company that is open, and no other', { timeo
   // trail - the fence would stop a rewrite and leave a deletion open.
   // A second company, made the way a person makes one: the test needs two tenants, and skipping
   // when the database happens to hold one would be a test that passes by not running.
-  if (Number((await withConnection(db, () => db.prepare('SELECT count(*) AS n FROM companies').get())).n) < 2) {
+  if (Number((await withConnection(db, async () => { await setPlatformListing(db); return db.prepare('SELECT count(*) AS n FROM companies').get(); })).n) < 2) {
     const r = await fetch(`http://127.0.0.1:${mod.server.address().port}/signup`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
       body: new URLSearchParams({ name: 'سارة', company: 'شركة النيل', email: 'purge-scope@qayd.example', password: 'purge-scope-1' }).toString(),
     });
     assert.equal(r.status, 302);
   }
-  const ids = await withConnection(db, async () => (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 2').all()).map((r) => Number(r.id)));
+  // Two companies, on purpose: this file is about one company's purge not reaching another's rows, so
+  // it reads every company the way the platform owner does - through the named grant, not a guess.
+  const ids = await withConnection(db, async () => {
+    await setPlatformListing(db);
+    return (await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 2').all()).map((r) => Number(r.id));
+  });
   assert.equal(ids.length, 2, 'two companies are needed to test the scope of the purge');
   const [mine, theirs] = ids;
   const at = new Date().toISOString();
