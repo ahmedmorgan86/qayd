@@ -117,8 +117,8 @@ ms and `/reports/vat` 451 -> 663 ms, both over the 1.25x line agreed before the 
 
 The policy itself does not cost that. `EXPLAIN (ANALYZE)` on a seed of the same shape (11
 companies, 11 memberships, 2,442 accounts) gives **0.07-0.09 ms** for the `companies` read under the
-policy, against 2-3 ms for the same read without it once the driver's own startup is taken out, so
-the difference is noise. `ALTER TABLE` invalidates every stored plan for the table, so the requests
+policy. (The 2-3 ms a `psql` run reports for the same read is the client starting up, not the
+query, so it is not a comparison.) `ALTER TABLE` invalidates every stored plan for the table, so the requests
 right after the change pay for re-planning, and a nine-sample run taken inside that window measures
 the re-planning, not the policy.
 
