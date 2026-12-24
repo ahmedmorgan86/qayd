@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { put as putRemote, verify as verifyRemote, pruneRemote, remoteConfig } from './backup-remote.js';
 import { scryptSync } from 'node:crypto';
 import zlib from 'node:zlib';
 import { tx, toPg, TENANT_TABLES, withConnection, setPlatformListing } from './db.js';
@@ -416,12 +417,23 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
     const file = path.join(config.dir, name);
     fs.writeFileSync(file, sealed, { mode: 0o600 });
     const sha256 = crypto.createHash('sha256').update(sealed).digest('hex');
+    // The file on disk is not the backup. It is the copy that will be gone on the next deploy, so
+    // the run is not finished until the same bytes are on the durable target and read back with the
+    // same hash. A target that took the bytes but cannot prove it is a failed run, not a green one:
+    // the failure belongs in the index where a monitor reads it, not in a log line.
+    const remote = await onOwnConnection(db, (h) => putRemote(h, { runId: id, name, body: sealed, sha256 }, remoteConfig()));
+    if (!remote.verified) {
+      throw new BackupError('backup_unverified',
+        'النسخة اتكتبت بس مش متأكد إنها محفوظة بره الحاوية',
+        'The copy was written but the durable target could not confirm it');
+    }
     await onOwnConnection(db, (h) => recordFinish(h, id, {
       finished_at: new Date().toISOString(), status: 'ok', file: name,
       bytes: sealed.length, sha256, rows: dump.rows,
     }));
     await onOwnConnection(db, (h) => pruneBackups(h, config));
-    return { id, file: name, path: file, bytes: sealed.length, sha256, rows: dump.rows, kind };
+    await onOwnConnection(db, (h) => pruneRemote(h, remoteConfig()));
+    return { id, file: name, path: file, bytes: sealed.length, sha256, rows: dump.rows, kind, remote };
   } catch (error) {
     await onOwnConnection(db, (h) => recordFinish(h, id, {
       finished_at: new Date().toISOString(), status: 'failed',
@@ -435,16 +447,23 @@ export async function createBackup(db, { kind = 'manual', now = new Date(), conf
 // snapshots, and removes the files of the ones it drops so the folder does not grow
 // without a limit. A failed run has no file and is only history.
 export async function pruneBackups(db, config = backupConfig()) {
-  const all = await db.prepare(`SELECT id, kind, file FROM ${BACKUP_TABLE}
+  const all = await db.prepare(`SELECT id, kind, file, sha256, bytes FROM ${BACKUP_TABLE}
                                  WHERE status = 'ok' ORDER BY id DESC`).all();
   const keep = new Set();
   const ordinary = all.filter((r) => r.kind !== 'rescue').slice(0, config.keep);
   const rescue = all.filter((r) => r.kind === 'rescue').slice(0, config.rescueKeep);
   for (const r of [...ordinary, ...rescue]) keep.add(Number(r.id));
+  // Upload, verify, and only then delete. The newest copy that is being kept is the fallback the
+  // older ones are being dropped for, so until it is proven on the durable target nothing goes:
+  // a folder that grows is a smaller problem than a folder whose files were replaced by a row.
+  const newestKept = all.find((r) => keep.has(Number(r.id)));
+  const durable = newestKept && newestKept.sha256
+    ? await verifyRemote(db, { runId: newestKept.id, sha256: newestKept.sha256, bytes: newestKept.bytes }, remoteConfig())
+    : false;
   let removed = 0;
   for (const r of all) {
     if (keep.has(Number(r.id))) continue;
-    if (r.file) {
+    if (r.file && durable) {
       try { fs.unlinkSync(path.join(config.dir, r.file)); } catch { /* already gone */ }
     }
     await db.prepare(`DELETE FROM ${BACKUP_TABLE} WHERE id = ?`).run(r.id);
@@ -653,6 +672,15 @@ export async function backupAlert(db, { now = new Date(), staleAfterMs = BACKUP_
   const failedSinceOk = Boolean(lastFailure && Number.isFinite(lastFailureMs)
     && (!Number.isFinite(lastOkMs) || lastFailureMs > lastOkMs));
   const running = runs.filter((r) => r.status === 'running').length;
+  // The row says a copy was made. The bytes are what can be restored, so the newest good row is
+  // checked against the durable target before the answer says the installation is covered. A run
+  // from before this check existed carries no hash and is reported as unknown, not as fine.
+  let durable = null;
+  if (lastOk && lastOk.sha256) {
+    try {
+      durable = await verifyRemote(db, { runId: lastOk.id, sha256: lastOk.sha256, bytes: lastOk.bytes }, config.remote || remoteConfig());
+    } catch { durable = false; }
+  }
   const stale = Number.isFinite(lastOkMs) ? (now.getTime() - lastOkMs) > staleAfterMs : false;
   // Nothing to alert on when nobody ever asked for a backup: an installation with no key has its
   // own line on the screen, and a monitor does not need to be told about a choice.
@@ -660,9 +688,13 @@ export async function backupAlert(db, { now = new Date(), staleAfterMs = BACKUP_
   let problem = null;
   if (expected && failedSinceOk) problem = 'failed';
   else if (expected && !lastOk && runs.length) problem = 'never';
+  else if (expected && lastOk && durable === false) problem = 'unverified';
   else if (expected && stale) problem = 'stale';
   return {
     checked: true,
+    // Whether this installation is supposed to be taking copies at all. A monitor must not read
+    // "no durable copy" as a failure on an installation where nobody configured a key.
+    expected,
     problem,
     stale,
     age_hours: ageHours,
@@ -672,6 +704,10 @@ export async function backupAlert(db, { now = new Date(), staleAfterMs = BACKUP_
     last_failure_kind: lastFailure ? String(lastFailure.kind) : null,
     last_failure_error: lastFailure && lastFailure.error ? String(lastFailure.error).slice(0, 200) : null,
     failed_since_ok: failedSinceOk,
+    // true: the newest good copy is on the durable target with the same hash. false: it is not, and
+    // the light must not be green. null: the run predates the check, so nothing is claimed.
+    durable,
+    last_ok_sha256: lastOk ? String(lastOk.sha256 || '') || null : null,
     running,
     stale_after_hours: Math.round(staleAfterMs / 3600000),
   };
@@ -685,6 +721,7 @@ export function backupAlertLine(alert) {
     return `backup: the last copy failed at ${alert.last_failure_at} (${alert.last_failure_error || 'no reason recorded'}) and no good copy is newer`;
   }
   if (alert.problem === 'never') return 'backup: no copy has ever succeeded on this installation';
+  if (alert.problem === 'unverified') return 'backup: the newest copy is not on the durable target, so a deploy would take it with the container';
   return `backup: the last good copy is ${alert.age_hours} hours old (alert after ${alert.stale_after_hours})`;
 }
 
