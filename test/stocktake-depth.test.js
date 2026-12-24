@@ -21,6 +21,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 
 const Inv = await import('../src/inventory.js');
 const ST = await import('../src/stocktake.js');
+import { companyIdOf } from './support/tenant.js';
 
 const cookieOf = (res) => String(res.headers.get('set-cookie') || '').split(';')[0];
 const form = (fields) => {
@@ -38,7 +39,7 @@ const cookie = cookieOf(signup);
 const get = (p) => fetch(base + p, { headers: { cookie } });
 const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...form(fields).headers, cookie } });
 
-const companyId = (await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id;
+const companyId = await companyIdOf(db, 'owner@stockdepth.example');
 const branch = (await Inv.ensureInventory(db, companyId))[0];
 const today = new Date().toISOString().slice(0, 10);
 const period = today.slice(0, 7);
