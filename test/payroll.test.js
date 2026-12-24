@@ -7,6 +7,7 @@ import { ACCOUNTS } from '../src/accounts.js';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { allCompanies } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-payroll-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -21,7 +22,7 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const Pay = await import('../src/payroll.js');
 const L = await import('../src/ledger.js');
 
-const seeded = await db.prepare('SELECT * FROM companies ORDER BY id LIMIT 1').get();
+const seeded = (await allCompanies(db, '*'))[0];
 const COMPANY = seeded.id;
 
 // A test table, deliberately not the real one: 0% to 40,000, 10% to 55,000, 20% above.

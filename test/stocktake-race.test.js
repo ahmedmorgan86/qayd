@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-stocktake-race-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -32,11 +33,12 @@ const form = (fields) => {
 test('two concurrent posts of one count leave one entry', { timeout: 60000 }, async (t) => {
   if (db.driver !== 'postgres') { t.skip('the race needs two writers on Postgres'); return; }
   const base = `http://127.0.0.1:${mod.server.address().port}`;
-  const signup = await fetch(`${base}/signup`, form({ name: 'أحمد', company: 'شركة جرد السباق', email: `race-count-${Date.now()}@qayd.example`, password: 'race-password-1' }));
+const ownerEmail = `race-count-${Date.now()}@qayd.example`;
+  const signup = await fetch(`${base}/signup`, form({ name: 'أحمد', company: 'شركة جرد السباق', email: ownerEmail, password: 'race-password-1' }));
   assert.equal(signup.status, 302);
   const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
   const post = (p, fields) => fetch(`${base}${p}`, { ...form(fields), headers: { ...form(fields).headers, cookie } });
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, ownerEmail));
   const branch = (await withConnection(db, () => Inv.ensureInventory(db, companyId)))[0];
   const today = new Date().toISOString().slice(0, 10);
   assert.equal((await post('/items', { code: 'IT-R', name_ar: 'صنف', name_en: 'Item', unit: 'EA', tax_code: 'VAT14', price: '30', cost: '20', track_stock: '1' })).status, 302);

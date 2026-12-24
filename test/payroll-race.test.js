@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-payroll-warm-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -32,10 +33,11 @@ test('a second month of payroll posts one entry, not two', { timeout: 60000 }, a
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
     body: new URLSearchParams(fields).toString(), redirect: 'manual',
   });
-  const signup = await post('/signup', { name: 'أحمد', company: 'شركة السباق', email: `warm-${Date.now()}@qayd.example`, password: 'race-password-1' });
+const ownerEmail = `warm-${Date.now()}@qayd.example`;
+  const signup = await post('/signup', { name: 'أحمد', company: 'شركة السباق', email: ownerEmail, password: 'race-password-1' });
   assert.equal(signup.status, 302);
   const cookie = (signup.headers.get('set-cookie') || '').split(';')[0];
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, ownerEmail));
   await post('/payroll/employee', { code: 'E1', name_ar: 'موظف', gross: '9000', insured: 'on' }, cookie);
   await post('/payroll/insurance', { employee: '11', employer: '18.75' }, cookie);
   const warm = await post('/payroll/run', { period: '2026-11' }, cookie);
@@ -80,10 +82,11 @@ test('a run that is still a draft cannot be posted twice by two requests', { tim
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) },
     body: new URLSearchParams(fields).toString(), redirect: 'manual',
   });
-  const signup = await post('/signup', { name: 'أحمد', company: 'شركة المسودة', email: `draft-${Date.now()}@qayd.example`, password: 'race-password-2' });
+const ownerEmail2 = `draft-${Date.now()}@qayd.example`;
+  const signup = await post('/signup', { name: 'أحمد', company: 'شركة المسودة', email: ownerEmail2, password: 'race-password-2' });
   assert.equal(signup.status, 302);
   const cookie = (signup.headers.get('set-cookie') || '').split(';')[0];
-  const companyId = Number((await withConnection(db, () => db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get())).id);
+  const companyId = await withConnection(db, () => companyIdOf(db, ownerEmail2));
   await post('/payroll/employee', { code: 'E1', name_ar: 'موظف', gross: '9000', insured: 'on' }, cookie);
   await post('/payroll/insurance', { employee: '11', employer: '18.75' }, cookie);
 

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-memory-${Date.now()}.db`);
 // The screen writes the file where the product writes it; in a test that is a temp directory, so a
@@ -23,12 +24,13 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const L = await import('../src/ledger.js');
 const M = await import('../src/company-memory.js');
 
+const ownerEmail = `mem-${Date.now()}@qayd.example`;
 const signup = await fetch(base + '/signup', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
-  body: new URLSearchParams({ name: 'أحمد', company: 'شركة الذاكرة', email: `mem-${Date.now()}@qayd.example`, password: 'memory-pass-1' }).toString(),
+  body: new URLSearchParams({ name: 'أحمد', company: 'شركة الذاكرة', email: ownerEmail, password: 'memory-pass-1' }).toString(),
 });
 assert.equal(signup.status, 302);
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, ownerEmail);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-memdir-'));
 
 test('the file names the company and the settings it publishes', async () => {

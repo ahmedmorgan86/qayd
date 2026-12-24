@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { companyIdOf } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-jobs-h-${Date.now()}.db`);
 process.env.PORT = '0';
@@ -21,13 +22,14 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const { withConnection } = await import('../src/db.js');
 const J = await import('../src/jobs.js');
 
+const ownerEmail = `jobsh-${Date.now()}@qayd.example`;
 const signup = await fetch(base + '/signup', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
-  body: new URLSearchParams({ name: 'أحمد', company: 'شركة التقارير', email: `jobsh-${Date.now()}@qayd.example`, password: 'jobs-pass-2' }).toString(),
+  body: new URLSearchParams({ name: 'أحمد', company: 'شركة التقارير', email: ownerEmail, password: 'jobs-pass-2' }).toString(),
 });
 assert.equal(signup.status, 302);
 const cookie = String(signup.headers.get('set-cookie') || '').split(';')[0];
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id DESC LIMIT 1').get()).id);
+const companyId = await companyIdOf(db, ownerEmail);
 
 const post = (url, fields) => fetch(base + url, {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie }, redirect: 'manual',
