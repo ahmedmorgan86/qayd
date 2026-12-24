@@ -35,6 +35,7 @@ const GLOBAL = {
   pending_2fa: 'the minutes between a password and a code, before any company is chosen',
   user_recovery_codes: 'one-time codes for a lost phone, which belong to the person, not a company',
   backup_runs: 'one run of a whole-database copy, which is the operator\'s business',
+  backup_blobs: 'the copy itself, sealed: it is the whole installation, like the run that made it',
   alerts: 'a message the service owed a person about the service itself, not about one company\'s books',
 };
 
