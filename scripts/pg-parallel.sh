@@ -30,6 +30,36 @@ SERVER="postgres://postgres@127.0.0.1:$PORT"
 ADMIN="$SERVER/postgres"
 OUT=${PG_OUT:-/tmp/qayd-par-out}
 
+# A test killed from outside never runs its own cleanup, and the next run starts on a box that has
+# been filling up quietly: 196 Chrome profiles, 904 MB, took the disk from 8% to 77% on 24 Dec. Each
+# run sweeps what an earlier one left, under rules narrow enough to be safe to run unattended:
+#   - only names on the allowlist below, never a glob and never a pattern of the sweep's own making
+#   - only directly inside the temp directory the tests use, never the whole of /tmp
+#   - only entries older than an hour, so nothing a running test owns can be touched
+#   - every removal is printed with its size, and anything that matches nothing on the list is
+#     reported as present rather than removed
+TMPROOT=${TMPDIR:-/tmp}
+STALE_PREFIXES="qayd-tabbar- qayd-restore- qayd-durable- qayd-backup-"
+sweep_stale_temp() {
+  [ -d "$TMPROOT" ] || return 0
+  kept=0
+  for entry in "$TMPROOT"/*; do
+    [ -e "$entry" ] || continue
+    name=$(basename "$entry")
+    listed=0
+    for prefix in $STALE_PREFIXES; do
+      case "$name" in "$prefix"*) listed=1 ;; esac
+    done
+    if [ "$listed" -eq 0 ]; then kept=$((kept + 1)); continue; fi
+    if [ -n "$(find "$entry" -maxdepth 0 -mmin -60 2>/dev/null)" ]; then kept=$((kept + 1)); continue; fi
+    size=$(du -sk "$entry" 2>/dev/null | cut -f1)
+    rm -rf "$entry"
+    echo "swept: $entry (${size:-?} KB)"
+  done
+  echo "swept: left $kept entries alone (not on the list, or younger than an hour)"
+}
+sweep_stale_temp
+
 if [ "${1:-}" = "--one" ]; then
   f=$2
   db="qayd_par_$(echo "$f" | tr -c 'a-zA-Z0-9' '_' | cut -c1-40)"
