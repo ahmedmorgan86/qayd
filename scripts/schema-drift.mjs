@@ -7,7 +7,8 @@
 // check at boot; this is the one to run after a deploy, from the runbook.
 import { checkDrift } from '../src/schema-boot.js';
 
-const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const { databaseUrlFor } = await import('../src/db.js');
+const url = databaseUrlFor(process.env);
 if (!url) {
   console.error('schema-drift: DATABASE_URL is not set');
   process.exit(1);

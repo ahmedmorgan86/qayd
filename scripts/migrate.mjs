@@ -8,7 +8,8 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const url = process.env.DATABASE_URL;
+const { databaseUrlFor } = await import('../src/db.js');
+const url = databaseUrlFor(process.env);
 if (!url) {
   console.error('migrate: DATABASE_URL is not set');
   process.exit(1);

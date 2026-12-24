@@ -12,7 +12,8 @@
 import pg from 'pg';
 import { listMigrations, planMigrations } from '../src/migrations.js';
 
-const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const { databaseUrlFor } = await import('../src/db.js');
+const url = databaseUrlFor(process.env);
 if (!url) {
   console.error('migrate-preflight: DATABASE_URL is not set, so nothing was measured and this run does not claim the migrations are applied');
   process.exit(1);
