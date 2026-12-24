@@ -180,7 +180,11 @@ if (db.driver === 'sqlite' || process.env.QAYD_SEED === '1') {
 // open /platform or press "make a backup now". It is read from the environment here, once, and the
 // boot says what it found, so a missing name is visible in the log instead of a 403 nobody explains.
 try {
-  const owner = await Auth.syncPlatformOwner(db);
+  // Inside a connection, like every other statement the boot makes: on Postgres a query outside one
+  // is refused with "the tenant would be undefined", and the boot stops with it. That is how the
+  // Frankfurt service went down on 24 Dec the moment the variable was set - /platform and the
+  // by-hand backup were then closed to everybody, with nothing in the log to say why.
+  const owner = await withConnection(db, () => Auth.syncPlatformOwner(db));
   if (owner.state === 'flagged') console.log(`platform owner: ${owner.email} now holds the flag (QAYD_PLATFORM_OWNER_EMAIL)`);
   else if (owner.state === 'no_such_user') console.log(`platform owner: QAYD_PLATFORM_OWNER_EMAIL names ${owner.email}, and no account has that address`);
   else if (owner.state === 'unset') console.log('platform owner: QAYD_PLATFORM_OWNER_EMAIL is not set, so no account can open /platform or run a backup by hand');
