@@ -1501,7 +1501,23 @@ export function resolveDatabaseUrl(env = process.env) {
   const auth = password
     ? `${encodeURIComponent(user)}:${encodeURIComponent(password)}`
     : encodeURIComponent(user);
-  return `postgres://${auth}@${host}:${port}/${database}?sslmode=require`;
+  // TLS by default, because Neon refuses a plain connection. A loopback host is the exception: the
+  // local server in the tests does not offer TLS at all, and a string that demands it there fails
+  // with a message about the server rather than about the setting. PGSSLMODE overrides both.
+  const local = /^(localhost|127\.0\.0\.1|::1)$/.test(host);
+  const ssl = env.PGSSLMODE !== undefined ? String(env.PGSSLMODE) : (local ? '' : 'require');
+  const query = ssl ? `?sslmode=${encodeURIComponent(ssl)}` : '';
+  return `postgres://${auth}@${host}:${port}/${database}${query}`;
+}
+
+// The precedence every reader of the connection uses, in one place.
+//
+// DATABASE_URL first, then POSTGRES_URL (the name some hosts set), then the parts. It lives here so
+// the scripts and the server cannot drift: a script that read DATABASE_URL alone would see nothing on
+// a host that names its database by PGHOST, and a service that boots without applying its migrations
+// is worse than one that does not boot - it looks healthy and writes against an old schema.
+export function databaseUrlFor(env = process.env) {
+  return env.DATABASE_URL || env.POSTGRES_URL || resolveDatabaseUrl(env);
 }
 
 export async function openDb(file) {

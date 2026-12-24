@@ -6,7 +6,7 @@
 // string, and a platform with neither refuses instead of quietly starting on a SQLite file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveDatabaseUrl } from '../src/db.js';
+import { databaseUrlFor, resolveDatabaseUrl } from '../src/db.js';
 
 test('a whole DATABASE_URL is used as it is', () => {
   const url = 'postgres://someone:secret@db.example:5432/books?sslmode=require';
@@ -34,4 +34,23 @@ test('the port is optional and the password may be absent', () => {
 test('neither shape means no url, and the platform refuses to start on that', () => {
   assert.equal(resolveDatabaseUrl({}), '');
   assert.equal(resolveDatabaseUrl({ PGHOST: 'db.internal', PGUSER: 'qayd' }), '', 'half the parts are not a database');
+});
+
+test('the precedence every reader uses: DATABASE_URL, then POSTGRES_URL, then the parts', () => {
+  const whole = 'postgres://a:b@whole:5432/one';
+  const postgres = 'postgres://a:b@postgres-url:5432/two';
+  const parts = { PGHOST: 'parts-host', PGUSER: 'qayd', PGPASSWORD: 'p', PGDATABASE: 'three' };
+  assert.equal(databaseUrlFor({ ...parts, POSTGRES_URL: postgres, DATABASE_URL: whole }), whole);
+  assert.equal(databaseUrlFor({ ...parts, POSTGRES_URL: postgres }), postgres);
+  assert.equal(databaseUrlFor(parts), 'postgres://qayd:p@parts-host:5432/three?sslmode=require');
+  assert.equal(databaseUrlFor({}), '');
+});
+
+test('a loopback host does not demand TLS, and PGSSLMODE overrides both', () => {
+  assert.equal(resolveDatabaseUrl({ PGHOST: '127.0.0.1', PGUSER: 'q', PGDATABASE: 'd', PGPORT: '5444' }),
+    'postgres://q@127.0.0.1:5444/d');
+  assert.equal(resolveDatabaseUrl({ PGHOST: '127.0.0.1', PGUSER: 'q', PGDATABASE: 'd', PGSSLMODE: 'require' }),
+    'postgres://q@127.0.0.1:5432/d?sslmode=require');
+  assert.equal(resolveDatabaseUrl({ PGHOST: 'db.example', PGUSER: 'q', PGDATABASE: 'd', PGSSLMODE: 'prefer' }),
+    'postgres://q@db.example:5432/d?sslmode=prefer');
 });

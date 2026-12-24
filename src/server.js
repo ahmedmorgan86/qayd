@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES } from './db.js';
+import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES, databaseUrlFor } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { BUILD_COMMIT, BUILD_BRANCH, buildLine } from './build.js';
 import { put as putDraft, take as takeDraft, linesOf, entryValuesOf } from './form-draft.js';
@@ -146,7 +146,7 @@ const SCHEMA_WARNINGS = [];
 let SCHEMA_FILE_APPLIED = true;
 if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   const { prepareSchema } = await import('./schema-prepare.js');
-  const schemaUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+  const schemaUrl = databaseUrlFor(process.env);
   try {
     const prepared = await prepareSchema(schemaUrl);
     SCHEMA_WARNINGS.push(...prepared.warnings);
@@ -5250,7 +5250,7 @@ async function computeSchemaDrift({ atBoot = false } = {}) {
   COLUMN_EXTRA.length = 0;
   VIEWS_CHECKED = 0;
   const { checkDrift } = await import('./schema-boot.js');
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+  const url = databaseUrlFor(process.env);
   // The schema file and the numbered migrations already ran, before the isolation assert; their
   // warnings land here so /api/health can answer them.
   for (const w of SCHEMA_WARNINGS) SCHEMA_DRIFT.push(w);
