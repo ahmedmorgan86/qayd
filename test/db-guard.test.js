@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { tempDb } from './support/tmp.js';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-guard-${Date.now()}.db`);
+process.env.QAYD_DB = tempDb('guard');
 delete process.env.DATABASE_URL;
 
 const { openDb } = await import('../src/db.js');

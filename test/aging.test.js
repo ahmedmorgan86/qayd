@@ -9,12 +9,13 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { tempDb } from './support/tmp.js';
 
 // The process id is in the name because the clock is not enough: two processes started in the same
 // millisecond share a path, and then two servers write the same fixture at once. On CI that showed
 // up twice - first as "database is locked" at the WAL switch, then as an invoice that came back with
 // no id because the other process had the row. Found in run 50930527650.
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-aging-${process.pid}-${Date.now()}.db`);
+process.env.QAYD_DB = tempDb('aging');
 process.env.PORT = '0';
 process.env.QAYD_SINGLE_CLIENT = '1';
 delete process.env.QAYD_SEED;

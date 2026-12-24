@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { allCompanyIds, createCompany } from './support/tenant.js';
+import { tempDb } from './support/tmp.js';
 
-process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-company-delete-${Date.now()}.db`);
+process.env.QAYD_DB = tempDb('company-delete');
 process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
