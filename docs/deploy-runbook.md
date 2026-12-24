@@ -406,3 +406,18 @@ The rule, from now on:
 5. **A red `id_tables` warning after a migration is expected, not a defect.** It clears when the build
    that knows the table lands. Confirm it with `/api/version` returning the new sha and the warning
    list empty, not with a restart.
+
+## What has been verified on live, and what has not
+
+Written 2026-12-24 so a later reader does not mistake "the header is right" for "the page works".
+
+Verified in a real browser on `4893810` (`/`, `/invoices`, `/accounts`, `/settings/whatsapp`, `/pos`,
+`/reports/vat`, `/reports/vat-year/export?format=print`): the CSP header is enforcing, every inline
+script on each page has its sha256 in `script-src`, no `unsafe-inline`, no external script outside
+the policy. On the print export, clicking `[data-print]` called `window.print` once and did not
+navigate, and the table rendered 13 rows.
+
+**Not verified: the customer portal.** `/partners/1/portal` on live redirected to a portal URL whose
+token had expired and answered «الرابط غير صحيح». That is the token's state, not a finding about the
+portal. The portal counts as unverified until someone opens it with a freshly minted token and walks
+it; do not describe it as working before that.
