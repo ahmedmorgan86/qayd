@@ -23,7 +23,8 @@ const Inv = await import('../src/inventory.js');
 // company comes from companies, which carries no policies: an item read before the tenant is set
 // comes back as nothing at all.
 const { setTenant, flag } = await import('../src/db.js');
-const COMPANY = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+import { allCompanyIds } from './support/tenant.js';
+const COMPANY = Number((await allCompanyIds(db))[0]);
 await setTenant(db, COMPANY);
 const seeded = await db.prepare('SELECT * FROM items ORDER BY id LIMIT 1').get();
 

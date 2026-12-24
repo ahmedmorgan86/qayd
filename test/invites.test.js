@@ -18,8 +18,9 @@ test.after(() => { try { mod.server.close(); } catch { /* already closed */ } })
 const Invites = await import('../src/invites.js');
 const Auth = await import('../src/auth.js');
 const Perm = await import('../src/permissions.js');
+import { allCompanyIds } from './support/tenant.js';
 
-const companyId = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+const companyId = Number((await allCompanyIds(db))[0]);
 // On Postgres the tenant is part of the connection's state, so a test that reads the tables
 // directly has to say whose rows it means, exactly as a request does before it reads anything.
 await setTenant(db, Number(companyId));

@@ -16,6 +16,7 @@ process.env.QAYD_SINGLE_CLIENT = '1';
 process.env.PORT = '0';
 
 const P = await import('../src/plans.js');
+import { allCompanyIds } from './support/tenant.js';
 
 test('the matrix is a staircase and the cards agree with it', () => {
   const starter = P.featuresFor('starter');
@@ -55,7 +56,7 @@ test('a trial opens everything, a paid plan opens its own, and no plan opens eve
   await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
   test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
-  const company = Number((await db.prepare('SELECT id FROM companies ORDER BY id LIMIT 1').get()).id);
+  const company = Number((await allCompanyIds(db))[0]);
   await withConnection(db, () => setTenant(db, company));
 
   // Signup gave this company a trial and a plan: everything is open while the trial runs, including
