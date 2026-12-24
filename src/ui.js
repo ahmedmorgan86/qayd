@@ -6,6 +6,7 @@
 //   editorial  - hairline rules instead of cards, big numbers, strict grid
 // They differ in palette, surface treatment, type scale and density; the markup
 // and every number are the same in all three.
+import crypto from 'node:crypto';
 import { L, dir, fmtDate, fmtDayFirst, label, count, COUNT, DOC_TYPE_LABEL, STATUS_LABEL, ETA_STATE_LABEL, dateHint } from './i18n.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 import { NAV_JS } from './app-nav.js';
@@ -1657,6 +1658,14 @@ p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:in
 // page at 2.44:1. One sheet, one token map, twenty-four themes.
 export const THEME_CSS = themeCssFrom(`${CSS}${COMPONENT_CSS}`);
 
+// The app sheet is the same bytes on every screen of a release, so it is served as one file the
+// browser may keep instead of being pasted into every response. Measured on live 24 Dec: the
+// document was 445 KB, 214 KB of it inline CSS, and the document is sent no-store - so every
+// press downloaded the whole sheet again. The hash in the name is what makes the year-long cache
+// safe: a change to any rule changes the URL.
+export const APP_CSS = `${CSS}${COMPONENT_CSS}${FAB_CSS}${THEME_CSS}`;
+export const APP_CSS_HREF = `/static/app.${crypto.createHash('sha256').update(APP_CSS, 'utf8').digest('hex').slice(0, 12)}.css`;
+
 
 // Who can get into this company. Owner-only: the route refuses everybody else before it
 // gets here, so this page never has to hide anything.
@@ -2086,7 +2095,7 @@ export function refusalPage({ lang, title, body, href, cta, theme = 'console-lig
 <meta name="robots" content="noindex, nofollow">
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(ar ? 'قيد' : 'Qayd')}</title>
-<style>${CSS}${THEME_CSS}${THEME_CSS}
+<style>${CSS}${THEME_CSS}
 .rf{max-width:560px;margin:0 auto;padding:var(--s3) var(--s3)}
 .rf-brand{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s3)}
 .rf-brand img{display:block;width:32px;height:32px}
@@ -2803,7 +2812,7 @@ export function layout({ lang, company, headerCompany, companies, active, title,
 ${HEAD_ICONS}
 <title>${esc(title)} · ${esc(L(lang, 'قيد', 'Qayd'))}</title>
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
-<style>${CSS}${COMPONENT_CSS}${FAB_CSS}${THEME_CSS}</style>
+<link rel="stylesheet" href="${APP_CSS_HREF}">
 </head>
 <body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
 <div class="app">

@@ -786,7 +786,15 @@ test('the icon set is served without a session, at the sizes the sheet names', a
   // Every surface that shows the mark uses the same vector.
   // The app shell keeps the vector mark in its own sidebar; the sign-in page uses the approved
   // lockup instead, and neither masks a raster.
-  assert.ok(shell.includes('/static/qayd-mark.svg'), 'the app shell does not use the vector mark');
+  // The mark is named by the app sheet, which the page links as a file now: read the sheet the
+  // shell actually points at, the way a browser does.
+  const cssHref = (shell.match(/<link rel="stylesheet" href="(\/static\/app\.[0-9a-f]+\.css)">/) || [])[1];
+  assert.ok(cssHref, 'the app shell does not link its stylesheet');
+  const cssRes = await get(cssHref);
+  assert.equal(cssRes.status, 200, 'the app stylesheet is not served');
+  assert.match(cssRes.headers.get('cache-control') || '', /immutable/, 'the app stylesheet is not cacheable');
+  const appCss = await cssRes.text();
+  assert.ok(`${shell}${appCss}`.includes('/static/qayd-mark.svg'), 'the app shell does not use the vector mark');
   for (const [name, html] of [['the app shell', shell], ['the sign-in page', signin]]) {
     assert.ok(!html.includes('qayd-glyph-transparent-1024.png'), `${name} still masks a raster`);
   }

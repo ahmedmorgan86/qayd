@@ -14,7 +14,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ui = fs.readFileSync(path.join(root, 'src/ui.js'), 'utf8');
 const pages = ['src/pages-core.js', 'src/pages-docs.js']
   .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-const { emptyState, docList, layout } = await import('../src/ui.js');
+const { emptyState, docList, layout, APP_CSS } = await import('../src/ui.js');
 
 // Only the stylesheet: the page modules carry markup, and a `style` attribute there is
 // already covered by the spacing test.
@@ -165,7 +165,9 @@ test('the KPI value and document totals are the bold ones', () => {
 test('the page ships a skeleton and an empty state that offers one action', () => {
   const html = layout({ lang: 'ar', company: { id: 1, name_ar: 'شركة', name_en: 'Co', rin: '100' }, companies: [], active: '/', title: 'لوحة', body: '<div class="card">x</div>' });
   assert.match(html, /class="navsk"/, 'no skeleton in the page');
-  assert.match(html, /body\[data-loading\] \.navsk/, 'the skeleton is never shown');
+  // The app sheet is a file the page links, not a block inside it: markup and sheet are read
+  // together, which is what the browser ends up with.
+  assert.match(html + APP_CSS, /body\[data-loading\] \.navsk/, 'the skeleton is never shown');
   assert.match(html, /data-loading/, 'no navigation loading state');
   assert.match(html, /pageshow/, 'the loading state is not cleared on back');
 
