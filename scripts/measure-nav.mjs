@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // How much does one press cost? Bytes and requests, before and after the navigation layer.
 // Measured in a real browser, because the answer is "the document, the stylesheet and the shell
 // again", and only a browser knows what it actually re-downloaded.

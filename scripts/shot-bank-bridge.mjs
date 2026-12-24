@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The banks screen with the reconciliation bridge, photographed on a database built for the
 // picture: a deposit the bank has seen, a cheque it has not, a month signed off, and then a posting
 // dated back into it so the "books changed since" warning is real rather than staged in the markup.

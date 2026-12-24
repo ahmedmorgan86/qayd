@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The branches sheet on the stock screen: two good rows, a one-letter code, and a row with no name.
 import puppeteer from 'puppeteer-core';
 import { writeXlsx } from '../src/xlsx.js';

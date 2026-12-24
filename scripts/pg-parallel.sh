@@ -59,7 +59,7 @@ STALE_PREFIXES="qayd-mig- qayd-tabbar- qayd-restore-checks- qayd-restore-refuse-
 qayd-restore-script- qayd-durable- qayd-bkscope- qayd-backups- qayd-sched- qayd-first-four-
 qayd-memout- qayd-memdir- qayd-measure- qayd-native- qayd-drill- qayd-verify- qayd-shot- qayd-gate-
 qayd-chrome- qayd-live- qayd-aging- qayd-guard- qayd-period- qayd-company-delete-
-qayd-run-"
+qayd-run- .com.google.Chrome."
 sweep_stale_temp() {
   [ -d "$TMPROOT" ] || return 0
   swept=0

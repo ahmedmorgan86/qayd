@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The invoice import, through the page's own control: a sheet with two sales invoices and a line
 // each, the preview, the save, and the two drafts in the list afterwards.
 import puppeteer from 'puppeteer-core';

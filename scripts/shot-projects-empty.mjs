@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The projects screen of a company that has no cost centres yet: the reason and the way to fix it,
 // instead of an empty list to pick from.
 import puppeteer from 'puppeteer-core';

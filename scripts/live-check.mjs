@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The live check: the deployed site, measured in a real browser, the way a visitor sees it.
 //
 // The UI gate walks a server this machine started. That is not the site: the site is a different

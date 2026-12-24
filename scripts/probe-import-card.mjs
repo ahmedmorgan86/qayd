@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The Import from Excel card, measured: the three download links (size, the gap between them and
 // what a screen reader reads as one string), the preview button's own styling, and whether the
 // heading sits above its explanation on a phone instead of beside it.

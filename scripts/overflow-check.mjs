@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Measures the page in a real browser at a phone width and reports anything that makes the
 // page wider than the screen, plus every label that is cut by its own box. A page that
 // scrolls sideways on a phone has a control off the edge; a label clipped inside its box

@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The banks screen with the month's movements, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 const acct = process.argv[2] || '1';

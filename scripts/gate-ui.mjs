@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The UI gate: every page, at both widths, in both languages, in every direction.
 //
 // Two defects it exists to catch, because both were shipped once and both are invisible in

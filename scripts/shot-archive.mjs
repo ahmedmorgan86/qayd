@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The archive card on the company settings screen: the offer, the archived state, and the refusal
 // a write gets while the company is archived. Both widths, both languages, signed in as the owner
 // of a company made for the shot.

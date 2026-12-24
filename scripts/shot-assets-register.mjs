@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The fixed-asset register, photographed on a database built for the picture: a building charged on
 // cost, a computer charged on what is left, one month posted, and one asset disposed of so the
 // screen has to say it is no longer charged. Two widths, two languages, measured off the page.

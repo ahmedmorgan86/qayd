@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The carry card's total row on a phone. A footer cell is one statement, not a label/value pair, so
 // the stacked view must not print a column header beside the total. Measured off the rendered page:
 // the ::before content of each footer cell and the row's own text.

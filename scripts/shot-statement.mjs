@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The printed statement for one party, at A4 width, in both languages.
 import puppeteer from 'puppeteer-core';
 const id = process.argv[2];

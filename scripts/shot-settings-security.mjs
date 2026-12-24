@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The settings screen with its security card, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 

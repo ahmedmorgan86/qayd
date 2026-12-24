@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 import puppeteer from 'puppeteer-core';
 import os from 'node:os';
 import path from 'node:path';

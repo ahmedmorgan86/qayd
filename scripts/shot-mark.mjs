@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Screenshots of the wordmark, in both languages, at both widths: the header on a real page, the
 // sign-in screen, and the public pricing page. The mark is the one thing on the screen a person
 // reads before anything else, and "it looks the same weight" is a claim that needs the picture.

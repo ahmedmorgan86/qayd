@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // One party's record, both widths, both languages.
 import puppeteer from 'puppeteer-core';
 const id = process.argv[2];

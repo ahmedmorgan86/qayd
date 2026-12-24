@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Every element in the English UI that still shows Arabic, with its selector and its text.
 // A language leak is measured, not spotted: the brand mark, a tagline and a stray label all
 // look the same in a screenshot and different in the DOM.

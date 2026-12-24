@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // The costing screen after a stock count, photographed on a database built for the picture: two
 // layers, an issue that ate part of the first, and a posted shortage that ate more. The layers and
 // the inventory account are both on the screen now, so the picture has to show them equal - and then

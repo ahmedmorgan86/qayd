@@ -1,3 +1,4 @@
+import './lib/tmp-root.mjs';
 // Opening stock on the stock screen. A new company has no items, so the items sheet goes in first
 // through the items page's own panel, then the opening sheet: two good rows, an unknown item, a
 // zero quantity and a date the calendar does not have.
