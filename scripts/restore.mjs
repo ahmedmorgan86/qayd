@@ -130,6 +130,21 @@ try {
                                                AND c.relrowsecurity AND c.relforcerowsecurity`).all()).map((r) => r.name));
   for (const name of tables) if (forced.has(name)) await db.exec(`ALTER TABLE ${quoteIdent(name)} NO FORCE ROW LEVEL SECURITY`);
   for (const name of tables) await db.exec(`DELETE FROM ${quoteIdent(name)}`);
+  // A CHECK constraint that is NOT VALID in production allows the rows already there and refuses the
+  // same rows when they are inserted again - which is exactly what a restore does. The payroll
+  // entries of 30 Nov (source 'payroll', source_id null) sit behind one of those, so the load
+  // stopped there. Every check on these tables is dropped for the load and put back afterwards:
+  // valid if the rows satisfy it, NOT VALID - and named in the report - if they do not. Re-adding
+  // every one as NOT VALID would leave a restored database weaker than production without saying
+  // so; re-adding every one as valid would refuse the file.
+  const checks = await db.prepare(`SELECT c.conname AS name, n.nspname || '.' || cl.relname AS table_name,
+                                          pg_get_constraintdef(c.oid) AS def
+                                     FROM pg_constraint c
+                                     JOIN pg_class cl ON cl.oid = c.conrelid
+                                     JOIN pg_namespace n ON n.oid = cl.relnamespace
+                                    WHERE c.contype = 'c' AND n.nspname = 'public'
+                                      AND cl.relname = ANY(?)`).all(tables);
+  for (const c of checks) await db.exec(`ALTER TABLE ${c.table_name} DROP CONSTRAINT ${quoteIdent(c.name)}`);
   // Rows go in parents first: a foreign key is checked as the row lands here, so the file's own
   // table order is not enough (document_lines arrived before documents and the load stopped).
   const fks = await db.prepare(`SELECT tc.table_name AS child, ccu.table_name AS parent
@@ -152,10 +167,33 @@ try {
       written += chunk.length;
     }
   }
+  const weakened = [];
+  for (const c of checks) {
+    // pg_get_constraintdef carries the constraint's own NOT VALID with it, so re-adding it verbatim
+    // would put a not-validated constraint back without ever trying to validate it - and a restore
+    // would report a clean load while the payroll check sat there unvalidated. The flag is stripped
+    // here and added back only when the rows really do break it.
+    const def = String(c.def).replace(/\s+NOT\s+VALID\s*$/i, '');
+    await db.exec('SAVEPOINT check_back');
+    try {
+      await db.exec(`ALTER TABLE ${c.table_name} ADD CONSTRAINT ${quoteIdent(c.name)} ${def}`);
+      await db.exec('RELEASE SAVEPOINT check_back');
+    } catch {
+      // The rows in the file break this constraint. It goes back exactly as production has it - not
+      // validated - and the restore says which one, because that is a fact about the data.
+      await db.exec('ROLLBACK TO SAVEPOINT check_back');
+      await db.exec('RELEASE SAVEPOINT check_back');
+      await db.exec(`ALTER TABLE ${c.table_name} ADD CONSTRAINT ${quoteIdent(c.name)} ${def} NOT VALID`);
+      weakened.push(`${c.table_name}.${c.name}`);
+    }
+  }
   for (const name of tables) if (forced.has(name)) await db.exec(`ALTER TABLE ${quoteIdent(name)} FORCE ROW LEVEL SECURITY`);
   for (const name of tables) await db.exec(`ALTER TABLE ${quoteIdent(name)} ENABLE TRIGGER USER`);
   await db.exec('COMMIT');
   console.log(`restored ${written} rows from ${path.basename(file)} (written ${dump.at})`);
+  if (weakened.length) {
+    console.log(`checks put back as NOT VALID, because the file's rows break them: ${weakened.join(', ')}`);
+  }
 } catch (error) {
   await db.exec('ROLLBACK');
   console.error('restore failed, nothing was changed:', error && error.message || error);
