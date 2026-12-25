@@ -52,7 +52,12 @@ export async function recordTransfer(db, companyId, input, actor = 'owner') {
   for (const code of [from, to]) {
     const acc = await db.prepare('SELECT code, type, postable FROM v_accounts WHERE code = ?').get(code);
     if (!acc) throw fail('transfer_account_missing', `الحساب ${code} مش موجود في الدليل`, `Account ${code} is not in the chart`);
-    if (String(acc.type) !== 'asset' || !/^110[12]/.test(String(code))) {
+    // Two refusals, named apart: an account that is not an asset at all is a different mistake from
+    // an asset that is not money, and the person reading the sentence needs to know which it is.
+    if (String(acc.type) !== 'asset') {
+      throw fail('transfer_not_asset', 'التحويل بين حسابات الشركة اللي هي أصول بس', "A transfer moves between the company's asset accounts");
+    }
+    if (!/^110[12]/.test(String(code))) {
       throw fail('transfer_not_cash', 'التحويل بين الخزنة والبنك بس، مش أي حساب أصول', 'A transfer moves between a till and a bank, not any asset account');
     }
     if (!(Number(acc.postable) || acc.postable === true)) throw fail('transfer_not_postable', `الحساب ${code} حساب رئيسي مش بيتحرك`, `${code} is a header account and cannot take postings`);
