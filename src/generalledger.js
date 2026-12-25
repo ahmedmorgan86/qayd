@@ -11,8 +11,16 @@ export async function generalLedger(db, companyId, { from, to, code = null } = {
   await setTenant(db, companyId);
   const start = String(from).slice(0, 10);
   const end = String(to).slice(0, 10);
-  const accounts = await db.prepare(`SELECT code, name_ar, name_en, normal_side, type
-    FROM v_accounts WHERE postable = 1 ${code ? 'AND code = ?' : ''} ORDER BY code`).all(...(code ? [code] : []));
+  // Every account, not only the ones a new entry may be posted to. The report used to list
+  // `postable = 1` accounts alone, which is the list the entry form offers - and a line posted to a
+  // parent account before the chart was tidied is then in the book but not in the ledger. The ledger
+  // read 103,219.00 against 8,536.00 while the trial balance was level, because 26,347.00 of debits
+  // and 121,030.00 of credits sat on parent accounts the report refused to show. A report that hides
+  // lines is worse than one that shows an account nobody should have posted to: the second is a
+  // mistake you can see.
+  const accountRows = await db.prepare(`SELECT code, name_ar, name_en, normal_side, type, postable
+    FROM v_accounts ${code ? 'WHERE code = ?' : ''} ORDER BY code`).all(...(code ? [code] : []));
+  const meta = new Map(accountRows.map((a) => [String(a.code), a]));
 
   // What each account held before the first day, in one pass.
   const before = new Map((await db.prepare(`SELECT l.account_code AS code,
@@ -34,11 +42,21 @@ export async function generalLedger(db, companyId, { from, to, code = null } = {
     byCode.get(key).push(row);
   }
 
+  // Which accounts the book prints: every postable one, plus every account that carries an opening
+  // balance or a line in the period, parent or not.
+  const printed = new Set();
+  if (code) printed.add(String(code));
+  else for (const a of accountRows) if (Number(a.postable) === 1) printed.add(String(a.code));
+  if (!code) {
+    for (const k of before.keys()) if (Number(before.get(k)) !== 0) printed.add(k);
+    for (const k of byCode.keys()) printed.add(k);
+  }
+
   const result = [];
   let totalDebit = 0;
   let totalCredit = 0;
-  for (const a of accounts) {
-    const code = String(a.code);
+  for (const code of [...printed].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))) {
+    const a = meta.get(code) || { code, name_ar: code, name_en: code, normal_side: 'debit', type: 'unknown' };
     const sign = a.normal_side === 'debit' ? 1 : -1;
     const opening = sign * (before.get(code) || 0);
     const rows = byCode.get(code) || [];
