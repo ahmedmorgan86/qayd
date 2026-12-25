@@ -2468,7 +2468,9 @@ document.getElementById('f').addEventListener('load', function () {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
     if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
     const cfg = etaConfig(db, companyId);
-    const partner = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
+    // awaited: without it the payload read a Promise and every invoice looked as if the customer's
+    // name and tax number were empty, which is the warning INV-2026-0008 showed while both were saved.
+    const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
     const payload = await buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
     const check = validateInvoicePayload(payload);
     const typeLabel = detail.doc.doc_type === 'credit_note'
@@ -2608,7 +2610,7 @@ document.getElementById('f').addEventListener('load', function () {
   m = url.pathname.match(/^\/documents\/(\d+)\/submit$/);
   if (m && req.method === 'POST') {
     const detailForCheck = await L.getDocument(db, companyId, Number(m[1]));
-    const partnerForCheck = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detailForCheck.doc.partner_id);
+    const partnerForCheck = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detailForCheck.doc.partner_id);
     const checkForSubmit = validateInvoicePayload(
       await buildDocumentPayload(db, companyId, detailForCheck.doc, detailForCheck.lines, company, partnerForCheck));
     if (!checkForSubmit.ok) {
@@ -3989,15 +3991,17 @@ document.getElementById('f').addEventListener('load', function () {
     }
     const reconciliations = await BK.listReconciliations(db, companyId, null);
     const transferTo = await BK.transferAccounts(db, companyId);
-    const chart = await L.listAccounts(db, companyId);
-    const postable = chart.filter((a) => a.postable && String(a.type) === 'asset');
+    // The reconciliation picker offers the same accounts the transfer form does. It used to be every
+    // postable asset, so a bank statement could be reconciled against accrued revenue or a customer
+    // retention: two balances that are not money and have no statement to reconcile against.
+    const assetsToReconcile = transferTo;
     // The movements behind the balance, for the account and month asked for. Nothing is drawn until
     // an account is chosen: a page that lists every movement of every account is not a reconciliation.
     const askedAcct = Number(String(url.searchParams.get('acct') || '').replace(/[^0-9]/g, ''));
     const movements = askedAcct ? await BK.reconMovements(db, companyId, askedAcct, month) : null;
     page(res, ctx, t(lang, 'البنوك والتسويات', 'Banks and reconciliation'),
       t(lang, 'كل حساب بنكي، اللي الدفاتر بتقوله، وكشف البنك جنبه', 'Each bank account, what the books say, and the statement beside it'),
-      banksBody({ lang, accounts, reconciliations, assets: postable, period: month, today, movements, transferTo })
+      banksBody({ lang, accounts, reconciliations, assets: assetsToReconcile, period: month, today, movements, transferTo })
         + importPanel({ lang, entity: 'banks', title: 'banks' }), flash);
     return;
   }

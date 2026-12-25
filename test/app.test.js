@@ -665,6 +665,11 @@ test('the invoice payload is checked against ETA\'s published structure, and a g
   const submit = await post(`/documents/${doc.id}/submit`, {});
   assert.equal(submit.status, 302);
   assert.match(submit.headers.get('location'), /err=/, 'an incomplete payload was submitted');
+  // The refusal must name what is really missing (the signature), not a customer field that is saved.
+  // The submit route read the customer without await, so it judged a Promise and named the customer.
+  const refused = decodeURIComponent(submit.headers.get('location'));
+  assert.ok(!/اسم العميل|الرقم الضريبي للعميل/.test(refused), `the refusal named a customer field that is filled: ${refused}`);
+  assert.match(refused, /signatures|توقيع/, `the refusal does not name the signature: ${refused}`);
   const after = await db.prepare('SELECT COUNT(*) AS n FROM v_eta_submissions').get();
   assert.equal(after.n, before.n, 'a refused submission still wrote an attempt');
 });

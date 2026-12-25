@@ -138,3 +138,30 @@ test('a closed month cannot be reconciled, and another company sees none of it',
   assert.equal((await BK.listBankAccounts(db, B)).length, 0, 'a second company can see the first company\'s banks');
   assert.equal((await BK.listReconciliations(db, B, null)).length, 0);
 });
+
+test('the transfer list is cash and banks, and nothing else in the assets', async () => {
+  const list = await BK.transferAccounts(db, A);
+  const codes = list.map((a) => String(a.code));
+  assert.ok(codes.length > 0, 'the transfer list is empty');
+  const notCash = codes.filter((c) => !/^110[12]/.test(c));
+  assert.deepEqual(notCash, [], `the transfer list carries accounts that are not money: ${notCash.join(', ')}`);
+});
+
+test('a transfer into an asset that is not cash is refused, even though it is postable', async () => {
+  await assert.rejects(
+    BK.recordTransfer(db, A, { from_account: BANK_ACCOUNT, to_account: '110309', amount_cents: 1000, date: monthEnd }, 'test'),
+    (err) => /transfer_not_cash|transfer_not_asset/.test(String(err.code)),
+  );
+});
+
+test('the reconciliation picker offers cash and banks, not accrued revenue', async () => {
+  const port = mod.server.address().port;
+  const html = await (await fetch(`http://127.0.0.1:${port}/banks`)).text();
+  assert.ok(html.includes('110201'), 'the picker does not offer the bank');
+  // 111001 (work executed, not invoiced) and 111101 (retentions) are postable assets with no
+  // statement behind them: the picker used to offer them, so a bank statement could be reconciled
+  // against money that is not money.
+  for (const code of ['111001', '111101']) {
+    assert.ok(!html.includes(code), `the reconciliation picker offers ${code}, which is not money`);
+  }
+});

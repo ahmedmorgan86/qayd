@@ -17,7 +17,8 @@ export async function etaReport(db, companyId, { from, to, state = null } = {}) 
   const docs = await db.prepare(`SELECT d.id, d.doc_no, d.doc_type, d.issue_datetime, d.total_cents, d.eta_state,
       d.eta_uuid, d.eta_submitted_at, p.name_ar, p.name_en
     FROM v_documents d JOIN v_partners p ON p.id = d.partner_id
-    WHERE d.status IN ${LIVE_SQL} AND substr(d.issue_datetime, 1, 10) BETWEEN ? AND ?
+    WHERE d.status IN ${LIVE_SQL} AND d.doc_type IN ('invoice', 'credit_note')
+      AND substr(d.issue_datetime, 1, 10) BETWEEN ? AND ?
     ORDER BY d.issue_datetime DESC, d.id DESC`).all(start, end);
 
   // The last attempt of each document, in one pass: the reason a document sits where it sits.

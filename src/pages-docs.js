@@ -255,6 +255,11 @@ export function backLink(lang, docType) {
 
 export function documentViewBody({ lang, detail, company, etaCfg, payload, check, partner, etaOn = false, showPayload = false, today = null }) {
   const { doc, lines, submissions, journal, credited } = detail;
+  // Only the documents this company issues are its to declare. A purchase invoice is the supplier's
+  // document: the send button and the structure check used to appear on it too, so the screen offered
+  // to submit somebody else's invoice in our name. The service already refuses it; the screen now
+  // does not offer it.
+  const etaApplies = doc.doc_type === 'invoice' || doc.doc_type === 'credit_note';
   // Cancelling is offered where it means something: a draft that never posted, or an issued invoice
   // with no credit note against it yet. A credit note is never cancelled - it is corrected by
   // another one - and a partly credited invoice is finished off from the credit note screen.
@@ -459,7 +464,10 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
         <dt>longId</dt><dd class="mono small">${esc(doc.eta_long_id || '—')}</dd>
         <dt>${esc(L(lang, 'البيئة', 'Environment'))}</dt><dd class="mono">${esc(etaCfg.env)}</dd>
       </dl>
-      ${isLiveDocument(doc.status) ? `<form method="post" action="/documents/${doc.id}/submit" style="margin-top:var(--s1)">
+      ${!etaApplies ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
+        'ده مستند مورد، مش من إصدارنا: مش بيتبعت للمصلحة من هنا.',
+        'This is a supplier document, not one we issued: it is not submitted to the authority from here.'))}</p>` : ''}
+      ${etaApplies && isLiveDocument(doc.status) ? `<form method="post" action="/documents/${doc.id}/submit" style="margin-top:var(--s1)">
         <button class="btn sm">${esc(L(lang, 'إرسال إلى المصلحة', 'Submit to ETA'))}</button></form>` : ''}
       ${doc.eta_state === 'pending_credentials' ? `<p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'المستند مبني بالحقول المطلوبة كلها، لكن الإرسال متوقف على بيانات الاعتماد والختم الإلكتروني. الرد المسجل يسمّي الناقص.',
@@ -480,8 +488,8 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <h2>${esc(L(lang, 'بيانات الإرسال كما ستُرسل', 'Submission data as it will be sent'))}</h2>
       <p class="small muted">${esc(L(lang, 'هذه هي الحقول التي تُرسل إلى المصلحة، للمراجعة فقط. لا تُطبع مع الفاتورة.', 'These are the fields sent to the authority, for review only. They are not printed with the invoice.'))}</p>
       <div class="pre"><code>${esc(JSON.stringify(payload, null, 2))}</code></div>
-    </div>` : `<p class="small"><a href="/invoices/${esc(detail.doc.id)}?payload=1">${esc(L(lang, 'عرض بيانات الإرسال للمراجعة', 'Show the submission data for review'))}</a></p>`}
-    <div class="card">
+    </div>` : (etaApplies ? `<p class="small"><a href="/invoices/${esc(detail.doc.id)}?payload=1">${esc(L(lang, 'عرض بيانات الإرسال للمراجعة', 'Show the submission data for review'))}</a></p>` : '')}
+    ${etaApplies ? `<div class="card">
       <h2>${esc(L(lang, 'التحقق من بنية المصلحة (Invoice v1.0)', 'Check against ETA structure (Invoice v1.0)'))}</h2>
       ${check && !check.ok ? (() => {
         // What is actually missing, in the words of the screen that fixes it, before the
@@ -551,7 +559,7 @@ export function documentViewBody({ lang, detail, company, etaCfg, payload, check
       <p class="small muted" style="margin-top:var(--s1)">${esc(L(lang,
         'هذه بنية Invoice v1.0 كما تنشرها المصلحة. التوقيع (CAdES-BES) يضيفه وكيل التوقيع على جهاز العميل، لأن الشهادة مرتبطة برقم تسجيله.',
         'This is the Invoice v1.0 structure as ETA publishes it. The CAdES-BES signature is added by the signer on the customer side, because the certificate is bound to their registration number.'))}</p>
-    </div>
+    </div>` : ''}
   </div>
 </div>`;
 }

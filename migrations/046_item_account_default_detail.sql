@@ -1,0 +1,12 @@
+-- An item's default account is a detail account, not the revenue header.
+--
+-- items.account_code defaulted to '4101', the workbook's code for sales. That is a header account
+-- over 410101..410108, so every item created without an explicit account carried a code no line may
+-- post to. The posting path obeyed it, and a purchase invoice for such an item debited revenue:
+-- PI-2026-0002 put 2,500.00 of stock into 4101 while the inventory account stood still, which is the
+-- 1,500.00 gap between /inventory and the ledger.
+--
+-- The rows already written keep their code: changing an item's account silently would move where its
+-- next sale posts. The posting path now refuses a header there and falls through to the account the
+-- document needs, so an old item still books correctly.
+ALTER TABLE items ALTER COLUMN account_code SET DEFAULT '410108';
