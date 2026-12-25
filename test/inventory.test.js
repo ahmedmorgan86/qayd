@@ -297,3 +297,33 @@ test('a registered buyer shows their registration number on the receipt', async 
   assert.match(html, /200300400/, 'the buyer RIN is printed');
   assert.match(html, /بطاقة/, 'a card payment reads بطاقة');
 });
+
+test('a refused issue leaves nothing behind: no entry, no movement, the document still a draft', async () => {
+  // The document, its entry and its stock movement are written in one transaction, so a refusal
+  // half way through must leave none of them. Without the transaction the document went to
+  // 'issued' and the entry posted, and only the movement was missing: the books said the sale
+  // happened and the shelf never moved.
+  const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
+  const empty = await Inv.addBranch(db, COMPANY, { code: 'EMPTY2', name_ar: 'فرع بلا رصيد ٢', name_en: 'Empty branch 2' });
+  const id = await L.createDocument(db, COMPANY, {
+    doc_type: 'invoice', partner_id: partner.id, issue_datetime: '2026-12-14', branch_id: empty,
+    lines: [{ item_id: seeded.id, description: seeded.name_ar, quantity_milli: 1000, unit_price_cents: 9000, tax_code_id: seeded.tax_code_id, account_code: ACCOUNTS.sales }],
+  }, 'test');
+  const count = async (sql, ...args) => Number((await db.prepare(sql).get(...args)).n);
+  const before = {
+    entries: await count('SELECT COUNT(*) AS n FROM journal_entries WHERE company_id = ?', COMPANY),
+    moves: await count('SELECT COUNT(*) AS n FROM stock_movements WHERE company_id = ?', COMPANY),
+    lines: await count('SELECT COUNT(*) AS n FROM journal_lines WHERE company_id = ?', COMPANY),
+  };
+  await assert.rejects(() => L.issueDocument(db, COMPANY, id, 'test'), /no_stock/);
+  const after = {
+    entries: await count('SELECT COUNT(*) AS n FROM journal_entries WHERE company_id = ?', COMPANY),
+    moves: await count('SELECT COUNT(*) AS n FROM stock_movements WHERE company_id = ?', COMPANY),
+    lines: await count('SELECT COUNT(*) AS n FROM journal_lines WHERE company_id = ?', COMPANY),
+  };
+  assert.deepEqual(after, before, 'the refused issue wrote something');
+  const doc = await db.prepare('SELECT status, doc_no, journal_entry_id FROM documents WHERE id = ?').get(id);
+  assert.equal(doc.status, 'draft', 'the refused document was issued');
+  assert.equal(doc.doc_no, null, 'the refused document took a number');
+  assert.equal(doc.journal_entry_id, null, 'the refused document points at an entry');
+});
