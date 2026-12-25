@@ -319,7 +319,7 @@ CREATE TABLE IF NOT EXISTS items (
   name_en      TEXT NOT NULL,
   unit         TEXT NOT NULL DEFAULT 'EA',
   tax_code_id  INTEGER NOT NULL,
-  account_code TEXT NOT NULL DEFAULT '4101',
+  account_code TEXT NOT NULL DEFAULT '410108',
   unit_price_cents INTEGER NOT NULL DEFAULT 0,
   unit_cost_cents INTEGER NOT NULL DEFAULT 0,
   track_stock INTEGER NOT NULL DEFAULT 1,

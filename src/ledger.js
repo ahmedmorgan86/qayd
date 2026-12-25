@@ -818,7 +818,17 @@ async function lineAccount(db, raw, opts) {
   const isPurchase = opts.docType === 'purchase_invoice' || opts.docType === 'purchase_credit_note';
   if (raw.item_id) {
     const item = await db.prepare('SELECT account_code, track_stock FROM v_items WHERE id = ?').get(raw.item_id);
-    if (item && item.account_code && String(item.account_code) !== ACCOUNTS.sales) return String(item.account_code);
+    const own = item && item.account_code ? String(item.account_code) : '';
+    if (own && own !== ACCOUNTS.sales) {
+      // The item's own account is only obeyed when it can carry a line at all. Items created before
+      // the chart named a detail account carry the workbook code 4101, which is a header over the
+      // revenue accounts, and a purchase invoice for one of them debited revenue: the cost of the
+      // stock was booked as negative sales and the inventory account stood still. A header, or a
+      // revenue account on a purchase, falls through to the accounts below instead.
+      const acc = await db.prepare('SELECT postable, type FROM v_accounts WHERE code = ?').get(own);
+      const fits = acc && isTrue(acc.postable) && !(isPurchase && String(acc.type) === 'revenue');
+      if (fits) return own;
+    }
     if (item && isTrue(item.track_stock) && isPurchase) return ACCOUNTS.inventory;
   }
   if (isPurchase) return ACCOUNTS.inventory;

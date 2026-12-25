@@ -81,3 +81,28 @@ test('the service refuses the header account first, and says which one', async (
     (err) => err.code === 'not_postable' && new RegExp(HEADER).test(`${err.ar} ${err.en}`),
   );
 });
+
+test('an item carrying the old header code books a purchase to inventory, not to revenue', async () => {
+  // Items created before the chart named a detail account carry 4101, the workbook's sales code, and
+  // 4101 is a header over the revenue accounts. The posting path obeyed it, so a purchase invoice for
+  // such an item debited revenue: the cost of the stock was booked as negative sales and the
+  // inventory account stood still. PI-2026-0002 did exactly that with 2,500.00.
+  const { ACCOUNTS } = await import('../src/accounts.js');
+  const L2 = await import('../src/ledger.js');
+  const tax = (await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId)).id;
+  const supplier = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)
+    VALUES (?, 'supplier', 'مورد قديم', 'Old supplier', '999888777', '4669', 'الإسكندرية', 'سموحة', 'شارع', '1') RETURNING id`).get(companyId)).id;
+  const item = (await db.prepare(`INSERT INTO items (company_id, code, name_ar, name_en, unit, track_stock, unit_cost_cents, tax_code_id, account_code)
+    VALUES (?, 'IT-OLD', 'صنف قديم', 'Old item', 'EA', TRUE, 0, ?, '4101') RETURNING id`).get(companyId, tax)).id;
+  const docId = await L2.createDocument(db, companyId, {
+    doc_type: 'purchase_invoice', partner_id: supplier, issue_datetime: '2026-12-22T10:00:00Z',
+    lines: [{ item_id: item, description: 'بضاعة', quantity_milli: 1000, unit_price_cents: 250000, tax_code_id: tax }],
+  }, 'test');
+  await L2.issueDocument(db, companyId, docId, 'test');
+  const entry = (await db.prepare('SELECT journal_entry_id FROM documents WHERE company_id = ? AND id = ?').get(companyId, docId)).journal_entry_id;
+  const posted = await db.prepare('SELECT account_code FROM journal_lines WHERE company_id = ? AND entry_id = ? AND debit_cents > 0')
+    .all(companyId, Number(entry));
+  const codes = posted.map((r) => String(r.account_code));
+  assert.ok(codes.includes(ACCOUNTS.inventory), `the purchase did not reach inventory: ${codes.join(', ')}`);
+  assert.ok(!codes.includes('4101'), 'the purchase was debited to the revenue header');
+});
