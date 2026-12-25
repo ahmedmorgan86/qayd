@@ -121,3 +121,39 @@ test('another company sees none of this book', async () => {
   const html = await (await fetch(base + '/reports/ledger?from=01/03/2026&to=31/03/2026', { headers: { cookie: otherCookie } })).text();
   assert.ok(!html.includes('1,500.00'), 'another company was shown this book');
 });
+
+// A book can hold lines on a header account: the chart was mapped one way when they were posted and
+// another way after. The report used to print only the accounts the entry form offers, so those lines
+// were in the trial balance and missing from the ledger, and the ledger read 103,219.00 against
+// 8,536.00 while the trial balance was level. This is that shape, made small: one line moved onto a
+// header account, and the book has to keep showing it and stay balanced.
+test('a line already on a header account is in the book, not hidden by the entry form list', async () => {
+  await L.postEntry(db, companyId, {
+    date: '2026-03-20', memo: 'على حساب تجميعي',
+    lines: [
+      { account_code: ACCOUNTS.payable, debit_cents: 25000, credit_cents: 0 },
+      { account_code: ACCOUNTS.inventory, debit_cents: 0, credit_cents: 25000 },
+    ],
+  }, 'test');
+  // A line on the header, written the way the older chart wrote it. The app refuses this now, and
+  // the table refuses an update of a posted line, so the row goes in directly: this is history, not
+  // something the product would do today.
+  const ts = new Date().toISOString();
+  const entry = await db.prepare(`INSERT INTO journal_entries (company_id, entry_no, year, entry_date, period, memo, status, source, created_at, posted_at, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+    .get(companyId, 9001, 2026, '2026-03-21', '2026-03', 'ترحيل قديم على حساب أب', 'draft', 'test', ts, ts, 'owner');
+  // Both lines in one statement: the balance check is a deferred constraint trigger, so it fires
+  // once the statement commits and has to see the pair together.
+  await db.prepare(`INSERT INTO journal_lines (company_id, entry_id, line_no, account_code, description, debit_cents, credit_cents)
+    VALUES (?, ?, 1, '5105', 'على الحساب الأب', 0, 25000),
+           (?, ?, 2, ?, 'الطرف الآخر', 25000, 0)`)
+    .run(companyId, Number(entry.id), companyId, Number(entry.id), ACCOUNTS.payable);
+  // The one transition the schema allows: draft closed by flipping the status.
+  await db.prepare(`UPDATE journal_entries SET status = 'posted' WHERE id = ?`).run(Number(entry.id));
+
+  const book = await generalLedger(db, companyId, { from: '2026-03-01', to: '2026-03-31' });
+  const header = book.accounts.find((a) => a.code === '5105');
+  assert.ok(header, 'the header account is missing from the book');
+  assert.equal(header.credit, 25000, 'the header account did not carry its line');
+  assert.equal(book.totals.debit, book.totals.credit, 'the book does not balance with the header line in it');
+});

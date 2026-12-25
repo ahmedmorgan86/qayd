@@ -61,6 +61,9 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   '/settings/whatsapp/delete', '/settings/whatsapp/state',
   // The platform owner's WhatsApp diagnostic answers JSON, not a page.
   '/platform/whatsapp-probe',
+  // The search suggestions answer JSON for the box in the top bar. The box itself is measured on
+  // every screen that carries it; this route has no page to open.
+  '/api/search/suggest',
   // The backup screen's own actions: a run, a restore and a file download answer with a redirect
   // or a file, so there is no page to measure.
   '/settings/backup/run', '/settings/backup/restore', '/settings/backup/download',
