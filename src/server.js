@@ -2610,7 +2610,7 @@ document.getElementById('f').addEventListener('load', function () {
   m = url.pathname.match(/^\/documents\/(\d+)\/submit$/);
   if (m && req.method === 'POST') {
     const detailForCheck = await L.getDocument(db, companyId, Number(m[1]));
-    const partnerForCheck = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detailForCheck.doc.partner_id);
+    const partnerForCheck = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detailForCheck.doc.partner_id);
     const checkForSubmit = validateInvoicePayload(
       await buildDocumentPayload(db, companyId, detailForCheck.doc, detailForCheck.lines, company, partnerForCheck));
     if (!checkForSubmit.ok) {
