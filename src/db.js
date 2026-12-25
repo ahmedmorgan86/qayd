@@ -1133,6 +1133,14 @@ DROP TRIGGER IF EXISTS immut_line_ins;
 CREATE TRIGGER immut_line_ins BEFORE INSERT ON journal_lines
 WHEN (SELECT status FROM journal_entries WHERE id = NEW.entry_id) = 'posted'
 BEGIN SELECT RAISE(ABORT, 'IMMUTABLE: a posted entry takes no new lines'); END;
+-- A line may not land on a header account. The service refuses it too, but a script or a backfill
+-- that writes journal_lines directly never asks the service, and the balance then shows in two
+-- places for the same money. Rows already on a parent account stay where they are: posted entries
+-- are never edited, and they are corrected by reversing entries.
+DROP TRIGGER IF EXISTS parent_account_ins;
+CREATE TRIGGER parent_account_ins BEFORE INSERT ON journal_lines
+WHEN (SELECT postable FROM accounts WHERE company_id = NEW.company_id AND code = NEW.account_code) = 0
+BEGIN SELECT RAISE(ABORT, 'PARENT: the account is a header account and takes no postings'); END;
 -- Postgres checks this with a deferred constraint trigger (balance_entry). SQLite has no deferred
 -- constraints, so the check happens at the only moment it can: when the entry is closed. An entry
 -- whose lines do not balance cannot become posted.

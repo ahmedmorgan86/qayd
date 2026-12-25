@@ -1113,6 +1113,25 @@ DROP TRIGGER IF EXISTS immut_line_ins ON journal_lines;
 CREATE TRIGGER immut_line_ins BEFORE INSERT ON journal_lines
   FOR EACH ROW EXECUTE FUNCTION qayd_line_no_insert();
 
+-- A line may not land on a header account: the service refuses it, and so does the table, because a
+-- script or a backfill that writes journal_lines directly never passes through the service. Existing
+-- rows on a parent account are left alone on purpose - posted entries are never edited, and their
+-- balances are corrected by reversing entries.
+CREATE OR REPLACE FUNCTION qayd_line_parent_account() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE ok integer;
+BEGIN
+  SELECT postable INTO ok FROM accounts
+   WHERE company_id = NEW.company_id AND code = NEW.account_code;
+  IF ok IS NOT NULL AND ok = 0 THEN
+    RAISE EXCEPTION 'PARENT: account % is a header account and takes no postings', NEW.account_code;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS parent_account_ins ON journal_lines;
+CREATE TRIGGER parent_account_ins BEFORE INSERT ON journal_lines
+  FOR EACH ROW EXECUTE FUNCTION qayd_line_parent_account();
+
 -- A posted entry must balance to the piastre, checked when its lines are written.
 CREATE OR REPLACE FUNCTION qayd_entry_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE d bigint; c bigint; n int;
