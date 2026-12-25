@@ -113,3 +113,19 @@ test('another company sees none of these documents', async () => {
   const html = await (await fetch(base + '/reports/eta?from=01/12/2026&to=31/12/2026', { headers: { cookie: otherCookie } })).text();
   assert.ok(!html.includes('شركة العميل'), 'another company was shown these documents');
 });
+
+test('a purchase invoice is not a document the authority receives', async () => {
+  const L = await import('../src/ledger.js');
+  await setTenant(db, companyId);
+  const supplier = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin)
+    VALUES (?, 'supplier', 'المورد', 'Supplier Co', '200000002') RETURNING id`).get(companyId)).id;
+  const docId = await L.createDocument(db, companyId, {
+    doc_type: 'purchase_invoice', partner_id: supplier, issue_datetime: '2026-12-05T10:00:00Z',
+    lines: [{ description: 'بضاعة', quantity_milli: 1000, unit_price_cents: 5000, tax_code_id: tax.id }],
+  }, 'test');
+  await L.issueDocument(db, companyId, docId, 'test');
+  const report = await etaReport(db, companyId, { from: '2026-12-01', to: '2026-12-31' });
+  const types = [...new Set(report.rows.map((r) => String(r.doc_type)))];
+  assert.deepEqual(types.filter((t) => /purchase/.test(t)), [], `the authority report lists ${types.join(', ')}`);
+  assert.equal(report.total, 3, 'the purchase invoice was counted as a document to submit');
+});

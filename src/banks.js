@@ -52,7 +52,9 @@ export async function recordTransfer(db, companyId, input, actor = 'owner') {
   for (const code of [from, to]) {
     const acc = await db.prepare('SELECT code, type, postable FROM v_accounts WHERE code = ?').get(code);
     if (!acc) throw fail('transfer_account_missing', `الحساب ${code} مش موجود في الدليل`, `Account ${code} is not in the chart`);
-    if (String(acc.type) !== 'asset') throw fail('transfer_not_asset', 'التحويل بين حسابات الأصول بس (خزنة أو بنك)', 'A transfer moves between asset accounts only (a till or a bank)');
+    if (String(acc.type) !== 'asset' || !/^110[12]/.test(String(code))) {
+      throw fail('transfer_not_cash', 'التحويل بين الخزنة والبنك بس، مش أي حساب أصول', 'A transfer moves between a till and a bank, not any asset account');
+    }
     if (!(Number(acc.postable) || acc.postable === true)) throw fail('transfer_not_postable', `الحساب ${code} حساب رئيسي مش بيتحرك`, `${code} is a header account and cannot take postings`);
   }
   const note = String(input.note || '').trim();
@@ -76,8 +78,12 @@ export async function transferAccounts(db, companyId) {
   // postable is an integer column, not a boolean: `postable = TRUE` is "operator does not exist:
   // integer = boolean" on Postgres and the screen answers 500. Filtered in code so both engines
   // read the same row shape they already return.
+  // Cash and banks only. The list used to be every asset account, so a transfer could be made into
+  // customers, inventory, land or work in progress: the money would leave the till and land in a
+  // balance that is not money at all, and the bank screen could not reconcile either side.
   const rows = await db.prepare(`SELECT code, name_ar, name_en, type, postable FROM v_accounts
-                                  WHERE type = 'asset' ORDER BY code`).all();
+                                  WHERE type = 'asset' AND (code LIKE '1101%' OR code LIKE '1102%')
+                                  ORDER BY code`).all();
   return rows.filter((a) => Number(a.postable) === 1 || a.postable === true);
 }
 
