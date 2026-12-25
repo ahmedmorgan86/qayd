@@ -2468,7 +2468,9 @@ document.getElementById('f').addEventListener('load', function () {
     const detail = await L.getDocument(db, companyId, Number(m[1]));
     if (!detail) { notFoundPage(t(lang, 'المستند غير موجود', 'Document not found'), t(lang, 'لا يوجد مستند بهذا الرقم في هذه الشركة.', 'No document with that number in this company.'), '/invoices', t(lang, 'إلى الفواتير', 'To the invoices')); return; }
     const cfg = etaConfig(db, companyId);
-    const partner = db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
+    // awaited: without it the payload read a Promise and every invoice looked as if the customer's
+    // name and tax number were empty, which is the warning INV-2026-0008 showed while both were saved.
+    const partner = await db.prepare('SELECT * FROM v_partners WHERE id = ?').get(detail.doc.partner_id);
     const payload = await buildDocumentPayload(db, companyId, detail.doc, detail.lines, company, partner);
     const check = validateInvoicePayload(payload);
     const typeLabel = detail.doc.doc_type === 'credit_note'

@@ -37,8 +37,8 @@ const post = (p, fields) => fetch(base + p, { ...form(fields), headers: { ...for
 const companyId = await companyIdOf(db, 'owner@eta-report.example');
 await setTenant(db, companyId);
 const tax = await db.prepare('SELECT id FROM tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
-const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin)
-  VALUES (?, 'customer', 'شركة العميل', 'Customer Co', '100000001') RETURNING id`).get(companyId)).id;
+const customer = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin, activity_code, governate, region_city, street, building_number)
+  VALUES (?, 'customer', 'شركة العميل', 'Customer Co', '100000001', '4669', 'الإسكندرية', 'العجمي', 'شارع البيطاش', '8') RETURNING id`).get(companyId)).id;
 
 async function invoice(date) {
   const res = await post('/invoices', { partner_id: String(customer), issue_date: date, item_id: '', description: 'خدمة', qty: '1', price: '100', discount: '0', tax_code_id: String(tax.id) });
@@ -128,4 +128,30 @@ test('a purchase invoice is not a document the authority receives', async () => 
   const types = [...new Set(report.rows.map((r) => String(r.doc_type)))];
   assert.deepEqual(types.filter((t) => /purchase/.test(t)), [], `the authority report lists ${types.join(', ')}`);
   assert.equal(report.total, 3, 'the purchase invoice was counted as a document to submit');
+});
+
+test('the purchase invoice screen does not offer to submit it to the authority', async () => {
+  const L = await import('../src/ledger.js');
+  await setTenant(db, companyId);
+  const supplier = (await db.prepare(`INSERT INTO partners (company_id, kind, name_ar, name_en, rin)
+    VALUES (?, 'supplier', 'مورد تاني', 'Another supplier', '300000003') RETURNING id`).get(companyId)).id;
+  const docId = await L.createDocument(db, companyId, {
+    doc_type: 'purchase_invoice', partner_id: supplier, issue_datetime: '2026-12-06T10:00:00Z',
+    lines: [{ description: 'بضاعة', quantity_milli: 1000, unit_price_cents: 7000, tax_code_id: tax.id }],
+  }, 'test');
+  await L.issueDocument(db, companyId, docId, 'test');
+  for (const path of [`/purchases/${docId}`, `/invoices/${docId}`]) {
+    const res = await get(path);
+    if (res.status !== 200) continue;
+    const body = await res.text();
+    assert.ok(!body.includes(`/documents/${docId}/submit`), `${path} offers a submit button for a supplier document`);
+  }
+});
+
+test('a sales invoice with a complete customer carries no missing-fields warning', async () => {
+  const res = await get(`/invoices/${neverSent}`);
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.ok(!body.includes('اسم العميل'), 'the warning names the customer name that is saved');
+  assert.ok(!body.includes('الرقم الضريبي للعميل'), 'the warning names the customer tax number that is saved');
 });
