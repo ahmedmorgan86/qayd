@@ -153,3 +153,15 @@ test('a transfer into an asset that is not cash is refused, even though it is po
     (err) => /transfer_not_cash|transfer_not_asset/.test(String(err.code)),
   );
 });
+
+test('the reconciliation picker offers cash and banks, not accrued revenue', async () => {
+  const port = mod.server.address().port;
+  const html = await (await fetch(`http://127.0.0.1:${port}/banks`)).text();
+  assert.ok(html.includes('110201'), 'the picker does not offer the bank');
+  // 111001 (work executed, not invoiced) and 111101 (retentions) are postable assets with no
+  // statement behind them: the picker used to offer them, so a bank statement could be reconciled
+  // against money that is not money.
+  for (const code of ['111001', '111101']) {
+    assert.ok(!html.includes(code), `the reconciliation picker offers ${code}, which is not money`);
+  }
+});
