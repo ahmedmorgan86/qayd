@@ -53,7 +53,8 @@ import * as CFP from './pages-cashflow.js';
 import * as AGP from './pages-aging.js';
 import { projectsBody } from './pages-projects.js';
 import * as AP from './approvals.js';
-import { bootFailureLines } from './boot-guard.js';
+import { bootFailureLines, bootStopLine } from './boot-guard.js';
+import { withRetry } from './boot-retry.js';
 import * as L from './ledger.js';
 import * as P from './purchasing.js';
 import * as PP from './pages-purchasing.js';
@@ -130,8 +131,13 @@ try {
 }
 const db = await openDb(DB_FILE);
 
+// How long this process has been trying to boot. The last line before the exit names the step and
+// this number, so a start that stopped in the log's gap still leaves a figure behind it.
+const BOOT_STARTED_AT = Date.now();
+
 const bootFailure = (err, what) => {
   for (const line of bootFailureLines(err, what)) console.error(line);
+  console.error(bootStopLine(what, Date.now() - BOOT_STARTED_AT));
   process.exit(1);
 };
 
@@ -148,7 +154,10 @@ if (db.driver === 'postgres' && process.env.QAYD_SKIP_BOOT_MIGRATE !== '1') {
   const { prepareSchema } = await import('./schema-prepare.js');
   const schemaUrl = databaseUrlFor(process.env);
   try {
-    const prepared = await prepareSchema(schemaUrl);
+    // A connection that is not open yet is retried inside the step's own budget: on 26 Dec the
+    // service stopped twice at 12:32 and 12:33 and was back at 12:34, and a pool that answers
+    // "not yet" for a second is the likeliest reading of those two minutes.
+    const prepared = await withRetry('applying the schema and the numbered migrations', () => prepareSchema(schemaUrl));
     SCHEMA_WARNINGS.push(...prepared.warnings);
     SCHEMA_FILE_APPLIED = prepared.applied;
   } catch (err) {
@@ -184,7 +193,8 @@ try {
   // is refused with "the tenant would be undefined", and the boot stops with it. That is how the
   // Frankfurt service went down on 24 Dec the moment the variable was set - /platform and the
   // by-hand backup were then closed to everybody, with nothing in the log to say why.
-  const owner = await withConnection(db, () => Auth.syncPlatformOwner(db));
+  const owner = await withRetry('reading the platform owner from the environment',
+    () => withConnection(db, () => Auth.syncPlatformOwner(db)));
   if (owner.state === 'flagged') console.log(`platform owner: ${owner.email} now holds the flag (QAYD_PLATFORM_OWNER_EMAIL)`);
   else if (owner.state === 'no_such_user') console.log(`platform owner: QAYD_PLATFORM_OWNER_EMAIL names ${owner.email}, and no account has that address`);
   else if (owner.state === 'unset') console.log('platform owner: QAYD_PLATFORM_OWNER_EMAIL is not set, so no account can open /platform or run a backup by hand');
@@ -204,8 +214,7 @@ try {
   // The same rule as the schema step: a step before the port opens gets a deadline and a sentence,
   // never silence. Mounting the chart touches every company's accounts, so it is the step most
   // likely to wait behind a connection the old instance still holds.
-  const { withDeadline, bootTimeoutMs } = await import('./boot-deadline.js');
-  chart = await withDeadline(bootTimeoutMs(), 'mounting the chart of accounts', () => withConnection(db, () => mountHandsChartAll(db)));
+  chart = await withRetry('mounting the chart of accounts', () => withConnection(db, () => mountHandsChartAll(db)));
 } catch (err) {
   bootFailure(err, 'mounting the chart of accounts');
 }
@@ -227,7 +236,7 @@ console.log(`chart: ${chart.companies} companies, ${chart.applied} mounted now`)
 // Refuse to serve with isolation switched off, rather than discover it later.
 let isolation;
 try {
-  isolation = await assertIsolation(db);
+  isolation = await withRetry('checking that tenant isolation is switched on', () => assertIsolation(db));
 } catch (err) {
   bootFailure(err, 'checking that tenant isolation is switched on');
 }
