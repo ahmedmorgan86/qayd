@@ -64,7 +64,13 @@ const fresh = async () => {
   for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { force: true });
 };
 
-test('the copy is kept sealed on the durable target, and the hash is the file\'s own', async () => {
+// The sealed bytes are read by the owner, and a SQLite installation has no owner connection to
+// open: the copy is kept there (backup_blobs exists in both schemas, and the run records the same
+// hash and size), but a check that has to look inside it cannot be made. Skipped rather than
+// weakened, the way the file's header says.
+const needsOwner = ownerClient ? false : 'needs a Postgres owner connection to read inside the sealed copy';
+
+test('the copy is kept sealed on the durable target, and the hash is the file\'s own', { skip: needsOwner }, async () => {
   await fresh();
   const made = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
   const blob = await readSealed(made.id);
@@ -133,7 +139,7 @@ test('a target that cannot confirm the copy makes the run fail, not pass', async
   assert.equal(alert.problem, 'failed');
 });
 
-test('a copy does not contain the earlier copies', async () => {
+test('a copy does not contain the earlier copies', { skip: needsOwner }, async () => {
   await fresh();
   const one = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
   const two = await withConnection(db, () => B.createBackup(db, { kind: 'manual', config }));
