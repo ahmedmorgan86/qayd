@@ -7,7 +7,7 @@
 // It reads /api/health and nothing else: no writes, no auth, no secret in the worker. The answer is
 // logged so the Worker's own history is the evidence that the pings happened, which is the thing the
 // GitHub run list could not be trusted for.
-const TARGET = 'https://qayd-w27m.onrender.com/api/health';
+const TARGET = 'https://qayd-1.onrender.com/api/health';
 
 export default {
   async scheduled(event, env, ctx) {

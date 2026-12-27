@@ -31,7 +31,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             code=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 70 \
-              "https://qayd-w27m.onrender.com/api/health?warm=$RANDOM$attempt" || echo 000)
+              "https://qayd-1.onrender.com/api/health?warm=$RANDOM$attempt" || echo 000)
             echo "attempt $attempt: HTTP $code"
             cat /tmp/health.json 2>/dev/null || true
             echo

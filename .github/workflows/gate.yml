@@ -274,7 +274,7 @@ jobs:
       - name: The service is serving the commit this run checked
         env:
           EXPECTED: ${{ github.sha }}
-          BASE: https://qayd-w27m.onrender.com
+          BASE: https://qayd-1.onrender.com
         run: |
           # A hundred attempts of ten seconds. Forty was seven minutes of patience inside a
           # twenty-minute job, and a free-tier build that takes eight minutes was being called red
@@ -301,7 +301,7 @@ jobs:
       # reporting, because a check that only writes a line is not a check.
       - name: The deployed site is the product, measured in a browser
         env:
-          BASE: https://qayd-w27m.onrender.com
+          BASE: https://qayd-1.onrender.com
         run: |
           # The step above already waited for this sha, and this step still asks again. A check that
           # depends on its neighbour's order is one reordering away from measuring an older build and

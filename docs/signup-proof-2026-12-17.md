@@ -43,3 +43,6 @@ clicked on the pricing page, carried through the signup form.
 | 2026-12-16T22:02:29Z | pro | 10 | 15 | pro | 2027-01-15 |
 
 Company 15 and user 10 were deleted on 17 December 2026 after the fix above was proved.
+
+---
+**تحديث ٢٧ ديسمبر ٢٠٢٦:** الموقع الحيّ الموثّق بقى `https://qayd-1.onrender.com`. القياسات اللي فوق اتاخدت على `qayd-w27m.onrender.com` (الخدمة القديمة) وبتفضل سجل ليها زي ما هي.
