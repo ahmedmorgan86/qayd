@@ -14,6 +14,7 @@ process.env.QAYD_SEED = '1';
 process.env.QAYD_SINGLE_CLIENT = '1';
 
 process.env.PORT = '0';
+process.env.QAYD_DEV_HARNESS = '1';
 const mod = await import('../src/server.js');
 const db = mod.db;
 await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listening', r)));
@@ -93,4 +94,23 @@ test('the VAT detail counts the same documents as the tax card, lines or no line
     `the purchases table shows ${detailInput} of tax while the card shows ${cardInput}`);
   assert.equal(detailBase, report.purchases.reduce((s, d) => s + Number(d.net_cents), 0),
     'the purchases table base is not the documents the card counts');
+});
+
+// The route, not the function: a form that posts a header with no line fields has to come back
+// refused and leave nothing behind. The ledger refusing is only half the answer - a route that
+// swallowed the refusal and redirected to the document list would look exactly like success.
+test('the form route refuses a document with no lines, and writes nothing', async () => {
+  const base = `http://127.0.0.1:${mod.server.address().port}`;
+  const before = (await db.prepare('SELECT COUNT(*) AS n FROM documents WHERE company_id = ?').get(A)).n;
+  const body = new URLSearchParams({
+    partner_id: String(supplier.id), issue_date: '2027-10-04',
+  });
+  const res = await fetch(`${base}/purchases`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), redirect: 'manual',
+  });
+  assert.ok(res.status === 302 || res.status === 422, `the route answered ${res.status} to a document with no lines`);
+  const where = res.headers.get('location') || '';
+  assert.ok(/err=|error/i.test(where) || res.status === 422, `the route answered ${res.status} ${where} without naming a refusal`);
+  const after = (await db.prepare('SELECT COUNT(*) AS n FROM documents WHERE company_id = ?').get(A)).n;
+  assert.equal(after, before, 'a document with no lines was written by the route');
 });
