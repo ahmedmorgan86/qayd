@@ -76,7 +76,7 @@ test('a sale is costed at the balance, not at a stale item cost', { timeout: 600
 
 });
 
-test('stock on the shelf worth nothing is not a cost of zero', { timeout: 60000 }, async () => {
+test('stock on the shelf worth nothing is not priced by guesswork, and never goes negative', { timeout: 60000 }, async () => {
   const companyId = await company();
   const out = await withConnection(db, async () => {
     await setTenant(db, companyId);
@@ -86,7 +86,7 @@ test('stock on the shelf worth nothing is not a cost of zero', { timeout: 60000 
       unit_price_cents: 25000, unit_cost_cents: 20000, track_stock: true, tax_code_id: tax && tax.id,
     }, 'owner');
     const partnerId = Number(await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل' }, 'owner'));
-    // Five units in at no cost: the shelf holds stock and the balance says it is worth nothing.
+    // Five units in at no cost: the shelf holds stock and the books say it is worth nothing.
     await Inv.recordMovement(db, companyId, {
       item_id: itemId, kind: 'in', quantity: 5, unit_cost_cents: 0, moved_on: '2026-12-10',
     }, 'owner');
@@ -95,15 +95,15 @@ test('stock on the shelf worth nothing is not a cost of zero', { timeout: 60000 
       lines: [{ item_id: itemId, description: 'بيع', quantity_milli: 1000, unit_price_cents: 25000, tax_code_id: tax && tax.id }],
     }, 'owner');
     await L.issueDocument(db, companyId, Number(doc), 'owner');
-    const cogs = await db.prepare(`SELECT jl.debit_cents FROM journal_lines jl
-        JOIN journal_entries je ON je.id = jl.entry_id AND je.company_id = jl.company_id
-      WHERE jl.company_id = ? AND jl.account_code = ? AND jl.debit_cents > 0
-      ORDER BY jl.id DESC LIMIT 1`).get(companyId, ACCOUNTS.cogs);
-    return Number(cogs && cogs.debit_cents);
+    const bal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v,
+        COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
+      FROM v_stock_movements WHERE item_id = ?`).get(itemId);
+    return { value: Number(bal.v), qty: Number(bal.q) };
   });
-  // A balance that cannot price a unit falls back to the item's own cost (200.00) rather than
-  // posting a sale at no cost at all.
-  assert.equal(out, 20000, 'a worthless balance falls back to the item cost, it does not cost the sale at zero');
+  // The balance cannot price a unit, so the cost is the balance's own answer - zero - and never the
+  // item's stored 200.00, which would withdraw value the shelf does not hold.
+  assert.equal(out.qty, 4000, 'four units are still on the shelf');
+  assert.equal(out.value, 0, 'and the balance is not driven below zero');
 });
 
 test('a supplier credit note brings the goods back at the cost they went in at', { timeout: 60000 }, async () => {
@@ -136,4 +136,47 @@ test('a supplier credit note brings the goods back at the cost they went in at',
   });
   assert.equal(movementCost, 10000, 'the return comes back at the cost the goods went in at');
   assert.equal(movementValue, 10000, 'and its value follows the book cost of the goods, not the note total');
+});
+
+test('a supplier credit note at another rate leaves the supplier with the difference', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const Fx = await import('../src/fx.js');
+  const out = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    await Fx.addCurrency(db, companyId, { code: 'USD', name_ar: 'دولار', name_en: 'Dollar' }, 'owner');
+    await Fx.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-01', rate_to_egp: '48' }, 'owner');
+    await Fx.setRate(db, companyId, { currency_code: 'USD', rate_date: '2026-12-08', rate_to_egp: '50' }, 'owner');
+    const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
+    const itemId = await L.createItem(db, companyId, {
+      code: 'SKU-FX', name_ar: 'صنف بالدولار', item_type: 'goods',
+      unit_price_cents: 25000, unit_cost_cents: 0, track_stock: true, tax_code_id: tax && tax.id,
+    }, 'owner');
+    const supplierId = Number(await L.createPartner(db, companyId, { kind: 'supplier', name_ar: 'مورد' }, 'owner'));
+    const bill = Number(await L.createDocument(db, companyId, {
+      doc_type: 'purchase_invoice', partner_id: supplierId, currency: 'USD', issue_datetime: '2026-12-05T10:00:00',
+      lines: [{ item_id: itemId, description: 'شراء', quantity_milli: 5000, unit_price_cents: 10000, tax_code_id: tax && tax.id }],
+    }, 'owner'));
+    await L.issueDocument(db, companyId, bill, 'owner');
+    const note = Number(await L.createDocument(db, companyId, {
+      doc_type: 'purchase_credit_note', partner_id: supplierId, currency: 'USD', reference_document_id: bill,
+      issue_datetime: '2026-12-08T10:00:00',
+      lines: [{ item_id: itemId, description: 'مرتجع', quantity_milli: 1000, unit_price_cents: 10000, tax_code_id: tax && tax.id }],
+    }, 'owner'));
+    await L.issueDocument(db, companyId, note, 'owner');
+    const d = await db.prepare('SELECT journal_entry_id, total_cents FROM documents WHERE id = ?').get(note);
+    const lines = await db.prepare('SELECT account_code, debit_cents, credit_cents FROM journal_lines WHERE company_id = ? AND entry_id = ?').all(companyId, d.journal_entry_id);
+    const movement = await db.prepare("SELECT unit_cost_cents, value_cents FROM stock_movements WHERE company_id = ? AND item_id = ? AND kind = 'out' ORDER BY id DESC LIMIT 1").get(companyId, itemId);
+    return { lines, movement, total: Number(d.total_cents) };
+  });
+  const inv = out.lines.find((l) => l.account_code === ACCOUNTS.inventory);
+  assert.equal(Number(out.movement.value_cents), 480000, 'the return leaves at the 4,800.00 the goods cost');
+  assert.equal(Number(inv.credit_cents), Number(out.movement.value_cents),
+    'the inventory line and the movement are the same number');
+  const dr = out.lines.reduce((s, l) => s + Number(l.debit_cents), 0);
+  const cr = out.lines.reduce((s, l) => s + Number(l.credit_cents), 0);
+  assert.equal(dr, cr, 'the entry still balances');
+  const pay = out.lines.find((l) => l.account_code === ACCOUNTS.payable);
+  // The note is 114.00 dollars at 50 - 5,700.00 EGP - and the stock took 4,800.00 of it, so the
+  // supplier is relieved of 5,500.00 and the 200.00 the rate moved stays on their balance.
+  assert.equal(Number(pay.debit_cents), 550000, 'the supplier keeps the 200.00 the rate moved');
 });

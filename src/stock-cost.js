@@ -15,14 +15,17 @@ export async function balanceUnitCost(db, itemId) {
   const value = Number(row && row.value_cents) || 0;
   // Nothing on the shelf: there is no average to take, so the caller falls back to the item's cost.
   if (qty <= 0) return null;
-  // Stock on the shelf worth nothing is a bookkeeping problem, not a cost of zero: a sale costed at
-  // 0.00 would post no cost of sales at all and quietly overstate the profit. Say so, and let the
-  // caller fall back to the item's own cost.
-  if (value <= 0) {
-    console.warn(`[stock-cost] item ${itemId}: ${qty / 1000} on hand worth ${(value / 100).toFixed(2)} - the balance cannot price a unit, using the item cost`);
-    return null;
+  const unit = Math.round((value * 1000) / qty);
+  // Stock on the shelf that the books say is worth nothing - or worth less than half a piastre a
+  // unit, which rounds to nothing - cannot price a unit. The cost is then the balance's own answer,
+  // zero, and never the item's stored cost: taking that would withdraw value the balance does not
+  // hold and leave the item at a negative value on the units still there. The receipt that recorded
+  // no cost is the defect, and it is named in the log rather than priced by guesswork.
+  if (value <= 0 || unit <= 0) {
+    console.warn(`[stock-cost] item ${itemId}: ${qty / 1000} on hand worth ${(value / 100).toFixed(2)} - the balance cannot price a unit, costing at zero`);
+    return 0;
   }
-  return Math.round((value * 1000) / qty);
+  return unit;
 }
 
 // The item's stored cost is a cache of the balance's cost, not a second opinion. Refresh it after
@@ -30,7 +33,9 @@ export async function balanceUnitCost(db, itemId) {
 // sale would, and so a movement written outside the purchase path cannot leave it behind.
 export async function syncItemCost(db, companyId, itemId) {
   const unit = await balanceUnitCost(db, itemId);
-  if (unit == null) return null;
+  // A balance that cannot price a unit says nothing about the item, so the cache is left alone
+  // rather than set to zero.
+  if (unit == null || unit === 0) return null;
   await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE company_id = ? AND id = ?').run(unit, companyId, itemId);
   return unit;
 }

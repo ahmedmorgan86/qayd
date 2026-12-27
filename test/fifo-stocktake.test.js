@@ -76,7 +76,7 @@ test('a shortage on a fifo company takes its value and its units out of the laye
   // The sheet says out loud which cost it carries, because it is not the item's own.
   const sheet = await (await get(`/stocktake/${id}`)).text();
   assert.match(sheet, /تكلفة الرصيد/, 'the sheet names the cost it carries');
-  assert.match(sheet, /التقييم بفرق حركات المخزون/, 'and says where that cost comes from');
+  assert.match(sheet, /تكلفة الرصيد وقت فتح المحضر/, 'and says when that cost was read');
   const line = (await ST.countLines(db, companyId, id)).find((l) => Number(l.item_id) === Number(item.id));
   assert.equal(Number(line.book_milli), 15000);
   // The sheet carries the balance's own cost, the same figure a sale takes: fifteen units worth

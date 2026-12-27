@@ -1350,6 +1350,9 @@ export async function issueDocument(db, companyId, id, actor) {
 
     // Build the double entry from the document lines.
     const jlines = [];
+    // Which entry line each document line became, so a stock line can be set to the movement's own
+    // value below.
+    const jlineOfLine = new Map();
     if (doc.doc_type === 'invoice') {
       jlines.push({ account_code: ACCOUNTS.ar, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
       for (const l of lines) {
@@ -1367,7 +1370,10 @@ export async function issueDocument(db, companyId, id, actor) {
       // stock) comes back out, the input VAT it carried comes off the VAT report, and what we owe
       // the supplier goes down.
       for (const l of lines) {
-        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+        if (l.net_cents) {
+          jlineOfLine.set(l, jlines.length);
+          jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+        }
       }
       if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatInput, debit_cents: 0, credit_cents: doc.tax_cents, description: docNo });
       jlines.push({ account_code: ACCOUNTS.payable, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
@@ -1428,6 +1434,9 @@ export async function issueDocument(db, companyId, id, actor) {
         || doc.doc_type === 'purchase_credit_note') {
       const branchId = await branchForDocument(db, companyId, doc.branch_id);
       let cogsCents = 0;
+      // What the document relieved the supplier of, less what the stock actually carried: the
+      // difference is a rate difference on the supplier's balance, not a stock cost.
+      let payableResidue = 0;
       for (const l of lines) {
         if (!l.item_id) continue;
         const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(l.item_id);
@@ -1478,9 +1487,25 @@ export async function issueDocument(db, companyId, id, actor) {
           kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
         });
         const value = priced.value_cents;
+        // A supplier's credit note comes back at the cost the goods went in at, and the note itself
+        // is settled at its own rate. The inventory line takes the movement's value - the two may
+        // never disagree - and the supplier's balance keeps the difference, the way a settlement
+        // difference stays in the control account.
+        if (doc.doc_type === 'purchase_credit_note') {
+          const idx = jlineOfLine.get(l);
+          const relieved = idx == null ? 0 : Number(jlines[idx].credit_cents || 0);
+          if (idx != null && relieved !== value) {
+            payableResidue += relieved - value;
+            jlines[idx].credit_cents = value;
+          }
+        }
         if (!isPurchase && value) cogsCents += doc.doc_type === 'credit_note' ? -value : value;
         stockRows.push({ itemId: item.id, branchId, kind, qty: l.quantity_milli,
           cost: priced.unit_cost_cents, value, method: priced.method });
+      }
+      if (payableResidue !== 0) {
+        const pay = jlines.find((x) => String(x.account_code) === ACCOUNTS.payable);
+        if (pay) pay.debit_cents -= payableResidue;
       }
       if (cogsCents > 0) {
         jlines.push({ account_code: ACCOUNTS.cogs, debit_cents: cogsCents, credit_cents: 0, description: docNo });
