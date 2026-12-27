@@ -5,7 +5,7 @@
 import { setTenant, tx } from './db.js';
 import { DomainError, ensurePeriodOpen, nowIso, postEntry, periodOf } from './ledger.js';
 import { stockOnHand } from './inventory.js';
-import { balanceUnitCost } from './stock-cost.js';
+import { balanceUnitCost, syncItemCost } from './stock-cost.js';
 import { costMethod, addLayer, takeFromLayers } from './fifo.js';
 import { ACCOUNTS } from './accounts.js';
 
@@ -49,7 +49,7 @@ export async function openCount(db, companyId, { code, branch_id, counted_on }, 
       // The sheet's cost is the balance's own cost, the same figure a sale takes, so a difference a
       // count finds is worth what the stock is worth. The item's stored cost is written only by the
       // purchase path and can stand older than the shelf.
-      const fromBalance = await balanceUnitCost(db, companyId, row.item_id);
+      const fromBalance = await balanceUnitCost(db, row.item_id);
       const item = fromBalance == null ? await db.prepare('SELECT unit_cost_cents FROM v_items WHERE id = ?').get(row.item_id) : null;
       const unitCost = fromBalance == null ? (Number(item && item.unit_cost_cents) || 0) : fromBalance;
       await db.prepare(`INSERT INTO stock_count_lines (company_id, count_id, item_id, book_milli, counted_milli, unit_cost_cents)
@@ -174,6 +174,9 @@ export async function postCount(db, companyId, countId, actor = 'owner') {
           moved_on: String(count.counted_on).slice(0, 10), quantity_milli: c.qty, unit_cost_cents: c.cost,
         });
       }
+      // The count moved stock, so the item's stored cost follows the balance like it does after any
+      // other movement.
+      await syncItemCost(db, companyId, Number(c.line.item_id));
     }
     await db.prepare('UPDATE stock_counts SET journal_entry_id = ? WHERE id = ?').run(entry.id, countId);
     return { count_id: countId, entry_no: entry.entry_no, entry_id: entry.id, value_cents: valueCents, differences: differences.length };

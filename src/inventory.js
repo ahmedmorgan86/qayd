@@ -16,6 +16,7 @@ import { postEntry, nowIso, audit } from './ledger.js';
 import { addLayer, costMethod, takeFromLayers } from './fifo.js';
 
 import { ACCOUNTS } from './accounts.js';
+import { syncItemCost } from './stock-cost.js';
 
 const INVENTORY = ACCOUNTS.inventory;
 const COGS = ACCOUNTS.cogs;
@@ -196,6 +197,9 @@ export async function recordMovement(db, companyId, input, actor) {
       await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
         moved_on: date, quantity_milli: qty, unit_cost_cents: movementCost });
     }
+    // A movement changes what the shelf is worth, so the item's stored cost is refreshed here too:
+    // it is a cache of the balance, and every writer keeps it current.
+    await syncItemCost(db, companyId, itemId);
     return { id: movementId, journal_entry_id: entryId, value_cents: value, quantity_milli: qty,
       fifo: fifo ? { covered_milli: taken.covered_milli, short_milli: taken.short_milli } : null };
   });

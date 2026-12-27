@@ -371,6 +371,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   FOREIGN KEY (company_id, item_id) REFERENCES items (company_id, id),
   FOREIGN KEY (company_id, branch_id) REFERENCES branches (company_id, id)
 );
+CREATE INDEX IF NOT EXISTS ix_stock_movements_item ON stock_movements (company_id, item_id);
 
 -- Money received against a document. A payment is its own record and its own entry: the
 -- invoice says what was sold, the payment says what was collected and where it went.

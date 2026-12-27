@@ -1,7 +1,8 @@
-// The cost of a sale and the cost on a stock-count sheet come from the balance, not from
-// `items.unit_cost_cents`. That field is written only when a purchase invoice is posted, so a
-// receipt written any other way leaves it stale: on production company 11 the item stood at 238.46
-// while its balance was worth 215.15 a unit, and a sale would have moved the wrong money.
+// The cost of a sale comes from the balance, not from `items.unit_cost_cents`. That field used to be
+// written only when a purchase invoice was posted, so a receipt written any other way left it stale:
+// on production company 11 the item stood at 238.46 while its balance was worth 215.15 a unit, and a
+// sale would have moved the wrong money. Every movement refreshes the field now (syncItemCost), and
+// the sale path reads the balance itself, so a stale field cannot price a sale.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -73,4 +74,66 @@ test('a sale is costed at the balance, not at a stale item cost', { timeout: 600
     'one unit sold is costed at 1,000.00 / 5 = 200.00, the balance, not the stale 238.46');
 
 
+});
+
+test('stock on the shelf worth nothing is not a cost of zero', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const out = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
+    const itemId = await L.createItem(db, companyId, {
+      code: 'SKU-ZERO', name_ar: 'صنف بلا قيمة', item_type: 'goods',
+      unit_price_cents: 25000, unit_cost_cents: 20000, track_stock: true, tax_code_id: tax && tax.id,
+    }, 'owner');
+    const partnerId = Number(await L.createPartner(db, companyId, { kind: 'customer', name_ar: 'عميل' }, 'owner'));
+    // Five units in at no cost: the shelf holds stock and the balance says it is worth nothing.
+    await Inv.recordMovement(db, companyId, {
+      item_id: itemId, kind: 'in', quantity: 5, unit_cost_cents: 0, moved_on: '2026-12-10',
+    }, 'owner');
+    const doc = await L.createDocument(db, companyId, {
+      doc_type: 'invoice', partner_id: partnerId, issue_datetime: '2026-12-12T10:00:00',
+      lines: [{ item_id: itemId, description: 'بيع', quantity_milli: 1000, unit_price_cents: 25000, tax_code_id: tax && tax.id }],
+    }, 'owner');
+    await L.issueDocument(db, companyId, Number(doc), 'owner');
+    const cogs = await db.prepare(`SELECT jl.debit_cents FROM journal_lines jl
+        JOIN journal_entries je ON je.id = jl.entry_id AND je.company_id = jl.company_id
+      WHERE jl.company_id = ? AND jl.account_code = ? AND jl.debit_cents > 0
+      ORDER BY jl.id DESC LIMIT 1`).get(companyId, ACCOUNTS.cogs);
+    return Number(cogs && cogs.debit_cents);
+  });
+  // A balance that cannot price a unit falls back to the item's own cost (200.00) rather than
+  // posting a sale at no cost at all.
+  assert.equal(out, 20000, 'a worthless balance falls back to the item cost, it does not cost the sale at zero');
+});
+
+test('a supplier credit note brings the goods back at the cost they went in at', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const { movementCost, movementValue } = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const tax = await db.prepare('SELECT id FROM v_tax_codes WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId);
+    const itemId = await L.createItem(db, companyId, {
+      code: 'SKU-RET', name_ar: 'صنف مرتجع', item_type: 'goods',
+      unit_price_cents: 25000, unit_cost_cents: 0, track_stock: true, tax_code_id: tax && tax.id,
+    }, 'owner');
+    const supplierId = Number(await L.createPartner(db, companyId, { kind: 'supplier', name_ar: 'مورد' }, 'owner'));
+    const bill = Number(await L.createDocument(db, companyId, {
+      doc_type: 'purchase_invoice', partner_id: supplierId, issue_datetime: '2026-12-05T10:00:00',
+      lines: [{ item_id: itemId, description: 'شراء', quantity_milli: 5000, unit_price_cents: 10000, tax_code_id: tax && tax.id }],
+    }, 'owner'));
+    await L.issueDocument(db, companyId, bill, 'owner');
+    // The supplier takes one back. A credit note carries the invoice's own price (the product
+    // refuses another), so the cost the goods came in at and the note's price agree here; the
+    // returned cost is what makes them agree when a rate moves between the two documents.
+    const note = Number(await L.createDocument(db, companyId, {
+      doc_type: 'purchase_credit_note', partner_id: supplierId, reference_document_id: bill,
+      issue_datetime: '2026-12-08T10:00:00',
+      lines: [{ item_id: itemId, description: 'مرتجع', quantity_milli: 1000, unit_price_cents: 10000, tax_code_id: tax && tax.id }],
+    }, 'owner'));
+    await L.issueDocument(db, companyId, note, 'owner');
+    const row = await db.prepare(`SELECT unit_cost_cents, value_cents FROM stock_movements
+      WHERE company_id = ? AND item_id = ? AND kind = 'out' ORDER BY id DESC LIMIT 1`).get(companyId, itemId);
+    return { movementCost: Number(row && row.unit_cost_cents), movementValue: Number(row && row.value_cents) };
+  });
+  assert.equal(movementCost, 10000, 'the return comes back at the cost the goods went in at');
+  assert.equal(movementValue, 10000, 'and its value follows the book cost of the goods, not the note total');
 });
