@@ -201,12 +201,13 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
 
-  # The deploy is part of the gate, not something that watches it from outside. Render's own
-  # "After CI Checks Pass" trigger proved unreliable on this repository: a green run, no deploy and
-  # no event at all. So the last job asks Render to deploy, and it can only run when both jobs above
-  # have passed. Auto-Deploy on the service is Off; this is the only path to production.
+  # The deploy is part of the gate, not something that watches it from outside. The service deploys
+  # itself: a push to main starts a deploy on Render and this job measures that deploy. It used to
+  # POST a RENDER_DEPLOY_HOOK here, and nobody could say which service that hook belonged to. A
+  # deploy aimed at an unknown service is worse than no deploy: the first run with Actions enabled
+  # would publish something this gate never names. The hook step is gone.
   deploy:
-    name: deploy to Render
+    name: the deploy on Render is this commit
     # Every check, named one by one. tests-postgres was missing from this list, and a run with a red
     # Postgres job shipped to production because of it: the deploy depended on three of the four
     # checks and the one it did not depend on was the one that failed. Adding a job to this workflow
@@ -251,26 +252,10 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Ask Render to deploy the branch head
-        env:
-          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          if [ -z "$HOOK" ]; then
-            echo "RENDER_DEPLOY_HOOK is not set for this repository" >&2
-            exit 1
-          fi
-          # The hook URL is a secret. curl's own error text repeats the URL, so nothing here lets
-          # curl print: only the status code is echoed, and a failure is described by the code.
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$HOOK" || true)
-          if [ "$code" != "200" ] && [ "$code" != "201" ] && [ "$code" != "202" ]; then
-            echo "Render answered $code to the deploy hook" >&2
-            exit 1
-          fi
-          echo "Render accepted the deploy (HTTP $code)"
-
-      # A deploy hook deploys the branch head, not the sha this run checked. A push landing between
-      # the checkout and the POST would ship an untested commit under a green run. So the job waits
-      # for the service to say which commit it is actually serving, and fails if it is not this one.
+      # A push to main deploys the branch head, not the sha this run checked. A push landing during
+      # the run would ship a commit this run never tested, and the step below would then measure it.
+      # So the job waits for the service to say which commit it is actually serving, and fails if it
+      # is not this one.
       - name: The service is serving the commit this run checked
         env:
           EXPECTED: ${{ github.sha }}
