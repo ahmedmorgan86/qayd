@@ -112,7 +112,13 @@ export async function updateCompany(db, companyId, patch) {
 
 export async function getSetting(db, companyId, key, fallback = '') {
   await setTenant(db, companyId);
-  const row = await db.prepare('SELECT value FROM v_company_settings WHERE key = ?').get(key);
+  // The company is in the predicate, not only in the setting. v_company_settings is a
+  // security_invoker view, so under the application's role the tenant policy already filters it -
+  // but a connection that bypasses the policy (the owner's, which a script or a hand-run job uses)
+  // sees every company's rows, and `WHERE key = ?` then answered with whichever company happened to
+  // come back first. Measured on production: getSetting(db, 11, 'plan') answered `starter` while
+  // company 11 had no plan row at all - the rows belonged to companies 22 and 32.
+  const row = await db.prepare('SELECT value FROM v_company_settings WHERE company_id = ? AND key = ?').get(companyId, key);
   return row ? row.value : fallback;
 }
 
