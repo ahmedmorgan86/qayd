@@ -91,9 +91,13 @@ test('under fifo a sale is costed from the layers, not from the item average', a
 test('the same path under the average method costs the sale at the moving average', async () => {
   await post('/fifo/method', { method: 'average' });
   const saleId = await sale(4, 300, '2026-12-15');
-  // The moving average is set by the purchases alone: 20 units cost 1,000.00 + 1,400.00, so every
-  // unit is 120.00 and four of them are 480.00. A sale does not move the average.
-  assert.equal(await cogsOf(saleId), 48000);
+  // The average is the balance's own: the two purchases put 2,400.00 of stock on the shelf, and the
+  // fifo sale above took 1,700.00 of it away, so the five units left are carried at 140.00 each and
+  // four of them cost 560.00. The purchases alone would say 120.00 a unit, but the shelf no longer
+  // holds twenty units and the book no longer says 2,400.00 - costing the sale at 120.00 would leave
+  // the account and the stock disagreeing. A sale under the average method takes the average it
+  // finds, so a second sale leaves the average where it was.
+  assert.equal(await cogsOf(saleId), 56000);
 });
 
 test('a return after the layer was partly consumed puts the goods back as a layer', async () => {

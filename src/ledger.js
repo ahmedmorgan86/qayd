@@ -34,6 +34,7 @@ export class DomainError extends Error {
 }
 
 import { ACCOUNTS } from './accounts.js';
+import { balanceUnitCost } from './stock-cost.js';
 import { LIVE_SQL, isLiveDocument } from './document-status.js';
 
 export async function nowIso() {
@@ -1468,7 +1469,8 @@ export async function issueDocument(db, companyId, id, actor) {
         }
         const cost = isPurchase
           ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
-          : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
+          : (returnedCost != null ? returnedCost
+            : ((await balanceUnitCost(db, companyId, item.id)) ?? (item.unit_cost_cents || 0)));
         const priced = await costForMovement(db, companyId, {
           kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
         });

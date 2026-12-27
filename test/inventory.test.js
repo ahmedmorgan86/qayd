@@ -46,6 +46,11 @@ test('a company gets a default branch and the standard units', async () => {
 test('opening stock posts inventory against retained earnings and shows on hand', async () => {
   await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE id = ?').run(4000, seeded.id);
   const before = await stockOf(seeded.id);
+  // A sale is costed at the balance's own cost - what the stock is worth over how much of it there
+  // is - not at the item's stored cost, which only the purchase path writes and can stand stale.
+  const bal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v, COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q FROM v_stock_movements WHERE item_id = ?`).get(seeded.id);
+  const unit = Math.round((Number(bal.v) * 1000) / Number(bal.q));
+  const expected = Math.round((3000 * unit) / 1000);
   const mv = await Inv.recordMovement(db, COMPANY, {
     item_id: seeded.id, kind: 'in', quantity: 10, unit_cost_cents: 4000, ref_type: 'opening', moved_on: '2026-12-01',
   }, 'test');
@@ -92,6 +97,11 @@ test('a quantity of zero or less is refused, and so is an unknown item', async (
 test('issuing a sales invoice takes the goods out and posts cost of goods sold', async () => {
   await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE id = ?').run(4000, seeded.id);
   const before = await stockOf(seeded.id);
+  // A sale is costed at the balance's own cost - what the stock is worth over how much of it there
+  // is - not at the item's stored cost, which only the purchase path writes and can stand stale.
+  const bal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v, COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q FROM v_stock_movements WHERE item_id = ?`).get(seeded.id);
+  const unit = Math.round((Number(bal.v) * 1000) / Number(bal.q));
+  const expected = Math.round((3000 * unit) / 1000);
   const partner = await db.prepare("SELECT * FROM v_partners WHERE kind = 'customer' LIMIT 1").get();
   const id = await L.createDocument(db, COMPANY, {
     doc_type: 'invoice',
@@ -110,8 +120,8 @@ test('issuing a sales invoice takes the goods out and posts cost of goods sold',
   const cogs = entry.lines.filter((l) => l.account_code === ACCOUNTS.cogs || l.account_code === ACCOUNTS.inventory);
   const debit = cogs.reduce((s, l) => s + l.debit_cents, 0);
   const credit = cogs.reduce((s, l) => s + l.credit_cents, 0);
-  assert.equal(debit, 12000, 'three at cost 40.00 is 120.00 to cost of goods sold');
-  assert.equal(credit, 12000, 'and the same out of inventory');
+  assert.equal(debit, expected, 'three units at the balance\'s cost go to cost of goods sold');
+  assert.equal(credit, expected, 'and the same out of inventory');
 
   const movements = await db.prepare("SELECT * FROM v_stock_movements WHERE ref_type = 'invoice' AND ref_id = ?").all(issued.id || id);
   const out = movements.filter((m) => m.kind === 'out');
@@ -176,6 +186,8 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
   const branches = await Inv.listBranches(db, COMPANY);
   const main = branches.find((b) => b.code === 'MAIN');
   const before = await stockOf(seeded.id, main.id);
+  const posBal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v, COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q FROM v_stock_movements WHERE item_id = ?`).get(seeded.id);
+  const posUnit = Math.round((Number(posBal.v) * 1000) / Number(posBal.q));
 
   const sale = await L.posSale(db, COMPANY, {
     partner_id: partner.id,
@@ -196,8 +208,8 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
   assert.deepEqual(inv[ACCOUNTS.ar], [28500, 0], 'receivable from the customer');
   assert.deepEqual(inv[ACCOUNTS.sales], [0, 25000], 'revenue at the item price');
   assert.deepEqual(inv[ACCOUNTS.vatOutput], [0, 3500], 'VAT out');
-  assert.deepEqual(inv[ACCOUNTS.cogs], [4000, 0], 'cost of the goods sold');
-  assert.deepEqual(inv[ACCOUNTS.inventory], [0, 4000], 'out of inventory');
+  assert.deepEqual(inv[ACCOUNTS.cogs], [posUnit, 0], 'cost of the goods sold, at the balance\'s cost');
+  assert.deepEqual(inv[ACCOUNTS.inventory], [0, posUnit], 'out of inventory');
 
   const pay = await L.getEntry(db, COMPANY, sale.payment_entry_id);
   const pm = Object.fromEntries(pay.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
@@ -248,6 +260,8 @@ test('a counter sale that fails leaves no invoice and no stock movement', async 
   const branches = await Inv.listBranches(db, COMPANY);
   const main = branches.find((b) => b.code === 'MAIN');
   const before = await stockOf(seeded.id, main.id);
+  const posBal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v, COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q FROM v_stock_movements WHERE item_id = ?`).get(seeded.id);
+  const posUnit = Math.round((Number(posBal.v) * 1000) / Number(posBal.q));
   const docsBefore = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
 
   // More than the shelf holds makes the sale fail after it has started writing: the invoice row
