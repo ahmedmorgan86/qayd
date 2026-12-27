@@ -13,7 +13,7 @@
 //  · The link in the message is signed and expires, because it opens a page with the
 //    customer's own invoice on it.
 import crypto from 'node:crypto';
-import { setTenant, withConnection } from './db.js';
+import { setPlatformListing, setTenant, withConnection } from './db.js';
 
 export const WA_KINDS = ['invoice', 'statement', 'reminder', 'test'];
 export const MAX_ATTEMPTS = 5;
@@ -644,8 +644,16 @@ export async function processQueue(db, companyId, { send = sendViaProvider, now 
   return out;
 }
 
+// The companies the queue walks. The walk is a read above any one tenant, and under the companies
+// policy a read with nothing set returns no row at all - so this pass used to find nothing and send
+// nothing, silently. The grant is named here, once, and the test that installs the policy calls it.
+export async function companiesForQueue(db) {
+  await setPlatformListing(db);
+  return db.prepare('SELECT id FROM companies ORDER BY id').all();
+}
+
 export async function runAllCompanies(db, options = {}) {
-  const companies = await db.prepare('SELECT id FROM companies').all();
+  const companies = await companiesForQueue(db);
   const total = { sent: 0, failed: 0, postponed: 0, waiting: 0 };
   for (const c of companies) {
     const one = await processQueue(db, Number(c.id), options);
