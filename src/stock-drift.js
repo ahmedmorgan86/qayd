@@ -48,6 +48,21 @@ export async function stockDrift(db, companyId, { threshold = DRIFT_THRESHOLD } 
   };
 }
 
+// Items that hold stock the books say is worth nothing: a receipt recorded at no cost leaves the
+// shelf full and its value at zero, so every sale of it costs nothing and the profit it reports is
+// overstated. The cost itself is not guessed (see stock-cost.js), so the reader is told instead.
+export async function zeroValueStock(db, companyId) {
+  await setTenant(db, companyId);
+  const rows = await db.prepare(`SELECT item_id,
+      COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS qty,
+      COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS val
+    FROM v_stock_movements GROUP BY item_id`).all();
+  const empty = rows.filter((r) => Number(r.qty) > 0 && Number(r.val) <= 0).map((r) => Number(r.item_id));
+  if (!empty.length) return [];
+  const items = await db.prepare('SELECT id, code, name_ar, name_en FROM v_items').all();
+  return items.filter((i) => empty.includes(Number(i.id)));
+}
+
 // The sentence itself, apart from where it is shown, so the costing screen and the two screens that
 // warn cannot drift into three different ways of saying one thing.
 export function driftSentence({ lang, drift }) {

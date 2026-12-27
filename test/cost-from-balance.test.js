@@ -101,11 +101,15 @@ test('stock on the shelf worth nothing is not priced by guesswork, and never goe
     return { value: Number(bal.v), qty: Number(bal.q) };
   });
   // The balance cannot price a unit, so the cost is the balance's own answer - zero - and never the
-  // item's stored 200.00, which would withdraw value the shelf does not hold.
+  // item's stored 200.00, which would withdraw value the shelf does not hold. This one fails on
+  // efdd816 with -20000: on 0107a8d the sale already took the item's cost, so there was nothing to
+  // fall back to.
   assert.equal(out.qty, 4000, 'four units are still on the shelf');
   assert.equal(out.value, 0, 'and the balance is not driven below zero');
 });
 
+// Coverage, not proof: the note must carry the invoice's price, so the document price and the book
+// cost agree here and this would pass either way. The proof is the dollar case below.
 test('a supplier credit note brings the goods back at the cost they went in at', { timeout: 60000 }, async () => {
   const companyId = await company();
   const { movementCost, movementValue } = await withConnection(db, async () => {
@@ -179,4 +183,45 @@ test('a supplier credit note at another rate leaves the supplier with the differ
   // The note is 114.00 dollars at 50 - 5,700.00 EGP - and the stock took 4,800.00 of it, so the
   // supplier is relieved of 5,500.00 and the 200.00 the rate moved stays on their balance.
   assert.equal(Number(pay.debit_cents), 550000, 'the supplier keeps the 200.00 the rate moved');
+});
+
+test('a manual issue at no named cost takes the balance, not the item cost', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const out = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const itemId = await L.createItem(db, companyId, {
+      code: 'SKU-MAN', name_ar: 'صنف يدوي', item_type: 'goods', unit_cost_cents: 20000, track_stock: true,
+    }, 'owner');
+    // Five in at no cost: the shelf is worth nothing, and the item still says 200.00.
+    await Inv.recordMovement(db, companyId, { item_id: itemId, kind: 'in', quantity: 5, unit_cost_cents: 0, moved_on: '2026-12-10' }, 'owner');
+    // A manual issue that names no cost - the stock screen's own path.
+    const mv = await Inv.recordMovement(db, companyId, { item_id: itemId, kind: 'out', quantity: 1, moved_on: '2026-12-11' }, 'owner');
+    const bal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v,
+        COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
+      FROM v_stock_movements WHERE item_id = ?`).get(itemId);
+    return { value: Number(mv.value_cents), balValue: Number(bal.v), balQty: Number(bal.q) };
+  });
+  assert.equal(out.value, 0, 'the issue takes the balance cost, which is nothing');
+  assert.equal(out.balQty, 4000, 'four units are still on the shelf');
+  assert.equal(out.balValue, 0, 'and the balance is not driven below zero');
+});
+
+test('the stock screen names the items whose stock is worth nothing', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const flagged = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const itemId = await L.createItem(db, companyId, { code: 'SKU-FLAG', name_ar: 'صنف بلا تكلفة', item_type: 'goods', track_stock: true }, 'owner');
+    await Inv.recordMovement(db, companyId, { item_id: itemId, kind: 'in', quantity: 3, unit_cost_cents: 0, moved_on: '2026-12-10' }, 'owner');
+    const { zeroValueStock } = await import('../src/stock-drift.js');
+    return await zeroValueStock(db, companyId);
+  });
+  assert.equal(flagged.length, 1, 'the item holding stock worth nothing is found');
+  assert.equal(flagged[0].code, 'SKU-FLAG');
+  // The screen renders it, in both languages, so a reader meets the defect where they look at stock.
+  const { inventoryBody } = await import('../src/pages-inventory.js');
+  for (const lang of ['ar', 'en']) {
+    const html = inventoryBody({ lang, items: [], branches: [], units: [], movements: [], stock: [], branchId: null, today: '2026-12-27', drift: null, values: null, zeroValue: flagged });
+    assert.match(html, lang === 'ar' ? /أصناف ليها رصيد وقيمتها صفر/ : /Items holding stock worth nothing/, `the ${lang} screen says it`);
+    assert.match(html, /SKU-FLAG/, `and names the item (${lang})`);
+  }
 });

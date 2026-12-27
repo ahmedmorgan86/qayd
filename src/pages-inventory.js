@@ -14,7 +14,7 @@ const qty = (milli) => {
   return rest ? `${whole}.${String(rest).padStart(3, '0').replace(/0+$/, '')}` : String(whole);
 };
 
-export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today, drift = null, values = null }) {
+export function inventoryBody({ lang, items, branches, units, movements, stock, branchId, today, drift = null, values = null, zeroValue = [] }) {
   const ar = lang !== 'en';
   const byItem = new Map();
   for (const s of stock) {
@@ -63,7 +63,15 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
       <td class="mono small muted" data-label="${esc(L(lang, 'القيد', 'Entry'))}">${m.journal_entry_id ? '#' + esc(String(m.journal_entry_id)) : '—'}</td>
     </tr>`).join('');
 
-  return `${driftNote({ lang, drift, style: 'margin-bottom:var(--s2);' })}<div class="card">
+  // Stock that the books say is worth nothing: its cost is not guessed, so the reader is told.
+  const zeroNote = zeroValue.length
+    ? `<div class="card" style="margin-bottom:var(--s2)">
+        <b>${esc(L(lang, 'أصناف ليها رصيد وقيمتها صفر', 'Items holding stock worth nothing'))}: ${zeroValue.length}</b>
+        <span class="small muted">${esc(L(lang, 'اتسجلت بتكلفة صفر، فتكلفة بيعها بتتحسب صفر والربح بيطلع أكبر من الحقيقة. صحّح تكلفة الاستلام.', 'They were received at no cost, so a sale of them costs nothing and the profit reads higher than it is. Correct the receipt cost.'))}</span>
+        <div class="small mono">${zeroValue.map((i) => esc(`${i.code} — ${ar ? i.name_ar : (i.name_en || i.name_ar)}`)).join(' · ')}</div>
+      </div>`
+    : '';
+  return `${zeroNote}${driftNote({ lang, drift, style: 'margin-bottom:var(--s2);' })}<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <h2 style="margin:0">${esc(L(lang, 'المخزون', 'Stock'))}</h2>
       <span class="small muted">${esc(count(lang, items.length, COUNT.item))} · ${esc(count(lang, branches.length, COUNT.branch))}</span>
