@@ -770,7 +770,13 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
         portalRefusalPage({ lang, reason: linkState === 'expired' ? 'expired' : 'invalid', theme: portalTheme }));
       return true;
     }
-    const company = await withConnection(db, () => db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(companyId));
+    // The link is verified above, so the company it names is the tenant this read runs in:
+    // companies is row-level secured, and a read with nothing set returns no row at all - which
+    // read as an invalid link and answered 404 to a link that was perfectly good.
+    const company = await withConnection(db, async () => {
+      await setTenant(db, companyId);
+      return db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(companyId);
+    });
     const statement = await withConnection(db, () => partnerStatement(db, companyId, partnerId));
     if (!company || !statement) {
       send(res, 404, portalRefusalPage({ lang, reason: 'invalid', theme: portalTheme }));
@@ -835,8 +841,11 @@ async function handleAuth(req, res, url, lang, cookies, theme) {
       return true;
     }
     if (req.method === 'GET') {
+      // The invitation names its company, and that is the tenant this read runs in: companies is
+      // row-level secured, so a read with nothing set returns no row and the page showed an empty
+      // company name to the person deciding whether to accept.
       const company = await withConnection(db, async () => {
-        await L.setTenant ? null : null;
+        await setTenant(db, Number(invite.company_id));
         return await db.prepare('SELECT name_ar, name_en FROM companies WHERE id = ?').get(invite.company_id);
       });
       send(res, 200, authPage({
@@ -1350,7 +1359,11 @@ async function handle(req, res) {
   // write to it is refused further down.
   if (session && companies.length) {
     const archivedIds = new Set((await withConnection(db, async () => {
+      // The platform owner reads every company; everybody else reads the ones they belong to, and
+      // the policy names a person as well as a company. Without the grant this read answered
+      // nothing for a signed-in member, so an archived company was never marked in their switcher.
       if (platformOwner) await setPlatformListing(db);
+      else await setActor(db, session.user.id);
       return db.prepare('SELECT id FROM companies WHERE archived_at IS NOT NULL').all();
     }))
       .map((r) => Number(r.id)));

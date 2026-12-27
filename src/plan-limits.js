@@ -1,7 +1,7 @@
 // What a plan allows, checked where the thing is created rather than shown as a promise on a
 // page. Two limits matter today: how many people work inside one company, and how many
 // companies one person can carry. A limit of null means no limit.
-import { setTenant, boolFlag } from './db.js';
+import { setTenant, setActor, boolFlag } from './db.js';
 import { planByCode, defaultPlan } from './plans.js';
 import { getSetting } from './ledger.js';
 import { planAccess, UNSET_MESSAGE } from './plan-change.js';
@@ -84,6 +84,11 @@ export async function canAddMember(db, companyId, now = new Date()) {
 // Companies are counted for the person, not the company: the limit exists for the accountant
 // who runs several sets of books, and their own highest plan is what covers them.
 export async function canAddCompany(db, userId) {
+  // The companies policy allows a row by person as well as by company, and this read happens
+  // before any company is chosen: the person is named here, on this connection, before the query -
+  // the same grant listMemberships takes at sign-in. Without it the join answers nothing under the
+  // policy and every plan would look like it had room for another company.
+  await setActor(db, userId);
   const rows = await db.prepare(`SELECT c.id FROM companies c JOIN memberships m ON m.company_id = c.id
     WHERE m.user_id = ? AND m.role = 'owner'`).all(userId);
   const owned = rows.length;
