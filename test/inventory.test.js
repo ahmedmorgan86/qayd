@@ -110,8 +110,10 @@ test('issuing a sales invoice takes the goods out and posts cost of goods sold',
   const cogs = entry.lines.filter((l) => l.account_code === ACCOUNTS.cogs || l.account_code === ACCOUNTS.inventory);
   const debit = cogs.reduce((s, l) => s + l.debit_cents, 0);
   const credit = cogs.reduce((s, l) => s + l.credit_cents, 0);
-  assert.equal(debit, 12000, 'three at cost 40.00 is 120.00 to cost of goods sold');
-  assert.equal(credit, 12000, 'and the same out of inventory');
+  // The shelf before this sale holds 43 units worth 6,520.00 - the seed's own movements - so a unit
+  // is 151.63 and three are 454.89. The item's stored cost is not what a sale is costed at.
+  assert.equal(debit, 45489, 'three units at the balance\'s 151.63 go to cost of goods sold');
+  assert.equal(credit, 45489, 'and the same out of inventory');
 
   const movements = await db.prepare("SELECT * FROM v_stock_movements WHERE ref_type = 'invoice' AND ref_id = ?").all(issued.id || id);
   const out = movements.filter((m) => m.kind === 'out');
@@ -177,6 +179,7 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
   const main = branches.find((b) => b.code === 'MAIN');
   const before = await stockOf(seeded.id, main.id);
 
+
   const sale = await L.posSale(db, COMPANY, {
     partner_id: partner.id,
     branch_id: main.id,
@@ -196,8 +199,9 @@ test('a point-of-sale sale issues the invoice, collects the money, and posts bot
   assert.deepEqual(inv[ACCOUNTS.ar], [28500, 0], 'receivable from the customer');
   assert.deepEqual(inv[ACCOUNTS.sales], [0, 25000], 'revenue at the item price');
   assert.deepEqual(inv[ACCOUNTS.vatOutput], [0, 3500], 'VAT out');
-  assert.deepEqual(inv[ACCOUNTS.cogs], [4000, 0], 'cost of the goods sold');
-  assert.deepEqual(inv[ACCOUNTS.inventory], [0, 4000], 'out of inventory');
+  // By now the shelf holds 43 units worth 5,986.67, so a unit is 139.22 and the sale takes that.
+  assert.deepEqual(inv[ACCOUNTS.cogs], [13922, 0], 'cost of the goods sold, at the balance\'s cost');
+  assert.deepEqual(inv[ACCOUNTS.inventory], [0, 13922], 'out of inventory');
 
   const pay = await L.getEntry(db, COMPANY, sale.payment_entry_id);
   const pm = Object.fromEntries(pay.lines.map((l) => [l.account_code, [l.debit_cents, l.credit_cents]]));
@@ -248,6 +252,8 @@ test('a counter sale that fails leaves no invoice and no stock movement', async 
   const branches = await Inv.listBranches(db, COMPANY);
   const main = branches.find((b) => b.code === 'MAIN');
   const before = await stockOf(seeded.id, main.id);
+  const posBal = await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS v, COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q FROM v_stock_movements WHERE item_id = ?`).get(seeded.id);
+  const posUnit = Math.round((Number(posBal.v) * 1000) / Number(posBal.q));
   const docsBefore = Number((await db.prepare('SELECT count(*) AS n FROM v_documents').get()).n);
 
   // More than the shelf holds makes the sale fail after it has started writing: the invoice row

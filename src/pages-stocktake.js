@@ -23,7 +23,8 @@ export function stocktakeBody({ lang, counts, branches, today }) {
         <td>${statusPill(c.status)}</td>
         <td><a class="btn ghost sm" href="/stocktake/${esc(String(c.id))}">${esc(L(lang, 'افتح', 'Open'))}</a></td>
       </tr>`).join('')}
-      </tbody></table></div>` : emptyState({
+      </tbody></table></div>
+    <p class="small muted">${esc(L(lang, 'تكلفة الرصيد وقت فتح المحضر — على مستوى الشركة', 'The balance cost when the sheet was opened - company-wide'))}</p>` : emptyState({
         icon: '/stocktake',
         title: L(lang, 'مفيش محاضر جرد بعد', 'No counts yet'),
         body: L(lang, 'المحضر بيفتح على فرع وتاريخ، وبيجمّد رصيد الدفاتر لكل صنف في اللحظة دي.', 'A sheet opens for one branch and one day, and freezes each item\'s book balance at that moment.'),
@@ -60,6 +61,7 @@ export function countSheetBody({ lang, count, lines, summary, posted }) {
     </div>
     <div class="tscroll"><table class="stack" style="min-width:44rem"><thead><tr>
       <th>${esc(L(lang, 'الصنف', 'Item'))}</th><th class="num">${esc(L(lang, 'رصيد الدفاتر', 'Book'))}</th>
+      <th class="num">${esc(L(lang, 'تكلفة الرصيد', 'Balance cost'))}</th>
       <th class="num">${esc(L(lang, 'المعدود', 'Counted'))}</th><th class="num">${esc(L(lang, 'الفرق', 'Difference'))}</th>
       <th>${esc(L(lang, 'سجّل العد', 'Record the count'))}</th>
     </tr></thead><tbody>
@@ -68,6 +70,7 @@ export function countSheetBody({ lang, count, lines, summary, posted }) {
       return `<tr>
         <td>${esc(l.item_code)} — ${esc(lang === 'en' ? l.name_en : l.name_ar)}</td>
         <td class="num mono">${esc(qty(l.book_milli))}</td>
+        <td class="num mono">${money(Number(l.unit_cost_cents) || 0)}</td>
         <td class="num mono">${esc(qty(l.counted_milli))}</td>
         <td class="num mono">${d === null ? '—' : esc((d / 1000).toFixed(3))}</td>
         <td>${posted ? '—' : `<form method="post" action="/stocktake/${esc(String(count.id))}/count" class="q-inline">
@@ -78,6 +81,7 @@ export function countSheetBody({ lang, count, lines, summary, posted }) {
       </tr>`;
     }).join('')}
     </tbody></table></div>
+    <p class="small muted">${esc(L(lang, 'تكلفة الرصيد وقت فتح المحضر — على مستوى الشركة', 'The balance cost when the sheet was opened - company-wide'))}</p>
     ${posted ? '' : `<form method="post" action="/stocktake/${esc(String(count.id))}/post" class="actions" style="margin-top:var(--s2)">
       <button class="btn">${esc(L(lang, 'ارحّل فرق الجرد', 'Post the difference'))}</button>
       <span class="small muted">${esc(L(lang, 'قيد واحد للفرق كله: العجز مصروف فروق جرد، والزيادة عكسه. مفيش ترحيل في شهر مقفول.', 'One entry for the whole difference: a shortage goes to the count-difference expense, a surplus the other way. Nothing posts into a closed month.'))}</span>

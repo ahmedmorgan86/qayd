@@ -34,7 +34,7 @@ import * as ST from './stocktake.js';
 import * as RC from './recurring.js';
 import * as FI from './fifo.js';
 import { fifoBody } from './pages-fifo.js';
-import { stockDrift, driftNote } from './stock-drift.js';
+import { stockDrift, driftNote, zeroValueStock } from './stock-drift.js';
 import { recurringBody } from './pages-recurring.js';
 import { stocktakeBody, countSheetBody } from './pages-stocktake.js';
 import { banksBody } from './pages-banks.js';
@@ -3479,9 +3479,10 @@ document.getElementById('f').addEventListener('load', function () {
     const stock = await Inv.stockOnHand(db, companyId, {});
     const movements = await Inv.listMovements(db, companyId, { limit: 40 });
     const drift = await stockDrift(db, companyId);
+    const zeroValue = await zeroValueStock(db, companyId);
     page(res, ctx, t(lang, 'المخزون', 'Stock'),
       t(lang, 'ما عندك، وفي أي فرع، وكل حركة وصلت به إلى هنا', 'What you hold, in which branch, and every movement that got it there'),
-      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift, values: draftValues(url) })
+      inventoryBody({ lang, items, branches, units, movements, stock, branchId: null, today: todayIso(), drift, values: draftValues(url), zeroValue })
         + importPanel({ lang, entity: 'branches', title: 'branches' })
         + importPanel({ lang, entity: 'opening-stock', title: 'opening-stock' }), flash);
     return;

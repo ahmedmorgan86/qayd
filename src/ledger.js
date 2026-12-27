@@ -34,6 +34,7 @@ export class DomainError extends Error {
 }
 
 import { ACCOUNTS } from './accounts.js';
+import { balanceUnitCost, syncItemCost } from './stock-cost.js';
 import { LIVE_SQL, isLiveDocument } from './document-status.js';
 
 export async function nowIso() {
@@ -1349,6 +1350,9 @@ export async function issueDocument(db, companyId, id, actor) {
 
     // Build the double entry from the document lines.
     const jlines = [];
+    // Which entry line each document line became, so a stock line can be set to the movement's own
+    // value below.
+    const jlineOfLine = new Map();
     if (doc.doc_type === 'invoice') {
       jlines.push({ account_code: ACCOUNTS.ar, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
       for (const l of lines) {
@@ -1366,7 +1370,10 @@ export async function issueDocument(db, companyId, id, actor) {
       // stock) comes back out, the input VAT it carried comes off the VAT report, and what we owe
       // the supplier goes down.
       for (const l of lines) {
-        if (l.net_cents) jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+        if (l.net_cents) {
+          jlineOfLine.set(l, jlines.length);
+          jlines.push({ account_code: l.account_code, debit_cents: 0, credit_cents: l.net_cents, description: l.description, tax_code_id: l.tax_code_id });
+        }
       }
       if (doc.tax_cents) jlines.push({ account_code: ACCOUNTS.vatInput, debit_cents: 0, credit_cents: doc.tax_cents, description: docNo });
       jlines.push({ account_code: ACCOUNTS.payable, debit_cents: doc.total_cents, credit_cents: 0, description: docNo, partner_id: doc.partner_id });
@@ -1427,6 +1434,9 @@ export async function issueDocument(db, companyId, id, actor) {
         || doc.doc_type === 'purchase_credit_note') {
       const branchId = await branchForDocument(db, companyId, doc.branch_id);
       let cogsCents = 0;
+      // What the document relieved the supplier of, less what the stock actually carried: the
+      // difference is a rate difference on the supplier's balance, not a stock cost.
+      let payableResidue = 0;
       for (const l of lines) {
         if (!l.item_id) continue;
         const item = await db.prepare('SELECT * FROM v_items WHERE id = ?').get(l.item_id);
@@ -1466,29 +1476,36 @@ export async function issueDocument(db, companyId, id, actor) {
               `Not enough ${item.name_en} in this branch: ${Number(onHand) / 1000} on hand`, 409);
           }
         }
-        const cost = isPurchase
-          ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
-          : (returnedCost != null ? returnedCost : (item.unit_cost_cents || 0));
+        // A credit note - a customer's or a supplier's - puts goods back at the cost they went out
+        // or came in at, not at the price on the document: the document's price is what the return
+        // is settled at, and the difference is a price difference, not a stock cost.
+        const cost = returnedCost != null ? returnedCost
+          : (isPurchase
+            ? Math.round((((l.net_cents || 0) * fxRate) * 1000) / Math.max(1, l.quantity_milli))
+            : ((await balanceUnitCost(db, item.id)) ?? (item.unit_cost_cents || 0)));
         const priced = await costForMovement(db, companyId, {
           kind, itemId: item.id, branchId, quantity_milli: l.quantity_milli, unitCostCents: cost,
         });
         const value = priced.value_cents;
-        if (isPurchase && value) {
-          // A moving average: what the stock cost before, plus what this purchase paid, over the
-          // quantity held after it. Selling at the item's latest purchase price instead would
-          // make the profit on the next sale depend on the last delivery rather than on the stock.
-          const held = Number((await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS q
-                                                    FROM v_stock_movements WHERE item_id = ?`).get(item.id)).q) || 0;
-          const heldValue = Math.round((held * (item.unit_cost_cents || 0)) / 1000);
-          const after = held + l.quantity_milli;
-          if (after > 0) {
-            const avg = Math.round(((heldValue + value) * 1000) / after);
-            await db.prepare('UPDATE items SET unit_cost_cents = ? WHERE company_id = ? AND id = ?').run(avg, companyId, item.id);
+        // A supplier's credit note comes back at the cost the goods went in at, and the note itself
+        // is settled at its own rate. The inventory line takes the movement's value - the two may
+        // never disagree - and the supplier's balance keeps the difference, the way a settlement
+        // difference stays in the control account.
+        if (doc.doc_type === 'purchase_credit_note') {
+          const idx = jlineOfLine.get(l);
+          const relieved = idx == null ? 0 : Number(jlines[idx].credit_cents || 0);
+          if (idx != null && relieved !== value) {
+            payableResidue += relieved - value;
+            jlines[idx].credit_cents = value;
           }
         }
         if (!isPurchase && value) cogsCents += doc.doc_type === 'credit_note' ? -value : value;
         stockRows.push({ itemId: item.id, branchId, kind, qty: l.quantity_milli,
           cost: priced.unit_cost_cents, value, method: priced.method });
+      }
+      if (payableResidue !== 0) {
+        const pay = jlines.find((x) => String(x.account_code) === ACCOUNTS.payable);
+        if (pay) pay.debit_cents -= payableResidue;
       }
       if (cogsCents > 0) {
         jlines.push({ account_code: ACCOUNTS.cogs, debit_cents: cogsCents, credit_cents: 0, description: docNo });
@@ -1526,6 +1543,9 @@ export async function issueDocument(db, companyId, id, actor) {
       await layerForReceipt(db, companyId, { method: r.method, kind: r.kind, itemId: r.itemId,
         branchId: r.branchId, movementId: Number(info.lastInsertRowid), date,
         quantity_milli: r.qty, unitCostCents: r.cost });
+      // The item's stored cost is the balance's cost, refreshed on every movement rather than on
+      // purchases alone.
+      await syncItemCost(db, companyId, r.itemId);
     }
     // The writer checks its own work: the storage trigger closes a balanced posted entry to new
     // lines, and this proves the entry just written holds - in the same transaction, so a failure

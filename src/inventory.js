@@ -16,6 +16,7 @@ import { postEntry, nowIso, audit } from './ledger.js';
 import { addLayer, costMethod, takeFromLayers } from './fifo.js';
 
 import { ACCOUNTS } from './accounts.js';
+import { balanceUnitCost, syncItemCost } from './stock-cost.js';
 
 const INVENTORY = ACCOUNTS.inventory;
 const COGS = ACCOUNTS.cogs;
@@ -138,7 +139,13 @@ export async function recordMovement(db, companyId, input, actor) {
   if (!Number.isFinite(qty) || qty <= 0) throw new StockError('bad_qty', 'الكمية لازم تكون أكبر من صفر', 'Quantity must be more than zero');
   const date = String(input.moved_on || today()).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new StockError('bad_date', 'التاريخ غير صحيح', 'Invalid date');
-  let cost = Math.max(0, Math.round(Number(input.unit_cost_cents ?? item.unit_cost_cents) || 0));
+  // A movement that names no cost takes the balance's own cost, the figure a sale takes, when it is
+  // taking stock out; the item's stored cost is the last resort, and only for a receipt. Pricing an
+  // issue at the item's cost withdraws value the balance does not hold and drives the item negative.
+  const named = input.unit_cost_cents != null && input.unit_cost_cents !== '';
+  let cost = named ? Math.max(0, Math.round(Number(input.unit_cost_cents) || 0))
+    : (kind === 'out' ? ((await balanceUnitCost(db, itemId)) ?? Math.max(0, Math.round(Number(item.unit_cost_cents) || 0)))
+      : Math.max(0, Math.round(Number(item.unit_cost_cents) || 0)));
   if (kind === 'out') {
     const onHand = (await stockOnHand(db, companyId, { itemId, branchId }))
       .reduce((sum, r) => sum + Number(r.quantity_milli), 0);
@@ -196,6 +203,9 @@ export async function recordMovement(db, companyId, input, actor) {
       await addLayer(db, companyId, { item_id: itemId, branch_id: branchId, movement_id: movementId,
         moved_on: date, quantity_milli: qty, unit_cost_cents: movementCost });
     }
+    // A movement changes what the shelf is worth, so the item's stored cost is refreshed here too:
+    // it is a cache of the balance, and every writer keeps it current.
+    await syncItemCost(db, companyId, itemId);
     return { id: movementId, journal_entry_id: entryId, value_cents: value, quantity_milli: qty,
       fifo: fifo ? { covered_milli: taken.covered_milli, short_milli: taken.short_milli } : null };
   });

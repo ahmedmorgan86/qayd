@@ -73,9 +73,16 @@ assert.equal(await account(), 40000, 'before the count the layers and the accoun
 
 test('a shortage on a fifo company takes its value and its units out of the layers', async () => {
   const id = await openCount('LC-1');
+  // The sheet says out loud which cost it carries, because it is not the item's own.
+  const sheet = await (await get(`/stocktake/${id}`)).text();
+  assert.match(sheet, /تكلفة الرصيد/, 'the sheet names the cost it carries');
+  assert.match(sheet, /تكلفة الرصيد وقت فتح المحضر/, 'and says when that cost was read');
   const line = (await ST.countLines(db, companyId, id)).find((l) => Number(l.item_id) === Number(item.id));
   assert.equal(Number(line.book_milli), 15000);
-  assert.equal(Number(line.unit_cost_cents), 1000, 'the sheet carries the item cost, which is not the layer cost');
+  // The sheet carries the balance's own cost, the same figure a sale takes: fifteen units worth
+  // 400.00 are 26.67 each. The item's stored cost (10.00) is written only by the purchase path and
+  // is not what the shelf is worth, so the sheet no longer uses it.
+  assert.equal(Number(line.unit_cost_cents), 2667, 'the sheet carries the balance cost, not the item cost');
 
   await post(`/stocktake/${id}/count`, { item_id: String(item.id), counted: '12' });
   const posted = await post(`/stocktake/${id}/post`, {});
@@ -109,9 +116,9 @@ test('a surplus adds a layer at the sheet cost, and the two figures stay equal',
 
   assert.equal(await onHand(), 16000);
   const open = await F.layers(db, companyId, { itemId: item.id, branchId: branch.id });
-  assert.deepEqual(open.map((l) => `${Number(l.remaining_milli)}@${Number(l.unit_cost_cents)}`), ['2000@2000', '10000@3000', '4000@1000']);
-  assert.equal(await layerValue(), 38000, 'four units found at the sheet cost of 10.00, on top of 340.00');
-  assert.equal(await account(), 38000, 'the surplus did not reach both sides the same way');
+  assert.deepEqual(open.map((l) => `${Number(l.remaining_milli)}@${Number(l.unit_cost_cents)}`), ['2000@2000', '10000@3000', '4000@2833']);
+  assert.equal(await layerValue(), 45332, 'four units found at the sheet cost of 28.33, on top of 340.00');
+  assert.equal(await account(), 45332, 'the surplus did not reach both sides the same way');
 });
 
 test('a layer lookup under the wrong names is an error, not an empty answer', async () => {
@@ -128,7 +135,7 @@ test('a layer lookup under the wrong names is an error, not an empty answer', as
 test('the costing screen puts the layers beside the account and says they agree', async () => {
   const html = await (await get('/fifo')).text();
   assert.match(html, /تكلفة المخزون/);
-  assert.match(html, /380\.00/, 'the layer value should be on the screen');
+  assert.match(html, /453\.32/, 'the layer value should be on the screen');
   assert.match(html, /الطبقات مطابقة للحساب/, 'the screen should say the two agree');
   assert.ok(!/NaN|undefined/.test(html), 'the screen printed undefined or NaN');
   // money() returns markup; a sentence that escapes it prints the tag at the reader.
