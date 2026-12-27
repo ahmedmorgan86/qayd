@@ -378,7 +378,10 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   const before = await L.incomeStatement(db, COMPANY, range.from, range.to);
   assert.ok(before.totalRevenue > 0, 'the period has revenue to close');
 
+  // The close is refused until the period has ended, so the test stands on a date after it.
+  process.env.QAYD_TODAY = '2027-01-05';
   const closed = await post('/periods/close', { period: '2026-12' });
+  delete process.env.QAYD_TODAY;
   assert.equal(closed.status, 302);
   const period = await db.prepare('SELECT status FROM periods WHERE company_id = ? AND period = ?').get(COMPANY, '2026-12');
   assert.equal(period.status, 'closed', 'the period is not marked closed');
@@ -423,7 +426,7 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   );
 
   // Closing the same period twice is refused.
-  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
+  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test', '2099-01-01'), /already_closed/);
 
 
   // The screens show the close as an entry, not as a dead button.
@@ -467,7 +470,7 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
   // empty (the first closing entry is still in the journal; the reopen reversed it into the next
   // period, because an entry cannot be posted into a closed one). A second closing entry here would
   // empty the period a second time and leave the period showing a loss it never made.
-  const nothingNew = await L.closePeriod(db, COMPANY, '2026-12', 'test');
+  const nothingNew = await L.closePeriod(db, COMPANY, '2026-12', 'test', '2099-01-01');
   assert.equal(nothingNew.entry, null, 'closing again with nothing new posted a second closing entry');
 
   // A real reopening: something new lands in the period, and closing again posts an entry for that
@@ -480,13 +483,13 @@ test('closing a period posts a closing entry and nothing lands in it afterwards'
       { account_code: ACCOUNTS.banks, debit_cents: 0, credit_cents: 5000, description: 'مصروف تأخر' },
     ],
   }, 'test');
-  const again = await L.closePeriod(db, COMPANY, '2026-12', 'test');
+  const again = await L.closePeriod(db, COMPANY, '2026-12', 'test', '2099-01-01');
   assert.ok(again.entry && again.entry.id !== closing.id, 'closing again did not post a closing entry for the new expense');
   const againLines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(again.entry.id);
   const againRetained = againLines.find((l) => l.account_code === ACCOUNTS.retained);
   assert.equal(Number(againRetained.debit_cents) - Number(againRetained.credit_cents), 5000,
     'the second close moved more than the expense that landed after the first one');
-  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test'), /already_closed/);
+  await assert.rejects(async () => L.closePeriod(db, COMPANY, '2026-12', 'test', '2099-01-01'), /already_closed/);
 
   // Close, reopen, close, reopen: the second reopen must find the close that still stands, not
   // the first one that was already reversed. Reading the oldest closing entry refused to reopen
@@ -627,7 +630,7 @@ test('the report by cost centre ties to the ledger, and a close empties each cen
 
   // Closing the period carries each centre on the closing lines, and the report still reads
   // the business afterwards: the close is not a movement.
-  const closed = await L.closePeriod(db, COMPANY, '2027-04', 'test');
+  const closed = await L.closePeriod(db, COMPANY, '2027-04', 'test', '2099-01-01');
   assert.ok(closed.entry, 'the close posted no entry');
   const clines = await db.prepare('SELECT * FROM v_journal_lines WHERE entry_id = ?').all(closed.entry.id);
   const centres = new Set(clines.map((l) => l.cost_center).filter(Boolean));

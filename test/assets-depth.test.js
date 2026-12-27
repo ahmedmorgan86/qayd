@@ -117,7 +117,7 @@ test('a month can be posted once, and the run says what it charged', async () =>
 });
 
 test('a closed month refuses the run', async () => {
-  await L.closePeriod(db, company, '2026-10', 'test');
+  await L.closePeriod(db, company, '2026-10', 'test', '2099-01-01');
   await assert.rejects(() => A.postDepreciation(db, company, '2026-10', 'owner'), /closed|period_closed/i);
   await L.reopenPeriod(db, company, '2026-10', 'test');
 });

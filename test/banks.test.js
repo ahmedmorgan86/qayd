@@ -128,7 +128,7 @@ test('a month that agrees needs no note, and signing the same month again update
 test('a closed month cannot be reconciled, and another company sees none of it', async () => {
   const accounts = await BK.listBankAccounts(db, A);
   const bank = accounts.find((a) => a.code === 'CIB-1');
-  await L.closePeriod(db, A, period, 'test');
+  await L.closePeriod(db, A, period, 'test', '2099-01-01');
   await assert.rejects(
     () => BK.reconcile(db, A, { bank_account_id: bank.id, period, statement_cents: 450000 }),
     /period_closed|closed/i,

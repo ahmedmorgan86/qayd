@@ -439,8 +439,24 @@ export async function ensurePeriodOpen(db, companyId, period) {
   }
 }
 
-export async function closePeriod(db, companyId, period, actor) {
+export async function closePeriod(db, companyId, period, actor, todayIso = null) {
   await setTenant(db, companyId);
+  // A month that has not finished has no profit to move yet: closing it would put whatever is in
+  // the books on the 27th into retained earnings, and every posting after that would be refused as
+  // "the period is closed" until somebody reopened it. On 27 Dec the books carried a closing entry
+  // for January 2027, made while the entries that closing summarised were still being written.
+  // The rule is the calendar's: a period closes on or after its last day, never before.
+  const ended = periodRange(period).to;
+  // QAYD_TODAY exists so a test can stand on a date the calendar has not reached yet, the same
+  // way QAYD_DEV_HARNESS lets a test hold the harness. Production never sets it.
+  const today = todayIso || process.env.QAYD_TODAY || new Date().toISOString().slice(0, 10);
+  if (today < ended) {
+    throw new DomainError('period_not_ended',
+      `مش ممكن تقفل فترة ${period} قبل ${ended} — الفترة لسه ما خلصتش، والأرقام هتتغير بعد كده. `
+        + 'استنى لآخر يوم في الشهر وبعدها اقفل.',
+      `Period ${period} cannot be closed before ${ended}: it has not finished, so the numbers `
+        + 'being closed would change the day after. Close it on or after the last day of the period.', 409);
+  }
   // Two closes of the same period at once both read "not closed yet" and both post a closing entry:
   // the period's profit moves to retained earnings twice, and the P&L accounts end the year empty
   // and wrong. The claim below is what decides it - the periods row moves to 'closed' exactly once,

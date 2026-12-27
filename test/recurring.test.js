@@ -92,7 +92,7 @@ test('a stopped template is not due, and a closed month refuses the posting', as
   // A month that is closed refuses the posting; the period is closed after the entry that would
   // make it, so the refusal comes from the period and not from having nothing to post.
   const period = next.slice(0, 7);
-  const closing = await L.closePeriod(db, companyId, period, 'test');
+  const closing = await L.closePeriod(db, companyId, period, 'test', '2099-01-01');
   assert.ok(closing, 'the period did not close');
   const closed = await post('/recurring/post', { on_date: next });
   assert.match(flashOf(closed), /مقفل|closed|مرحّل|posted/i);
@@ -132,7 +132,7 @@ test('a closed month posts nothing and leaves the template unclaimed', async () 
     code: 'RC-2', name_ar: 'تأمين شهري', day_of_month: 1,
     lines: [{ account_code: '530601', side: 'debit', amount_cents: 250000 }, { account_code: '110201', side: 'credit', amount_cents: 250000 }],
   }, 'owner');
-  await L.closePeriod(db, companyId, '2027-02', 'test');
+  await L.closePeriod(db, companyId, '2027-02', 'test', '2099-01-01');
   await assert.rejects(() => R.postDue(db, companyId, '2027-02-05', 'owner'), /closed|period_closed/i);
   assert.equal(await entryCount(made.id), 0, 'a closed month was posted');
   const row = await db.prepare('SELECT last_posted_period FROM recurring_entries WHERE id = ?').get(made.id);

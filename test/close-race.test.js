@@ -38,8 +38,8 @@ test('two requests closing one period post one closing entry', { timeout: 120000
   });
 
   const answers = await Promise.allSettled([
-    withConnection(db, () => L.closePeriod(db, company.id, '2026-11', 0)),
-    withConnection(db, () => L.closePeriod(db, company.id, '2026-11', 0)),
+    withConnection(db, () => L.closePeriod(db, company.id, '2026-11', 0, '2099-01-01')),
+    withConnection(db, () => L.closePeriod(db, company.id, '2026-11', 0, '2099-01-01')),
   ]);
 
   const books = await withConnection(db, async () => {
