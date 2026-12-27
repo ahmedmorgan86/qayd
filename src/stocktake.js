@@ -5,6 +5,7 @@
 import { setTenant, tx } from './db.js';
 import { DomainError, ensurePeriodOpen, nowIso, postEntry, periodOf } from './ledger.js';
 import { stockOnHand } from './inventory.js';
+import { balanceUnitCost } from './stock-cost.js';
 import { costMethod, addLayer, takeFromLayers } from './fifo.js';
 import { ACCOUNTS } from './accounts.js';
 
@@ -45,10 +46,15 @@ export async function openCount(db, companyId, { code, branch_id, counted_on }, 
       .run(companyId, c, branch_id, on, ts);
     const cid = Number(info.lastInsertRowid);
     for (const row of withStock) {
-      const item = await db.prepare('SELECT unit_cost_cents FROM v_items WHERE id = ?').get(row.item_id);
+      // The sheet's cost is the balance's own cost, the same figure a sale takes, so a difference a
+      // count finds is worth what the stock is worth. The item's stored cost is written only by the
+      // purchase path and can stand older than the shelf.
+      const fromBalance = await balanceUnitCost(db, companyId, row.item_id);
+      const item = fromBalance == null ? await db.prepare('SELECT unit_cost_cents FROM v_items WHERE id = ?').get(row.item_id) : null;
+      const unitCost = fromBalance == null ? (Number(item && item.unit_cost_cents) || 0) : fromBalance;
       await db.prepare(`INSERT INTO stock_count_lines (company_id, count_id, item_id, book_milli, counted_milli, unit_cost_cents)
                         VALUES (?, ?, ?, ?, NULL, ?)`)
-        .run(companyId, cid, row.item_id, Number(row.quantity_milli), Number(item && item.unit_cost_cents) || 0);
+        .run(companyId, cid, row.item_id, Number(row.quantity_milli), unitCost);
     }
     return cid;
   });
