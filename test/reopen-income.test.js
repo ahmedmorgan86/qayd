@@ -42,7 +42,7 @@ test('a reopened month is not counted again in the next month\'s income statemen
         { account_code: revenue.code, credit_cents: 100000 },
       ],
     }, 'owner');
-    await L.closePeriod(db, companyId, '2027-11', 'owner');
+    await L.closePeriod(db, companyId, '2027-11', 'owner', '2099-01-01');
   });
 
   const november = await withConnection(db, () => L.incomeStatement(db, companyId, '2027-11-01', '2027-11-30'));

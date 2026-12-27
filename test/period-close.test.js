@@ -47,7 +47,7 @@ async function companyWithInvoice({ draft = false } = {}) {
 test('a period with a draft in it is not closed, and says how many', { timeout: 30000 }, async () => {
   const { companyId } = await companyWithInvoice({ draft: true });
   await assert.rejects(
-    () => withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner'); }),
+    () => withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner', '2099-01-01'); }),
     (e) => { assert.equal(e.code, 'drafts_open'); assert.match(e.en, /1 draft/); return true; },
     'a period with a draft was closed',
   );
@@ -55,7 +55,7 @@ test('a period with a draft in it is not closed, and says how many', { timeout: 
 
 test('closing posts a closing entry, stops new postings, and refuses a second close', { timeout: 30000 }, async () => {
   const { companyId } = await companyWithInvoice();
-  const closed = await withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner'); });
+  const closed = await withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner', '2099-01-01'); });
   assert.ok(closed, 'closePeriod returned nothing');
 
   await withConnection(db, async () => {
@@ -85,7 +85,7 @@ test('closing posts a closing entry, stops new postings, and refuses a second cl
   );
 
   await assert.rejects(
-    () => withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner'); }),
+    () => withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner', '2099-01-01'); }),
     (e) => { assert.equal(e.code, 'already_closed'); return true; },
     'the same period was closed twice',
   );
@@ -93,7 +93,7 @@ test('closing posts a closing entry, stops new postings, and refuses a second cl
 
 test('reopening reverses the closing entry and lets the period take postings again', { timeout: 30000 }, async () => {
   const { companyId } = await companyWithInvoice();
-  await withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner'); });
+  await withConnection(db, async () => { await setTenant(db, companyId); return L.closePeriod(db, companyId, PERIOD, 'owner', '2099-01-01'); });
   await withConnection(db, async () => { await setTenant(db, companyId); return L.reopenPeriod(db, companyId, PERIOD, 'owner'); });
 
   await withConnection(db, async () => {

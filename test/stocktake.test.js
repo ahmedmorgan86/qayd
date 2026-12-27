@@ -119,7 +119,7 @@ test('a closed month refuses the posting, and another company sees none of it', 
   const made = await post('/stocktake', { code: 'SC-2', branch_id: String(branch.id), counted_on: new Date().toISOString().slice(0, 10) });
   const secondId = Number((flashOf(made).match(/\/stocktake\/(\d+)/) || [])[1]);
   await post(`/stocktake/${secondId}/count`, { item_id: String(item.id), counted: '6' });
-  await L.closePeriod(db, companyId, period, 'test');
+  await L.closePeriod(db, companyId, period, 'test', '2099-01-01');
   const refused = await post(`/stocktake/${secondId}/post`, {});
   assert.match(flashOf(refused), /مقفل|closed/i);
   await L.reopenPeriod(db, companyId, period, 'test');
