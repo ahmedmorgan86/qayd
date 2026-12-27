@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What to check after a deploy, in one command, with a number on every line.
 //
-//   node scripts/verify-live.mjs --base https://qayd-w27m.onrender.com --expect-sha <sha> \
+//   node scripts/verify-live.mjs --base https://qayd-1.onrender.com --expect-sha <sha> \
 //        --email probe-proof-mxuarjnz@example.invalid --password <from the vault>
 //
 // Every check runs even when an earlier one failed, because one run has to give the whole picture:
@@ -18,7 +18,7 @@ const arg = (name, fallback = null) => {
   return i > -1 && args[i + 1] ? args[i + 1] : fallback;
 };
 
-const BASE = (arg('base') || 'https://qayd-w27m.onrender.com').replace(/\/$/, '');
+const BASE = (arg('base') || 'https://qayd-1.onrender.com').replace(/\/$/, '');
 const EXPECT_SHA = arg('expect-sha');
 const EMAIL = arg('email') || 'probe-proof-mxuarjnz@example.invalid';
 const PASSWORD = arg('password') || process.env.QAYD_PROBE_PASSWORD;

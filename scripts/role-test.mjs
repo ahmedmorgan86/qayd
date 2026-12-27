@@ -5,13 +5,13 @@ import './lib/tmp-root.mjs';
 // /workspace/qayd-role-test.json before it touches anything, so a crash halfway cannot leave a
 // company nobody can sign into.
 //
-// Usage: node scripts/role-test.mjs https://qayd-w27m.onrender.com [--company "شركة اختبار الأدوار"]
+// Usage: node scripts/role-test.mjs https://qayd-1.onrender.com [--company "شركة اختبار الأدوار"]
 // It needs a browser: CHROME=/usr/bin/google-chrome, and puppeteer-core on the path.
 import puppeteer from 'puppeteer-core';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 
-const base = process.argv[2] || 'https://qayd-w27m.onrender.com';
+const base = process.argv[2] || 'https://qayd-1.onrender.com';
 const companyArg = process.argv.indexOf('--company');
 const COMPANY = companyArg > 0 ? process.argv[companyArg + 1] : 'شركة اختبار الأدوار';
 const STATE = '/workspace/qayd-role-test.json';

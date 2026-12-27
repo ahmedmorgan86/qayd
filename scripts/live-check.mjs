@@ -6,14 +6,14 @@ import './lib/tmp-root.mjs';
 // nothing there (an open list lost its padding exactly that way). This check reads the deployed
 // pages and fails when the deployed page differs from what the product is supposed to be.
 //
-// Usage: node scripts/live-check.mjs https://qayd-w27m.onrender.com
+// Usage: node scripts/live-check.mjs https://qayd-1.onrender.com
 // Exit code 1 on any failure, so a deploy job can turn red on it.
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const base = (process.argv[2] || 'https://qayd-w27m.onrender.com').replace(/\/$/, '');
+const base = (process.argv[2] || 'https://qayd-1.onrender.com').replace(/\/$/, '');
 // Public pages, the ones a visitor reaches without an account. A signed-in page needs a session
 // this script does not hold; the UI gate is what covers those, on the tree, before the push.
 const PAGES = ['/', '/landing', '/pricing', '/signin', '/signup'];

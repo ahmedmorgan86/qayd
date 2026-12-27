@@ -3,7 +3,7 @@
 // answer, whether the sidebar carries the links to them, and whether the dashboard and the income
 // statement open on the same month.
 //
-//   QAYD_PROBE_EMAIL=... QAYD_PROBE_PASSWORD=... node scripts/prove-live.mjs https://qayd-w27m.onrender.com
+//   QAYD_PROBE_EMAIL=... QAYD_PROBE_PASSWORD=... node scripts/prove-live.mjs https://qayd-1.onrender.com
 //
 // It prints one line per check and exits non-zero if any of them fails, so it can be run by hand and
 // by a wake without a human reading the output. Nothing here writes to the product: it signs in as a
