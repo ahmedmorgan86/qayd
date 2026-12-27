@@ -73,6 +73,10 @@ assert.equal(await account(), 40000, 'before the count the layers and the accoun
 
 test('a shortage on a fifo company takes its value and its units out of the layers', async () => {
   const id = await openCount('LC-1');
+  // The sheet says out loud which cost it carries, because it is not the item's own.
+  const sheet = await (await get(`/stocktake/${id}`)).text();
+  assert.match(sheet, /تكلفة الرصيد/, 'the sheet names the cost it carries');
+  assert.match(sheet, /التقييم بفرق حركات المخزون/, 'and says where that cost comes from');
   const line = (await ST.countLines(db, companyId, id)).find((l) => Number(l.item_id) === Number(item.id));
   assert.equal(Number(line.book_milli), 15000);
   // The sheet carries the balance's own cost, the same figure a sale takes: fifteen units worth
