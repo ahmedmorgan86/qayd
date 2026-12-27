@@ -70,7 +70,7 @@ test('an issue that spans the layers is posted at the sum of what each layer cos
   assert.equal(await cogsDebit(out.journal_entry_id), out.value_cents);
 });
 
-test('stock that never had a layer is valued at the item cost, and the shortfall is reported', async () => {
+test('stock that never had a layer is valued at the balance cost, and the shortfall is reported', async () => {
   const plain = await L.createItem(db, company, { code: 'FS-2', name_ar: 'صنف قديم', unit_cost_cents: 900 }, 'owner');
   await F.setCostMethod(db, company, 'average', 'owner');
   await I.recordMovement(db, company, { item_id: plain, branch_id: branch.id, kind: 'in',

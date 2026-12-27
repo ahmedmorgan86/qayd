@@ -57,7 +57,16 @@ export async function zeroValueStock(db, companyId) {
       COALESCE(SUM(CASE WHEN kind = 'in' THEN quantity_milli ELSE -quantity_milli END), 0) AS qty,
       COALESCE(SUM(CASE WHEN kind = 'in' THEN value_cents ELSE -value_cents END), 0) AS val
     FROM v_stock_movements GROUP BY item_id`).all();
-  const empty = rows.filter((r) => Number(r.qty) > 0 && Number(r.val) <= 0).map((r) => Number(r.item_id));
+  // The cost of a unit is what the balance divides to (stock-cost.js), rounded to the piastre. A
+  // balance worth one piastre over a thousand units costs nothing a sale can deduct, so it is here
+  // for the same reason a balance worth zero is: the filter has to be the cost's own test, not the
+  // raw value, or an item the books price at zero never reaches the card.
+  const empty = rows.filter((r) => {
+    const qty = Number(r.qty);
+    const val = Number(r.val);
+    if (!(qty > 0)) return false;
+    return val <= 0 || Math.round((val * 1000) / qty) <= 0;
+  }).map((r) => Number(r.item_id));
   if (!empty.length) return [];
   const items = await db.prepare('SELECT id, code, name_ar, name_en FROM v_items').all();
   return items.filter((i) => empty.includes(Number(i.id)));

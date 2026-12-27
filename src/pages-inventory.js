@@ -67,7 +67,7 @@ export function inventoryBody({ lang, items, branches, units, movements, stock, 
   const zeroNote = zeroValue.length
     ? `<div class="card" style="margin-bottom:var(--s2)">
         <b>${esc(L(lang, 'أصناف ليها رصيد وقيمتها صفر', 'Items holding stock worth nothing'))}: ${zeroValue.length}</b>
-        <span class="small muted">${esc(L(lang, 'اتسجلت بتكلفة صفر، فتكلفة بيعها بتتحسب صفر والربح بيطلع أكبر من الحقيقة. صحّح تكلفة الاستلام.', 'They were received at no cost, so a sale of them costs nothing and the profit reads higher than it is. Correct the receipt cost.'))}</span>
+        <span class="small muted">${esc(L(lang, 'اتسجلت بتكلفة صفر، فتكلفة بيعها بتتحسب صفر والربح بيطلع أكبر من الحقيقة. سجّل تسوية بالتكلفة الصح.', 'They were received at no cost, so a sale of them costs nothing and the profit reads higher than it is. Record an adjustment at the right cost.'))}</span>
         <div class="small mono">${zeroValue.map((i) => esc(`${i.code} — ${ar ? i.name_ar : (i.name_en || i.name_ar)}`)).join(' · ')}</div>
       </div>`
     : '';

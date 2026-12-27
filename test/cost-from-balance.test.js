@@ -206,6 +206,23 @@ test('a manual issue at no named cost takes the balance, not the item cost', { t
   assert.equal(out.balValue, 0, 'and the balance is not driven below zero');
 });
 
+test('a balance worth one piastre over a thousand units is worth nothing to a sale, and it is named', { timeout: 60000 }, async () => {
+  const companyId = await company();
+  const flagged = await withConnection(db, async () => {
+    await setTenant(db, companyId);
+    const itemId = await L.createItem(db, companyId, { code: 'SKU-THIN', name_ar: 'صنف رفيع', name_en: 'Thin', item_type: 'goods', track_stock: true }, 'owner');
+    // One unit at one piastre, then a thousand at no cost: the balance is one piastre over 1001
+    // units, so the cost of a unit rounds to zero. The raw value is positive, which is why the
+    // filter has to ask the cost, not the value.
+    await Inv.recordMovement(db, companyId, { item_id: itemId, kind: 'in', quantity: 1, unit_cost_cents: 1, moved_on: '2026-12-11' }, 'owner');
+    await Inv.recordMovement(db, companyId, { item_id: itemId, kind: 'in', quantity: 1000, unit_cost_cents: 0, moved_on: '2026-12-11' }, 'owner');
+    const { zeroValueStock } = await import('../src/stock-drift.js');
+    return await zeroValueStock(db, companyId);
+  });
+  assert.equal(flagged.length, 1, 'the item whose balance costs nothing is found even though its value is above zero');
+  assert.equal(flagged[0].code, 'SKU-THIN');
+});
+
 test('the stock screen names the items whose stock is worth nothing', { timeout: 60000 }, async () => {
   const companyId = await company();
   const flagged = await withConnection(db, async () => {
