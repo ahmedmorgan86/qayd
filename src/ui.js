@@ -682,6 +682,10 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
    that opens a screen is a place to go, so it is read as a tile, not as a paragraph. */
 .sec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
 .sec-grid>.card{margin:0;height:100%}
+/* A .two block holds two columns of its own. Left in one grid column it is squeezed to half the
+   page and its children to a third of that, which is how the periods table ended up in a narrow
+   strip beside an empty card. It spans the grid instead. */
+.sec-grid>.two{grid-column:1/-1}
 @media (max-width:900px){.sec-grid{grid-template-columns:minmax(0,1fr)}}
 /* A report's controls are one toolbar, not a stack of rows above the table. */
 .rep-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s1)}

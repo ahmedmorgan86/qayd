@@ -70,3 +70,13 @@ test('a console page paints the danger button in the danger colour, not the bran
   const brand = css.indexOf('.console .btn{');
   assert.ok(brand >= 0 && brand < at, 'and it comes after the rule it has to beat');
 });
+
+test('the two-column block spans the settings grid instead of being squeezed into one column', async () => {
+  // Measured on the deployed page at 1600px before this rule: .sec-grid gave the .two block 635 of
+  // 1294 px and its two children 371 and 240, so the periods table sat in a narrow strip.
+  const { CSS } = await import('../src/ui.js');
+  assert.match(CSS, /\.sec-grid>\.two\{grid-column:1\/-1\}/, 'the grid lets the two-column block span');
+  const { settingsBody } = await import('../src/pages-docs.js');
+  const html = settingsBody({ lang: 'ar', company: { name_ar: 'أ', name_en: 'A', rin: '1', activity_code: '1' }, etaCfg: { enabled: false }, periods: [], callback: null, missing: [] });
+  assert.match(html, /<div class="two">/, 'and settings still uses that block');
+});
