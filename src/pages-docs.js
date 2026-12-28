@@ -1022,14 +1022,14 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
     </div>
   </div>
   </div>
+  </div>
   <section class="danger-zone">
     <h2>${esc(L(lang, 'منطقة الخطر', 'Danger zone'))}</h2>
     <p class="small muted">${esc(L(lang,
       'الإجراء الوحيد هنا يوقف الكتابة على الشركة. باقي الإعدادات فوق بتغيّر الشكل أو البيانات، ومفيش فيها حاجة بتقفل الشركة.',
       'The one action here stops writing to the company. Everything above changes how it looks or what it holds; nothing above closes it.'))}</p>
     ${archiveCard({ lang, archivedAt })}
-  </section>
-</div>`;
+  </section>`;
 }
 
 // ---------- financial statements ----------

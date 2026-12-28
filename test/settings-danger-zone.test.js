@@ -42,3 +42,19 @@ test('an archived company is restored from the same place, and the restore is no
   assert.ok(html.indexOf('/settings/company/archive') < 0, 'and the archive form is not');
   assert.match(html, /<button class="btn" type="submit">/, 'restoring is not a destructive-looking button');
 });
+
+test('the danger section is outside the grid, not a cell in it', () => {
+  // The grid lays its children out side by side. A destructive action that sits in the grid is a
+  // card beside the harmless ones however late it comes, which is what this test exists to stop.
+  for (const lang of ['ar', 'en']) {
+    const html = render(lang);
+    const at = html.indexOf('<section class="danger-zone"');
+    assert.ok(at > 0, `the ${lang} page has the section`);
+    const before = html.slice(0, at);
+    let depth = 0;
+    for (const tag of before.match(/<div\b|<\/div>/g) || []) depth += tag === '</div>' ? -1 : 1;
+    assert.equal(depth, 0, `the ${lang} section sits outside every open div, so it is not a grid cell`);
+    const grid = before.indexOf('<div class="sec-grid">');
+    assert.ok(grid >= 0 && grid < at, `and the grid comes before it on the ${lang} page`);
+  }
+});
