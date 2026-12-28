@@ -81,6 +81,9 @@ export function importPanel({ lang, entity, title, kind }) {
     .q-import-mode label{display:flex;gap:var(--s1);align-items:center;font-size:.9rem}
     .q-import-out:empty{display:none}
     .q-import-sum{margin-block:var(--s2);display:flex;gap:var(--s2);flex-wrap:wrap;font-size:.9rem}
+    .q-import-warn{margin-block:var(--s2);padding:var(--s2);border:1px solid var(--warn);background:var(--warn-soft);border-radius:var(--r-in);color:var(--ink);font-size:.9rem}
+    .q-import-warn ul{margin:var(--s1) 0;padding-inline-start:1.1rem}
+    .q-import-warn li{margin-block:2px}
     .q-import-sum b{font-variant-numeric:tabular-nums}
     .q-import-tablewrap{overflow-x:auto;margin-block-start:var(--s2)}
     .q-import-scrollhint{margin:var(--s1) 0 0;font-size:.8rem;color:var(--muted,#6b7280)}
@@ -152,7 +155,17 @@ export function importPanel({ lang, entity, title, kind }) {
         + '<span>' + t('مكرر', 'Duplicates') + ' <b>' + s.duplicates + '</b></span>'
         + (data.sheet ? '<span>' + t('الشيت', 'Sheet') + ' <b>' + esc(data.sheet) + '</b></span>' : '')
         + (s.totals ? '<span>' + t('صف إجمالي متخطى', 'Total rows skipped') + ' <b>' + s.totals + '</b></span>' : '')
+        + (s.warnings ? '<span>' + t('تحذيرات', 'Warnings') + ' <b>' + s.warnings + '</b></span>' : '')
         + '</div>';
+      // A warning is not a refusal: the rows are saved. It is said here, before the reader leaves the
+      // screen, because what a zero cost does shows up weeks later on the stock and profit screens.
+      if (s.warnings && (data.warnings || []).length) {
+        html += '<div class="q-import-warn"><b>' + t('اتحفظ، بس في حاجة تاخد بالك منها', 'Saved, with something to know')
+          + '</b><ul>' + data.warnings.map(function (w) {
+            return '<li>' + t('السطر ', 'Row ') + '<span class="mono">' + esc(String(w.line)) + '</span>: ' + esc(w.message) + '</li>';
+          }).join('') + '</ul>'
+          + '<div class="q-hint">' + t('الكمية اتحفظت زي ما هي. صحّح التكلفة بتسوية مخزون بالتكلفة الصح.', 'The quantity is saved as it is. Correct the cost with a stock adjustment at the right cost.') + '</div></div>';
+      }
       if (s.errors) html += '<p class="q-import-bad">' + t('ملف فيه أخطاء مش هيتحفظ منه ولا سطر. صلّح الأسطر المعلّمة وارفع تاني.', 'Nothing is saved while the file has errors. Fix the marked rows and upload again.') + '</p>';
       html += '<div class="q-import-tablewrap"><table class="q-import-table">' + head + body + '</table></div>';
       if (commit) {

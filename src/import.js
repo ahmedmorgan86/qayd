@@ -690,6 +690,11 @@ export const ENTITIES = {
         throw err;
       }
     },
+    // A zero cost is legal and it is saved; what it does to the books is not visible on the row, so
+    // the import says it once and the stock screen names the item afterwards.
+    warn: (rec) => (Number(rec.cost) === 0 && Number(rec.qty) > 0
+      ? 'الكمية اتسجلت بتكلفة صفر: تكلفة بيعها هتتحسب صفر، والربح هيطلع أكبر من الحقيقة'
+      : null),
   },
   branches: {
     route: '/inventory',
@@ -993,6 +998,9 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
+  // A row can be saved and still be worth saying something about. The import never refuses a row for
+  // it: the sheet is written, and the reader is told what it will cost them later.
+  const warnings = [];
   // A batch entity writes the whole sheet once, after every row has been read and checked, so the
   // lines that reach it are the lines that passed. Nothing is written while any row has a problem.
   const valid = [];
@@ -1029,6 +1037,10 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
             else if (action === 'insert') { await e.insert(db, companyId, rec, actor); inserted += 1; }
             else if (action === 'update') { await e.update(db, companyId, rec); updated += 1; }
             else skipped += 1;
+            if (!e.batch && action !== 'skip' && e.warn) {
+              const said = e.warn(rec);
+              if (said) warnings.push({ line: row.line, message: said });
+            }
           } catch (err) {
             if (!(err instanceof DomainError)) throw err;
             errors.push({ column: '', message: err.ar || err.message });
@@ -1074,6 +1086,7 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
   }
   return {
     rows: results,
+    warnings,
     sheet: parsed.sheetName,
     columns: e.columns.map((c) => ({ key: c.key, label: c.ar })),
     summary: {
@@ -1081,6 +1094,7 @@ async function run(db, companyId, entity, buffer, { mode = 'skip', actor = 'owne
       ok: results.filter((r) => !r.errors.length).length,
       errors: results.filter((r) => r.errors.length).length,
       duplicates: results.filter((r) => r.action === 'skip' || r.action === 'update').length,
+      warnings: warnings.length,
       totals: results.filter((r) => r.action === 'total').length,
       inserted: dryRun ? 0 : inserted,
       updated: dryRun ? 0 : updated,
