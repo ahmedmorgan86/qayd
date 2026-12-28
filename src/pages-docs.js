@@ -852,6 +852,21 @@ export function accountBody({ lang, mv, periods }) {
     }));
 }
 
+// One row shape for the settings screen: the label at the start of the row and its value at the end,
+// so a column of settings reads down one edge instead of zig-zagging. A row that opens another screen
+// carries a chevron; a row that reports a state carries the state and nothing to click. Both are one
+// 16px line icon in --muted, because the screen has one kind of icon and one size of it.
+const CHEVRON = '<svg class="set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+
+function setRow({ label, value }) {
+  return `<div class="set-row"><span class="set-t">${esc(label)}</span><span class="set-v">${esc(value)}</span></div>`;
+}
+
+function setLink({ href, label, note }) {
+  return `<a class="set-row" href="${esc(href)}"><span><span class="set-t">${esc(label)}</span>${
+    note ? `<span class="small muted"> · ${esc(note)}</span>` : ''}</span>${CHEVRON}</a>`;
+}
+
 // The security card: where the account's own locks live. Both screens existed but only by typing the
 // address, which is not a place a person can find.
 function securityCard({ lang, twoFactor }) {
@@ -861,15 +876,17 @@ function securityCard({ lang, twoFactor }) {
     <p class="small muted" style="margin-top:0">${L2(
       'من هنا تقفل حسابك: كلمة المرور، والتحقق بخطوتين، والأجهزة اللي الحساب مفتوح عليها.',
       'The account\'s own locks: the second factor at sign-in, and the devices this account is signed in on.')}</p>
-    <p class="small" style="margin:0 0 var(--s1)">
-      <b>${L2('التحقق بخطوتين', 'Two-factor')}</b> ·
-      ${twoFactor.enabled
-        ? L2('مفعّل: الدخول بيطلب كود من تليفونك.', 'On: signing in asks for a code from your phone.')
-        : L2('غير مفعّل. تقدر تشغّله في أي وقت، وهو اختياري.', 'Off. You can switch it on at any time; it is optional.')}
-    </p>
-    <div class="actions">
-      <a class="btn" href="/account/two-factor">${twoFactor.enabled ? L2('إدارة التحقق بخطوتين', 'Manage two-factor') : L2('تشغيل التحقق بخطوتين', 'Switch two-factor on')}</a>
-      <a class="btn ghost" href="/account/sessions">${L2('الأجهزة والجلسات', 'Devices and sessions')}</a>
+    <div class="set-list">
+      ${setRow({
+        label: L(lang, 'التحقق بخطوتين', 'Two-factor'),
+        value: twoFactor.enabled ? L(lang, 'مفعّل', 'On') : L(lang, 'غير مفعّل', 'Off'),
+      })}
+      ${setLink({
+        href: '/account/two-factor',
+        label: twoFactor.enabled ? L(lang, 'إدارة التحقق بخطوتين', 'Manage two-factor') : L(lang, 'تشغيل التحقق بخطوتين', 'Switch two-factor on'),
+        note: L(lang, 'الدخول بيطلب كود من تليفونك', 'signing in asks for a code from your phone'),
+      })}
+      ${setLink({ href: '/account/sessions', label: L(lang, 'الأجهزة والجلسات', 'Devices and sessions') })}
     </div>
   </div>`;
 }
@@ -915,14 +932,14 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
       'نسخة مشفرة من كل البيانات تُكتب تلقائيًا كل يوم، واستعادة من داخل التطبيق. الملف بيحمل دفاتر كل الشركات، فالصفحة دي لمالك المنصّة وحده.',
       'An encrypted copy of everything, written every day, and a restore from inside the app. The file holds every company\'s books, so this screen belongs to the platform owner alone.'))}</p>
-    <a class="btn" href="/settings/backup">${esc(L(lang, 'النسخ والاستعادة', 'Backup and restore'))}</a>
+    <div class="set-list">${setLink({ href: '/settings/backup', label: L(lang, 'النسخ والاستعادة', 'Backup and restore') })}</div>
   </div>` : ''}
   <div class="card">
     <h2>${esc(L(lang, 'واتساب', 'WhatsApp'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
       'كل شركة ليها جلسة واتساب على تليفونها هي، بكود بيتقرأ من الموبايل. الفواتير وكشوف الحساب بتتحط في الطابور وبس تخرج من الجلسة دي.',
       'Every company has its own WhatsApp session on its own phone, linked with a code read from that phone. Invoices and statements wait in the queue and leave from that session only.'))}</p>
-    <a class="btn" href="/settings/whatsapp">${esc(L(lang, 'جلسة واتساب', 'WhatsApp session'))}</a>
+    <div class="set-list">${setLink({ href: '/settings/whatsapp', label: L(lang, 'جلسة واتساب', 'WhatsApp session') })}</div>
   </div>
   <div class="two">
   <div class="card">

@@ -686,6 +686,16 @@ label{display:block;font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(
    page and its children to a third of that, which is how the periods table ended up in a narrow
    strip beside an empty card. It spans the grid instead. */
 .sec-grid>.two{grid-column:1/-1}
+/* Settings rows: the label at the start of the row and the value at the end, so the column reads down
+   one edge. A row that opens a screen carries the one icon this screen has, a 16px grey chevron. */
+.set-list{display:flex;flex-direction:column}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s1);min-height:44px;padding:var(--s1) 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.set-list>.set-row:first-child{border-top:0}
+a.set-row{border-radius:var(--r-in)}
+a.set-row:hover{background:var(--surface-2)}
+.set-t{font-weight:var(--w-label)}
+.set-v{color:var(--muted)}
+.set-chev{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:900px){.sec-grid{grid-template-columns:minmax(0,1fr)}}
 /* A report's controls are one toolbar, not a stack of rows above the table. */
 .rep-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s1)}
