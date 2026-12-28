@@ -58,3 +58,15 @@ test('the danger section is outside the grid, not a cell in it', () => {
     assert.ok(grid >= 0 && grid < at, `and the grid comes before it on the ${lang} page`);
   }
 });
+
+test('a console page paints the danger button in the danger colour, not the brand colour', async () => {
+  // .console .btn is as specific as .btn.danger and later in the sheet, so the danger colour lost on
+  // every console page. Measured on the deployed settings screen: the archive button computed to
+  // rgb(25, 99, 77), the brand green, while --bad is #a5342c.
+  const { CSS } = await import('../src/ui.js');
+  const css = CSS;
+  assert.match(css, /\.console \.btn\.danger\{[^}]*var\(--bad\)/, 'the console sheet carries a danger rule');
+  const at = css.indexOf('.console .btn.danger{');
+  const brand = css.indexOf('.console .btn{');
+  assert.ok(brand >= 0 && brand < at, 'and it comes after the rule it has to beat');
+});

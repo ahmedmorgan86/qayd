@@ -1297,6 +1297,10 @@ details[open]>.co-menu,details[open]>.tb-menu{
 .console .num{text-align:end}
 .console .btn{background:var(--brand);color:var(--brand-ink);border:1px solid transparent;border-radius:var(--r-in);font-weight:var(--w-label)}
 .console .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong)}
+/* .console .btn is as specific as .btn.danger and comes later in this sheet, so a danger button on a
+   console page was painted brand green: the archive and restore buttons read as ordinary primary
+   actions. This puts the danger colour back where the page is a console. */
+.console .btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .console .card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s1);margin-bottom:var(--s2)}
 .console .card-head h2{margin:0;font-size:var(--fs-md);color:var(--ink)}
 .console .more{font-size:var(--fs-xs);color:var(--brand);white-space:nowrap}
