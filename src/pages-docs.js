@@ -897,7 +897,7 @@ function archiveCard({ lang, archivedAt }) {
   return `<div class="card" id="archive">
     <h2>${esc(L('أرشفة الشركة', 'Archive the company'))}</h2>
     <p class="small">${esc(L('الأرشفة تشيل الشركة من القوايم ومن التبديل، وتخلّي الكتب للقراءة والتصدير. مفيش حذف لأي قيد مرحّل.', 'Archiving takes the company out of the lists and the switcher and leaves its books readable and exportable. No posted entry is deleted.'))}</p>
-    <form method="post" action="/settings/company/archive"><button class="btn ghost" type="submit">${esc(L('أرشف الشركة', 'Archive the company'))}</button></form>
+    <form method="post" action="/settings/company/archive"><button class="btn danger" type="submit">${esc(L('أرشف الشركة', 'Archive the company'))}</button></form>
   </div>`;
 }
 
@@ -910,7 +910,6 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
   // own page keeps the wide single column that a form wants.
   return `<div class="sec-grid">${themeCard({ lang, theme })}
   ${securityCard({ lang, twoFactor })}
-  ${archiveCard({ lang, archivedAt })}
   ${platform ? `<div class="card">
     <h2>${esc(L(lang, 'النسخ الاحتياطي والاستعادة', 'Backup and restore'))}</h2>
     <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
@@ -1022,7 +1021,15 @@ export function settingsBody({ lang, company, etaCfg, periods, callback, missing
             : `<form method="post" action="/periods/reopen"><input type="hidden" name="period" value="${esc(p.period)}"><button class="btn ghost sm">${esc(L(lang, 'إعادة فتح', 'Reopen'))}</button></form>`}</td></tr>`).join('')}</tbody></table>
     </div>
   </div>
-</div></div>`;
+  </div>
+  <section class="danger-zone">
+    <h2>${esc(L(lang, 'منطقة الخطر', 'Danger zone'))}</h2>
+    <p class="small muted">${esc(L(lang,
+      'الإجراء الوحيد هنا يوقف الكتابة على الشركة. باقي الإعدادات فوق بتغيّر الشكل أو البيانات، ومفيش فيها حاجة بتقفل الشركة.',
+      'The one action here stops writing to the company. Everything above changes how it looks or what it holds; nothing above closes it.'))}</p>
+    ${archiveCard({ lang, archivedAt })}
+  </section>
+</div>`;
 }
 
 // ---------- financial statements ----------
