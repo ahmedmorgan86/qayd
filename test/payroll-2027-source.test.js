@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { allCompanies } from './support/tenant.js';
+import { allCompanies, createCompany } from './support/tenant.js';
 
 process.env.QAYD_DB = path.join(os.tmpdir(), `qayd-payroll-2027-${Date.now()}.db`);
 process.env.QAYD_SEED = '1';
@@ -21,6 +21,7 @@ await new Promise((r) => (mod.server.listening ? r() : mod.server.once('listenin
 test.after(() => { try { mod.server.close(); } catch { /* already closed */ } });
 
 const Pay = await import('../src/payroll.js');
+const { payrollBody } = await import('../src/pages-payroll.js');
 const { setTenant } = await import('../src/db.js');
 const seeded = (await allCompanies(db, '*'))[0];
 const COMPANY = seeded.id;
@@ -86,4 +87,54 @@ test('a posted run keeps its own figures when the next year is run', async () =>
   assert.equal(Number(jan.employer_insurance_cents), Math.round((1_930_000 * janRow.employer_rate_bp) / 10000),
     'the employer share is charged at the 2027 rate to the company');
   assert.equal(Number(jan.insurance_cents), Number(janLines[0].insurance_cents), 'and the run total matches the employee line');
+});
+
+// The share a company confirmed is its own setting, and the new year does not move it. That is the
+// right way round, but it means a January run is computed on last year's share unless someone says
+// so. The screen says so. Nothing is changed automatically - the company confirms the new figure.
+test('a company still on the 2026 share is told, and a company that confirmed 11.5% is not', async () => {
+  const co = await createCompany(db, { name_ar: 'شركة النسبة', name_en: 'Share Co' });
+  await setTenant(db, co);
+
+  // Nothing confirmed yet: the run itself refuses, and this is a different message.
+  const fresh = await Pay.insuranceSettings(db, co);
+  assert.equal(fresh.is_default, true, 'a company that never confirmed a share is on the fallback');
+  assert.equal(Pay.staleShareNotice({ employee_bp: fresh.employee_bp, is_default: fresh.is_default, period: '2027-01' }), null,
+    'no banner before the company has confirmed anything: the run refuses instead');
+
+  // 2026: the company confirms 11%, and the screen is quiet all year.
+  await Pay.setInsuranceRate(db, co, { employee_bp: 1100, employer_bp: 1875 }, 'owner');
+  const on2026 = await Pay.insuranceSettings(db, co);
+  assert.equal(on2026.is_default, false);
+  for (const period of ['2026-12', '2026-01']) {
+    assert.equal(Pay.staleShareNotice({ employee_bp: on2026.employee_bp, is_default: on2026.is_default, period }), null,
+      `no banner in ${period}: the confirmed share is the share in force`);
+  }
+
+  // January 2027 arrives and the company is still on 11%: now the screen says so, and says the
+  // figure it is missing, without touching the setting.
+  const notice = Pay.staleShareNotice({ employee_bp: on2026.employee_bp, is_default: on2026.is_default, period: '2027-01' });
+  assert.deepEqual(notice, { period: '2027-01', from: '2027-01-01', current_bp: 1100, required_bp: 1150 },
+    'the banner carries the saved share and the share in force, nothing else');
+  assert.equal((await Pay.insuranceSettings(db, co)).employee_bp, 1100,
+    'and the saved share is untouched: the banner is a warning, not a change');
+
+  const ar = payrollBody({ lang: 'ar', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
+    insurance: on2026, period: '2027-01', today: '2027-01-05', shareNotice: notice });
+  assert.match(ar, /نسبتك لسه على 2026/, 'the Arabic payroll screen shows the banner, naming the year it is stuck on');
+  assert.match(ar, /11\.5%/, 'with the share that is now in force');
+  assert.match(ar, /11%/, 'and the one the company is still on');
+  const en = payrollBody({ lang: 'en', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
+    insurance: on2026, period: '2027-01', today: '2027-01-05', shareNotice: notice });
+  assert.match(en, /still on 2026/, 'and so does the English one');
+
+  // The company confirms 11.5%: the banner goes away on its own.
+  await Pay.setInsuranceRate(db, co, { employee_bp: 1150, employer_bp: 1925 }, 'owner');
+  const confirmed = await Pay.insuranceSettings(db, co);
+  assert.equal(Pay.staleShareNotice({ employee_bp: confirmed.employee_bp, is_default: confirmed.is_default, period: '2027-01' }), null,
+    'a company that confirmed the 2027 share sees no banner');
+  const quiet = payrollBody({ lang: 'ar', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
+    insurance: confirmed, period: '2027-01', today: '2027-01-05',
+    shareNotice: Pay.staleShareNotice({ employee_bp: confirmed.employee_bp, is_default: confirmed.is_default, period: '2027-01' }) });
+  assert.doesNotMatch(quiet, /نسبتك لسه على 2026/, 'and the screen is clean');
 });

@@ -185,6 +185,26 @@ export function branchShareBp(side, period, branches = INSURANCE_BRANCHES) {
   return (branches[side] || []).reduce((sum, b) => sum + Number(b[year] || 0), 0);
 }
 
+// A company confirms its own share, and the year does not move it: a company that confirmed 11% in
+// 2026 keeps being charged 11% in January 2027 until it confirms the new figure. That is the right
+// way round - the rate is the company's own decision, not something a date changes under it - but it
+// means the first 2027 run can be computed on last year's share without anyone noticing. This is the
+// fact the payroll screen says out loud. It changes nothing.
+export function staleShareNotice({ employee_bp, is_default = false, period }, table = INSURANCE_PERIODS) {
+  // A company that never confirmed a share is refused by the run itself; that is a different message.
+  if (is_default) return null;
+  const band = insurancePeriodFor(period, table);
+  if (!band) return null;
+  const confirmed = Number(employee_bp);
+  if (!Number.isFinite(confirmed) || confirmed >= band.employee_rate_bp) return null;
+  return {
+    period: String(period).slice(0, 7),
+    from: band.from,
+    current_bp: confirmed,
+    required_bp: band.employee_rate_bp,
+  };
+}
+
 // The row that covers a payroll month. A month no row covers is refused rather than paid on last
 // year's numbers: a wage figure that quietly came from the wrong year is the defect this prevents.
 export function insurancePeriodFor(period, table = INSURANCE_PERIODS) {

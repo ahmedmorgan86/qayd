@@ -4,7 +4,7 @@ import { L, fmtDate, fmtDayFirst, dateHint } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
 
-export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today, values = null }) {
+export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today, shareNotice = null, values = null }) {
   const ar = lang !== 'en';
   const money = (c) => fmtMoney(c, ar ? 'ar' : 'en');
 
@@ -37,7 +37,25 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
     </tr>`).join('');
 
   const blocked = !rates.verified;
-  return `<div class="card">
+  // The share a company confirmed is its own setting and the year does not move it, so the first run
+  // of a new year can be computed on last year's share with nobody noticing. Said here, changed
+  // nowhere: the company confirms the new figure, or it does not.
+  const shareCard = shareNotice ? (() => {
+    const prevYear = Number(shareNotice.from.slice(0, 4)) - 1;
+    const from = fmtDate(shareNotice.from, lang);
+    const cur = shareNotice.current_bp / 100;
+    const req = shareNotice.required_bp / 100;
+    return `<div class="card" style="background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink)">
+    <h2>${esc(L(lang, `نسبتك لسه على ${prevYear}`, `Your share is still on ${prevYear}`))}</h2>
+    <p class="small" style="margin:0 0 var(--s1)">${esc(L(lang,
+      `النسبة الجديدة ${req}% من ${from}. المرتب بيتحسب بنسبتك المحفوظة ${cur}% لحد ما تأكدها.`,
+      `The new share is ${req}% from ${from}. A run uses your saved ${cur}% until you confirm it.`))}</p>
+    <p class="small muted" style="margin:0">${esc(L(lang,
+      'التأكيد من كارت التأمينات تحت: النسبة الجديدة تُكتب هناك باليد، والنظام مش بيغيّرها لوحده.',
+      'Confirm it in the insurance card below: the new share is typed there by hand, and the system never changes it on its own.'))}</p>
+  </div>`;
+  })() : '';
+  return shareCard + `<div class="card">
     <div class="actions" style="justify-content:space-between;margin-bottom:var(--s1)">
       <h2 style="margin:0">${esc(L(lang, 'الموظفون', 'Staff'))}</h2>
       <span class="small muted">${esc(String(employees.length))} ${esc(L(lang, 'موظف', 'employees'))}</span>
