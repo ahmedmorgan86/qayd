@@ -141,15 +141,16 @@ export const INSURANCE_PERIODS = [
     // work injuries, the establishment's risk rate, unemployment, the bonus fund - so those stay at
     // their 2026 rates here, which is an assumption and is written down as one rather than presented
     // as an announced figure.
-    // The link is the state's own announcement of the figures (National Media Authority, 22 December
-    // 2026) because it is the one that reads: the State Information Service article at the address
-    // this was first cited from answers 404 on 22 December, and the Authority's own news page is a
-    // list that loads by script. Neither is invented and neither is quoted for a figure it does not
-    // carry - the numbers above are the ones the announcement states.
+    // The link is the Authority's own news page for the announcement (22 December 2026), read on
+    // 29 December 2026: it states the floor 3,200, the ceiling 19,300 and the old-age, disability
+    // and death insurance at 22% split 12.5% on the employer and 9.5% on the insured person. The
+    // Authority's news list loads by script, but each announcement has its own page, and this is the
+    // one for 2027. What the page does not say is the other branches, and they stay at 2026 rates
+    // above, written down as an assumption.
     gazetted: false, announced_at: '2026-12-22',
-    source_ar: 'بحسب ما نقلته الهيئة الوطنية للإعلام (ماسبيرو، 22 ديسمبر 2026) عن رئيس مجلس إدارة الهيئة القومية للتأمين الاجتماعي: الحد الأدنى لأجر الاشتراك 3,200 والأقصى 19,300 من 1 يناير 2027، وإجمالي تأمين الشيخوخة والعجز والوفاة يرتفع نقطة واحدة إلى 22% (9.5% على المؤمن عليه و12.5% على صاحب العمل). لم يُنشر في الوقائع المصرية بعد',
-    source_en: 'As reported by the National Media Authority (Maspero, 22 December 2026) from the chairman of the National Authority for Social Insurance: the insured wage floor rises to 3,200 and the ceiling to 19,300 from 1 January 2027, and the old-age, disability and death insurance rises by one point to 22% (9.5% on the insured person, 12.5% on the employer). Not yet published in the Official Gazette',
-    source_url: 'https://www.maspero.eg/egypt/2026/12/22/1016360/%D8%A7%D9%84%D8%AA%D8%A3%D9%85%D9%8A%D9%86%D8%A7%D8%AA%D8%B1%D9%81%D8%B9-%D8%A7%D9%84%D8%AD%D8%AF%D9%8A%D9%86-%D8%A7%D9%84%D8%A3%D8%AF%D9%86%D9%89-%D9%88%D8%A7%D9%84%D8%A3%D9%82%D8%B5%D9%89-%D9%84%D8%A3%D8%AC%D8%B1-%D8%A7%D9%84%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83-%D8%A7%D9%84%D8%AA%D8%A3%D9%85%D9%8A%D9%86%D9%8A-%D8%A8%D8%AF%D8%A1%D8%A7-%D9%85%D9%86-%D9%8A%D9%86%D8%A7%D9%8A%D8%B12027',
+    source_ar: 'الهيئة القومية للتأمين الاجتماعي، خبر 22 ديسمبر 2026: الحد الأدنى لأجر الاشتراك 3,200 والأقصى 19,300 من 1 يناير 2027، وإجمالي تأمين الشيخوخة والعجز والوفاة يرتفع نقطة واحدة إلى 22% (9.5% على المؤمن عليه و12.5% على صاحب العمل). لم يُنشر في الوقائع المصرية بعد',
+    source_en: 'National Authority for Social Insurance, announcement of 22 December 2026: the insured wage floor is 3,200 and the ceiling 19,300 from 1 January 2027, and the old-age, disability and death insurance rises by one point to 22% (9.5% on the insured person, 12.5% on the employer). Not yet published in the Official Gazette',
+    source_url: 'https://www.nosi.gov.eg/ar/News/Pages/2026-12-22.aspx',
   },
 ];
 
