@@ -3395,9 +3395,13 @@ document.getElementById('f').addEventListener('load', function () {
     const latest = runs[0];
     const lines = latest ? await Pay.runLines(db, companyId, latest.id) : [];
     const month = new Date().toISOString().slice(0, 7);
+    const insurance = await Pay.insuranceSettings(db, companyId);
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
-      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance: await Pay.insuranceSettings(db, companyId),
+      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance,
+        // The share is the company's own setting and a new year does not move it, so a January run
+        // would be computed on last year's share in silence. The screen says so; nothing changes it.
+        shareNotice: Pay.staleShareNotice({ employee_bp: insurance.employee_bp, is_default: insurance.is_default, period: month }),
         period: month, today: todayIso(), values: draftValues(url) }) + importPanel({ lang, entity: 'employees', title: 'employees' }), flash);
     return;
   }
