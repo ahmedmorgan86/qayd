@@ -11,6 +11,7 @@
 // needs a third-party host to draw its words is a page that is blank when that host is slow or
 // blocked.
 import { themeCssFromBase, parseBlock, buildTheme } from './palette.js';
+import { TRANSITIONS_CSS } from './transitions.js';
 
 export const PUBLIC_CSS = `
 /* ---------- type ----------
@@ -427,7 +428,7 @@ html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity var(--d
 /* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
    button in the console theme is a button a thumb misses. */
 a.btn.btn{min-height:44px;min-width:44px}
-
+${TRANSITIONS_CSS}
 `;
 
 // The brand mark and the icon set, as one sprite. The mark is the geometric ledger: three
