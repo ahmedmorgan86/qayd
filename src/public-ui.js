@@ -69,7 +69,11 @@ export const PUBLIC_CSS = `
   --shadow:0 4px 16px rgba(20,60,37,.10);
   --sh-1:var(--shadow); --sh-2:var(--shadow); --sh-3:var(--shadow);
 
-  --dur:200ms; --ease:cubic-bezier(.16,1,.3,1);
+  /* Two durations and one curve. 200ms is a thing answering a hand (hover, press, a control
+     settling); 280ms is a block arriving on the screen. Nothing on this site is timed at the
+     0.5-0.8s a template animation uses, because a page that is still moving after a third of a
+     second is a page being watched instead of read. */
+  --dur:200ms; --dur-in:280ms; --ease:cubic-bezier(.16,1,.3,1);
 
   /* The ramp's four weights. Cairo is tight in the counters, so nothing lighter than 400
      is used for reading and nothing heavier than 700 for a heading. */
@@ -217,14 +221,14 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
 .feature{padding:var(--sp-6);border:1px solid var(--line);background:var(--surface);
   border-radius:var(--r-lg);min-height:190px;
-  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),
-             transform var(--dur) var(--ease),background var(--dur) var(--ease)}
+  transition:border-color var(--dur) var(--ease),transform var(--dur) var(--ease),
+             background var(--dur) var(--ease)}
 /* The cards answer a pointer, and only a pointer that can hover: a touch screen must never be
    left with a card stuck in its hovered state after a tap. The card lifts, its border and its
    icon tile warm up, and the icon rises a pixel - enough to say the card is live without the
    page moving under the reader. */
 @media (hover:hover) and (pointer:fine){
-  .feature:hover{border-color:var(--green-line);box-shadow:var(--sh-2);transform:translateY(-3px);
+  .feature:hover{border-color:var(--green-line);transform:translateY(-3px);
     background:var(--surface-2)}
   .feature:hover .feature-icon{background:var(--green-tint);color:var(--green-deep)}
   .feature:hover .feature-icon .ico{transform:translateY(-1px)}
@@ -276,7 +280,7 @@ html[lang="en"] .btn .ico[href],html[lang="en"] .btn svg.ico{transform:scaleX(-1
 /* The bento cards arrive one after another instead of as one block. */
 html.motion .features[data-reveal] .feature{opacity:0;transform:translateY(10px)}
 html.motion .features[data-reveal].in .feature{opacity:1;transform:none;
-  transition:opacity .45s var(--ease),transform .45s var(--ease);transition-delay:calc(var(--k,0) * 70ms)}
+  transition:opacity var(--dur-in) var(--ease),transform var(--dur-in) var(--ease);transition-delay:calc(var(--k,0) * 50ms)}
 html.motion .features[data-reveal] .feature:nth-child(1){--k:0}
 html.motion .features[data-reveal] .feature:nth-child(2){--k:1}
 html.motion .features[data-reveal] .feature:nth-child(3){--k:2}
@@ -396,8 +400,11 @@ html.motion .features[data-reveal] .feature:nth-child(6){--k:5}
    they are simply there. */
 @keyframes q-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes q-settle{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-html.motion .lp-hero [data-intro]{opacity:0;animation:q-rise .62s var(--ease) both;animation-delay:calc(var(--i,0) * 85ms)}
-html.motion .lp-hero .preview[data-intro]{animation-name:q-settle;animation-duration:.8s}
+html.motion .lp-hero [data-intro]{opacity:0;animation:q-rise var(--dur-in) var(--ease) both;animation-delay:calc(var(--i,0) * 45ms)}
+html.motion .lp-hero .preview[data-intro]{animation-name:q-settle;animation-duration:var(--dur-in)}
+/* One effect per screen. The hero arrives; the illustration inside it does not also move, because
+   two things animating in the same place is the layered look the brief calls out. The graph is
+   drawn complete in the markup, and this is the note that keeps the next hand from adding a third. */
 @media (prefers-reduced-motion:reduce){
   html.motion .lp-hero [data-intro]{opacity:1;animation:none;transform:none}
 }
@@ -405,11 +412,18 @@ html.motion .lp-hero .preview[data-intro]{animation-name:q-settle;animation-dura
 /* Motion. The hidden state exists only once motion.js has decided the page may animate:
    without that class, and without JavaScript, everything is simply visible. */
 html.motion [data-reveal]{opacity:0;transform:translateY(10px)}
-html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity .45s ease,transform .45s ease}
+html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity var(--dur-in) var(--ease),transform var(--dur-in) var(--ease)}
 @media (prefers-reduced-motion:reduce){
   html.motion [data-reveal],html.motion [data-reveal].in{opacity:1;transform:none;transition:none}
 }
-::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+/* A page change is a cross-fade, not a flash of white: the browser's own cross-document view
+   transition, which is CSS and nothing else - no script, no library, and a browser without it
+   navigates exactly as before. The language switch used to do this by hand in motion.js; the
+   at-rule gives it every link on the site, and reduced motion turns it off. */
+@media (prefers-reduced-motion: no-preference){
+  @view-transition{navigation:auto}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+}
 /* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
    button in the console theme is a button a thumb misses. */
 a.btn.btn{min-height:44px;min-width:44px}

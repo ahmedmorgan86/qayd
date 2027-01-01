@@ -215,7 +215,9 @@ export const CSS = `
    no scale, nothing that moves twice. */
 a,.btn,.nav a,.docrow,.theme-opt,.pill,.delta,input,select,textarea,details>summary,
 tbody tr,.kcard,.theme-dot{transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),
-  color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),opacity var(--dur) var(--ease)}
+  color var(--dur) var(--ease),opacity var(--dur) var(--ease)}
+/* A shadow is not animated anywhere in the product: it is the most expensive thing on this list to
+   repaint, and a shadow that fades is a shadow nobody asked to watch. It appears, or it does not. */
 
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
@@ -1006,8 +1008,18 @@ body[data-menu="open"] .menu-sheet{display:block}
 .theme-swatch b{font-size:var(--fs-sm);line-height:var(--lh-6);white-space:nowrap}
 /* The tick is white with a dark edge, so the same mark is readable on the lightest dot and on
    the darkest one without knowing which colour the tile carries. */
+.theme-swatch:not(.on) .theme-check{display:none}
 .theme-check{width:16px;height:16px;color:#fff;
   filter:drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 1px 0 rgba(0,0,0,.75))}
+/* The preview bar under the swatches. It is the only thing that writes a choice: a swatch paints
+   the page, and this bar keeps it or puts the old one back. */
+.theme-preview{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2);
+  padding:var(--s1) var(--s2);border:1px solid var(--brand);border-radius:var(--r-in);background:var(--brand-soft)}
+.theme-preview[hidden]{display:none}
+.theme-preview-label{font-size:var(--fs-sm);color:var(--ink)}
+.theme-preview-label b{color:var(--brand)}
+.theme-preview .btn{min-height:36px;padding:0 var(--s3);margin-inline-start:auto}
+.theme-preview .btn.ghost{margin-inline-start:0}
 .theme-modes{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-in);overflow:hidden;margin-bottom:var(--s2)}
 .theme-mode{padding:var(--s1) var(--s3);color:var(--muted);font-size:var(--fs-sm)}
 .theme-mode+.theme-mode{border-inline-start:1px solid var(--line)}
@@ -2909,7 +2921,11 @@ ${HEAD_ICONS}
   });
   var b=document.body;
   function busy(){b.setAttribute('data-loading','1')}
+  // The loading shape belongs to a navigation. A link whose own handler already took the click -
+  // the appearance preview paints the page without leaving it - is not a navigation, and covering
+  // the screen with skeletons that nothing will ever take down is worse than no shape at all.
   document.addEventListener('click',function(e){
+    if(e.defaultPrevented)return;
     var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
     if(!a||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
     if(a.target&&a.target!=='_self')return;

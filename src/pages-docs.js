@@ -660,6 +660,13 @@ export function vatBody({ lang, report, periods }) {
 // The picker: twelve accents as swatches, and one switch for light or dark. Choosing a colour keeps
 // the mode you are in, and switching the mode keeps the colour, because a person picks one of each,
 // not one of twenty-four names.
+//
+// A colour used to be applied by the click that chose it: the page reloaded in the new theme and
+// the choice was already saved, so the only way to judge it was to live with it and change back.
+// The swatches now preview first - the page repaints in the colour, with nothing written - and the
+// bar under the grid says which colour is on screen and offers to keep it or drop it. Without
+// scripting the swatches are still plain links and behave exactly as they did, so the screen is
+// complete either way.
 export function themeCard({ lang, theme }) {
   const parsed = parseTheme(theme);
   const colourKey = parsed ? parsed.colour.key : 'green';
@@ -667,18 +674,20 @@ export function themeCard({ lang, theme }) {
   const swatches = COLOURS.map((c) => {
     const key = `${c.key}-${mode}`;
     const on = c.key === colourKey;
+    const name = esc(L(lang, c.ar, c.en));
     // The current colour is marked on the swatch itself, not by a word under it: a tick drawn
     // white with a dark edge reads on a light dot and on a dark one, and it costs no line, so
     // twelve colours stay two rows of tiles.
-    return `<a class="theme-swatch ${on ? 'on' : ''}" href="/switch?theme=${key}"
-        title="${esc(L(lang, c.ar, c.en))}" aria-label="${esc(L(lang, c.ar, c.en))}"${on ? ' aria-current="true"' : ''}>
+    return `<a class="theme-swatch ${on ? 'on' : ''}" href="/switch?theme=${key}" data-theme-preview="${key}"
+        data-theme-name="${name}" title="${name}" aria-label="${name}"${on ? ' aria-current="true"' : ''}>
         <span class="theme-dot" style="background:${tokensFor(key)['--brand']}">${on ? '<svg class="theme-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5.2 5.2L20 6.6"/></svg>' : ''}</span>
-        <b>${esc(L(lang, c.ar, c.en))}</b>
+        <b>${name}</b>
       </a>`;
   }).join('');
   const modes = MODES.map((m) => {
     const key = `${colourKey}-${m}`;
-    return `<a class="theme-mode ${m === mode ? 'on' : ''}" href="/switch?theme=${key}">
+    return `<a class="theme-mode ${m === mode ? 'on' : ''}" href="/switch?theme=${key}" data-theme-preview="${key}"
+      data-theme-name="${esc(L(lang, m === 'light' ? 'فاتح' : 'غامق', m === 'light' ? 'Light' : 'Dark'))}">
       ${esc(L(lang, m === 'light' ? 'فاتح' : 'غامق', m === 'light' ? 'Light' : 'Dark'))}</a>`;
   }).join('');
   return `<div class="card theme-card">
@@ -687,9 +696,53 @@ export function themeCard({ lang, theme }) {
       <div class="theme-modes">${modes}</div>
     </div>
     <p class="small muted" style="margin-top:0">${esc(L(lang,
-      'يُحفظ اختيارك في هذا المتصفح ويُطبَّق على كل الشاشات.',
-      'Your choice is remembered in this browser and applies to every screen.'))}</p>
+      'اختر لونًا لتراه على الشاشة قبل حفظه. اختيارك يُحفظ في هذا المتصفح ويُطبَّق على كل الشاشات.',
+      'Pick a colour to see it on the screen before keeping it. Your choice is remembered in this browser and applies to every screen.'))}</p>
     <div class="theme-grid">${swatches}</div>
+    <div class="theme-preview" data-theme-preview-bar hidden>
+      <span class="theme-preview-label">${esc(L(lang, 'معاينة:', 'Preview:'))} <b data-theme-preview-name></b></span>
+      <a class="btn small" href="#" data-theme-preview-apply>${esc(L(lang, 'طبّق', 'Keep it'))}</a>
+      <button class="btn small ghost" type="button" data-theme-preview-cancel>${esc(L(lang, 'رجّع', 'Undo'))}</button>
+    </div>
+    <script>
+      (function () {
+        var card = document.currentScript.closest('.theme-card');
+        if (!card) return;
+        var root = document.documentElement;
+        var bar = card.querySelector('[data-theme-preview-bar]');
+        var nameOut = card.querySelector('[data-theme-preview-name]');
+        var apply = card.querySelector('[data-theme-preview-apply]');
+        var cancel = card.querySelector('[data-theme-preview-cancel]');
+        var original = root.getAttribute('data-theme') || '';
+        var picked = null;
+        var mark = function (key) {
+          [].forEach.call(card.querySelectorAll('[data-theme-preview]'), function (el) {
+            el.classList.toggle('on', el.getAttribute('data-theme-preview') === key);
+          });
+        };
+        card.addEventListener('click', function (ev) {
+          var link = ev.target.closest('[data-theme-preview]');
+          if (link) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            document.body.removeAttribute('data-loading');
+            picked = link.getAttribute('data-theme-preview');
+            root.setAttribute('data-theme', picked);
+            mark(picked);
+            nameOut.textContent = link.getAttribute('data-theme-name') || '';
+            apply.setAttribute('href', '/switch?theme=' + encodeURIComponent(picked));
+            bar.hidden = false;
+            return;
+          }
+          if (ev.target.closest('[data-theme-preview-cancel]')) {
+            root.setAttribute('data-theme', original);
+            picked = null;
+            bar.hidden = true;
+            mark(${JSON.stringify(`${colourKey}-${mode}`)});
+          }
+        });
+      })();
+    </script>
   </div>`;
 }
 
