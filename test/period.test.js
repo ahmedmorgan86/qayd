@@ -28,15 +28,20 @@ async function signIn() {
   return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 }
 
-test('the default period is the month of the latest entry, not the newest period row', async () => {
+test('a period row with nothing in it does not move the screen, and a future one does not either', async () => {
   const db = mod.db;
   const companyId = 1;
-  const latest = await L.latestEntryPeriod(db, companyId);
-  assert.ok(latest, 'the seed has posted entries');
-  // A period row later than anything posted is what broke the two screens apart.
-  await db.prepare("INSERT INTO periods (company_id, period, status) VALUES (?, '2027-01', 'open')").run(companyId);
+  // The month is read from the product, not typed: the seed's books are in one month and the clock
+  // is in another, and a test that names a calendar month goes red on the first of the next one.
+  const now = L.currentPeriod();
+  const [y, m] = now.split('-');
+  // Reading the books first sets the tenant for the statements that follow, and says the seed has
+  // entries to open on.
+  assert.ok(await L.latestEntryPeriod(db, companyId), 'the seed has posted entries');
+  // A period row later than the current month is what broke the two screens apart.
+  await db.prepare('INSERT INTO periods (company_id, period, status) VALUES (?, ?, ?)').run(companyId, `${Number(y) + 1}-${m}`, 'open');
   const chosen = await L.defaultPeriod(db, companyId);
-  assert.equal(chosen, latest, 'the books decide, not a period row with nothing in it');
+  assert.equal(chosen, now, 'the month it is decides, not a period row with nothing in it');
 });
 
 test('the dashboard and the return agree with no period in the URL, and both honour one', async () => {

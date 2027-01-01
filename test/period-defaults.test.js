@@ -37,6 +37,18 @@ const get = (p) => fetch(base + p, { headers: { cookie } });
 const companyId = Number(await companyIdOf(db, 'owner@period.example'));
 
 const { setTenant, tx } = await import('../src/db.js');
+// The month these tests talk about is the month the product talks about, read from the same function
+// the screens read it from. A calendar month typed into a test is a test that goes red on the first
+// of the next one - which is what happened here on 1 January.
+const { currentPeriod, defaultPeriod } = await import('../src/ledger.js');
+const now = currentPeriod();
+const monthBefore = (period, back) => {
+  const [y, m] = period.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 - back, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+// A periods row for a month with nothing in it, the way a company ends up with one.
+const emptyPeriod = monthBefore(now, 3);
 import { companyIdOf } from './support/tenant.js';
 import { tempDb } from './support/tmp.js';
 await setTenant(db, companyId);
@@ -61,8 +73,7 @@ await tx(db, async () => {
   await db.prepare("UPDATE journal_entries SET status = 'posted' WHERE id = ?").run(id);
 });
 
-// A periods row for a month with nothing in it, the way a company ends up with one.
-await db.prepare("INSERT INTO periods (company_id, period, status) VALUES (?, '2027-01', 'open')").run(companyId);
+await db.prepare('INSERT INTO periods (company_id, period, status) VALUES (?, ?, ?)').run(companyId, emptyPeriod, 'open');
 
 const selectedOf = (html, id) => {
   const m = html.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)</select>`));
@@ -77,21 +88,18 @@ test('the report opens on the month the books are in, and says so above the figu
   assert.ok(period, 'the report has a period control');
   const chosen = period[1].match(/<option value="([^"]*)"[^>]*selected/);
   assert.ok(chosen, 'one month is shown as chosen, not left blank');
-  assert.equal(chosen[1], '2026-12', 'the report opens on the month of the latest posted entry');
+  assert.equal(chosen[1], now, 'the report opens on the month it is, not on the month of the last entry');
 });
 
 test('the dashboard opens on the same month as the report', async () => {
   const dash = await (await get('/')).text();
   const chosen = selectedOf(dash, 'dash-period');
-  assert.equal(chosen, '2026-12', 'the dashboard and the report agree on the month');
+  assert.equal(chosen, now, 'the dashboard and the report agree on the month');
 });
 
 // The rule the owner set: the screen opens on the month it is, not on the month of the latest entry
 // and never on a month in the future. The old rule took the latest posted entry, so one future-dated
 // entry moved every screen into a month with nothing in it.
-const { currentPeriod } = await import('../src/ledger.js');
-const now = currentPeriod();
-
 test('the month it is wins even when nothing has happened in it yet', async () => {
   // A company whose only entry is in an earlier month: the screens still open on this month.
   const earlier = await db.prepare(`SELECT substr(?, 1, 7) AS p`).get(`${Number(now.slice(0, 4)) - 1}-06`);
