@@ -72,6 +72,7 @@ const icon = (href) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="
 
 import { COMPONENT_CSS, demoBanner, subBanner } from './components.js';
 import { PUBLIC_CSS, PUBLIC_THEME_CSS, BRAND_SPRITE } from './public-ui.js';
+import { MOTION_TOKENS_CSS, MOTION_RULES_CSS } from './transitions.js';
 import { showsSearch } from './page-routes.js';
 
 import { themeCssFrom, THEME_KEYS, COLOURS } from './palette.js';
@@ -1679,6 +1680,7 @@ p a,li a,.q-empty a,a:not([class]),.q-co-menu a,.q-period a,.q-note a{display:in
 /* A phone has no room for a bar: it stays out of the way until the finger moves, and the colours are
    still the theme's so a bar that does appear is not a grey stripe on a dark page. */
 @media (max-width:640px){*{scrollbar-width:none}*::-webkit-scrollbar{width:0;height:0}}
+${MOTION_TOKENS_CSS}${MOTION_RULES_CSS}
 `;
 // The shipping stylesheet: the hand-written sheet above, then the twenty-four themes generated from
 // it, so a generated theme cannot be missing a token the sheet paints with.

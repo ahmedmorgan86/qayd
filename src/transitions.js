@@ -27,11 +27,17 @@ export const MOTION = {
   never: ['box-shadow', 'filter', 'backdrop-filter', 'blur', 'width', 'height', 'top', 'left', 'margin', 'padding'],
 };
 
-export const TRANSITIONS_CSS = `
-/* ---------- the approved motion ----------
-   Tokens first, so a page reads them instead of typing a duration. --dur and --dur-in are declared
-   in the token block of each stylesheet; these are the fallbacks, and they are the same numbers. */
+// The tokens, for a stylesheet that may not declare them. The public sheet declares them in its own
+// block already; the app and the shell declare --dur at 240ms, and the approved number is 200ms, so
+// they are given the token block too - that is the one place where wiring this file changes a
+// number, and it is the point of the exercise: one duration in every interface.
+export const MOTION_TOKENS_CSS = `
 :root{--dur:${MOTION.interaction};--dur-in:${MOTION.entrance};--ease:${MOTION.ease}}
+`;
+
+// The rules, without the tokens: a stylesheet that already declares the tokens appends only this.
+export const MOTION_RULES_CSS = `
+/* ---------- the approved motion ---------- */
 
 /* A control answering a hand: colour and a small movement, never a shadow. */
 .q-transition,.btn,.q-btn,a.q-link{transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease),
@@ -45,3 +51,6 @@ export const TRANSITIONS_CSS = `
   .q-transition,.btn,.q-btn,a.q-link,.q-enter{transition:none!important;animation:none!important}
 }
 `;
+
+// What a page loads: the tokens and the rules together.
+export const TRANSITIONS_CSS = MOTION_TOKENS_CSS + MOTION_RULES_CSS;
