@@ -31,7 +31,12 @@ DATA=${PGDATA:-/tmp/qayd-pg16-data}
 RUN_TAG=${PG_RUN_TAG:-$$}
 export PG_RUN_TAG=$RUN_TAG
 TPL=${PGTEMPLATE:-qayd_par_template_$RUN_TAG}
-PAR=${PAR:-10}
+# Four at a time, not ten. The cluster allows 100 connections and every file holds its own
+# database and its own connections; the day two new test files joined the sweep, eight at a time
+# pushed a neighbour into a savepoint error that had nothing to do with its code (the file passed
+# alone and passed at four). A gate that fails for the harness's own reason is a gate people learn
+# to ignore, so the default sits under the ceiling. Raise it only with the connection count in hand.
+PAR=${PAR:-4}
 SINGLE=${PG_SINGLE:-1}
 SERVER="postgres://postgres@127.0.0.1:$PORT"
 ADMIN="$SERVER/postgres"
