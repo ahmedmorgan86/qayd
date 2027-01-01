@@ -417,14 +417,12 @@ html.motion [data-reveal].in{opacity:1;transform:none;transition:opacity var(--d
 @media (prefers-reduced-motion:reduce){
   html.motion [data-reveal],html.motion [data-reveal].in{opacity:1;transform:none;transition:none}
 }
-/* A page change is a cross-fade, not a flash of white: the browser's own cross-document view
-   transition, which is CSS and nothing else - no script, no library, and a browser without it
-   navigates exactly as before. The language switch used to do this by hand in motion.js; the
-   at-rule gives it every link on the site, and reduced motion turns it off. */
-@media (prefers-reduced-motion: no-preference){
-  @view-transition{navigation:auto}
-  ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
-}
+/* No cross-document view transition, on purpose. The browser's automatic opt-in made every
+   navigation a cross-fade, and a form POST that answers with a redirect - sign-up and sign-in are
+   both that - is a navigation the browser then tries to animate: it cancels the transition and
+   logs InvalidStateError in the console on the one path every new customer walks. A cross-fade is
+   not worth an error on the sign-up screen, so the site does not opt in. A page change is a plain
+   navigation, which is what a browser without the feature does anyway. */
 /* The public pages carry their own stylesheet, so the button floor is repeated here: a 38px
    button in the console theme is a button a thumb misses. */
 a.btn.btn{min-height:44px;min-width:44px}

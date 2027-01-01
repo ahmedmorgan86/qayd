@@ -91,8 +91,13 @@ test('nothing on the public site is timed longer than a third of a second', () =
   const css = PUBLIC_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   const decls = [...css.matchAll(/(?:transition|animation)(?:-duration)?\s*:\s*([^;}]+)/g)].map((m) => m[1]);
   assert.ok(decls.length > 3, 'the stylesheet does time things');
-  const times = decls.flatMap((d) => [...d.matchAll(/(\d*\.?\d+)(ms|s)\b/g)]
+  // A duration is either written in a declaration or named by a token the declarations use, and
+  // the token is the one that matters: it is the number a change edits. Both are measured.
+  const literal = decls.flatMap((d) => [...d.matchAll(/(\d*\.?\d+)(ms|s)\b/g)]
     .map((m) => ({ raw: m[0], ms: m[2] === 'ms' ? Number(m[1]) : Number(m[1]) * 1000 })));
+  const tokens = [...css.matchAll(/--dur(?:-in)?\s*:\s*(\d+)ms/g)]
+    .map((m) => ({ raw: m[0], ms: Number(m[1]) }));
+  const times = [...literal, ...tokens];
   assert.ok(times.length, 'durations are stated in time, not in words');
   for (const t of times) assert.ok(t.ms <= 300, `${t.raw} is longer than 300ms`);
   // The two durations are tokens, so a change is one edit rather than a hunt.
