@@ -320,7 +320,7 @@ export function appShell({ lang = 'ar', company, companies = [], active = '/', t
         </div>
       </div></div>
     </details>`;
-  return `<div class="q-shell">
+  return `<div class="q-shell" data-page="${esc(String(active || "/"))}">
   <aside class="q-shell-side">
     <a class="q-shell-brand" href="/">
       <span class="m" aria-hidden="true"></span>

@@ -42,6 +42,12 @@ export const FAB_CSS = `
    "Take payment and issue the invoice", which is the one button on that screen nobody may lose. The
    padding is the circle's own footprint (52 + 16 margin, plus air) reserved at the bottom of the
    document, so a page that scrolls ends above the circle instead of under it. */
+/* One screen keeps the circle off entirely: settings draws the colour swatches as a grid of
+   controls, and a fixed circle has no lane that misses them at any width. Measured on the live build
+   3beb905: at 390 it sat on the purple swatch and the tap chose the assistant instead of the colour;
+   at 1280 it covered the edge of the card beside the grid. A shortcut is not worth covering a
+   control, and settings is one tap from the navigation, so the circle steps aside there. */
+[data-page="/settings"] .q-fab-wrap{display:none}
 .q-body,.main{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 @media (max-width:900px){
   /* The phone also has a bottom bar, so the circle sits above it - and the room reserved at the end

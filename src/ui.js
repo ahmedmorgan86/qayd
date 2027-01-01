@@ -2840,7 +2840,7 @@ ${HEAD_ICONS}
 <meta name="description" content="${esc(L(lang, 'قيد: محاسبة وفوترة إلكترونية مصرية، دفاتر مزدوجة وضريبة قيمة مضافة وربط بمنظومة الفاتورة الإلكترونية.', 'Qayd: Egyptian accounting and e-invoicing, double-entry books, VAT and ETA e-invoice submission.'))}">
 <style>${CSS}${COMPONENT_CSS}${FAB_CSS}${THEME_CSS}</style>
 </head>
-<body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}">
+<body data-dev="${process.env.QAYD_DEV_HARNESS === '1' ? '1' : '0'}" data-page="${esc(String(active || '/'))}">
 <div class="app">
   <aside class="side">
     <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>${esc(L(lang, 'قيد', 'QAYD'))}</b><span>${esc(L(lang, 'محاسبة وفوترة إلكترونية', 'Accounting and e-invoicing'))}</span></div></div>
