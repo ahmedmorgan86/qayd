@@ -2013,6 +2013,15 @@ async function sequentially(list, fn) {
     }));
     return true;
   }
+  // The design lab: the section library and the twenty-four themes, looked at before a page uses
+  // them. Development only, behind the same switch as the component library, and it carries no
+  // company's data: every figure on it is written into the page.
+  if (url.pathname === '/__design' && process.env.QAYD_DEV_HARNESS === '1') {
+    const { designLab } = await import('./design-lab.js');
+    const wanted = url.searchParams.get('theme');
+    send(res, 200, designLab({ lang, theme: THEMES.includes(wanted) ? wanted : theme }));
+    return true;
+  }
   if (url.pathname === '/__shell' && process.env.QAYD_DEV_HARNESS === '1') {
     // The shell on its own, before any screen is switched to it: what it looks like in both
     // themes at both widths, with the company switcher and the phone bar in place.

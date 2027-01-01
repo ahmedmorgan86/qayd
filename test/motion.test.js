@@ -81,5 +81,41 @@ test('the story is told by the scroll, not by a script, and reads the same witho
   assert.match(PUBLIC_CSS, /animation-timeline:view\(\);animation-range:entry 10% cover 45%/, 'the range is the step coming up the screen');
   assert.match(PUBLIC_CSS, /@media \(prefers-reduced-motion: no-preference\)\{/, 'and only when motion is welcome');
   assert.ok(!/scroll-snap-type|position:sticky[\s\S]{0,40}\.step/.test(PUBLIC_CSS), 'nothing is pinned or snapped');
-  assert.match(PUBLIC_CSS, /html\.motion \.features\[data-reveal\]\.in \.feature\{[^}]*transition-delay:calc\(var\(--k,0\) \* 70ms\)/, 'the cards arrive one after another');
+  assert.match(PUBLIC_CSS, /html\.motion \.features\[data-reveal\]\.in \.feature\{[^}]*transition-delay:calc\(var\(--k,0\) \* 50ms\)/, 'the cards arrive one after another');
+});
+
+test('nothing on the public site is timed longer than a third of a second', () => {
+  // The brief's numbers: 140-200ms for something answering a hand, 300ms at the very most for a
+  // block arriving. A template animation runs at 0.6-0.8s and that is exactly what makes a page
+  // feel assembled, so the ceiling is measured here rather than remembered.
+  const css = PUBLIC_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const decls = [...css.matchAll(/(?:transition|animation)(?:-duration)?\s*:\s*([^;}]+)/g)].map((m) => m[1]);
+  assert.ok(decls.length > 3, 'the stylesheet does time things');
+  const times = decls.flatMap((d) => [...d.matchAll(/(\d*\.?\d+)(ms|s)\b/g)]
+    .map((m) => ({ raw: m[0], ms: m[2] === 'ms' ? Number(m[1]) : Number(m[1]) * 1000 })));
+  assert.ok(times.length, 'durations are stated in time, not in words');
+  for (const t of times) assert.ok(t.ms <= 300, `${t.raw} is longer than 300ms`);
+  // The two durations are tokens, so a change is one edit rather than a hunt.
+  assert.match(css, /--dur:200ms; --dur-in:280ms;/, 'one interaction duration and one entrance duration');
+});
+
+test('one curve does the timing, and nothing animates a shadow, a filter or a blur', () => {
+  const css = PUBLIC_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const transitions = [...css.matchAll(/transition\s*:\s*([^;}]+)/g)].map((m) => m[1]).filter((d) => !/^none/.test(d.trim()));
+  assert.ok(transitions.length > 3);
+  for (const d of transitions) assert.match(d, /var\(--ease\)/, `one easing curve: ${d.slice(0, 50)}`);
+  const timed = [...css.matchAll(/(?:transition|animation)(?:-duration)?\s*:\s*([^;}]+)/g)].map((m) => m[1]);
+  for (const d of timed) assert.ok(!/box-shadow|backdrop-filter|filter|blur/.test(d), `nothing expensive is animated: ${d.slice(0, 50)}`);
+  // And the same rule in the application stylesheet: the shared hover transition list.
+  const app = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const shared = app.match(/tbody tr,\.kcard,\.theme-dot\{transition:([^}]+)\}/);
+  assert.ok(shared, 'the shared transition list is still there');
+  assert.ok(!/box-shadow/.test(shared[1]), 'a shadow is not faded in the app either');
+});
+
+test('one effect per screen: the hero arrives, and the illustration inside it stays still', () => {
+  assert.ok(!/q-grow|animation-delay:\.55s/.test(PUBLIC_CSS), 'the graph does not animate as well as the hero');
+  const html = landingPage({ lang: 'ar' });
+  const animated = (html.match(/data-intro/g) || []).length;
+  assert.ok(animated >= 7, 'the hero entrance is the one effect');
 });

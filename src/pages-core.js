@@ -34,6 +34,18 @@ const DASH_CSS = `
 .q-kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0;align-items:end}
 @media (max-width:1180px){.q-kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.q-kpi-row{grid-template-columns:minmax(0,1fr)}}
+/* The four figures arrive as one band rather than four separate pops: 40ms apart, a third of a
+   second each, movement only. Nothing counts up - a figure that climbs shows numbers that are not
+   the figure, and these are money. A reader who asked for less motion gets the row as it is, and a
+   printed page never depends on an animation to be visible. */
+@media (prefers-reduced-motion: no-preference){
+  .q-kpi-row > *{animation:q-kpi-in .28s cubic-bezier(.16,1,.3,1) both}
+  .q-kpi-row > *:nth-child(2){animation-delay:40ms}
+  .q-kpi-row > *:nth-child(3){animation-delay:80ms}
+  .q-kpi-row > *:nth-child(4){animation-delay:120ms}
+}
+@keyframes q-kpi-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media print{.q-kpi-row > *{animation:none;opacity:1;transform:none}}
 .q-dash{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:16px}
 .q-dash>*{min-width:0}
 @media (max-width:1180px){.q-dash{grid-template-columns:minmax(0,1fr)}}

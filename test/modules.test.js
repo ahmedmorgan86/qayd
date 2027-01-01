@@ -53,9 +53,15 @@ test('the brand mark on the public site is the approved artwork, not a drawing',
   // the owner caught it. Same shape, new colour - never a new shape.
   const css = read('public-ui.js');
   assert.match(css, /\.mark i\{[^}]*mask:url\('\/static\/qayd-mark\.svg'\)/, 'the tile draws the approved file as a mask');
+  // The navigation and the footer are one component in the section library now, so the mark is
+  // drawn in sections.js; each public page is checked to be built from that library rather than
+  // from a copy of the header.
+  const library = read('sections.js');
+  assert.ok(!/use href="#q-mark"/.test(library), 'the section library draws no hand-made glyph');
+  assert.match(library, /<span class="mark"><i aria-hidden="true"><\/i><\/span>/, 'it uses the masked tile');
   for (const f of ['pages-landing.js', 'pages-pricing.js']) {
     const src = read(f);
     assert.ok(!/use href="#q-mark"/.test(src), `${f} no longer draws a hand-made glyph`);
-    assert.match(src, /<span class="mark"><i aria-hidden="true"><\/i><\/span>/, `${f} uses the masked tile`);
+    assert.match(src, /publicNav\(/, `${f} draws its navigation from the library`);
   }
 });

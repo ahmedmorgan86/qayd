@@ -14,6 +14,7 @@ import { demoBanner, subBanner } from './components.js';
 // from this sheet is a theme the dashboard ignores: the first run of the 24-theme gate caught the
 // dashboard drawing its light surface with a green accent on top.
 import { themeCssFrom } from './palette.js';
+import { MOTION_TOKENS_CSS, MOTION_RULES_CSS } from './transitions.js';
 import { FAB_CSS, fabMarkup, FAB_JS } from './assistant-fab.js';
 import { NAV_JS } from './app-nav.js';
 import { SEARCH_CSS, SEARCH_JS } from './search-suggest.js';
@@ -251,6 +252,7 @@ button{min-height:44px;min-width:44px}
    Excluding the two navigation bars keeps the prose rule for prose. */
 p a,li a,.q-empty a,a:not([class]):not(.q-nav a):not(.q-bottom a),.q-co-menu a,.q-period a,.q-note a{display:inline-block;vertical-align:middle;line-height:var(--lh-3);padding-block:8px}
 
+${MOTION_TOKENS_CSS}${MOTION_RULES_CSS}
 `;
 
 const ICONS = {

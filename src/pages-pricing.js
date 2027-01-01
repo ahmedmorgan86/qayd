@@ -4,30 +4,20 @@
 // What a card lists is what works on the site today. Anything not built sits under its own
 // "coming" heading below the grid, with the plan it will land in, so nothing on this page
 // reads as part of what a plan buys.
-import { PLANS, subscriptionTerms, priceParts, annualLabel, seatLabel } from './plans.js';
+import { PLANS, subscriptionTerms, seatLabel } from './plans.js';
 import { PUBLIC_CSS, BRAND_SPRITE, PUBLIC_THEME_CSS } from './public-ui.js';
 import { esc, HEAD_ICONS } from './ui.js';
+import { publicNav, planCards } from './sections.js';
 
 export function pricingPage({ lang, theme = 'console-light' }) {
   const ar = lang === 'ar';
   const L = (a, e) => (ar ? a : e);
   const d = ar ? 'rtl' : 'ltr';
 
-  const plans = PLANS.map((p) => {
-    const feats = (ar ? p.featuresAr : p.featuresEn).map((x) => `<li>${esc(x)}</li>`).join('');
-    const hot = p.code === 'growth';
-    const annual = annualLabel(p, lang);
-    const parts = priceParts(p, lang);
-    return `<article class="price${hot ? ' highlight' : ''}">
-          ${hot ? `<span class="tag">${L('للشركات النامية', 'For growing companies')}</span>` : ''}
-          <h3>${esc(ar ? p.nameAr : p.nameEn)}</h3>
-          <p>${esc(ar ? p.blurbAr : p.blurbEn)}</p>
-          <div class="amount">${esc(parts.amount)}${parts.unit ? ` <small>${esc(parts.unit)}</small>` : ''}</div>
-          ${annual ? `<div class="annual">${esc(annual)}</div>` : ''}
-          <ul>${feats}</ul>
-          <a class="btn${hot ? '' : ' light'}" href="/signup?plan=${esc(p.code)}">${L('ابدأ الآن', 'Start now')}</a>
-        </article>`;
-  }).join('\n        ');
+  // The same cards the landing page draws, with the button going to sign-up instead of to this
+  // page: one function, so a price, a name or a feature cannot be true on one page and stale on the
+  // other.
+  const plans = planCards({ lang, cta: 'signup', coming: false });
 
   const coming = PLANS.flatMap((p) => (ar ? p.comingAr : p.comingEn).map((f) => ({ f, plan: ar ? p.nameAr : p.nameEn })));
   const comingList = coming.length
@@ -72,24 +62,7 @@ ${HEAD_ICONS}
 </head>
 <body>
 ${BRAND_SPRITE}
-<header class="wrap">
-  <nav class="nav" aria-label="${L('التنقل الرئيسي', 'Main navigation')}">
-    <a class="brand" href="/landing" aria-label="${L('قيد — الصفحة الرئيسية', 'Qayd — home')}">
-      <span class="mark"><i aria-hidden="true"></i></span>
-      <span>${L('قيد', 'QAYD')}${ar ? '<small>QAYD</small>' : ''}</span>
-    </a>
-    <div class="lp-nav">
-      <a href="/landing#what">${L('المزايا', 'Features')}</a>
-      <a href="/landing#how">${L('كيف يعمل', 'How it works')}</a>
-      <a href="/pricing" aria-current="page">${L('الأسعار', 'Pricing')}</a>
-      <a href="/signin">${L('تسجيل الدخول', 'Sign in')}</a>
-    </div>
-    <div class="actions">
-      <a class="lang" href="/lang/${ar ? 'en' : 'ar'}?next=/pricing" hreflang="${ar ? 'en' : 'ar'}">${L('English', 'العربية')}</a>
-      <a class="btn small" href="/signup">${L('ابدأ الآن', 'Start now')}</a>
-    </div>
-  </nav>
-</header>
+${publicNav({ lang, current: '/pricing', next: '/pricing' })}
 <main>
   <section class="wrap pub-hero">
     <h1>${L('أسعار واضحة.', 'Straight pricing.')}</h1>

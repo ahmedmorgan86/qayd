@@ -76,4 +76,7 @@ export const NOT_PAGES = new Set(['/lang/ar', '/lang/en', '/signout', '/switch',
   // JSON, not pages: the provider posts to one and the other answers a question about the
   // configuration. There is nothing on them for a browser walk to measure.
   '/api/whatsapp/webhook', '/api/whatsapp/status',
-  '/__components', '/__shell']);
+  // The development harness: the component library, the shell on its own, and the design lab.
+  // They answer only with QAYD_DEV_HARNESS=1, and they are screens for looking at the design, not
+  // product pages a person reaches.
+  '/__components', '/__shell', '/__design']);

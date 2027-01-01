@@ -49,14 +49,6 @@
      nobody makes would leave the top of the page blank. */
   sweep();
 
-  /* The language switch redraws the same page in the other direction. A cross-fade says
-     that nothing was lost; without support it is an ordinary link. */
-  if (document.startViewTransition) {
-    document.addEventListener('click', function (ev) {
-      var a = ev.target.closest && ev.target.closest('a[href^="/lang/"]');
-      if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
-      ev.preventDefault();
-      document.startViewTransition(function () { location.href = a.href; });
-    });
-  }
+  /* A page change and the language switch are cross-fades now, declared in the stylesheet with
+     @view-transition - the browser's own cross-document transition, with no script behind it. */
 })();
