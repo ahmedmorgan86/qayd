@@ -205,6 +205,49 @@ export function staleShareNotice({ employee_bp, is_default = false, period }, ta
   };
 }
 
+// The insurance card's words, generated from the row the run will use.
+//
+// Written by hand, the card falls a year behind the run the moment a new row lands: the numbers move
+// and the sentence does not, so the screen tells a company to confirm 2026's share while the run
+// would charge 2027's. One record feeds both, and the sentence cannot disagree with the arithmetic.
+//
+// A row that is announced but not gazetted says so in its own words, on the card and not in a
+// footnote: a person is about to confirm a figure that will decide what leaves every wage, and
+// "this is not published yet" is the fact they need before they press it.
+export function insuranceCard(band, lang = 'ar') {
+  const ar = lang !== 'en';
+  const pct = (bp) => {
+    const n = Number(bp) / 100;
+    return `${Number.isInteger(n) ? n : n.toFixed(2).replace(/0$/, '')}%`;
+  };
+  const money = (cents) => (Number(cents) / 100).toLocaleString('en-US');
+  const year = String(band.from || '').slice(0, 4);
+  const announced = band.announced_at || null;
+  const gazetted = band.gazetted !== false;
+  return {
+    employee_pct: pct(band.employee_rate_bp),
+    employer_pct: pct(band.employer_rate_bp),
+    min: money(band.min_base_cents),
+    max: money(band.max_base_cents),
+    from: band.from,
+    year,
+    gazetted,
+    announced_at: announced,
+    source_url: band.source_url || null,
+    default_line: ar
+      ? `النسبة الافتراضية هي نسبة ${year}: ${pct(band.employee_rate_bp)} على العامل و${pct(band.employer_rate_bp)} على صاحب العمل، وأجر الاشتراك من ${money(band.min_base_cents)} إلى ${money(band.max_base_cents)} جنيهًا، سارية من ${band.from}. أكّدها لشركتك قبل أول ترحيل، ولو مكتب التأمينات بيطبّق نسبة تانية حطها هنا.`
+      : `The default is the ${year} figure: ${pct(band.employee_rate_bp)} for the employee and ${pct(band.employer_rate_bp)} for the employer, with the insured wage from ${money(band.min_base_cents)} to ${money(band.max_base_cents)} EGP, in force from ${band.from}. Confirm it for your company before the first run, and enter a different figure if your insurance office applies one.`,
+    gazette_line: gazetted
+      ? null
+      : (ar
+        ? `الأرقام دي من إعلان الهيئة${announced ? ` بتاريخ ${announced}` : ''}، ولسه مش منشورة في الجريدة الرسمية — راجعها قبل ما تأكّد.`
+        : `These figures come from the authority's announcement${announced ? ` of ${announced}` : ''} and are not yet published in the Official Gazette. Check them before you confirm.`),
+    source_line: ar
+      ? `المصدر: ${band.source_ar}${announced ? ` (${announced})` : ''}.`
+      : `Source: ${band.source_en}${announced ? ` (${announced})` : ''}.`,
+  };
+}
+
 // The row that covers a payroll month. A month no row covers is refused rather than paid on last
 // year's numbers: a wage figure that quietly came from the wrong year is the defect this prevents.
 export function insurancePeriodFor(period, table = INSURANCE_PERIODS) {

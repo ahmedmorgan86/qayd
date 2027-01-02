@@ -3404,10 +3404,14 @@ document.getElementById('f').addEventListener('load', function () {
     const latest = runs[0];
     const lines = latest ? await Pay.runLines(db, companyId, latest.id) : [];
     const month = new Date().toISOString().slice(0, 7);
-    const insurance = await Pay.insuranceSettings(db, companyId);
+    // The row the run will use for this month: the screen's numbers, its source and the fact that a
+    // new year's figures may still be an announcement rather than a published decision all come from
+    // it, so the card cannot tell a company something the run will not do.
+    const band = Pay.insurancePeriodFor(month);
+    const insurance = await Pay.insuranceSettings(db, companyId, band);
     page(res, ctx, t(lang, 'المرتبات', 'Payroll'),
       t(lang, 'موظفوك، ومرتب الشهر، والقيد الذي يرحّله', 'Your staff, the month, and the entry it posts'),
-      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance,
+      payrollBody({ lang, employees, runs, lines, rates: Pay.PAYROLL_RATES, insurance, band,
         // The share is the company's own setting and a new year does not move it, so a January run
         // would be computed on last year's share in silence. The screen says so; nothing changes it.
         shareNotice: Pay.staleShareNotice({ employee_bp: insurance.employee_bp, is_default: insurance.is_default, period: month }),

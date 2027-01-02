@@ -3,8 +3,9 @@
 import { L, fmtDate, fmtDayFirst, dateHint } from './i18n.js';
 import { esc, emptyState } from './ui.js';
 import { fmtMoney } from './money.js';
+import { insuranceCard } from './payroll.js';
 
-export function payrollBody({ lang, employees, runs, lines, rates, insurance, period, today, shareNotice = null, values = null }) {
+export function payrollBody({ lang, employees, runs, lines, rates, insurance, band, period, today, shareNotice = null, values = null }) {
   const ar = lang !== 'en';
   const money = (c) => fmtMoney(c, ar ? 'ar' : 'en');
 
@@ -37,6 +38,9 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
     </tr>`).join('');
 
   const blocked = !rates.verified;
+  // Every number and sentence on the insurance card comes from the row the run will use, so the card
+  // cannot fall a year behind the arithmetic.
+  const card = insuranceCard(band, lang);
   // The share a company confirmed is its own setting and the year does not move it, so the first run
   // of a new year can be computed on last year's share with nobody noticing. Said here, changed
   // nowhere: the company confirms the new figure, or it does not.
@@ -94,27 +98,18 @@ export function payrollBody({ lang, employees, runs, lines, rates, insurance, pe
       ? `<p style="margin:0 0 var(--s1)">${esc(L(lang,
           `العامل ${(insurance.employee_bp / 100).toFixed(2)}% وصاحب العمل ${(insurance.employer_bp / 100).toFixed(2)}%، مؤكدة في ${insurance.confirmed_at.slice(0, 10)} بواسطة ${insurance.confirmed_by || '—'}.`,
           `Employee ${(insurance.employee_bp / 100).toFixed(2)}%, employer ${(insurance.employer_bp / 100).toFixed(2)}%, confirmed ${insurance.confirmed_at.slice(0, 10)} by ${insurance.confirmed_by || '—'}.`))}</p>`
-      : `<p style="margin:0 0 var(--s1)">${esc(L(lang,
-          'النسبة الافتراضية هي نص القانون: 9% على العامل و12% على صاحب العمل. أكّدها لشركتك قبل أول ترحيل، ولو مكتب التأمينات بيطبّق نسبة تانية حطها هنا.',
-          "The default is the law's own figure: 9% for the employee and 12% for the employer. Confirm it for your company before the first run, and enter a different figure if your insurance office applies one."))}</p>`}
+      : `<p style="margin:0 0 var(--s1)">${esc(card.default_line)}</p>`}
+    ${card.gazette_line ? `<p class="small" style="margin:0 0 var(--s1);background:var(--warn-soft);border:1px solid var(--warn);border-radius:var(--r-in);padding:var(--s1)">${esc(card.gazette_line)}</p>` : ''}
     <form method="post" action="/payroll/insurance">
       <div class="row2">
         <div class="field"><label>${esc(L(lang, 'حصة العامل %', 'Employee share %'))}</label>
-          <input name="employee" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employee_bp : 900) / 100).toFixed(2))}"></div>
+          <input name="employee" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employee_bp : band.employee_rate_bp) / 100).toFixed(2))}"></div>
         <div class="field"><label>${esc(L(lang, 'حصة صاحب العمل %', 'Employer share %'))}</label>
-          <input name="employer" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employer_bp : 1200) / 100).toFixed(2))}"></div>
+          <input name="employer" inputmode="decimal" dir="ltr" required value="${esc(((insurance ? insurance.employer_bp : band.employer_rate_bp) / 100).toFixed(2))}"></div>
       </div>
       <div class="actions"><button class="btn">${esc(L(lang, 'أكّد النسبة', 'Confirm the rate'))}</button></div>
     </form>
-    <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
-      `المصدر: ${rates.insurance.source_ar} — اتحادث في ${rates.insurance.consulted_at}.`,
-      `Source: ${rates.insurance.source_en} — consulted ${rates.insurance.consulted_at}.`))}</p>
-    <p class="small muted" style="margin:var(--s1) 0 0">${esc(L(lang,
-      `أجر الاشتراك من ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} إلى ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} جنيهًا، سارية من ${rates.insurance.limits_effective_from} (إعلان الهيئة ${rates.insurance.limits_announced_at}).`,
-      `The insured wage runs from ${(rates.insurance.min_base_cents / 100).toLocaleString('en-US')} to ${(rates.insurance.max_base_cents / 100).toLocaleString('en-US')} EGP, in force from ${rates.insurance.limits_effective_from} (authority announcement ${rates.insurance.limits_announced_at}).`))}</p>
-    ${Number(String(today || '').slice(0, 4)) > Number(rates.insurance.limits_effective_year) ? `<p class="small" style="margin:var(--s1) 0 0">${esc(L(lang,
-      `تنبيه: الرقمان دول بتوع سنة ${rates.insurance.limits_effective_year}، والهيئة بتعلن حدود جديدة كل يناير. راجع قرار السنة الحالية قبل الترحيل.`,
-      `Note: these figures are the ${rates.insurance.limits_effective_year} ones, and the authority announces new limits every January. Check the current year's decision before a run posts.`))}</p>` : ''}
+    <p class="small muted" style="margin:var(--s1) 0 0">${esc(card.source_line)}</p>
   </div>
 
   <div class="card">

@@ -119,13 +119,14 @@ test('a company still on the 2026 share is told, and a company that confirmed 11
   assert.equal((await Pay.insuranceSettings(db, co)).employee_bp, 1100,
     'and the saved share is untouched: the banner is a warning, not a change');
 
+  const band2027 = Pay.insurancePeriodFor('2027-01');
   const ar = payrollBody({ lang: 'ar', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
-    insurance: on2026, period: '2027-01', today: '2027-01-05', shareNotice: notice });
+    insurance: on2026, band: band2027, period: '2027-01', today: '2027-01-05', shareNotice: notice });
   assert.match(ar, /نسبتك لسه على 2026/, 'the Arabic payroll screen shows the banner, naming the year it is stuck on');
   assert.match(ar, /11\.5%/, 'with the share that is now in force');
   assert.match(ar, /11%/, 'and the one the company is still on');
   const en = payrollBody({ lang: 'en', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
-    insurance: on2026, period: '2027-01', today: '2027-01-05', shareNotice: notice });
+    insurance: on2026, band: band2027, period: '2027-01', today: '2027-01-05', shareNotice: notice });
   assert.match(en, /still on 2026/, 'and so does the English one');
 
   // The company confirms 11.5%: the banner goes away on its own.
@@ -134,7 +135,67 @@ test('a company still on the 2026 share is told, and a company that confirmed 11
   assert.equal(Pay.staleShareNotice({ employee_bp: confirmed.employee_bp, is_default: confirmed.is_default, period: '2027-01' }), null,
     'a company that confirmed the 2027 share sees no banner');
   const quiet = payrollBody({ lang: 'ar', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
-    insurance: confirmed, period: '2027-01', today: '2027-01-05',
+    insurance: confirmed, band: band2027, period: '2027-01', today: '2027-01-05',
     shareNotice: Pay.staleShareNotice({ employee_bp: confirmed.employee_bp, is_default: confirmed.is_default, period: '2027-01' }) });
   assert.doesNotMatch(quiet, /نسبتك لسه على 2026/, 'and the screen is clean');
+});
+
+// The insurance card is the screen's half of the same decision. A run takes the row for its month;
+// the card has to take the same row, or it tells a company to confirm last year's share while the
+// run would charge this year's. Every number and sentence on the card is generated from the row, so
+// the two cannot disagree: the test below switches the month and watches the numbers, the limits and
+// the source sentence move together.
+test('the insurance card speaks for the month the run will use, not for last year', async () => {
+  const band2027 = Pay.insurancePeriodFor('2027-01');
+  const card2027 = Pay.insuranceCard(band2027, 'ar');
+  assert.equal(card2027.employee_pct, '11.5%');
+  assert.equal(card2027.employer_pct, '19.25%');
+  assert.equal(card2027.min, '3,200');
+  assert.equal(card2027.max, '19,300');
+  assert.equal(card2027.from, '2027-01-01');
+  assert.equal(card2027.gazetted, false, 'the row is announced, not gazetted');
+  assert.match(card2027.gazette_line, /الجريدة الرسمية/, 'and the card says so on the card, not in a footnote');
+  assert.match(card2027.source_line, /22 ديسمبر 2026/, 'the source is the authority announcement and its date');
+
+  // A month in 2026 takes the 2026 row, and everything moves with it: shares, limits, source, and the
+  // gazette line disappears because that row is published.
+  const card2026 = Pay.insuranceCard(Pay.insurancePeriodFor('2026-12'), 'ar');
+  assert.equal(card2026.employee_pct, '11%');
+  assert.equal(card2026.employer_pct, '18.75%');
+  assert.equal(card2026.min, '2,700');
+  assert.equal(card2026.max, '16,700');
+  assert.equal(card2026.gazetted, true);
+  assert.equal(card2026.gazette_line, null);
+  assert.match(card2026.source_line, /30 نوفمبر 2025/);
+});
+
+test('a new company in January 2027 is offered the 2027 figures, and confirming 9% keeps 9%', async () => {
+  const co = await createCompany(db, { name_ar: 'شركة يناير', name_en: 'January Co' });
+  await setTenant(db, co);
+  const band = Pay.insurancePeriodFor('2027-01');
+
+  // Nothing confirmed: the fields are offered the row's own figures, not a constant written into the
+  // screen. The run still refuses until the company confirms, which is a different message.
+  const fresh = await Pay.insuranceSettings(db, co, band);
+  assert.equal(fresh.is_default, true);
+  assert.equal(fresh.employee_bp, 1150, 'the field starts at the 2027 share');
+  assert.equal(fresh.employer_bp, 1925);
+  assert.equal(fresh.min_base_cents, 320_000, 'and at the 2027 floor');
+  assert.equal(fresh.max_base_cents, 1_930_000);
+
+  const html = payrollBody({ lang: 'ar', employees: [], runs: [], lines: [], rates: Pay.PAYROLL_RATES,
+    insurance: fresh, band, period: '2027-01', today: '2027-01-02', shareNotice: null });
+  assert.match(html, /value="11\.50"/, 'the employee field is offered 11.50');
+  assert.match(html, /value="19\.25"/, 'and the employer field 19.25');
+  assert.match(html, /3,200/);
+  assert.match(html, /19,300/);
+  assert.match(html, /الجريدة الرسمية/);
+
+  // A company that confirms 9% anyway keeps 9%: the card never writes the setting, and the banner is
+  // what tells it the share in force has moved.
+  await Pay.setInsuranceRate(db, co, { employee_bp: 900, employer_bp: 1875 }, 'owner');
+  const confirmed = await Pay.insuranceSettings(db, co, band);
+  assert.equal(confirmed.employee_bp, 900, 'the confirmed share is untouched');
+  const notice = Pay.staleShareNotice({ employee_bp: confirmed.employee_bp, is_default: confirmed.is_default, period: '2027-01' });
+  assert.deepEqual(notice, { period: '2027-01', from: '2027-01-01', current_bp: 900, required_bp: 1150 });
 });
