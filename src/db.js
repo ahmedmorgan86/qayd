@@ -1552,6 +1552,20 @@ export async function openDb(file) {
   return url ? openPostgres(url) : openSqlite(file || process.env.QAYD_DB || 'data/qayd.db');
 }
 
+// Work that outlives the request that started it must not inherit the request's connection.
+//
+// A background job launched inside a handler runs in the handler's async-local store, so every
+// withConnection() inside it is re-entrant and reuses the request's client. The request then commits
+// and hands that client back to the pool while the job is still writing on it, and two flows on one
+// client is two savepoint stacks on one connection: the outer RELEASE takes the inner savepoint with
+// it and the inner one dies with 3B001. Measured 2 Jan 2027: a GET of the WhatsApp screen answered
+// 500 with "savepoint qayd_nested_1 does not exist" because a POST had started a code wait that was
+// still polling behind it. als.exit() gives the job a context with no client, so its writes take
+// their own connection and its own transaction, and the request's is nobody else's business.
+export function detach(fn) {
+  return als.exit(fn);
+}
+
 // One connection per request. The tenant is set on it, so a second request cannot
 // change it while the first is still working.
 export async function withConnection(db, fn) {

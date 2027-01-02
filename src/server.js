@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES, databaseUrlFor } from './db.js';
+import { openDb, setTenant, setActor, setPlatformListing, setSignupWindow, withConnection, assertIsolation, ensureAccountingDefaults, tx, ID_TABLES, databaseUrlFor, detach } from './db.js';
 import { THEME_KEYS } from './palette.js';
 import { BUILD_COMMIT, BUILD_BRANCH, buildLine } from './build.js';
 import { put as putDraft, take as takeDraft, linesOf, entryValuesOf } from './form-draft.js';
@@ -1173,7 +1173,8 @@ async function handle(req, res) {
     // slow a health check and a failed send can never turn a green answer red. The alert itself is
     // the point: until now this number was computed here and read by nobody.
     const alertPayload = JSON.parse(body);
-    import('./alerts.js').then(({ maybeAlert }) => maybeAlert(db, alertPayload)).catch(() => {});
+    // Detached: an alert that outlives this response must not write on this request's connection.
+    detach(() => import('./alerts.js').then(({ maybeAlert }) => maybeAlert(db, alertPayload)).catch(() => {}));
     return;
   }
   if (url.pathname === '/api/version') {

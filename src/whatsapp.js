@@ -13,7 +13,7 @@
 //  · The link in the message is signed and expires, because it opens a page with the
 //    customer's own invoice on it.
 import crypto from 'node:crypto';
-import { setPlatformListing, setTenant, withConnection } from './db.js';
+import { detach, setPlatformListing, setTenant, withConnection } from './db.js';
 
 export const WA_KINDS = ['invoice', 'statement', 'reminder', 'test'];
 export const MAX_ATTEMPTS = 5;
@@ -439,7 +439,9 @@ export async function startSession(db, companyId, config = waConfig(), fetchImpl
     if (restarted.ok || restarted.code === 'provider_422') state = await refreshSession(db, companyId, config, fetchImpl);
   }
   if (state.state !== 'waiting_scan' || state.has_qr) return state;
-  return { ...state, preparing: true, ready: waitForCode(db, companyId, config, fetchImpl) };
+  // Detached on purpose: the wait outlives this request, so it must not keep writing on this
+  // request's connection after the answer has gone out.
+  return { ...state, preparing: true, ready: detach(() => waitForCode(db, companyId, config, fetchImpl)) };
 }
 
 // How long the code is waited for, in the background, and the number is measured, not chosen.
