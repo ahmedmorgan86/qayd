@@ -168,12 +168,15 @@ test('the lead does not claim payroll posts, because a payroll run refuses to po
 });
 
 test('the payroll card says what a run does, and names the rates it reads from the law', async () => {
-  // 21 Dec: PAYROLL_RATES.verified is true and the brackets are filled from Law 7 of 2024, with
-  // the insurance shares from Law 148 of 2019. A run posts one balanced entry once the company
-  // confirms its own rate, so the card describes a module that ships and names that step.
+  // 21 Dec: PAYROLL_RATES.verified is true and the brackets are filled from Law 7 of 2024. The
+  // insurance share is not printed on this card: it is the row in force for the payroll month, and
+  // the payroll screen names it with its source, so a landing page cannot be the place it goes
+  // stale. A run posts one balanced entry once the company confirms its own rate.
   const { html } = await get('/landing');
   assert.match(html, /مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر/, 'the module says what a run does');
   assert.match(html, /قانون 7 لسنة 2024/, 'and names the tax table it reads');
+  assert.doesNotMatch(html, /قانون 148 لسنة 2019/, 'it does not name an insurance share it cannot keep current');
+  assert.match(html, /نسبة التأمينات السارية بيقولها المسيّر بمصدرها وتاريخها/, 'it points at the screen that does');
   assert.match(html, /الرواتب ومسير الرواتب/, 'the card is not marked as coming');
   assert.doesNotMatch(html, /الرواتب — قادم/, 'payroll no longer reads as coming');
   const en = await (await fetch(url('/landing'), { headers: { cookie: 'qayd_lang=en' } })).text();

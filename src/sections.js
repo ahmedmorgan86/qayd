@@ -68,11 +68,13 @@ const FEATURES = [
     ar: 'الرواتب ومسير الرواتب',
     en: 'Payroll and payslips',
     // The module is built and its rates are read from the law: income tax from Law 7 of 2024 and
-    // the insurance shares from Law 148 of 2019 Article 19 (src/payroll.js, PAYROLL_RATES). A run
+    // the insurance rate from the row in force for the month (src/payroll.js, INSURANCE_PERIODS),
+    // named on the payroll screen with its own source. The card does not print a share of its own:
+    // a figure written here is a figure that goes stale the January the authority moves it. A run
     // posts one balanced entry once the company confirms its own insurance rate, which is a step
     // on the payroll screen, so the card says that step and nothing about waiting.
-    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. جدول الضريبة من قانون 7 لسنة 2024، وحصة التأمينات من قانون 148 لسنة 2019، والمسيّر بيترحّل بعد ما الشركة تأكد نسبتها في شاشة الرواتب.',
-    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance. The tax table is read from Law 7 of 2024 and the insurance shares from Law 148 of 2019, and a run posts once the company confirms its own rate on the payroll screen.',
+    bodyAr: 'مسيّر مرتب شهري بيترحّل بقيد واحد في الدفاتر، بضريبة كسب العمل والتأمينات. جدول الضريبة من قانون 7 لسنة 2024، ونسبة التأمينات السارية بيقولها المسيّر بمصدرها وتاريخها، والمسيّر بيترحّل بعد ما الشركة تأكد نسبتها في شاشة الرواتب.',
+    bodyEn: 'A monthly payroll run posts one entry to the books, with income tax and social insurance. The tax table is read from Law 7 of 2024, the insurance rate in force is named on the payroll screen with its source and its date, and a run posts once the company confirms its own rate.',
   },
 ];
 
