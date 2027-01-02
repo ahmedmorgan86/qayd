@@ -1173,7 +1173,6 @@ async function handle(req, res) {
     // slow a health check and a failed send can never turn a green answer red. The alert itself is
     // the point: until now this number was computed here and read by nobody.
     const alertPayload = JSON.parse(body);
-    // Detached: an alert that outlives this response must not write on this request's connection.
     detach(() => import('./alerts.js').then(({ maybeAlert }) => maybeAlert(db, alertPayload)).catch(() => {}));
     return;
   }
